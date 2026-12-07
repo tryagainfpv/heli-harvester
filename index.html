@@ -520,235 +520,25 @@
             oldPos: new THREE.Vector3(0, 2.2, 26)
         });
     }
-
-    // Input Tracking
-    const keys = {};
-    window.addEventListener('keydown', (e) => {
-        if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) {
-            e.preventDefault();
-        }
-        if (e.ctrlKey && ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE', 'KeyR'].includes(e.code)) {
-            e.preventDefault();
-        }
-
-        const wasDown = keys[e.code];
-        keys[e.code] = true;
-
-        if (!wasDown) {
-            if (e.code === 'KeyO' || (e.code === 'Escape' && isOptionsOpen())) {
-                toggleOptionsModal();
-                return;
-            }
-            if (state.playing && !isOptionsOpen()) {
-                if (e.code === 'Space') triggerWinchAction();
-                if (e.code === 'KeyC') toggleCamera();
-                if (e.code === 'KeyV') resetCameraOrbit();
-                if (e.code === 'KeyX') snapHoverTrim();
-                if (e.code === 'KeyP') cycleProfile();
-                if (e.code === 'KeyZ') cycleAssistMode();
-                if (e.code === 'KeyR') resetHelicopter();
-                if (e.code === 'KeyM') toggleAudio();
-            }
-        }
-    });
-
-    window.addEventListener('keyup', (e) => {
-        keys[e.code] = false;
-    });
-
-    // Touch button bindings
-    document.querySelectorAll('.touch-btn').forEach(btn => {
-        const code = btn.getAttribute('data-key');
-        btn.addEventListener('touchstart', (e) => { e.preventDefault(); keys[code] = true; }, { passive: false });
-        btn.addEventListener('touchend', (e) => { e.preventDefault(); keys[code] = false; }, { passive: false });
-        btn.addEventListener('mousedown', () => { keys[code] = true; });
-        btn.addEventListener('mouseup', () => { keys[code] = false; });
-        btn.addEventListener('mouseleave', () => { keys[code] = false; });
-    });
-
-    // Dual Virtual Joystick Touch Bindings for Mobile Simple Control Mode
-    function bindVirtualJoystick(zoneId, knobId, axisXKey, axisYKey) {
-        const zone = document.getElementById(zoneId);
-        const knob = document.getElementById(knobId);
-        if (!zone || !knob) return;
-
-        let activeTouchId = null;
-        const maxRadius = 38;
-
-        function updateFromTouch(touch) {
-            const rect = zone.getBoundingClientRect();
-            const cx = rect.left + rect.width * 0.5;
-            const cy = rect.top + rect.height * 0.5;
-            let dx = touch.clientX - cx;
-            let dy = touch.clientY - cy;
-            const dist = Math.hypot(dx, dy);
-            if (dist > maxRadius) {
-                dx = (dx / dist) * maxRadius;
-                dy = (dy / dist) * maxRadius;
-            }
-            knob.style.transform = `translate(${dx}px, ${dy}px)`;
-            state.mobileJoy[axisXKey] = dx / maxRadius;
-            state.mobileJoy[axisYKey] = -dy / maxRadius; // Up is positive
-        }
-
-        function resetKnob() {
-            activeTouchId = null;
-            knob.style.transform = 'translate(0px, 0px)';
-            state.mobileJoy[axisXKey] = 0;
-            state.mobileJoy[axisYKey] = 0;
-        }
-
-        zone.addEventListener('touchstart', (e) => {
-            e.preventDefault();
-            if (activeTouchId === null && e.changedTouches.length > 0) {
-                activeTouchId = e.changedTouches[0].identifier;
-                updateFromTouch(e.changedTouches[0]);
-            }
-        }, { passive: false });
-
-        zone.addEventListener('touchmove', (e) => {
-            e.preventDefault();
-            for (let i = 0; i < e.changedTouches.length; i++) {
-                if (e.changedTouches[i].identifier === activeTouchId) {
-                    updateFromTouch(e.changedTouches[i]);
-                    break;
-                }
-            }
-        }, { passive: false });
-
-        zone.addEventListener('touchend', (e) => {
-            for (let i = 0; i < e.changedTouches.length; i++) {
-                if (e.changedTouches[i].identifier === activeTouchId) {
-                    resetKnob();
-                    break;
-                }
-            }
-        });
-
-        zone.addEventListener('touchcancel', resetKnob);
-    }
-    bindVirtualJoystick('joy-left-zone', 'joy-left-knob', 'leftX', 'leftY');
-    bindVirtualJoystick('joy-right-zone', 'joy-right-knob', 'rightX', 'rightY');
-
-    function isMobileViewport() {
-        return window.innerWidth < 768 || ('ontouchstart' in window && window.innerWidth < 1024);
-    }
-
-    function syncMobileControlsVisibility() {
-        const proBtns = document.getElementById('touch-controls');
-        const simpleJoysticks = document.getElementById('mobile-simple-controls');
-        const modePill = document.getElementById('mobile-mode-pill');
-        const toggleBtn = document.getElementById('toggle-mobile-simple');
-        const toggleKnob = document.getElementById('toggle-mobile-simple-knob');
-
-        if (toggleBtn && toggleKnob) {
-            toggleBtn.setAttribute('aria-checked', String(state.options.mobileSimpleMode));
-            if (state.options.mobileSimpleMode) {
-                toggleBtn.classList.remove('bg-slate-700');
-                toggleBtn.classList.add('bg-emerald-500');
-                toggleKnob.classList.remove('translate-x-0');
-                toggleKnob.classList.add('translate-x-6');
-            } else {
-                toggleBtn.classList.remove('bg-emerald-500');
-                toggleBtn.classList.add('bg-slate-700');
-                toggleKnob.classList.remove('translate-x-6');
-                toggleKnob.classList.add('translate-x-0');
-            }
-        }
-
-        if (state.options.mobileSimpleMode) {
-            proBtns.classList.add('hidden');
-            modePill.classList.add('hidden');
-            simpleJoysticks.classList.remove('hidden');
-        } else {
-            simpleJoysticks.classList.add('hidden');
-            proBtns.classList.remove('hidden');
-            modePill.classList.remove('hidden');
-        }
-    }
-
-    function toggleMobileSimpleMode() {
-        state.options.mobileSimpleMode = !state.options.mobileSimpleMode;
-        state.mobileJoy.leftX = 0;
-        state.mobileJoy.leftY = 0;
-        state.mobileJoy.rightX = 0;
-        state.mobileJoy.rightY = 0;
-        syncMobileControlsVisibility();
-        showStatus(
-            state.options.mobileSimpleMode ? 'Mobile Mode: SIMPLE JOYSTICKS' : 'Mobile Mode: PRO BUTTONS',
-            state.options.mobileSimpleMode
-                ? 'Dual touch joysticks with assisted leveling & altitude hold'
-                : 'Individual collective, cyclic & pedal buttons active',
-            'text-sky-300',
-            2000
-        );
-    }
-    syncMobileControlsVisibility();
-
-    function isOptionsOpen() {
-        return !document.getElementById('options-modal').classList.contains('hidden');
-    }
-
-    function toggleOptionsModal(forceState) {
-        const modal = document.getElementById('options-modal');
-        const nextOpen = typeof forceState === 'boolean' ? forceState : modal.classList.contains('hidden');
-        if (nextOpen) {
-            modal.classList.remove('hidden');
-            if (document.pointerLockElement === canvas) {
-                document.exitPointerLock();
-            }
-        } else {
-            modal.classList.add('hidden');
-        }
-    }
-
-    function toggleInvertCameraY() {
-        state.options.invertCameraY = !state.options.invertCameraY;
-        const btn = document.getElementById('toggle-invert-y');
-        const knob = document.getElementById('toggle-invert-y-knob');
-        btn.setAttribute('aria-checked', String(state.options.invertCameraY));
-        if (state.options.invertCameraY) {
-            btn.classList.remove('bg-slate-700');
-            btn.classList.add('bg-emerald-500');
-            knob.classList.remove('translate-x-0');
-            knob.classList.add('translate-x-6');
-        } else {
-            btn.classList.remove('bg-emerald-500');
-            btn.classList.add('bg-slate-700');
-            knob.classList.remove('translate-x-6');
-            knob.classList.add('translate-x-0');
-        }
-        showStatus(
-            state.options.invertCameraY ? 'Camera Y-Axis: INVERTED' : 'Camera Y-Axis: NORMAL',
-            'Vertical mouse look preference updated.',
-            'text-sky-300',
-            1800
-        );
-    }
-
-    function applyExpo(val, expo) {
-        const clamped = THREE.MathUtils.clamp(val, -1, 1);
-        return (1 - expo) * clamped + expo * (clamped * clamped * clamped);
-    }
-
-    function moveToward(current, target, maxDelta) {
-        if (Math.abs(target - current) <= maxDelta) return target;
-        return current + Math.sign(target - current) * maxDelta;
-    }
+    // True 3D Spherical Pendulum State for the Heavy Grapple Hook / Tree Payload
+    const pendulumState = {
+        bobPos: new THREE.Vector3(0, 2.2, 26),
+        bobVel: new THREE.Vector3(0, 0, 0)
+    };
 
     // ============================================================================
-    // 2. PROCEDURAL WEB AUDIO ENGINE (ROTOR BLADE SLAP & TURBINE)
+    // 2. PROCEDURAL WEB AUDIO ENGINE (ROTOR CHOP, TURBINE & WIND)
     // ============================================================================
     const audio = {
         ctx: null,
-        muted: false,
         initialized: false,
+        muted: false,
         rotorGain: null,
-        turbineGain: null,
-        turbineOsc: null,
-        windGain: null,
         lfoOsc: null,
-        lfoGain: null
+        lfoGain: null,
+        turbineOsc: null,
+        turbineGain: null,
+        windGain: null
     };
 
     function initAudio() {
@@ -1434,241 +1224,255 @@
     // ============================================================================
     // 6. MULTI-SEGMENT VERLET SLING ROPE & GRAPPLE HOOK
     // ============================================================================
-    const ropeLineGeo = new THREE.BufferGeometry();
-    const ropePositions = new Float32Array((ROPE_SEGMENTS + 1) * 3);
-    ropeLineGeo.setAttribute('position', new THREE.BufferAttribute(ropePositions, 3));
-    const ropeLineMat = new THREE.LineBasicMaterial({ color: 0xfbbf24 });
-    const ropeLine = new THREE.Line(ropeLineGeo, ropeLineMat);
-    ropeLine.frustumCulled = false;
-    ropeLine.visible = false;
-    scene.add(ropeLine);
+    // Thick 3D cylindrical cable segments so the rope looks like a real steel/synthetic sling line
+    const ropeCableMat = new THREE.MeshStandardMaterial({
+        color: 0xf59e0b,
+        emissive: 0x78350f,
+        emissiveIntensity: 0.35,
+        roughness: 0.38,
+        metalness: 0.65
+    });
+    const ropeSegmentMeshes = [];
+    const ropeSegGeo = new THREE.CylinderGeometry(0.065, 0.065, 1, 8);
+    ropeSegGeo.translate(0, 0.5, 0); // Pivot at bottom endpoint for easy orientation/scaling
+    for (let i = 0; i < ROPE_SEGMENTS; i++) {
+        const segMesh = new THREE.Mesh(ropeSegGeo, ropeCableMat);
+        segMesh.castShadow = true;
+        segMesh.visible = false;
+        scene.add(segMesh);
+        ropeSegmentMeshes.push(segMesh);
+    }
 
     const hookGroup = new THREE.Group();
-    const hookSphereMat = new THREE.MeshStandardMaterial({
+    const hookMat = new THREE.MeshStandardMaterial({
         color: 0xf59e0b,
         emissive: 0xd97706,
         emissiveIntensity: 0.45,
-        metalness: 0.7,
-        roughness: 0.25
+        roughness: 0.3,
+        metalness: 0.7
     });
-    const hookSphere = new THREE.Mesh(new THREE.SphereGeometry(0.45, 16, 16), hookSphereMat);
-    hookGroup.add(hookSphere);
+    const hookBody = new THREE.Mesh(new THREE.SphereGeometry(0.32, 16, 16), hookMat);
+    hookGroup.add(hookBody);
 
-    const prongMat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.8, roughness: 0.3 });
-    for (let i = 0; i < 4; i++) {
-        const prong = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.55, 8), prongMat);
-        const angle = (i * Math.PI) / 2;
-        prong.position.set(Math.cos(angle) * 0.28, -0.32, Math.sin(angle) * 0.28);
-        prong.rotation.z = -Math.cos(angle) * 0.55;
-        prong.rotation.x = Math.sin(angle) * 0.55;
-        hookGroup.add(prong);
-    }
-    hookGroup.visible = false;
+    const hookRing = new THREE.Mesh(new THREE.TorusGeometry(0.34, 0.08, 10, 20), hookMat);
+    hookRing.position.y = -0.32;
+    hookGroup.add(hookRing);
+
     const hookMesh = hookGroup;
+    hookMesh.visible = false;
     scene.add(hookMesh);
 
     const dropLaserMat = new THREE.MeshBasicMaterial({
-        color: 0xfbbf24,
+        color: 0x38bdf8,
         transparent: true,
-        opacity: 0.38,
-        depthWrite: false
+        opacity: 0.45
     });
-    const dropLaser = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 1, 8), dropLaserMat);
+    const dropLaser = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.05, 0.05, 1, 8),
+        dropLaserMat
+    );
+    dropLaser.visible = false;
     scene.add(dropLaser);
 
     const groundReticleMat = new THREE.MeshBasicMaterial({
-        color: 0xfbbf24,
+        color: 0x38bdf8,
         transparent: true,
-        opacity: 0.78,
+        opacity: 0.65,
         side: THREE.DoubleSide
     });
-    const groundReticle = new THREE.Mesh(new THREE.RingGeometry(1.1, 1.55, 28), groundReticleMat);
+    const groundReticle = new THREE.Mesh(
+        new THREE.RingGeometry(0.75, 1.05, 24),
+        groundReticleMat
+    );
     groundReticle.rotation.x = -Math.PI / 2;
+    groundReticle.visible = false;
     scene.add(groundReticle);
 
+    function getWinchWorldPos() {
+        return new THREE.Vector3(0, -0.95, 0.1).applyMatrix4(heliGroup.matrixWorld);
+    }
+
+    function resetRopeToWinch() {
+        const winchPos = getWinchWorldPos();
+        for (let i = 0; i <= ROPE_SEGMENTS; i++) {
+            ropeNodes[i].pos.copy(winchPos);
+            ropeNodes[i].oldPos.copy(winchPos);
+        }
+        pendulumState.bobPos.copy(winchPos);
+        pendulumState.bobVel.set(0, 0, 0);
+        state.ropeLength = 0;
+        for (let i = 0; i < ROPE_SEGMENTS; i++) {
+            ropeSegmentMeshes[i].visible = false;
+        }
+        hookMesh.visible = false;
+    }
+
+    function isHookInTreeSnagRange(hookPos, treePos, extraRadius = 0) {
+        const horizDist = Math.hypot(hookPos.x - treePos.x, hookPos.z - treePos.z);
+        const withinHeight = hookPos.y >= treePos.y - 1.2 && hookPos.y <= treePos.y + 7.2;
+        return horizDist <= (TREE_SNAG_RADIUS + extraRadius) && withinHeight;
+    }
+
     // ============================================================================
-    // 7. PROCEDURAL TREE NURSERY (ROW-PLANTED) & SINGLE OBJECTIVE SYSTEM
+    // 7. PROCEDURAL ROW-PLANTED CHRISTMAS TREE NURSERY & OBJECTIVE BEACON
     // ============================================================================
     const nurseryTrees = [];
-    const objectiveBeaconGroup = new THREE.Group();
-    scene.add(objectiveBeaconGroup);
+    const deliveredTreeMeshes = [];
 
-    const objectiveBeam = new THREE.Mesh(
-        new THREE.CylinderGeometry(2.6, 2.6, 90, 24, 1, true),
+    const objectiveRingMesh = new THREE.Mesh(
+        new THREE.RingGeometry(2.6, 3.3, 36),
         new THREE.MeshBasicMaterial({
             color: 0x10b981,
-            transparent: true,
-            opacity: 0.16,
-            side: THREE.DoubleSide,
-            depthWrite: false
-        })
-    );
-    objectiveBeam.position.y = 45;
-    objectiveBeaconGroup.add(objectiveBeam);
-
-    const objectiveOuterRing = new THREE.Mesh(
-        new THREE.RingGeometry(3.4, 4.3, 36),
-        new THREE.MeshBasicMaterial({
-            color: 0x34d399,
             transparent: true,
             opacity: 0.85,
             side: THREE.DoubleSide
         })
     );
-    objectiveOuterRing.rotation.x = -Math.PI / 2;
-    objectiveOuterRing.position.y = 0.24;
-    objectiveBeaconGroup.add(objectiveOuterRing);
-    objectiveBeaconGroup.visible = false;
+    objectiveRingMesh.rotation.x = -Math.PI / 2;
+    objectiveRingMesh.visible = false;
+    scene.add(objectiveRingMesh);
 
-    function createChristmasTreeMesh(isObjective) {
-        const group = new THREE.Group();
+    const objectiveBeamMesh = new THREE.Mesh(
+        new THREE.CylinderGeometry(1.1, 2.4, 85, 20, 1, true),
+        new THREE.MeshBasicMaterial({
+            color: 0x10b981,
+            transparent: true,
+            opacity: 0.14,
+            side: THREE.DoubleSide,
+            depthWrite: false
+        })
+    );
+    objectiveBeamMesh.visible = false;
+    scene.add(objectiveBeamMesh);
 
-        const trunkMat = new THREE.MeshStandardMaterial({ color: 0x5c3a21, roughness: 0.9 });
-        const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.42, 1.8, 10), trunkMat);
-        trunk.position.y = 0.9;
+    function createChristmasTreeMesh(scale = 1.0, isObjective = false) {
+        const treeGroup = new THREE.Group();
+
+        const trunkMat = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.9 });
+        const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.34, 1.4, 8), trunkMat);
+        trunk.position.y = 0.7;
         trunk.castShadow = true;
-        group.add(trunk);
+        treeGroup.add(trunk);
 
         const foliageMat = new THREE.MeshStandardMaterial({
             color: isObjective ? 0x16a34a : 0x15803d,
             emissive: isObjective ? 0x059669 : 0x000000,
-            emissiveIntensity: isObjective ? 0.45 : 0.0,
-            roughness: 0.72,
+            emissiveIntensity: isObjective ? 0.16 : 0.0,
+            roughness: 0.75,
             flatShading: true
         });
+        treeGroup.userData.foliageMat = foliageMat;
 
         const tiers = [
-            { r: 2.35, h: 2.7, y: 2.6 },
-            { r: 1.85, h: 2.4, y: 4.1 },
-            { r: 1.25, h: 2.0, y: 5.4 }
+            { r: 2.15, h: 2.4, y: 2.2 },
+            { r: 1.65, h: 2.2, y: 3.6 },
+            { r: 1.15, h: 2.0, y: 4.9 },
+            { r: 0.65, h: 1.6, y: 6.0 }
         ];
         tiers.forEach(t => {
-            const cone = new THREE.Mesh(new THREE.ConeGeometry(t.r, t.h, 12), foliageMat);
+            const cone = new THREE.Mesh(new THREE.ConeGeometry(t.r, t.h, 9), foliageMat);
             cone.position.y = t.y;
             cone.castShadow = true;
-            group.add(cone);
+            cone.receiveShadow = true;
+            treeGroup.add(cone);
         });
 
-        const star = new THREE.Mesh(
-            new THREE.OctahedronGeometry(0.36, 0),
-            new THREE.MeshBasicMaterial({ color: 0xfde047 })
-        );
-        star.position.y = 6.6;
-        star.visible = isObjective;
-        group.add(star);
-
-        const orbColors = [0xef4444, 0xfbbf24, 0x38bdf8, 0xf472b6];
-        const ornaments = [];
-        for (let i = 0; i < 10; i++) {
-            const angle = i * 2.39996;
-            const heightFrac = i / 10;
-            const y = 2.0 + heightFrac * 3.8;
-            const radius = (1 - heightFrac * 0.72) * 1.9;
-            const orb = new THREE.Mesh(
-                new THREE.SphereGeometry(0.16, 8, 8),
-                new THREE.MeshBasicMaterial({ color: orbColors[i % orbColors.length] })
-            );
-            orb.position.set(Math.cos(angle) * radius, y, Math.sin(angle) * radius);
-            orb.visible = isObjective;
-            group.add(orb);
-            ornaments.push(orb);
-        }
-
-        const ringMat = new THREE.MeshBasicMaterial({
-            color: 0x34d399,
-            transparent: true,
-            opacity: 0.75,
-            side: THREE.DoubleSide
-        });
-        const ring = new THREE.Mesh(new THREE.RingGeometry(2.5, 2.9, 28), ringMat);
-        ring.rotation.x = -Math.PI / 2;
-        ring.position.y = 0.14;
-        ring.visible = isObjective;
-        group.add(ring);
-
-        group.userData = { foliageMat, ringMat, ring, star, ornaments };
-        return group;
-    }
-
-    function setTreeObjectiveVisuals(tree, isObjective) {
-        const d = tree.mesh.userData;
-        if (!d) return;
-        d.star.visible = isObjective;
-        d.ring.visible = isObjective;
-        d.ornaments.forEach(o => { o.visible = isObjective; });
         if (isObjective) {
-            d.foliageMat.color.setHex(0x16a34a);
-            d.foliageMat.emissive.setHex(0x059669);
-            d.foliageMat.emissiveIntensity = 0.48;
-            objectiveBeaconGroup.position.set(tree.pos.x, tree.pos.y, tree.pos.z);
-            objectiveBeaconGroup.visible = true;
-        } else {
-            d.foliageMat.color.setHex(0x15803d);
-            d.foliageMat.emissive.setHex(0x000000);
-            d.foliageMat.emissiveIntensity = 0.0;
+            const star = new THREE.Mesh(
+                new THREE.OctahedronGeometry(0.35, 0),
+                new THREE.MeshBasicMaterial({ color: 0xfbbf24 })
+            );
+            star.position.y = 7.0;
+            treeGroup.add(star);
+
+            const ornColors = [0xef4444, 0xfbbf24, 0x38bdf8, 0xf472b6];
+            for (let i = 0; i < 10; i++) {
+                const angle = (i / 10) * Math.PI * 2;
+                const hRatio = (i % 3) * 0.28 + 0.15;
+                const rad = (1 - hRatio) * 1.85;
+                const orn = new THREE.Mesh(
+                    new THREE.SphereGeometry(0.14, 8, 8),
+                    new THREE.MeshBasicMaterial({ color: ornColors[i % ornColors.length] })
+                );
+                orn.position.set(Math.cos(angle) * rad, 1.8 + hRatio * 4.4, Math.sin(angle) * rad);
+                treeGroup.add(orn);
+            }
         }
+
+        treeGroup.scale.setScalar(scale);
+        return treeGroup;
     }
 
     function pickNextObjectiveTree() {
-        const standing = nurseryTrees.filter(t => t.state === 'standing');
-        if (standing.length === 0) {
+        const remaining = nurseryTrees.filter(t => !t.harvested);
+        if (remaining.length === 0) {
             state.objectiveTree = null;
-            objectiveBeaconGroup.visible = false;
+            objectiveRingMesh.visible = false;
+            objectiveBeamMesh.visible = false;
             return;
         }
-        const candidates = standing.filter(t => {
-            const distFromTruck = Math.hypot(t.pos.x - TRUCK_POS.x, t.pos.z - TRUCK_POS.z);
-            return distFromTruck > 35;
+        // Pick a tree at a fun flying distance (45m - 190m)
+        const candidates = remaining.filter(t => {
+            const d = Math.hypot(t.homePos.x - state.pos.x, t.homePos.z - state.pos.z);
+            return d > 35;
         });
-        const pool = candidates.length > 0 ? candidates : standing;
-        const next = pool[Math.floor(Math.random() * pool.length)];
-        state.objectiveTree = next;
-        setTreeObjectiveVisuals(next, true);
+        const pool = candidates.length > 0 ? candidates : remaining;
+        const chosen = pool[Math.floor(Math.random() * pool.length)];
+
+        // Upgrade chosen tree mesh with ornaments & star
+        const oldPos = chosen.mesh.position.clone();
+        const oldScale = chosen.scale;
+        scene.remove(chosen.mesh);
+        chosen.mesh = createChristmasTreeMesh(oldScale, true);
+        chosen.mesh.position.copy(oldPos);
+        scene.add(chosen.mesh);
+
+        state.objectiveTree = chosen;
+        objectiveRingMesh.position.set(chosen.homePos.x, chosen.homePos.y + 0.18, chosen.homePos.z);
+        objectiveRingMesh.visible = true;
+
+        objectiveBeamMesh.position.set(chosen.homePos.x, chosen.homePos.y + 42.5, chosen.homePos.z);
+        objectiveBeamMesh.visible = true;
     }
 
     function spawnNursery() {
-        while (nurseryTrees.length > 0) {
-            const old = nurseryTrees.pop();
-            scene.remove(old.mesh);
-        }
-        state.objectiveTree = null;
-        objectiveBeaconGroup.visible = false;
+        nurseryTrees.forEach(t => scene.remove(t.mesh));
+        nurseryTrees.length = 0;
+        deliveredTreeMeshes.forEach(m => scene.remove(m));
+        deliveredTreeMeshes.length = 0;
 
-        // 4 large agricultural nursery sectors arranged in neat plantation rows
+        // 4 Procedural Row-Planted Agricultural Plots around the valley
         const plots = [
-            { startX: -145, startZ: -155, rows: 6, cols: 7, spacingX: 14, spacingZ: 15, rotY: 0.06 },
-            { startX: 48,   startZ: -155, rows: 6, cols: 7, spacingX: 14, spacingZ: 15, rotY: -0.05 },
-            { startX: -150, startZ: 45,   rows: 6, cols: 6, spacingX: 14, spacingZ: 15, rotY: -0.04 },
-            { startX: 52,   startZ: 48,   rows: 6, cols: 6, spacingX: 14, spacingZ: 15, rotY: 0.05 }
+            { startX: -145, startZ: -155, rows: 6, cols: 7, spacingX: 14, spacingZ: 15 },
+            { startX: 65, startZ: -165, rows: 6, cols: 7, spacingX: 14, spacingZ: 15 },
+            { startX: -165, startZ: 55, rows: 6, cols: 6, spacingX: 15, spacingZ: 15 },
+            { startX: 70, startZ: 60, rows: 6, cols: 6, spacingX: 15, spacingZ: 15 }
         ];
 
-        let idCounter = 1;
-        plots.forEach(plot => {
+        let idCounter = 0;
+        plots.forEach((plot, pIdx) => {
             for (let r = 0; r < plot.rows; r++) {
                 for (let c = 0; c < plot.cols; c++) {
-                    const localX = c * plot.spacingX;
-                    const localZ = r * plot.spacingZ;
-                    const cosR = Math.cos(plot.rotY);
-                    const sinR = Math.sin(plot.rotY);
-                    const wx = plot.startX + localX * cosR - localZ * sinR;
-                    const wz = plot.startZ + localX * sinR + localZ * cosR;
+                    const jitterX = Math.sin(worldSeed + idCounter * 1.7) * 1.4;
+                    const jitterZ = Math.cos(worldSeed + idCounter * 2.3) * 1.4;
+                    const x = plot.startX + c * plot.spacingX + jitterX;
+                    const z = plot.startZ + r * plot.spacingZ + jitterZ;
 
-                    // Keep depot and helipad clear
-                    if (Math.hypot(wx, wz - 12) < 34) continue;
+                    if (Math.hypot(x, z - 12) < 42) continue;
 
-                    const wy = getTerrainHeight(wx, wz);
-                    const mesh = createChristmasTreeMesh(false);
-                    const scale = 0.92 + ((idCounter * 17) % 10) * 0.018;
-                    mesh.scale.setScalar(scale);
-                    mesh.position.set(wx, wy, wz);
-                    mesh.rotation.y = ((idCounter * 43) % 360) * (Math.PI / 180);
+                    const y = getTerrainHeight(x, z);
+                    const scale = 0.88 + ((idCounter + pIdx) % 5) * 0.06;
+                    const mesh = createChristmasTreeMesh(scale, false);
+                    mesh.position.set(x, y, z);
+                    mesh.rotation.y = ((idCounter * 1.3) % (Math.PI * 2));
                     scene.add(mesh);
 
                     nurseryTrees.push({
                         id: idCounter++,
+                        homePos: new THREE.Vector3(x, y, z),
+                        scale,
                         mesh,
-                        pos: new THREE.Vector3(wx, wy, wz),
-                        state: 'standing'
+                        harvested: false
                     });
                 }
             }
@@ -1679,612 +1483,812 @@
     spawnNursery();
 
     // ============================================================================
-    // 8. WINCH DEPLOYMENT, GRAPPLE & TRUCK DELIVERY MECHANICS
+    // 8. INPUT HANDLING, TOUCH JOYSTICKS & HELPER UTILITIES
     // ============================================================================
-    function getWinchWorldPos() {
-        return new THREE.Vector3(0, -0.78, 0.1).applyQuaternion(state.quat).add(state.pos);
+    const keys = {};
+
+    function moveToward(current, target, maxDelta) {
+        if (Math.abs(target - current) <= maxDelta) return target;
+        return current + Math.sign(target - current) * maxDelta;
     }
 
-    function getHookWorldPos() {
-        return ropeNodes[ROPE_SEGMENTS].pos.clone();
+    function applyExpo(val, expo) {
+        const clamped = THREE.MathUtils.clamp(val, -1, 1);
+        return (1 - expo) * clamped + expo * (clamped * clamped * clamped);
     }
 
-    function resetRopeToWinch() {
-        const winchPos = getWinchWorldPos();
-        for (let i = 0; i <= ROPE_SEGMENTS; i++) {
-            ropeNodes[i].pos.copy(winchPos);
-            ropeNodes[i].oldPos.copy(winchPos);
+    function isMobileViewport() {
+        return window.innerWidth < 768 || ('ontouchstart' in window && window.innerWidth < 1024);
+    }
+
+    function isOptionsOpen() {
+        return !document.getElementById('options-modal').classList.contains('hidden');
+    }
+
+    function showStatus(title, sub, colorClass = 'text-emerald-300', durationMs = 3000) {
+        const titleEl = document.getElementById('status-title');
+        const subEl = document.getElementById('status-sub');
+        titleEl.textContent = title;
+        titleEl.className = `hud-font text-sm sm:text-base font-bold tracking-wide uppercase ${colorClass}`;
+        subEl.innerHTML = sub;
+
+        if (state.statusTimeout) clearTimeout(state.statusTimeout);
+        if (durationMs > 0) {
+            state.statusTimeout = setTimeout(() => {
+                if (state.hookedTree) {
+                    showStatus('Objective Tree Hooked!', 'Swing it over the logging truck & press SPACE to drop', 'text-amber-300', 0);
+                } else {
+                    showStatus('Follow Compass to Objective Tree', 'Press <span class="text-white font-semibold">SPACE</span> to drop grapple • Swing tree into truck &amp; press <span class="text-white font-semibold">SPACE</span>', 'text-emerald-300', 0);
+                }
+            }, durationMs);
         }
-        state.ropeLength = 0;
-        ropeLine.visible = false;
-        hookMesh.visible = false;
     }
 
-    function isHookInTreeSnagRange(hookPos, treePos, extraRadius = 0) {
-        const horizDist = Math.hypot(hookPos.x - treePos.x, hookPos.z - treePos.z);
-        const withinHeight = hookPos.y >= (treePos.y - 1.2) && hookPos.y <= (treePos.y + 7.2);
-        return horizDist <= (TREE_SNAG_RADIUS + extraRadius) && withinHeight;
+    function deliverTreeToTruck(tree) {
+        tree.harvested = true;
+        state.hookedTree = null;
+        state.treesDelivered += 1;
+
+        const swingSpeed = Math.hypot(pendulumState.bobVel.x, pendulumState.bobVel.z);
+        const swingBonus = swingSpeed > 4.0 ? 250 : 0;
+        state.score += 500 + swingBonus;
+
+        document.getElementById('trees-count').textContent = state.treesDelivered;
+        document.getElementById('score-val').textContent = state.score;
+
+        // Stack tree onto the logging truck flatbed
+        const idx = state.treesDelivered - 1;
+        const row = Math.floor(idx / 2);
+        const col = idx % 2 === 0 ? -0.75 : 0.75;
+        tree.mesh.position.set(col, 2.0 + Math.floor(row / 4) * 0.85, -4.4 + (row % 4) * 1.55);
+        tree.mesh.rotation.set(Math.PI * 0.48, 0, col * 0.15);
+        tree.mesh.scale.setScalar(0.62);
+        deliveredTreeMeshes.push(tree.mesh);
+
+        playChime('deliver');
+
+        if (state.treesDelivered >= state.totalTrees) {
+            state.won = true;
+            state.playing = false;
+            if (document.pointerLockElement === canvas) {
+                try { document.exitPointerLock(); } catch (_) {}
+            }
+            document.getElementById('final-score').textContent = state.score;
+            document.getElementById('final-time').textContent = formatTime(state.elapsedTime);
+            document.getElementById('victory-modal').classList.remove('hidden');
+        } else {
+            const bonusMsg = swingBonus > 0 ? ` (+${swingBonus} Swing Bonus!)` : '';
+            showStatus(`Tree #${state.treesDelivered} Loaded!${bonusMsg}`, 'Follow compass arrow to the next marked tree', 'text-emerald-300', 3200);
+            pickNextObjectiveTree();
+        }
     }
 
     function triggerWinchAction() {
-        if (!state.playing || state.won || isOptionsOpen()) return;
+        if (!state.playing || isOptionsOpen()) return;
+        initAudio();
 
-        // 1. If carrying the hooked tree, release it
         if (state.hookedTree) {
-            const tree = state.hookedTree;
-            const horizToTruck = Math.hypot(tree.pos.x - TRUCK_BED_CENTER.x, tree.pos.z - TRUCK_BED_CENTER.z);
-            const heightAboveBed = tree.pos.y - TRUCK_BED_CENTER.y;
-
-            if (horizToTruck < TRUCK_DROP_RADIUS && heightAboveBed > -2.5 && heightAboveBed < 11.0) {
-                const idx = state.treesDelivered;
-                const row = Math.floor(idx / 2);
-                const side = idx % 2 === 0 ? -0.72 : 0.72;
-
-                tree.state = 'delivered';
-                state.hookedTree = null;
-                state.treesDelivered++;
-
-                const swingSpeed = Math.hypot(
-                    ropeNodes[ROPE_SEGMENTS].pos.x - ropeNodes[ROPE_SEGMENTS].oldPos.x,
-                    ropeNodes[ROPE_SEGMENTS].pos.z - ropeNodes[ROPE_SEGMENTS].oldPos.z
-                ) * 60;
-                const swingBonus = swingSpeed > 4.0 ? 150 : 0;
-                const timeBonus = Math.max(100, 500 - Math.floor(state.elapsedTime * 1.2));
-                state.score += 1000 + timeBonus + swingBonus;
-
-                truckGroup.add(tree.mesh);
-                tree.mesh.scale.setScalar(0.55);
-                tree.mesh.position.set(side, 2.15 + Math.floor(row / 4) * 0.65, 1.3 - (row % 4) * 1.65);
-                tree.mesh.rotation.set(Math.PI / 2, 0, side > 0 ? 0.14 : -0.14);
-
-                state.ropeDeployed = false;
-                playChime('deliver');
-
-                if (state.treesDelivered >= state.totalTrees) {
-                    state.won = true;
-                    state.playing = false;
-                    if (document.pointerLockElement === canvas) {
-                        document.exitPointerLock();
-                    }
-                    document.getElementById('final-score').textContent = state.score.toLocaleString();
-                    document.getElementById('final-time').textContent = formatTime(state.elapsedTime);
-                    document.getElementById('victory-modal').classList.remove('hidden');
-                } else {
-                    pickNextObjectiveTree();
-                    showStatus(
-                        `Tree #${state.treesDelivered} Loaded! (+${1000 + timeBonus + swingBonus})`,
-                        swingBonus > 0
-                            ? 'Clean swing release! Compass updated to next objective tree.'
-                            : 'Compass updated to next objective tree in the nursery.',
-                        'text-emerald-300',
-                        2800
-                    );
-                }
+            const hookPos = hookMesh.position;
+            const distToTruck = Math.hypot(hookPos.x - TRUCK_BED_CENTER.x, hookPos.z - TRUCK_BED_CENTER.z);
+            if (distToTruck <= TRUCK_DROP_RADIUS && hookPos.y <= TRUCK_BED_CENTER.y + 7.5) {
+                deliverTreeToTruck(state.hookedTree);
             } else {
-                // Dropped outside the truck bed -> tree returns upright to its nursery spot
-                tree.state = 'standing';
-                const groundY = getTerrainHeight(tree.pos.x, tree.pos.z);
-                tree.pos.y = groundY;
-                tree.mesh.position.copy(tree.pos);
-                tree.mesh.rotation.set(0, tree.mesh.rotation.y, 0);
-                setTreeObjectiveVisuals(tree, true);
+                // Release tree back to its nursery spot if dropped away from truck
+                const dropped = state.hookedTree;
                 state.hookedTree = null;
+                dropped.mesh.position.copy(dropped.homePos);
+                dropped.mesh.quaternion.identity();
                 playChime('winch');
-                showStatus(
-                    'Tree Released Early!',
-                    'Missed the truck bed! Swing it over the blue ring before releasing.',
-                    'text-rose-400',
-                    2600
-                );
+                showStatus('Tree Released', 'Fly back over the objective tree to re-hook it', 'text-amber-300', 2600);
             }
             return;
         }
 
-        // 2. Toggle winch rope deployment / retraction
         state.ropeDeployed = !state.ropeDeployed;
         playChime('winch');
-
         if (state.ropeDeployed) {
-            if (state.ropeLength < 0.2) {
-                resetRopeToWinch();
-                state.ropeLength = 0.6;
-            }
-            ropeLine.visible = true;
-            hookMesh.visible = true;
-            showStatus(
-                'Winch Line Deployed',
-                'Fly low over the highlighted objective tree to snag it!',
-                'text-amber-300',
-                2200
-            );
+            showStatus('Winch Line Deployed', 'Fly low over the glowing green tree to snag it', 'text-sky-300', 2400);
         } else {
-            showStatus(
-                'Winch Line Reeling In',
-                'Press SPACE anytime to drop the grapple cable.',
-                'text-sky-300',
-                1800
-            );
+            showStatus('Winch Line Stowed', 'Press SPACE anytime to deploy grapple cable', 'text-slate-300', 2000);
         }
     }
 
+    function cycleProfile() {
+        state.profileKey = state.profileKey === 'utility' ? 'scout' : 'utility';
+        const prof = AIRCRAFT_PROFILES[state.profileKey];
+        document.getElementById('profile-label').textContent = prof.name;
+        showStatus(`Aircraft: ${prof.name}`, 'Updated thrust-to-weight, inertia & cyclic agility', 'text-amber-300', 2200);
+    }
+
+    function cycleAssistMode() {
+        const order = ['sas_hover', 'sas_only', 'acro'];
+        const labels = {
+            sas_hover: 'SAS + HVR',
+            sas_only: 'SAS ONLY',
+            acro: 'DIRECT ACRO'
+        };
+        const nextIdx = (order.indexOf(state.assistMode) + 1) % order.length;
+        state.assistMode = order[nextIdx];
+        state.hoverHoldAltitude = null;
+        document.getElementById('assist-label').textContent = labels[state.assistMode];
+        showStatus(`Flight Assist: ${labels[state.assistMode]}`, 'Press Z to cycle SAS + Hover, SAS Only, or Direct Acro', 'text-emerald-300', 2200);
+    }
+
+    function toggleCamera() {
+        state.cameraMode = state.cameraMode === 'chase' ? 'cockpit' : 'chase';
+        document.getElementById('cam-label').textContent = state.cameraMode.toUpperCase();
+        if (state.cameraMode === 'cockpit') {
+            state.camYaw = 0;
+            state.camPitch = 0.1;
+        } else {
+            resetCameraOrbit();
+        }
+    }
+
+    function toggleOptionsModal(forceState) {
+        const modal = document.getElementById('options-modal');
+        const shouldOpen = typeof forceState === 'boolean' ? forceState : modal.classList.contains('hidden');
+        if (shouldOpen) {
+            modal.classList.remove('hidden');
+            if (document.pointerLockElement === canvas) {
+                try { document.exitPointerLock(); } catch (_) {}
+            }
+        } else {
+            modal.classList.add('hidden');
+        }
+    }
+
+    function toggleInvertCameraY() {
+        state.options.invertCameraY = !state.options.invertCameraY;
+        const btn = document.getElementById('toggle-invert-y');
+        const knob = document.getElementById('toggle-invert-y-knob');
+        btn.setAttribute('aria-checked', String(state.options.invertCameraY));
+        if (state.options.invertCameraY) {
+            btn.classList.replace('bg-slate-700', 'bg-emerald-500');
+            knob.classList.replace('translate-x-0', 'translate-x-6');
+        } else {
+            btn.classList.replace('bg-emerald-500', 'bg-slate-700');
+            knob.classList.replace('translate-x-6', 'translate-x-0');
+        }
+    }
+
+    function syncMobileControlsVisibility() {
+        const touchProEl = document.getElementById('touch-controls');
+        const mobileSimpleEl = document.getElementById('mobile-simple-controls');
+        const modePillEl = document.getElementById('mobile-mode-pill');
+
+        if (!isMobileViewport()) {
+            touchProEl.classList.add('hidden');
+            mobileSimpleEl.classList.add('hidden');
+            modePillEl.classList.add('hidden');
+            return;
+        }
+
+        if (state.options.mobileSimpleMode) {
+            touchProEl.classList.add('hidden');
+            mobileSimpleEl.classList.remove('hidden');
+            modePillEl.classList.add('hidden');
+        } else {
+            touchProEl.classList.remove('hidden');
+            mobileSimpleEl.classList.add('hidden');
+            modePillEl.classList.remove('hidden');
+        }
+    }
+
+    function toggleMobileSimpleMode() {
+        state.options.mobileSimpleMode = !state.options.mobileSimpleMode;
+        const btn = document.getElementById('toggle-mobile-simple');
+        const knob = document.getElementById('toggle-mobile-simple-knob');
+        btn.setAttribute('aria-checked', String(state.options.mobileSimpleMode));
+        if (state.options.mobileSimpleMode) {
+            btn.classList.replace('bg-slate-700', 'bg-emerald-500');
+            knob.classList.replace('translate-x-0', 'translate-x-6');
+        } else {
+            btn.classList.replace('bg-emerald-500', 'bg-slate-700');
+            knob.classList.replace('translate-x-6', 'translate-x-0');
+        }
+        syncMobileControlsVisibility();
+    }
+
+    function setupVirtualJoystick(zoneId, knobId, axisXKey, axisYKey) {
+        const zone = document.getElementById(zoneId);
+        const knob = document.getElementById(knobId);
+        if (!zone || !knob) return;
+
+        let activeTouchId = null;
+        const maxRadius = 38;
+
+        const updateFromTouch = (touch) => {
+            const rect = zone.getBoundingClientRect();
+            const centerX = rect.left + rect.width / 2;
+            const centerY = rect.top + rect.height / 2;
+            let dx = touch.clientX - centerX;
+            let dy = touch.clientY - centerY;
+            const dist = Math.hypot(dx, dy);
+            if (dist > maxRadius) {
+                dx = (dx / dist) * maxRadius;
+                dy = (dy / dist) * maxRadius;
+            }
+            knob.style.transform = `translate(${dx}px, ${dy}px)`;
+            state.mobileJoy[axisXKey] = dx / maxRadius;
+            state.mobileJoy[axisYKey] = -dy / maxRadius;
+        };
+
+        zone.addEventListener('touchstart', (e) => {
+            e.preventDefault();
+            if (activeTouchId === null && e.changedTouches.length > 0) {
+                const t = e.changedTouches[0];
+                activeTouchId = t.identifier;
+                updateFromTouch(t);
+            }
+        }, { passive: false });
+
+        zone.addEventListener('touchmove', (e) => {
+            e.preventDefault();
+            for (let i = 0; i < e.changedTouches.length; i++) {
+                if (e.changedTouches[i].identifier === activeTouchId) {
+                    updateFromTouch(e.changedTouches[i]);
+                    break;
+                }
+            }
+        }, { passive: false });
+
+        const endTouch = (e) => {
+            for (let i = 0; i < e.changedTouches.length; i++) {
+                if (e.changedTouches[i].identifier === activeTouchId) {
+                    activeTouchId = null;
+                    knob.style.transform = 'translate(0px, 0px)';
+                    state.mobileJoy[axisXKey] = 0;
+                    state.mobileJoy[axisYKey] = 0;
+                    break;
+                }
+            }
+        };
+
+        zone.addEventListener('touchend', endTouch);
+        zone.addEventListener('touchcancel', endTouch);
+    }
+
+    setupVirtualJoystick('joy-left-zone', 'joy-left-knob', 'leftX', 'leftY');
+    setupVirtualJoystick('joy-right-zone', 'joy-right-knob', 'rightX', 'rightY');
+
+    document.querySelectorAll('.touch-btn').forEach(btn => {
+        const code = btn.getAttribute('data-key');
+        btn.addEventListener('touchstart', (e) => {
+            e.preventDefault();
+            keys[code] = true;
+        }, { passive: false });
+        btn.addEventListener('touchend', (e) => {
+            e.preventDefault();
+            keys[code] = false;
+        }, { passive: false });
+        btn.addEventListener('touchcancel', () => {
+            keys[code] = false;
+        });
+    });
+
+    window.addEventListener('keydown', (e) => {
+        if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) {
+            e.preventDefault();
+        }
+        if ((e.ctrlKey || e.metaKey) && ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE'].includes(e.code)) {
+            e.preventDefault();
+        }
+
+        if (e.code === 'Escape' || e.code === 'KeyO') {
+            if (state.playing) toggleOptionsModal();
+            return;
+        }
+
+        if (!state.playing || isOptionsOpen()) return;
+
+        if (!keys[e.code]) {
+            if (e.code === 'Space') triggerWinchAction();
+            if (e.code === 'KeyX') {
+                state.collectiveTrim = 0;
+                state.hoverHoldAltitude = state.pos.y;
+                showStatus('Hover Trim Locked', 'Collective centered & altitude hold engaged', 'text-sky-300', 1800);
+            }
+            if (e.code === 'KeyP') cycleProfile();
+            if (e.code === 'KeyZ') cycleAssistMode();
+            if (e.code === 'KeyC') toggleCamera();
+            if (e.code === 'KeyV') resetCameraOrbit();
+            if (e.code === 'KeyM') toggleAudio();
+            if (e.code === 'KeyR') resetHelicopter();
+        }
+        keys[e.code] = true;
+    });
+
+    window.addEventListener('keyup', (e) => {
+        keys[e.code] = false;
+    });
+
+    function resetHelicopter() {
+        state.pos.set(0, 2.2, 26);
+        state.vel.set(0, 0, 0);
+        state.quat.identity();
+        state.angVel.set(0, 0, 0);
+        state.collectiveTrim = 0;
+        state.collectiveSmoothed = 0;
+        state.hoverHoldAltitude = null;
+        state.onGround = true;
+
+        if (state.hookedTree) {
+            const dropped = state.hookedTree;
+            state.hookedTree = null;
+            dropped.mesh.position.copy(dropped.homePos);
+            dropped.mesh.quaternion.identity();
+        }
+        state.ropeDeployed = false;
+        resetRopeToWinch();
+        resetCameraOrbit();
+        showStatus('Helicopter Reset on Helipad', 'Ready for takeoff', 'text-sky-300', 2200);
+    }
+
+    function startGame() {
+        initAudio();
+        document.getElementById('start-modal').classList.add('hidden');
+        state.playing = true;
+        state.won = false;
+        resetHelicopter();
+        syncMobileControlsVisibility();
+    }
+
+    function resetGame() {
+        worldSeed = Math.floor(Math.random() * 100000);
+        regenerateTerrain();
+        spawnNursery();
+
+        state.score = 0;
+        state.treesDelivered = 0;
+        state.elapsedTime = 0;
+        state.won = false;
+        state.playing = true;
+
+        document.getElementById('trees-count').textContent = '0';
+        document.getElementById('score-val').textContent = '0';
+        document.getElementById('victory-modal').classList.add('hidden');
+        resetHelicopter();
+        syncMobileControlsVisibility();
+    }
+
+    // ============================================================================
+    // 9. WEIGHTED 3D PENDULUM & CATENARY LONG-LINE CABLE SOLVER
+    // ============================================================================
     function stepRopePhysics(dt) {
+        heliGroup.position.copy(state.pos);
+        heliGroup.quaternion.copy(state.quat);
+        heliGroup.updateMatrixWorld(true);
+
         const winchPos = getWinchWorldPos();
+        const wasStowed = state.ropeLength <= 0.05;
 
         if (!state.ropeDeployed && !state.hookedTree) {
-            state.ropeLength = Math.max(0, state.ropeLength - 22.0 * dt);
+            state.ropeLength = moveToward(state.ropeLength, 0, 18.0 * dt);
             if (state.ropeLength <= 0.05) {
                 resetRopeToWinch();
+                dropLaser.visible = false;
+                groundReticle.visible = false;
                 return;
             }
         } else {
-            state.ropeLength = Math.min(MAX_ROPE_LENGTH, state.ropeLength + 16.0 * dt);
+            state.ropeLength = moveToward(state.ropeLength, MAX_ROPE_LENGTH, 15.5 * dt);
         }
 
-        const segLen = state.ropeLength / ROPE_SEGMENTS;
+        if (wasStowed && state.ropeLength > 0.05) {
+            pendulumState.bobPos.copy(winchPos).add(new THREE.Vector3(0, -state.ropeLength, 0));
+            pendulumState.bobVel.copy(state.vel);
+        }
+
+        // Sub-stepped rigid-length 3D pendulum for the heavy grapple hook / tree
         const subSteps = 8;
         const subDt = dt / subSteps;
+        const payloadGravity = state.hookedTree ? GRAVITY * 1.45 : GRAVITY * 1.25;
+        const airDrag = state.hookedTree ? 0.42 : 0.18; // Tree canopy catches slightly more air than bare steel hook
+        const angularDamping = state.hookedTree ? 0.35 : 0.22;
 
-        for (let step = 0; step < subSteps; step++) {
-            ropeNodes[0].pos.copy(winchPos);
-            ropeNodes[0].oldPos.copy(winchPos);
+        for (let s = 0; s < subSteps; s++) {
+            // 1. Gravity + aerodynamic air drag on the suspended payload
+            pendulumState.bobVel.y -= payloadGravity * subDt;
+            pendulumState.bobVel.x -= pendulumState.bobVel.x * airDrag * subDt;
+            pendulumState.bobVel.y -= pendulumState.bobVel.y * (airDrag * 0.5) * subDt;
+            pendulumState.bobVel.z -= pendulumState.bobVel.z * airDrag * subDt;
 
-            for (let i = 1; i <= ROPE_SEGMENTS; i++) {
-                const node = ropeNodes[i];
-                const isTip = (i === ROPE_SEGMENTS);
-                const damping = isTip ? (state.hookedTree ? 0.985 : 0.992) : 0.965;
+            pendulumState.bobPos.addScaledVector(pendulumState.bobVel, subDt);
 
-                const vx = (node.pos.x - node.oldPos.x) * damping;
-                const vy = (node.pos.y - node.oldPos.y) * damping;
-                const vz = (node.pos.z - node.oldPos.z) * damping;
-
-                node.oldPos.copy(node.pos);
-
-                const tipGravityMult = isTip ? (state.hookedTree ? 3.4 : 3.1) : 1.0;
-                node.pos.x += vx;
-                node.pos.y += vy - GRAVITY * tipGravityMult * subDt * subDt;
-                node.pos.z += vz;
-
-                const groundY = getTerrainHeight(node.pos.x, node.pos.z) + (state.hookedTree && isTip ? 5.6 : 0.28);
-                if (node.pos.y < groundY) {
-                    node.pos.y = groundY;
-                    node.oldPos.x = THREE.MathUtils.lerp(node.oldPos.x, node.pos.x, 0.25);
-                    node.oldPos.z = THREE.MathUtils.lerp(node.oldPos.z, node.pos.z, 0.25);
-                }
+            // 2. Terrain floor collision so hook/tree slides over snow rather than clipping underground
+            const floorY = getTerrainHeight(pendulumState.bobPos.x, pendulumState.bobPos.z) + (state.hookedTree ? 0.5 : 0.28);
+            if (pendulumState.bobPos.y < floorY) {
+                pendulumState.bobPos.y = floorY;
+                if (pendulumState.bobVel.y < 0) pendulumState.bobVel.y = 0;
+                pendulumState.bobVel.x *= Math.max(0, 1 - 4.0 * subDt);
+                pendulumState.bobVel.z *= Math.max(0, 1 - 4.0 * subDt);
             }
 
-            const iterations = 18;
-            for (let iter = 0; iter < iterations; iter++) {
-                ropeNodes[0].pos.copy(winchPos);
-                for (let i = 0; i < ROPE_SEGMENTS; i++) {
-                    const a = ropeNodes[i];
-                    const b = ropeNodes[i + 1];
-                    const diff = new THREE.Vector3().subVectors(b.pos, a.pos);
-                    const dist = diff.length();
-                    if (dist < 0.00001) continue;
-
-                    const error = (dist - segLen) / dist;
-                    if (i === 0) {
-                        b.pos.sub(diff.multiplyScalar(error));
-                    } else {
-                        const weightB = (i + 1 === ROPE_SEGMENTS) ? 0.92 : 0.5;
-                        const weightA = 1.0 - weightB;
-                        a.pos.addScaledVector(diff, error * weightA);
-                        b.pos.subScaledVector(diff, error * weightB);
-                    }
-                }
+            // 3. Enforce exact taut cable length from winch to hook & remove radial velocity
+            const offset = new THREE.Vector3().subVectors(pendulumState.bobPos, winchPos);
+            let dist = offset.length();
+            if (dist < 0.0001) {
+                offset.set(0, -1, 0);
+                dist = 0.0001;
             }
+            const radialDir = offset.clone().divideScalar(dist);
+            pendulumState.bobPos.copy(winchPos).addScaledVector(radialDir, state.ropeLength);
+
+            // Project velocity onto tangent plane of the pendulum sphere (true pendulum swing!)
+            const relVel = new THREE.Vector3().subVectors(pendulumState.bobVel, state.vel);
+            const radialSpeed = relVel.dot(radialDir);
+            relVel.addScaledVector(radialDir, -radialSpeed);
+            relVel.multiplyScalar(Math.max(0, 1 - angularDamping * subDt));
+            pendulumState.bobVel.copy(state.vel).add(relVel);
         }
 
-        const posAttr = ropeLine.geometry.attributes.position;
+        // Build smooth 12-segment cable curve from winch to heavy hook with subtle aerodynamic bow
+        const hookPos = pendulumState.bobPos.clone();
+        const midVel = new THREE.Vector3().lerpVectors(state.vel, pendulumState.bobVel, 0.5);
+        const horizAirspeed = Math.hypot(midVel.x, midVel.z);
+        const bowAmount = Math.min(1.65, horizAirspeed * 0.045) * (state.ropeLength / MAX_ROPE_LENGTH);
+
         for (let i = 0; i <= ROPE_SEGMENTS; i++) {
-            posAttr.setXYZ(i, ropeNodes[i].pos.x, ropeNodes[i].pos.y, ropeNodes[i].pos.z);
+            const t = i / ROPE_SEGMENTS;
+            const nodePos = ropeNodes[i].pos;
+            nodePos.lerpVectors(winchPos, hookPos, t);
+
+            // Natural aerodynamic bow & slight catenary sag in the middle of the steel line
+            const arch = Math.sin(t * Math.PI);
+            if (horizAirspeed > 0.2) {
+                nodePos.x -= (midVel.x / horizAirspeed) * bowAmount * arch;
+                nodePos.z -= (midVel.z / horizAirspeed) * bowAmount * arch;
+            }
+            nodePos.y -= 0.18 * arch * (state.ropeLength / MAX_ROPE_LENGTH);
+            ropeNodes[i].oldPos.copy(nodePos);
         }
-        posAttr.needsUpdate = true;
 
-        const hookPos = ropeNodes[ROPE_SEGMENTS].pos;
+        // Update 3D cylindrical cable segments between nodes
+        const upAxis = new THREE.Vector3(0, 1, 0);
+        const segVec = new THREE.Vector3();
+        for (let i = 0; i < ROPE_SEGMENTS; i++) {
+            const a = ropeNodes[i].pos;
+            const b = ropeNodes[i + 1].pos;
+            const segMesh = ropeSegmentMeshes[i];
+            segVec.subVectors(b, a);
+            const len = segVec.length();
+            if (len > 0.0001) {
+                segMesh.visible = true;
+                segMesh.position.copy(a);
+                segMesh.scale.set(1, len, 1);
+                segMesh.quaternion.setFromUnitVectors(upAxis, segVec.divideScalar(len));
+            } else {
+                segMesh.visible = false;
+            }
+        }
+
         hookMesh.position.copy(hookPos);
+        hookMesh.visible = true;
 
-        const prevNode = ropeNodes[ROPE_SEGMENTS - 1].pos;
-        const ropeDir = new THREE.Vector3().subVectors(hookPos, prevNode);
-        if (ropeDir.lengthSq() > 0.0001) {
-            ropeDir.normalize();
-            hookMesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), ropeDir);
+        // Check snagging the single active Objective Tree
+        state.targetTree = null;
+        if (!state.hookedTree && state.ropeDeployed && state.ropeLength > 4.0 && state.objectiveTree && !state.objectiveTree.harvested) {
+            const obj = state.objectiveTree;
+            const d = Math.hypot(hookPos.x - obj.homePos.x, hookPos.z - obj.homePos.z);
+            if (d < 9.5) {
+                state.targetTree = obj;
+            }
+            if (isHookInTreeSnagRange(hookPos, obj.homePos, 0)) {
+                state.hookedTree = obj;
+                playChime('hook');
+                showStatus('Objective Tree Hooked!', 'Swing it over the logging truck & press SPACE to drop', 'text-amber-300', 0);
+            }
+        }
+
+        // Update attached tree transform
+        if (state.hookedTree) {
+            const tree = state.hookedTree;
+            const cableDir = new THREE.Vector3().subVectors(winchPos, hookPos).normalize();
+            tree.mesh.position.copy(hookPos).addScaledVector(cableDir, -4.6);
+            const alignQuat = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), cableDir);
+            tree.mesh.quaternion.slerp(alignQuat, 0.35);
+        }
+
+        // Plumb-line laser & ground target reticle
+        const groundY = getTerrainHeight(hookPos.x, hookPos.z);
+        const laserLen = Math.max(0.1, hookPos.y - groundY);
+        dropLaser.visible = true;
+        dropLaser.position.set(hookPos.x, groundY + laserLen * 0.5, hookPos.z);
+        dropLaser.scale.set(1, laserLen, 1);
+
+        groundReticle.visible = true;
+        groundReticle.position.set(hookPos.x, groundY + 0.14, hookPos.z);
+
+        const overTruck = Math.hypot(hookPos.x - TRUCK_BED_CENTER.x, hookPos.z - TRUCK_BED_CENTER.z) <= TRUCK_DROP_RADIUS;
+        if (state.hookedTree && overTruck) {
+            hookMat.color.setHex(0x10b981);
+            hookMat.emissive.setHex(0x059669);
+            dropLaserMat.color.setHex(0x10b981);
+            groundReticleMat.color.setHex(0x10b981);
+            truckDropRingMat.color.setHex(0x10b981);
+        } else if (!state.hookedTree && state.targetTree) {
+            hookMat.color.setHex(0x10b981);
+            hookMat.emissive.setHex(0x059669);
+            dropLaserMat.color.setHex(0x10b981);
+            groundReticleMat.color.setHex(0x10b981);
+        } else {
+            hookMat.color.setHex(0xf59e0b);
+            hookMat.emissive.setHex(0xd97706);
+            dropLaserMat.color.setHex(0x38bdf8);
+            groundReticleMat.color.setHex(0x38bdf8);
+            truckDropRingMat.color.setHex(0x38bdf8);
         }
     }
 
+    // ============================================================================
+    // 10. WARDOGS-STYLE HELICOPTER FLIGHT SOLVER
+    // ============================================================================
     function stepPhysics(dt) {
-        const profile = AIRCRAFT_PROFILES[state.profileKey];
+        const prof = AIRCRAFT_PROFILES[state.profileKey];
         const useMobileSimple = isMobileViewport() && state.options.mobileSimpleMode;
-        const sasEnabled = useMobileSimple || (state.assistMode === 'sas_hover' || state.assistMode === 'sas_only');
-        const autoHoverEnabled = useMobileSimple || (state.assistMode === 'sas_hover');
 
-        // 1. PERSISTENT COLLECTIVE LEVER & BIDIRECTIONAL ALTITUDE HOLD
-        let colInput = 0;
-        if (keys['ShiftLeft'] || keys['ShiftRight']) colInput += 1;
-        if (keys['ControlLeft'] || keys['ControlRight']) colInput -= 1;
-        if (useMobileSimple && Math.abs(state.mobileJoy.leftY) > 0.08) {
-            colInput = THREE.MathUtils.clamp(colInput + state.mobileJoy.leftY, -1, 1);
+        // 1. Gather raw directional inputs (Keyboard + Touch Buttons + Mobile Simple Joysticks)
+        let rawColDelta = 0;
+        if (keys['ShiftLeft'] || keys['ShiftRight']) rawColDelta += 1;
+        if (keys['ControlLeft'] || keys['ControlRight']) rawColDelta -= 1;
+
+        let rawPitch = 0;
+        if (keys['KeyW'] || keys['ArrowUp']) rawPitch += 1;
+        if (keys['KeyS'] || keys['ArrowDown']) rawPitch -= 1;
+
+        let rawRoll = 0;
+        if (keys['KeyA'] || keys['ArrowLeft']) rawRoll -= 1;
+        if (keys['KeyD'] || keys['ArrowRight']) rawRoll += 1;
+
+        let rawYaw = 0;
+        if (keys['KeyQ']) rawYaw += 1;
+        if (keys['KeyE']) rawYaw -= 1;
+
+        if (useMobileSimple) {
+            if (Math.abs(state.mobileJoy.leftY) > 0.08) rawColDelta += state.mobileJoy.leftY;
+            if (Math.abs(state.mobileJoy.leftX) > 0.08) rawYaw -= state.mobileJoy.leftX;
+            if (Math.abs(state.mobileJoy.rightY) > 0.08) rawPitch += state.mobileJoy.rightY;
+            if (Math.abs(state.mobileJoy.rightX) > 0.08) rawRoll += state.mobileJoy.rightX;
         }
 
-        if (Math.abs(colInput) > 0.01) {
-            state.hoverHoldAltitude = null;
-            const shapedColRate = applyExpo(colInput, 0.28);
+        // 2. Persistent Collective Trim with Bidirectional Auto-Hover Normalization
+        const sasHoverActive = state.assistMode === 'sas_hover' || useMobileSimple;
+        if (rawColDelta !== 0) {
+            const colExpo = applyExpo(rawColDelta, 0.35);
             state.collectiveTrim = THREE.MathUtils.clamp(
-                state.collectiveTrim + shapedColRate * profile.collectiveRate * dt,
+                state.collectiveTrim + colExpo * prof.collectiveRate * dt,
                 -1.0,
                 1.0
             );
-        } else if (autoHoverEnabled) {
-            state.collectiveTrim = moveToward(state.collectiveTrim, 0, 1.85 * dt);
-            if (Math.abs(state.collectiveTrim) < 0.02) {
-                state.collectiveTrim = 0;
+            state.hoverHoldAltitude = null;
+        } else if (sasHoverActive) {
+            state.collectiveTrim = moveToward(state.collectiveTrim, 0.0, 2.4 * dt);
+            if (Math.abs(state.collectiveTrim) < 0.04 && state.hoverHoldAltitude === null && !state.onGround) {
+                state.hoverHoldAltitude = state.pos.y;
             }
-        } else if (Math.abs(state.collectiveTrim) < 0.03) {
-            state.collectiveTrim = moveToward(state.collectiveTrim, 0, 0.35 * dt);
         }
 
-        state.collectiveSmoothed = THREE.MathUtils.lerp(
-            state.collectiveSmoothed,
-            state.collectiveTrim,
-            Math.min(1, dt * 16.0)
-        );
+        state.collectiveSmoothed = moveToward(state.collectiveSmoothed, state.collectiveTrim, 16.0 * dt);
 
-        // 2. CYCLIC & PEDAL INPUT SMOOTHING + EXPO CURVES
-        let rawPitch = (keys['KeyW'] ? 1 : 0) - (keys['KeyS'] ? 1 : 0);
-        let rawRoll = (keys['KeyD'] ? 1 : 0) - (keys['KeyA'] ? 1 : 0);
-        let rawYaw = (keys['KeyQ'] ? 1 : 0) - (keys['KeyE'] ? 1 : 0);
-
-        if (useMobileSimple) {
-            rawPitch = THREE.MathUtils.clamp(rawPitch + state.mobileJoy.rightY * 0.78, -1, 1);
-            rawRoll = THREE.MathUtils.clamp(rawRoll + state.mobileJoy.rightX * 0.78, -1, 1);
-            rawYaw = THREE.MathUtils.clamp(rawYaw - state.mobileJoy.leftX * 0.85, -1, 1);
-        }
-
-        const slewRate = 6.8;
-        state.stick.pitch = moveToward(state.stick.pitch, rawPitch, slewRate * dt);
-        state.stick.roll = moveToward(state.stick.roll, rawRoll, slewRate * dt);
+        // 3. Smooth Cyclic & Pedal Inputs + Exponential Response Curve (58% Expo on Cyclic)
+        const stickSlew = 6.8;
+        state.stick.pitch = moveToward(state.stick.pitch, rawPitch, stickSlew * dt);
+        state.stick.roll = moveToward(state.stick.roll, rawRoll, stickSlew * dt);
         state.stick.yaw = moveToward(state.stick.yaw, rawYaw, 8.5 * dt);
 
         state.expoOut.pitch = applyExpo(state.stick.pitch, 0.58);
         state.expoOut.roll = applyExpo(state.stick.roll, 0.58);
-        state.expoOut.yaw = applyExpo(state.stick.yaw, 0.30);
+        state.expoOut.yaw = applyExpo(state.stick.yaw, 0.32);
 
-        // 3. PENDULUM ANGULAR DYNAMICS (TORQUE, ROTATIONAL INERTIA & DAMPING)
-        // Positive Z-rotation around local +Z (nose) banks LEFT, so right roll (D) is positive torqueRoll
-        const torquePitch = state.expoOut.pitch * profile.pitchTorque;
-        const torqueRoll = state.expoOut.roll * profile.rollTorque;
-        const torqueYaw = state.expoOut.yaw * profile.yawTorque;
-
-        state.angVel.x += (torquePitch / profile.inertia.x) * dt;
-        state.angVel.z += (torqueRoll / profile.inertia.z) * dt;
-        state.angVel.y += (torqueYaw / profile.inertia.y) * dt;
-
-        const angDamp = profile.angDampingBase + (sasEnabled ? profile.sasDampingBonus : 0);
-        state.angVel.multiplyScalar(Math.exp(-angDamp * dt));
-
-        // 4. ROTOR-DISC THRUST, TRANSLATIONAL LIFT & GROUND EFFECT
+        // 4. Local Helicopter Axes
         const localUp = new THREE.Vector3(0, 1, 0).applyQuaternion(state.quat);
         const localForward = new THREE.Vector3(0, 0, 1).applyQuaternion(state.quat);
-        const localRight = new THREE.Vector3(-1, 0, 0).applyQuaternion(state.quat);
+        const localRight = new THREE.Vector3(1, 0, 0).applyQuaternion(state.quat);
 
+        const terrainY = getTerrainHeight(state.pos.x, state.pos.z);
+        const agl = Math.max(0, state.pos.y - terrainY - 0.92);
         const horizSpeed = Math.hypot(state.vel.x, state.vel.z);
-        const groundYAtHeli = getTerrainHeight(state.pos.x, state.pos.z);
-        const agl = Math.max(0, state.pos.y - groundYAtHeli - 0.9);
 
-        let thrustTWR = 1.0;
+        // 5. Tilted Rotor-Disc Thrust Vector (No auto-compensation for bank/pitch)
+        let targetTWR = 1.0;
         if (state.collectiveSmoothed >= 0) {
-            thrustTWR = 1.0 + state.collectiveSmoothed * (profile.maxTWR - 1.0);
+            targetTWR = 1.0 + state.collectiveSmoothed * (prof.maxTWR - 1.0);
         } else {
-            thrustTWR = 1.0 + state.collectiveSmoothed * (1.0 - profile.minTWR);
+            targetTWR = 1.0 + state.collectiveSmoothed * (1.0 - prof.minTWR);
         }
 
-        const etlBoost = 1.0 + THREE.MathUtils.smoothstep(horizSpeed, 3.0, 22.0) * profile.etlStrength;
-        const geFactor = Math.max(0, 1.0 - agl / profile.groundEffectHeight);
-        const groundEffectBoost = 1.0 + geFactor * geFactor * profile.groundEffectStrength;
-        const payloadPenalty = state.hookedTree ? 0.985 : 1.0;
+        // Ground-Effect Cushion near terrain
+        if (agl < prof.groundEffectHeight && targetTWR > 0.2) {
+            const geFactor = 1.0 - (agl / prof.groundEffectHeight);
+            targetTWR *= (1.0 + geFactor * prof.groundEffectStrength);
+        }
 
-        const totalThrustAccel = GRAVITY * thrustTWR * etlBoost * groundEffectBoost * payloadPenalty;
-        const accel = new THREE.Vector3().copy(localUp).multiplyScalar(totalThrustAccel);
+        // Effective Translational Lift (ETL) & J-Hook Flare Inflow Climb
+        const forwardAirspeed = state.vel.dot(localForward);
+        const etlBoost = Math.min(1.0, horizSpeed / 16.0) * prof.etlStrength;
+        const flareInflow = Math.max(0, -localUp.dot(state.vel)) * 0.14;
+        const payloadMult = state.hookedTree ? 0.985 : 1.0;
+
+        const totalThrust = GRAVITY * prof.mass * (targetTWR + etlBoost + flareInflow) * payloadMult;
+        const accel = localUp.clone().multiplyScalar(totalThrust / prof.mass);
+
+        // Gravity
         accel.y -= GRAVITY;
 
-        // 5. BIDIRECTIONAL AUTO-HOVER ASSIST & AERODYNAMIC DRAG
-        const handsOffCyclic = (Math.abs(rawPitch) < 0.05 && Math.abs(rawRoll) < 0.05);
-        const handsOffCollective = (Math.abs(colInput) < 0.05);
-
-        if (autoHoverEnabled) {
-            if (handsOffCollective && localUp.y > 0.45 && !state.onGround) {
-                if (state.hoverHoldAltitude === null) {
-                    if (Math.abs(state.vel.y) < 3.5) {
-                        state.hoverHoldAltitude = state.pos.y;
-                    } else {
-                        accel.y -= state.vel.y * 5.8;
-                    }
-                } else {
-                    const altError = state.hoverHoldAltitude - state.pos.y;
-                    const altHoldAccel = THREE.MathUtils.clamp(
-                        altError * 8.5 - state.vel.y * 5.6,
-                        -14.0,
-                        14.0
-                    );
-                    accel.y += altHoldAccel;
-                }
-            }
-
-            // In Mobile Simple Mode, limit max bank/pitch angle and gently auto-level whenever stick is released
-            if (useMobileSimple && localUp.y > 0.35) {
-                const targetPitchSlope = rawPitch * 0.38;
-                const targetRollSlope = rawRoll * 0.42;
-                const levelPitchTorque = THREE.MathUtils.clamp((localForward.y + targetPitchSlope) * 7.5, -4.0, 4.0);
-                const levelRollTorque = THREE.MathUtils.clamp((-localRight.y - targetRollSlope) * 7.5, -4.0, 4.0);
-                state.angVel.x += levelPitchTorque * dt;
-                state.angVel.z += levelRollTorque * dt;
-                if (handsOffCyclic) {
-                    accel.x -= state.vel.x * 0.65;
-                    accel.z -= state.vel.z * 0.65;
-                }
-            } else if (handsOffCyclic && horizSpeed < 16.0 && localUp.y > 0.5) {
-                const levelPitchTorque = THREE.MathUtils.clamp(localForward.y * 5.5, -2.5, 2.5);
-                const levelRollTorque = THREE.MathUtils.clamp(-localRight.y * 5.5, -2.5, 2.5);
-                state.angVel.x += levelPitchTorque * dt;
-                state.angVel.z += levelRollTorque * dt;
-                accel.x -= state.vel.x * 0.42;
-                accel.z -= state.vel.z * 0.42;
-            }
+        // Bidirectional Auto-Hover Altitude Hold PD Controller
+        if (sasHoverActive && rawColDelta === 0 && state.hoverHoldAltitude !== null && !state.onGround) {
+            const altError = state.hoverHoldAltitude - state.pos.y;
+            const pdVertical = altError * 8.5 - state.vel.y * 5.6;
+            accel.y += THREE.MathUtils.clamp(pdVertical, -12.0, 12.0);
+        } else {
+            accel.y -= state.vel.y * prof.vertDrag;
         }
 
-        // J-Hook flare lift conversion when pitching nose up at speed
-        const forwardAirspeed = state.vel.dot(localForward);
-        if (forwardAirspeed > 4.0 && localForward.y > 0.05) {
-            accel.y += forwardAirspeed * localForward.y * 0.65;
-        }
+        // Low Horizontal Drag (Momentum Retention)
+        accel.x -= state.vel.x * prof.horizDrag;
+        accel.z -= state.vel.z * prof.horizDrag;
 
-        accel.x -= state.vel.x * profile.horizDrag;
-        accel.z -= state.vel.z * profile.horizDrag;
-        accel.y -= state.vel.y * profile.vertDrag;
-
-        // Gentle sling-load pull on airframe
+        // Gentle Sling-Load Airframe Tug
         if (state.hookedTree) {
-            const hookPos = getHookWorldPos();
             const winchPos = getWinchWorldPos();
-            const tug = new THREE.Vector3().subVectors(hookPos, winchPos);
-            accel.addScaledVector(tug, 0.035);
+            const firstNode = ropeNodes[1].pos;
+            const pullVec = new THREE.Vector3().subVectors(firstNode, winchPos);
+            accel.addScaledVector(pullVec, 0.35);
         }
 
-        // Integrate velocity, position & orientation
+        // 6. Angular Torque, Rotational Inertia & Damping
+        const sasActive = state.assistMode !== 'acro' || useMobileSimple;
+        const angDamping = prof.angDampingBase + (sasActive ? prof.sasDampingBonus : 0);
+
+        const torquePitch = (state.expoOut.pitch * prof.pitchTorque) / prof.inertia.x;
+        const torqueRoll = (state.expoOut.roll * prof.rollTorque) / prof.inertia.z;
+        const torqueYaw = (state.expoOut.yaw * prof.yawTorque) / prof.inertia.y;
+
+        state.angVel.x += (torquePitch - state.angVel.x * angDamping) * dt;
+        state.angVel.z += (torqueRoll - state.angVel.z * angDamping) * dt;
+        state.angVel.y += (torqueYaw - state.angVel.y * angDamping) * dt;
+
+        // Gentle Auto-Leveling in Auto-Hover when hands-off cyclic (or Mobile Simple Mode)
+        if (sasHoverActive && rawPitch === 0 && rawRoll === 0 && (horizSpeed < 8.0 || useMobileSimple)) {
+            const levelStrength = useMobileSimple ? 3.2 : 1.65;
+            const maxBankDeg = useMobileSimple ? 0.42 : 1.0;
+            const tiltAxis = new THREE.Vector3().crossVectors(localUp, new THREE.Vector3(0, 1, 0));
+            const tiltSin = tiltAxis.length();
+            if (tiltSin > 0.001) {
+                const invQuat = state.quat.clone().invert();
+                const localTilt = tiltAxis.normalize().applyQuaternion(invQuat);
+                state.angVel.x += localTilt.x * tiltSin * levelStrength * dt;
+                state.angVel.z += localTilt.z * tiltSin * levelStrength * dt;
+            }
+            if (useMobileSimple && localUp.y < Math.cos(maxBankDeg)) {
+                state.angVel.x *= 0.85;
+                state.angVel.z *= 0.85;
+            }
+        }
+
+        // Integrate Angular Velocity into Quaternion
+        const deltaEuler = new THREE.Euler(
+            state.angVel.x * dt,
+            state.angVel.y * dt,
+            state.angVel.z * dt,
+            'YXZ'
+        );
+        const deltaQuat = new THREE.Quaternion().setFromEuler(deltaEuler);
+        state.quat.multiply(deltaQuat).normalize();
+
+        // 7. Integrate Linear Velocity & Position
         state.vel.addScaledVector(accel, dt);
         state.pos.addScaledVector(state.vel, dt);
 
-        const deltaRot = new THREE.Quaternion().setFromEuler(
-            new THREE.Euler(state.angVel.x * dt, state.angVel.y * dt, state.angVel.z * dt, 'YXZ')
-        );
-        state.quat.multiply(deltaRot).normalize();
+        // World Boundary Soft Cushion
+        const maxBound = 310;
+        if (Math.abs(state.pos.x) > maxBound) {
+            state.pos.x = Math.sign(state.pos.x) * maxBound;
+            state.vel.x *= -0.3;
+        }
+        if (Math.abs(state.pos.z) > maxBound) {
+            state.pos.z = Math.sign(state.pos.z) * maxBound;
+            state.vel.z *= -0.3;
+        }
 
-        // 6. GROUND COLLISION & SKID TOUCHDOWN PHYSICS
-        const skidHeight = 0.92;
-        const minTerrainY = getTerrainHeight(state.pos.x, state.pos.z) + skidHeight;
-        if (state.pos.y <= minTerrainY) {
-            const impactSpeed = -state.vel.y;
-            state.pos.y = minTerrainY;
-
-            const lateralRightSpeed = state.vel.dot(localRight);
-            const lateralFwdSpeed = state.vel.dot(localForward);
-            if (Math.abs(lateralRightSpeed) > 1.8) {
-                state.angVel.z += lateralRightSpeed * 0.85 * dt;
-            }
-            if (Math.abs(lateralFwdSpeed) > 2.2) {
-                state.angVel.x -= lateralFwdSpeed * 0.65 * dt;
-            }
-
-            if (impactSpeed > 1.5) {
-                state.vel.y = impactSpeed * 0.12;
-            } else {
-                state.vel.y = Math.max(0, state.vel.y);
-            }
-
-            state.vel.x *= Math.exp(-5.5 * dt);
-            state.vel.z *= Math.exp(-5.5 * dt);
+        // 8. Ground & Landing Skid Touchdown Physics
+        const skidFloorY = getTerrainHeight(state.pos.x, state.pos.z) + 0.92;
+        if (state.pos.y <= skidFloorY) {
+            state.pos.y = skidFloorY;
             state.onGround = true;
 
-            if (state.collectiveTrim <= 0.02) {
-                state.angVel.multiplyScalar(Math.exp(-4.0 * dt));
-                const upright = new THREE.Quaternion().setFromAxisAngle(
-                    new THREE.Vector3(0, 1, 0),
-                    new THREE.Euler().setFromQuaternion(state.quat, 'YXZ').y
-                );
-                state.quat.slerp(upright, Math.min(1, dt * 3.5));
+            if (state.vel.y < 0) state.vel.y = 0;
+
+            // Skid friction & lateral drift tip torque
+            const lateralSpeed = state.vel.dot(localRight);
+            if (Math.abs(lateralSpeed) > 1.2) {
+                state.angVel.z += lateralSpeed * 0.45 * dt;
+            }
+            state.vel.x *= Math.max(0, 1 - 6.5 * dt);
+            state.vel.z *= Math.max(0, 1 - 6.5 * dt);
+
+            if (rawColDelta <= 0 && state.collectiveTrim <= 0.05) {
+                const uprightEuler = new THREE.Euler().setFromQuaternion(state.quat, 'YXZ');
+                uprightEuler.x = THREE.MathUtils.lerp(uprightEuler.x, 0, 6.0 * dt);
+                uprightEuler.z = THREE.MathUtils.lerp(uprightEuler.z, 0, 6.0 * dt);
+                state.quat.setFromEuler(uprightEuler);
+                state.angVel.x *= 0.7;
+                state.angVel.z *= 0.7;
             }
         } else {
             state.onGround = false;
         }
 
-        const maxRadius = 230;
-        const distFromCenter = Math.hypot(state.pos.x, state.pos.z);
-        if (distFromCenter > maxRadius) {
-            const pullBack = new THREE.Vector2(-state.pos.x, -state.pos.z).normalize();
-            state.vel.x += pullBack.x * 18 * dt;
-            state.vel.z += pullBack.y * 18 * dt;
-        }
+        // 9. Spin Main & Tail Rotors
+        const rotorSpeed = 24 + Math.abs(state.collectiveSmoothed) * 8;
+        if (mainRotorGroup) mainRotorGroup.rotation.y += rotorSpeed * dt;
+        if (tailRotorGroup) tailRotorGroup.rotation.x += rotorSpeed * 4.5 * dt;
 
-        // 7. ROPE VERLET STEP & SINGLE OBJECTIVE TREE HIGHLIGHT / SNAG
+        // 10. Step Verlet Sling-Load Rope & Update Audio
         stepRopePhysics(dt);
-
-        const winchPos = getWinchWorldPos();
-        const hookPos = getHookWorldPos();
-
-        const objTree = state.objectiveTree;
-        state.targetTree = null;
-
-        if (objTree && objTree.state === 'standing') {
-            const checkOrigin = state.ropeDeployed ? hookPos : winchPos;
-            const d = Math.hypot(checkOrigin.x - objTree.pos.x, checkOrigin.z - objTree.pos.z);
-            const maxHighlightDist = state.ropeDeployed ? TREE_SNAG_RADIUS + 2.0 : 9.5;
-            if (d < maxHighlightDist) {
-                state.targetTree = objTree;
-            }
-
-            const treeData = objTree.mesh.userData;
-            const isTargeted = Boolean(state.targetTree);
-            if (treeData && treeData.foliageMat) {
-                if (isTargeted) {
-                    treeData.foliageMat.color.setHex(0x22c55e);
-                    treeData.foliageMat.emissive.setHex(0x10b981);
-                    treeData.foliageMat.emissiveIntensity = 0.75 + Math.sin(state.elapsedTime * 9) * 0.25;
-                } else {
-                    treeData.foliageMat.color.setHex(0x16a34a);
-                    treeData.foliageMat.emissive.setHex(0x059669);
-                    treeData.foliageMat.emissiveIntensity = 0.45 + Math.sin(state.elapsedTime * 4) * 0.12;
-                }
-            }
-            if (treeData && treeData.ringMat) {
-                treeData.ringMat.color.setHex(isTargeted ? 0xfde047 : 0x34d399);
-                treeData.ringMat.opacity = isTargeted ? 1.0 : 0.75;
-            }
-            if (objectiveOuterRing) {
-                objectiveOuterRing.scale.setScalar(1.0 + Math.sin(state.elapsedTime * 5) * 0.08);
-            }
-        }
-
-        if (state.ropeDeployed && !state.hookedTree && objTree && objTree.state === 'standing') {
-            if (isHookInTreeSnagRange(hookPos, objTree.pos)) {
-                state.hookedTree = objTree;
-                objTree.state = 'hooked';
-                objectiveBeaconGroup.visible = false;
-                playChime('hook');
-                showStatus(
-                    'OBJECTIVE TREE HOOKED!',
-                    'Follow the amber compass arrow to the truck &amp; press SPACE!',
-                    'text-amber-300',
-                    2600
-                );
-            }
-        }
-
-        if (state.hookedTree) {
-            const tree = state.hookedTree;
-            tree.pos.copy(hookPos);
-            tree.pos.y -= 5.6;
-            tree.mesh.position.copy(tree.pos);
-
-            const cableVec = new THREE.Vector3().subVectors(winchPos, hookPos).normalize();
-            const treeQuat = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), cableVec);
-            tree.mesh.quaternion.slerp(treeQuat, Math.min(1, dt * 10));
-
-            const horizToTruck = Math.hypot(tree.pos.x - TRUCK_BED_CENTER.x, tree.pos.z - TRUCK_BED_CENTER.z);
-            const overTruck = horizToTruck < TRUCK_DROP_RADIUS;
-            truckDropRingMat.color.setHex(overTruck ? 0x10b981 : 0xfbbf24);
-            truckDropRingMat.opacity = overTruck ? 0.98 : 0.7;
-
-            if (overTruck) {
-                updateDynamicPrompt();
-            }
-        } else {
-            truckDropRingMat.color.setHex(0x38bdf8);
-            truckDropRingMat.opacity = 0.55;
-            if (!state.statusTimeout) {
-                updateDynamicPrompt();
-            }
-        }
-
-        // 8. VISUAL TRANSFORMS, ROTOR SPIN & TARGET RETICLE
-        heliGroup.position.copy(state.pos);
-        heliGroup.quaternion.copy(state.quat);
-
-        const rotorSpeed = (18 + Math.abs(state.collectiveSmoothed) * 14) * dt;
-        mainRotorGroup.rotation.y += rotorSpeed;
-        tailRotorGroup.rotation.x += rotorSpeed * 1.85;
-
-        const laserTop = state.ropeDeployed ? hookPos : winchPos;
-        const groundBelow = getTerrainHeight(laserTop.x, laserTop.z);
-        const dropHeight = Math.max(0.1, laserTop.y - groundBelow);
-
-        let indicatorHex = 0xfbbf24;
-        if (state.hookedTree) {
-            const overTruck = Math.hypot(state.hookedTree.pos.x - TRUCK_BED_CENTER.x, state.hookedTree.pos.z - TRUCK_BED_CENTER.z) < TRUCK_DROP_RADIUS;
-            indicatorHex = overTruck ? 0x10b981 : 0xf59e0b;
-        } else if (state.targetTree) {
-            indicatorHex = 0x10b981;
-        }
-
-        hookSphereMat.color.setHex(indicatorHex);
-        hookSphereMat.emissive.setHex(indicatorHex);
-        dropLaserMat.color.setHex(indicatorHex);
-        groundReticleMat.color.setHex(indicatorHex);
-
-        if (dropHeight < 34) {
-            dropLaser.visible = true;
-            groundReticle.visible = true;
-            dropLaser.scale.set(1, dropHeight, 1);
-            dropLaser.position.set(laserTop.x, groundBelow + dropHeight * 0.5, laserTop.z);
-            groundReticle.position.set(laserTop.x, groundBelow + 0.12, laserTop.z);
-            groundReticle.rotation.z += dt * 1.8;
-        } else {
-            dropLaser.visible = false;
-            groundReticle.visible = false;
-        }
-
-        const totalSpeed = state.vel.length();
-        updateAudio(totalSpeed, state.collectiveSmoothed);
-        updateHUD(agl, totalSpeed);
+        updateAudio(state.vel.length(), state.collectiveSmoothed);
     }
 
     // ============================================================================
-    // 9. CAMERA SYSTEM, HUD TELEMETRY & UI HELPERS
+    // 11. WORLD-LOCKED CAMERA & LIVE HUD TELEMETRY
     // ============================================================================
-    function updateCamera(dt) {
-        if (state.cameraMode === 'chase') {
-            const horizontalDist = Math.cos(state.camPitch) * state.camDist;
-            const verticalOffset = Math.sin(state.camPitch) * state.camDist;
-
-            const offset = new THREE.Vector3(
-                -Math.sin(state.camYaw) * horizontalDist,
-                verticalOffset + 1.8,
-                -Math.cos(state.camYaw) * horizontalDist
-            );
-            const desiredPos = state.pos.clone().add(offset);
-            const minCamY = getTerrainHeight(desiredPos.x, desiredPos.z) + 1.5;
-            if (desiredPos.y < minCamY) desiredPos.y = minCamY;
-
-            camera.position.lerp(desiredPos, Math.min(1, dt * 18));
-            const lookTarget = state.pos.clone().add(new THREE.Vector3(0, 0.5, 0));
-            camera.lookAt(lookTarget);
-        } else {
-            const eyeOffset = new THREE.Vector3(0, 0.25, 0.85).applyQuaternion(state.quat);
+    function updateCamera() {
+        if (state.cameraMode === 'cockpit') {
+            const eyeOffset = new THREE.Vector3(0.24, 0.22, 0.72).applyQuaternion(state.quat);
             camera.position.copy(state.pos).add(eyeOffset);
 
-            const headQuat = new THREE.Quaternion().setFromEuler(
-                new THREE.Euler(-state.camPitch * 0.85, state.camYaw, 0, 'YXZ')
+            const lookQuat = new THREE.Quaternion().setFromEuler(
+                new THREE.Euler(-state.camPitch + 0.15, state.camYaw, 0, 'YXZ')
             );
-            const cockpitQuat = state.quat.clone().multiply(headQuat);
-            const forward = new THREE.Vector3(0, 0, 1).applyQuaternion(cockpitQuat);
-            const up = new THREE.Vector3(0, 1, 0).applyQuaternion(cockpitQuat);
-            camera.up.copy(up);
-            camera.lookAt(camera.position.clone().add(forward));
-            return;
+            camera.quaternion.copy(state.quat).multiply(lookQuat);
+        } else {
+            // World-locked orbit camera: stays at user-aimed compass direction
+            const horizDist = Math.cos(state.camPitch) * state.camDist;
+            const vertDist = Math.sin(state.camPitch) * state.camDist;
+
+            const camX = state.pos.x - Math.sin(state.camYaw) * horizDist;
+            const camZ = state.pos.z - Math.cos(state.camYaw) * horizDist;
+            const rawCamY = state.pos.y + vertDist + 1.8;
+            const groundFloor = getTerrainHeight(camX, camZ) + 1.2;
+
+            camera.position.set(camX, Math.max(groundFloor, rawCamY), camZ);
+            camera.lookAt(state.pos.x, state.pos.y + 0.6, state.pos.z);
         }
-        camera.up.set(0, 1, 0);
+    }
+
+    function formatTime(sec) {
+        const m = Math.floor(sec / 60).toString().padStart(2, '0');
+        const s = Math.floor(sec % 60).toString().padStart(2, '0');
+        return `${m}:${s}`;
     }
 
     function updateCompassHUD() {
         const arrowEl = document.getElementById('compass-arrow');
+        const svgEl = arrowEl.querySelector('svg');
         const labelEl = document.getElementById('compass-target-label');
         const distEl = document.getElementById('compass-dist');
         const brgEl = document.getElementById('compass-brg');
-        const arrowSvg = arrowEl.querySelector('svg');
 
         let targetPos = null;
+        let isTruckTarget = false;
+
         if (state.hookedTree) {
             targetPos = TRUCK_BED_CENTER;
+            isTruckTarget = true;
             labelEl.textContent = 'DROP TRUCK';
             labelEl.className = 'text-[10px] uppercase tracking-wider text-amber-400 font-bold';
-            arrowSvg.classList.remove('text-emerald-400');
-            arrowSvg.classList.add('text-amber-400');
-        } else if (state.objectiveTree) {
-            targetPos = state.objectiveTree.pos;
+            svgEl.classList.remove('text-emerald-400');
+            svgEl.classList.add('text-amber-400');
+        } else if (state.objectiveTree && !state.objectiveTree.harvested) {
+            targetPos = state.objectiveTree.homePos;
             labelEl.textContent = `OBJ TREE #${state.treesDelivered + 1}`;
             labelEl.className = 'text-[10px] uppercase tracking-wider text-emerald-400 font-bold';
-            arrowSvg.classList.remove('text-amber-400');
-            arrowSvg.classList.add('text-emerald-400');
+            svgEl.classList.remove('text-amber-400');
+            svgEl.classList.add('text-emerald-400');
         } else {
+            distEl.textContent = '0';
+            brgEl.textContent = 'DONE';
             return;
         }
 
@@ -2293,271 +2297,131 @@
         const dist = Math.round(Math.hypot(dx, dz));
         distEl.textContent = dist;
 
-        const worldBearingRad = Math.atan2(dx, dz);
-        const worldDeg = ((THREE.MathUtils.radToDeg(worldBearingRad) % 360) + 360) % 360;
-        brgEl.textContent = `BRG ${String(Math.round(worldDeg)).padStart(3, '0')}°`;
+        // World bearing (0 deg = North / -Z, 90 deg = East / +X)
+        const worldAngleRad = Math.atan2(dx, -dz);
+        const worldDeg = ((Math.round((worldAngleRad * 180) / Math.PI) % 360) + 360) % 360;
+        brgEl.textContent = `${isTruckTarget ? 'TRK' : 'BRG'} ${worldDeg.toString().padStart(3, '0')}°`;
 
-        const heliEuler = new THREE.Euler().setFromQuaternion(state.quat, 'YXZ');
-        const heliHeadingRad = heliEuler.y;
-
-        // Relative angle so UP on the compass dial points toward the objective relative to nose heading
-        const relAngleDeg = THREE.MathUtils.radToDeg(worldBearingRad - heliHeadingRad);
+        // Arrow rotates relative to camera view direction so pointing up = straight ahead on screen
+        const camForward = new THREE.Vector3();
+        camera.getWorldDirection(camForward);
+        const camAngleRad = Math.atan2(camForward.x, -camForward.z);
+        const relAngleDeg = ((worldAngleRad - camAngleRad) * 180) / Math.PI;
         arrowEl.style.transform = `rotate(${relAngleDeg.toFixed(1)}deg)`;
     }
 
-    function startGame() {
-        initAudio();
-        if (audio.ctx && audio.ctx.state === 'suspended') {
-            audio.ctx.resume();
-        }
-        document.getElementById('start-modal').classList.add('hidden');
-        state.playing = true;
-        resetRopeToWinch();
-        updateDynamicPrompt();
-    }
+    function updateHUD(timeSec) {
+        const terrainY = getTerrainHeight(state.pos.x, state.pos.z);
+        const agl = Math.max(0, state.pos.y - terrainY - 0.92);
+        const speedKts = state.vel.length() * 1.94384;
 
-    function resetGame() {
-        worldSeed = Math.floor(Math.random() * 100000);
-        regenerateTerrain();
-        spawnNursery();
-
-        while (truckGroup.children.length > 0) {
-            truckGroup.remove(truckGroup.children[0]);
-        }
-        buildLoggingTruck();
-
-        state.won = false;
-        state.score = 0;
-        state.treesDelivered = 0;
-        state.elapsedTime = 0;
-        state.hookedTree = null;
-        state.targetTree = null;
-        state.ropeDeployed = false;
-        document.getElementById('victory-modal').classList.add('hidden');
-        resetHelicopter();
-        state.playing = true;
-        updateDynamicPrompt();
-    }
-
-    function resetHelicopter() {
-        state.pos.set(0, 2.2, 26);
-        state.vel.set(0, 0, 0);
-        state.quat.identity();
-        state.angVel.set(0, 0, 0);
-        state.collectiveTrim = 0.0;
-        state.collectiveSmoothed = 0.0;
-        state.hoverHoldAltitude = null;
-        state.stick.pitch = 0;
-        state.stick.roll = 0;
-        state.stick.yaw = 0;
-        state.ropeDeployed = false;
-        resetRopeToWinch();
-        resetCameraOrbit();
-        showStatus('R22 Ready on Helipad', 'Follow the green compass arrow to your objective tree', 'text-emerald-300', 2200);
-    }
-
-    function snapHoverTrim() {
-        state.collectiveTrim = 0.0;
-        state.hoverHoldAltitude = state.pos.y;
-        showStatus('Altitude Hold Engaged', 'Hands-off collective locks your current height', 'text-sky-300', 1600);
-    }
-
-    function cycleProfile() {
-        state.profileKey = state.profileKey === 'utility' ? 'scout' : 'utility';
-        const profile = AIRCRAFT_PROFILES[state.profileKey];
-        document.getElementById('profile-label').textContent = profile.name;
-        showStatus(
-            `Aircraft Profile: ${profile.name}`,
-            state.profileKey === 'scout'
-                ? 'Lighter frame, crisper cyclic authority & agile climb'
-                : 'Balanced mass, smooth inertia & steady heavy-lift feel',
-            'text-amber-300',
-            2200
-        );
-    }
-
-    function cycleAssistMode() {
-        const order = ['sas_hover', 'sas_only', 'acro'];
-        const nextIdx = (order.indexOf(state.assistMode) + 1) % order.length;
-        state.assistMode = order[nextIdx];
-        state.hoverHoldAltitude = null;
-
-        const labels = {
-            sas_hover: 'SAS + HVR',
-            sas_only: 'SAS ONLY',
-            acro: 'DIRECT ACRO'
-        };
-        const descs = {
-            sas_hover: 'Stability damping + bidirectional hands-off altitude lock',
-            sas_only: 'Angular rate damping active; manual persistent collective',
-            acro: 'Raw unassisted helicopter torque & inertia'
-        };
-        document.getElementById('assist-label').textContent = labels[state.assistMode];
-        showStatus(`Flight Assist: ${labels[state.assistMode]}`, descs[state.assistMode], 'text-emerald-300', 2200);
-    }
-
-    function toggleCamera() {
-        state.cameraMode = state.cameraMode === 'chase' ? 'cockpit' : 'chase';
-        document.getElementById('cam-label').textContent = state.cameraMode === 'chase' ? 'CHASE' : 'COCKPIT';
-    }
-
-    function showStatus(title, sub, colorClass = 'text-emerald-300', durationMs = 0) {
-        const titleEl = document.getElementById('status-title');
-        const subEl = document.getElementById('status-sub');
-        titleEl.className = `hud-font text-sm sm:text-base font-bold tracking-wide uppercase ${colorClass}`;
-        titleEl.textContent = title;
-        subEl.innerHTML = sub;
-
-        if (state.statusTimeout) {
-            clearTimeout(state.statusTimeout);
-            state.statusTimeout = null;
-        }
-        if (durationMs > 0) {
-            state.statusTimeout = setTimeout(() => {
-                state.statusTimeout = null;
-                updateDynamicPrompt();
-            }, durationMs);
-        }
-    }
-
-    function updateDynamicPrompt() {
-        if (state.hookedTree) {
-            const overTruck = Math.hypot(state.hookedTree.pos.x - TRUCK_BED_CENTER.x, state.hookedTree.pos.z - TRUCK_BED_CENTER.z) < TRUCK_DROP_RADIUS;
-            if (overTruck) {
-                showStatus(
-                    'OVER TRUCK BED — PRESS SPACE!',
-                    'Release the grapple now to load the Christmas tree onto the flatbed!',
-                    'text-emerald-300'
-                );
-            } else {
-                showStatus(
-                    'Carrying Objective Tree to Truck',
-                    'Follow the amber compass arrow to the flatbed &amp; press SPACE',
-                    'text-amber-300'
-                );
-            }
-        } else if (state.targetTree) {
-            if (state.ropeDeployed) {
-                showStatus(
-                    'Objective Tree Highlighted — Lower Hook!',
-                    'Bring the grapple hook close to the glowing tree to snag it!',
-                    'text-emerald-300'
-                );
-            } else {
-                showStatus(
-                    'Over Objective Tree — Press SPACE!',
-                    'Drop the winch cable to grab this Christmas tree!',
-                    'text-emerald-300'
-                );
-            }
-        } else if (state.ropeDeployed) {
-            showStatus(
-                'Winch Line Deployed',
-                'Follow the green compass arrow to the glowing objective tree',
-                'text-amber-300'
-            );
-        } else {
-            showStatus(
-                'Follow Compass to Objective Tree',
-                'Press <span class="text-white font-semibold">SPACE</span> to drop grapple • Swing tree into truck &amp; press <span class="text-white font-semibold">SPACE</span>',
-                'text-emerald-300'
-            );
-        }
-    }
-
-    function formatTime(sec) {
-        const m = Math.floor(sec / 60);
-        const s = Math.floor(sec % 60);
-        return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
-    }
-
-    function updateHUD(agl, speed) {
-        document.getElementById('trees-count').textContent = state.treesDelivered;
-        document.getElementById('score-val').textContent = state.score.toLocaleString();
+        document.getElementById('alt-val').textContent = agl.toFixed(1);
+        document.getElementById('spd-val').textContent = Math.round(speedKts);
+        document.getElementById('vs-val').textContent = (state.vel.y >= 0 ? '+' : '') + state.vel.y.toFixed(1);
         document.getElementById('timer-val').textContent = formatTime(state.elapsedTime);
 
-        document.getElementById('alt-val').textContent = Math.round(agl);
-        document.getElementById('spd-val').textContent = Math.round(speed * 1.94384);
-        const vsEl = document.getElementById('vs-val');
-        vsEl.textContent = (state.vel.y >= 0 ? '+' : '') + state.vel.y.toFixed(1);
-        vsEl.className = `hud-font text-base font-bold ${state.vel.y >= -0.3 ? 'text-emerald-300' : 'text-rose-400'}`;
+        // Collective Lever & Altitude Hold Readout
+        const col = state.collectiveSmoothed;
+        const pct = Math.round(col * 100);
+        document.getElementById('col-needle').style.bottom = `${50 + col * 48}%`;
+        if (col >= 0) {
+            document.getElementById('col-bar-pos').style.height = `${col * 50}%`;
+            document.getElementById('col-bar-neg').style.height = '0%';
+        } else {
+            document.getElementById('col-bar-pos').style.height = '0%';
+            document.getElementById('col-bar-neg').style.height = `${Math.abs(col) * 50}%`;
+        }
 
+        const colValEl = document.getElementById('col-val');
+        if (state.hoverHoldAltitude !== null && Math.abs(col) < 0.05 && !state.onGround) {
+            colValEl.textContent = 'ALT HLD';
+            colValEl.className = 'hud-font text-[9px] font-bold text-sky-300 mt-1';
+        } else if (Math.abs(pct) < 2) {
+            colValEl.textContent = 'HVR';
+            colValEl.className = 'hud-font text-[10px] font-bold text-slate-200 mt-1';
+        } else {
+            colValEl.textContent = `${pct > 0 ? '+' : ''}${pct}%`;
+            colValEl.className = 'hud-font text-[10px] font-bold text-amber-300 mt-1';
+        }
+
+        // Winch Line Status
         const cargoEl = document.getElementById('cargo-val');
         if (state.hookedTree) {
-            cargoEl.textContent = 'TREE HOOKED';
-            cargoEl.className = 'hud-font text-sm font-bold text-amber-400';
+            cargoEl.textContent = 'TREE LOADED';
+            cargoEl.className = 'hud-font text-xs font-bold text-amber-400';
         } else if (state.ropeDeployed) {
-            cargoEl.textContent = 'LINE OUT';
-            cargoEl.className = 'hud-font text-sm font-bold text-emerald-400';
+            cargoEl.textContent = 'DEPLOYED';
+            cargoEl.className = 'hud-font text-xs font-bold text-sky-400';
         } else {
             cargoEl.textContent = 'STOWED';
-            cargoEl.className = 'hud-font text-sm font-bold text-slate-400';
+            cargoEl.className = 'hud-font text-xs font-bold text-slate-400';
         }
 
-        const c = state.collectiveTrim;
-        const posBar = document.getElementById('col-bar-pos');
-        const negBar = document.getElementById('col-bar-neg');
-        const needle = document.getElementById('col-needle');
-        const colValEl = document.getElementById('col-val');
+        // Cyclic Expo Dot
+        const dotX = state.expoOut.roll * 20;
+        const dotY = -state.expoOut.pitch * 20;
+        document.getElementById('stick-dot').style.transform = `translate(${dotX}px, ${dotY}px)`;
 
-        needle.style.bottom = `${(c + 1) * 50}%`;
-        if (c >= 0) {
-            posBar.style.height = `${c * 50}%`;
-            negBar.style.height = '0%';
-        } else {
-            posBar.style.height = '0%';
-            negBar.style.height = `${Math.abs(c) * 50}%`;
-        }
-
-        if (state.hoverHoldAltitude !== null && state.assistMode === 'sas_hover') {
-            colValEl.textContent = 'ALT HLD';
-            colValEl.className = 'hud-font text-[9px] font-bold text-emerald-400 mt-1';
-        } else if (Math.abs(c) < 0.02) {
-            colValEl.textContent = 'HVR';
-            colValEl.className = 'hud-font text-[10px] font-bold text-sky-300 mt-1';
-        } else {
-            colValEl.textContent = `${c > 0 ? '+' : ''}${Math.round(c * 100)}%`;
-            colValEl.className = `hud-font text-[10px] font-bold ${c > 0 ? 'text-amber-300' : 'text-rose-400'} mt-1`;
-        }
-
-        const stickDot = document.getElementById('stick-dot');
-        stickDot.style.transform = `translate(${state.expoOut.roll * 20}px, ${state.expoOut.pitch * 20}px)`;
-
+        // Artificial Horizon
         const euler = new THREE.Euler().setFromQuaternion(state.quat, 'YXZ');
         const rollDeg = THREE.MathUtils.radToDeg(euler.z);
-        const pitchPx = THREE.MathUtils.clamp(THREE.MathUtils.radToDeg(euler.x) * 0.75, -34, 34);
+        const pitchPx = THREE.MathUtils.clamp(THREE.MathUtils.radToDeg(euler.x) * 0.65, -26, 26);
         document.getElementById('horizon-disc').style.transform = `rotate(${rollDeg}deg) translateY(${pitchPx}px)`;
+
+        // Pulse Objective Tree Beacon
+        if (objectiveRingMesh && objectiveRingMesh.visible) {
+            const pulse = 1 + Math.sin(timeSec * 4.5) * 0.1;
+            objectiveRingMesh.scale.set(pulse, pulse, 1);
+        }
+        if (state.objectiveTree && state.objectiveTree.mesh && state.objectiveTree.mesh.userData) {
+            const fMat = state.objectiveTree.mesh.userData.foliageMat;
+            if (fMat) {
+                fMat.emissiveIntensity = state.targetTree === state.objectiveTree
+                    ? 0.45 + Math.sin(timeSec * 8) * 0.2
+                    : 0.16;
+            }
+        }
 
         updateCompassHUD();
     }
 
     // ============================================================================
-    // 10. RESIZE HANDLER & MAIN ANIMATION LOOP
+    // 12. MAIN ANIMATION LOOP & RESIZE HANDLER
     // ============================================================================
+    let lastFrameTime = performance.now();
+
+    function animate(now) {
+        requestAnimationFrame(animate);
+        const dt = Math.min(0.05, (now - lastFrameTime) / 1000);
+        lastFrameTime = now;
+
+        try {
+            if (state.playing && !isOptionsOpen()) {
+                state.elapsedTime += dt;
+                stepPhysics(dt);
+            } else {
+                if (mainRotorGroup) mainRotorGroup.rotation.y += 6.0 * dt;
+                if (tailRotorGroup) tailRotorGroup.rotation.x += 24.0 * dt;
+            }
+            updateCamera();
+            updateHUD(now * 0.001);
+        } catch (err) {
+            console.error('Flight loop error:', err);
+        }
+
+        renderer.render(scene, camera);
+    }
+
     window.addEventListener('resize', () => {
         camera.aspect = window.innerWidth / window.innerHeight;
         camera.updateProjectionMatrix();
         renderer.setSize(window.innerWidth, window.innerHeight);
+        syncMobileControlsVisibility();
     });
 
-    let lastTime = performance.now();
-    function animate(now) {
-        requestAnimationFrame(animate);
-        const dt = Math.min((now - lastTime) / 1000, 0.05);
-        lastTime = now;
-
-        if (state.playing && !isOptionsOpen()) {
-            state.elapsedTime += dt;
-            stepPhysics(dt);
-        }
-
-        updateCamera(dt);
-        renderer.render(scene, camera);
-    }
-
     window.onload = function () {
-        lastTime = performance.now();
-        animate(lastTime);
+        lastFrameTime = performance.now();
+        animate(lastFrameTime);
     };
 </script>
 </body>
