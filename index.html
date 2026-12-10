@@ -1328,8 +1328,21 @@ kbd {
   box-shadow: 0 0 12px rgba(245, 158, 11, 0.45);
 }
 
-.replay-slow-pill.hidden {
+.replay-slow-pill.hidden,
+.replay-paused-pill.hidden {
   display: none;
+}
+
+.replay-paused-pill {
+  background: rgba(56, 189, 248, 0.22);
+  border: 1px solid #38bdf8;
+  color: #bae6fd;
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  padding: 2px 8px;
+  border-radius: 999px;
+  box-shadow: 0 0 10px rgba(56, 189, 248, 0.4);
 }
 
 .replay-top-actions {
@@ -1411,11 +1424,39 @@ kbd {
   text-align: center;
 }
 
+.btn-replay-playpause {
+  pointer-events: auto;
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  background: rgba(15, 23, 42, 0.9);
+  color: #e0f2fe;
+  border-radius: 8px;
+  padding: 5px 10px;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.12s ease, border-color 0.12s ease;
+}
+
+.btn-replay-playpause:hover {
+  background: rgba(14, 116, 144, 0.78);
+  border-color: #38bdf8;
+}
+
+.btn-replay-playpause.paused {
+  border-color: rgba(74, 222, 128, 0.65);
+  color: #bbf7d0;
+  background: rgba(20, 83, 45, 0.78);
+}
+
 .replay-track {
+  pointer-events: auto;
+  cursor: pointer;
   flex: 1;
-  height: 7px;
+  height: 9px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.14);
   overflow: hidden;
 }
 
@@ -1652,6 +1693,7 @@ kbd {
         <span class="replay-sep"></span>
         <span id="replay-cam-name" class="replay-cam-name">FUEL TECH POV</span>
         <span id="replay-slow-pill" class="replay-slow-pill hidden">0.5× SLOW-MO</span>
+        <span id="replay-paused-pill" class="replay-paused-pill hidden">PAUSED</span>
       </div>
       <div class="replay-top-actions">
         <button id="btn-replay-toggle-keys" class="btn-exit-replay">Hide Keys [K]</button>
@@ -1662,8 +1704,9 @@ kbd {
 
     <div class="replay-bottom-bar">
       <div class="replay-timeline-row">
+        <button id="btn-replay-playpause" class="btn-replay-playpause" title="Pause / Play Replay">&#9208; Pause</button>
         <span id="replay-time-cur" class="replay-time">0.0s</span>
-        <div class="replay-track">
+        <div id="replay-track" class="replay-track" title="Click or drag to scrub timeline">
           <div id="replay-progress-fill" class="replay-fill" style="width: 0%"></div>
         </div>
         <span id="replay-time-dur" class="replay-time">12.0s</span>
@@ -1671,6 +1714,7 @@ kbd {
       <div class="replay-hints">
         <span><kbd>&larr;</kbd><kbd>&rarr;</kbd> Swap Camera</span>
         <span id="replay-tripod-hint" class="hidden"><kbd>&uarr;</kbd> Move Tripod (12m)</span>
+        <span id="replay-drone-hint" class="hidden"><kbd>WASD</kbd> Fly · <kbd>Shift/Ctrl</kbd> Up/Down · <kbd>Drag</kbd> Look · <kbd>F</kbd> Aim</span>
         <span><kbd>Space</kbd> 0.5× Slow-Mo</span>
         <span><kbd>K</kbd> Keys</span>
         <span><kbd>H</kbd> Hide HUD</span>
@@ -7338,47 +7382,242 @@ kbd {
     return tex;
   }
 
-  function createR22ConsoleTexture() {
+  function createGlareShieldLcdTexture() {
     const c = document.createElement('canvas');
-    c.width = 128;
-    c.height = 256;
+    c.width = 512;
+    c.height = 96;
     const ctx = c.getContext('2d');
-    ctx.fillStyle = '#0f172a';
-    ctx.fillRect(0, 0, 128, 256);
 
-    // Classic vertical R22 7-hole center instrument stack
-    const gauges = [
-      [38, 36, 20, '#38bdf8'],
-      [90, 36, 20, '#4ade80'],
-      [38, 86, 20, '#fbbf24'],
-      [90, 86, 20, '#4ade80'],
-      [38, 136, 18, '#f97316'],
-      [90, 136, 18, '#38bdf8'],
-      [64, 184, 16, '#ef4444']
-    ];
-    gauges.forEach(([x, y, r, col]) => {
-      ctx.fillStyle = '#020617';
+    // Brushed slate-grey anodized aluminum glare shield face
+    const grad = ctx.createLinearGradient(0, 0, 0, 96);
+    grad.addColorStop(0, '#5a6672');
+    grad.addColorStop(0.5, '#47525e');
+    grad.addColorStop(1, '#333c46');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 512, 96);
+
+    // Subtle panel bevel lines & rivets
+    ctx.strokeStyle = 'rgba(255,255,255,0.16)';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(4, 4, 504, 88);
+
+    // Left & Right recessed green-amber digital strip displays
+    const drawStrip = (x, lbl, val) => {
+      ctx.fillStyle = '#0b1016';
+      ctx.fillRect(x, 28, 168, 42);
+      ctx.strokeStyle = '#1e293b';
+      ctx.lineWidth = 3;
+      ctx.strokeRect(x, 28, 168, 42);
+      ctx.fillStyle = '#6ee7b7';
+      ctx.font = 'bold 16px monospace';
+      ctx.fillText(lbl, x + 10, 55);
+      ctx.fillStyle = '#a7f3d0';
+      ctx.font = 'bold 24px monospace';
+      ctx.fillText(val, x + 64, 57);
+    };
+    drawStrip(34, 'RPM', '104.2');
+    drawStrip(310, 'TRQ', '084.5');
+
+    // Center serial plate (like "25377" in reference)
+    ctx.fillStyle = '#1e252e';
+    ctx.fillRect(226, 22, 60, 26);
+    ctx.fillStyle = '#e2e8f0';
+    ctx.font = 'bold 14px monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText('R22-G', 256, 40);
+    ctx.textAlign = 'left';
+
+    // Indicator LEDs & mounting screws
+    [22, 212, 298, 488].forEach((sx) => {
+      ctx.fillStyle = '#1e293b';
       ctx.beginPath();
-      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.arc(sx, 48, 6, 0, Math.PI * 2);
       ctx.fill();
-      ctx.strokeStyle = col;
-      ctx.lineWidth = 2;
-      ctx.stroke();
-
+      ctx.fillStyle = '#94a3b8';
       ctx.beginPath();
-      ctx.moveTo(x, y);
-      ctx.lineTo(x + r * 0.55, y - r * 0.45);
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 1.8;
-      ctx.stroke();
+      ctx.arc(sx, 48, 3.2, 0, Math.PI * 2);
+      ctx.fill();
     });
 
-    // Lower radio stack
-    ctx.fillStyle = '#1e293b';
-    ctx.fillRect(18, 212, 92, 30);
-    ctx.fillStyle = '#ef4444';
-    ctx.font = 'bold 12px monospace';
-    ctx.fillText('122.80', 38, 232);
+    const tex = new THREE.CanvasTexture(c);
+    tex.encoding = THREE.sRGBEncoding;
+    return tex;
+  }
+
+  function createMidSubPanelTexture() {
+    const c = document.createElement('canvas');
+    c.width = 512;
+    c.height = 220;
+    const ctx = c.getContext('2d');
+
+    ctx.fillStyle = '#141920';
+    ctx.fillRect(0, 0, 512, 220);
+    ctx.strokeStyle = '#334155';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(4, 4, 504, 212);
+
+    // Left: Circular green standby radar / bearing scope
+    const rx = 74;
+    const ry = 66;
+    ctx.fillStyle = '#041a12';
+    ctx.beginPath();
+    ctx.arc(rx, ry, 44, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#22c55e';
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+    [16, 30].forEach((rr) => {
+      ctx.strokeStyle = 'rgba(74, 222, 128, 0.45)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.arc(rx, ry, rr, 0, Math.PI * 2);
+      ctx.stroke();
+    });
+    ctx.beginPath();
+    ctx.moveTo(rx - 42, ry);
+    ctx.lineTo(rx + 42, ry);
+    ctx.moveTo(rx, ry - 42);
+    ctx.lineTo(rx, ry + 42);
+    ctx.stroke();
+    ctx.strokeStyle = '#86efac';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(rx, ry);
+    ctx.lineTo(rx + 26, ry - 24);
+    ctx.stroke();
+
+    // Center: Glowing cyan 4-bar vertical digital engine/torque status screen
+    ctx.fillStyle = '#04121c';
+    ctx.fillRect(156, 22, 200, 146);
+    ctx.strokeStyle = '#0ea5e9';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(156, 22, 200, 146);
+    const barLabels = ['NG', 'TRQ', 'ITT', 'OIL'];
+    const barVals = [0.78, 0.64, 0.72, 0.85];
+    barLabels.forEach((lbl, idx) => {
+      const bx = 178 + idx * 44;
+      ctx.fillStyle = 'rgba(56, 189, 248, 0.16)';
+      ctx.fillRect(bx, 38, 22, 92);
+      const fh = Math.round(barVals[idx] * 90);
+      const bGrad = ctx.createLinearGradient(0, 130 - fh, 0, 130);
+      bGrad.addColorStop(0, '#38bdf8');
+      bGrad.addColorStop(1, '#0284c7');
+      ctx.fillStyle = bGrad;
+      ctx.fillRect(bx + 2, 130 - fh, 18, fh);
+      ctx.fillStyle = '#7dd3fc';
+      ctx.font = 'bold 13px monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(lbl, bx + 11, 154);
+    });
+    ctx.textAlign = 'left';
+
+    // Lower-left & right chrome toggle switch & rotary knob banks
+    const drawSwitchBank = (startX, startY, cols, rows) => {
+      for (let r = 0; r < rows; r++) {
+        for (let col = 0; col < cols; col++) {
+          const sx = startX + col * 36;
+          const sy = startY + r * 36;
+          ctx.fillStyle = '#334155';
+          ctx.beginPath();
+          ctx.arc(sx, sy, 10, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#e2e8f0';
+          ctx.beginPath();
+          ctx.arc(sx, sy, 5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = (r + col) % 3 === 0 ? '#4ade80' : '#94a3b8';
+          ctx.fillRect(sx - 2, sy - 14, 4, 5);
+        }
+      }
+    };
+    drawSwitchBank(42, 136, 3, 2);
+    drawSwitchBank(388, 52, 3, 4);
+
+    // Bottom annunciator strip
+    ['ENG', 'HYD', 'GEN', 'NAV', 'SAS', 'BATT'].forEach((tag, i) => {
+      const ax = 160 + i * 32;
+      ctx.fillStyle = i < 4 ? '#064e3b' : '#1e293b';
+      ctx.fillRect(ax, 178, 28, 22);
+      ctx.strokeStyle = i < 4 ? '#10b981' : '#475569';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(ax, 178, 28, 22);
+      ctx.fillStyle = i < 4 ? '#6ee7b7' : '#94a3b8';
+      ctx.font = 'bold 9px monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(tag, ax + 14, 193);
+    });
+    ctx.textAlign = 'left';
+
+    const tex = new THREE.CanvasTexture(c);
+    tex.encoding = THREE.sRGBEncoding;
+    return tex;
+  }
+
+  function createCduKeypadTexture() {
+    const c = document.createElement('canvas');
+    c.width = 512;
+    c.height = 384;
+    const ctx = c.getContext('2d');
+
+    ctx.fillStyle = '#181e28';
+    ctx.fillRect(0, 0, 512, 384);
+
+    // Dual side-by-side FMS / CDU units
+    [12, 264].forEach((ox, unitIdx) => {
+      ctx.fillStyle = '#1f2733';
+      ctx.fillRect(ox, 10, 236, 364);
+      ctx.strokeStyle = '#334155';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(ox, 10, 236, 364);
+
+      // Recessed CDU mini-screen with crisp green/amber telemetry
+      ctx.fillStyle = '#030712';
+      ctx.fillRect(ox + 26, 22, 184, 132);
+      ctx.strokeStyle = '#475569';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(ox + 26, 22, 184, 132);
+
+      const lines =
+        unitIdx === 0
+          ? ['ACT RTE 1/2', 'ORCH-01  042°', 'TRK-BED  218°', 'FUEL-PD  192°', 'GS  045KT', 'ETA 00:42']
+          : ['COM1 122.800', 'COM2 118.450', 'NAV1 114.20', 'XPDR 1200 ALT', 'HOOK  ARMED', 'SAS   ACTIVE'];
+      ctx.font = 'bold 13px monospace';
+      lines.forEach((ln, li) => {
+        ctx.fillStyle = li === 0 ? '#38bdf8' : li === 4 ? '#fbbf24' : '#4ade80';
+        ctx.fillText(ln, ox + 36, 44 + li * 19);
+      });
+
+      // Line-select keys flanking each CDU screen
+      for (let i = 0; i < 5; i++) {
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(ox + 6, 32 + i * 24, 14, 14);
+        ctx.fillRect(ox + 216, 32 + i * 24, 14, 14);
+        ctx.fillStyle = '#94a3b8';
+        ctx.fillRect(ox + 9, 37 + i * 24, 8, 3);
+        ctx.fillRect(ox + 219, 37 + i * 24, 8, 3);
+      }
+
+      // Tactile backlit keypad grid below screen
+      const rows = 6;
+      const cols = 7;
+      for (let r = 0; r < rows; r++) {
+        for (let col = 0; col < cols; col++) {
+          const kx = ox + 14 + col * 30;
+          const ky = 172 + r * 30;
+          ctx.fillStyle = '#0b111c';
+          ctx.fillRect(kx, ky, 24, 22);
+          ctx.strokeStyle = '#475569';
+          ctx.lineWidth = 1;
+          ctx.strokeRect(kx, ky, 24, 22);
+          ctx.fillStyle = '#cbd5e1';
+          ctx.font = 'bold 10px monospace';
+          ctx.textAlign = 'center';
+          const ch = String.fromCharCode(65 + ((r * cols + col) % 26));
+          ctx.fillText(ch, kx + 12, ky + 15);
+        }
+      }
+      ctx.textAlign = 'left';
+    });
 
     const tex = new THREE.CanvasTexture(c);
     tex.encoding = THREE.sRGBEncoding;
@@ -7502,22 +7741,21 @@ kbd {
         metalness: 0.18
       });
       const glassMat = new THREE.MeshPhysicalMaterial({
-        color: 0x102a43,
-        roughness: 0.04,
-        metalness: 0.08,
+        color: 0x3b6e8c,
+        roughness: 0.03,
+        metalness: 0.05,
         clearcoat: 1.0,
-        clearcoatRoughness: 0.03,
+        clearcoatRoughness: 0.02,
         transparent: true,
-        opacity: 0.42,
-        envMapIntensity: 1.85
+        opacity: 0.18,
+        envMapIntensity: 1.2
       });
 
-      // 1. LOWER EGG/TUB CABIN BELLY (44 in = 1.12 m wide, rounded chin nose)
-      // Built from an asymmetric sculpted profile matching side view & cross-sections A/B/C
+      // 1. LOWER EGG/TUB CABIN BELLY (widened panoramic bubble cabin + rounded chin nose)
       const lowerTubGeo = new THREE.SphereGeometry(0.56, 26, 18, 0, Math.PI * 2, Math.PI * 0.42, Math.PI * 0.58);
       const lowerTub = new THREE.Mesh(lowerTubGeo, paintWhite);
-      lowerTub.scale.set(1.0, 0.96, 2.38);
-      lowerTub.position.set(0, -0.14, 0.34);
+      lowerTub.scale.set(1.22, 0.96, 2.42);
+      lowerTub.position.set(0, -0.15, 0.36);
       lowerTub.castShadow = true;
       lowerTub.receiveShadow = true;
       this.bodyTiltGroup.add(lowerTub);
@@ -7527,25 +7765,25 @@ kbd {
         new THREE.SphereGeometry(0.53, 24, 16, 0, Math.PI * 2, Math.PI * 0.46, Math.PI * 0.54),
         paintWhite
       );
-      noseChin.scale.set(0.96, 0.86, 1.38);
-      noseChin.position.set(0, -0.18, 0.94);
+      noseChin.scale.set(1.18, 0.84, 1.42);
+      noseChin.position.set(0, -0.2, 0.96);
       noseChin.castShadow = true;
       this.bodyTiltGroup.add(noseChin);
 
       // Crimson accent belly stripe wrapping along the lower fuselage sides
       [-1, 1].forEach((side) => {
         const accent = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.11, 1.95), paintRed);
-        accent.position.set(side * 0.545, -0.34, 0.42);
+        accent.position.set(side * 0.665, -0.34, 0.42);
         this.bodyTiltGroup.add(accent);
       });
 
-      // Upper cabin roof dome (height 69 in -> top at y = +0.53)
+      // Upper cabin roof dome (widened & slightly lifted for high panoramic visibility)
       const roofDome = new THREE.Mesh(
-        new THREE.SphereGeometry(0.54, 24, 14, 0, Math.PI * 2, 0, Math.PI * 0.44),
+        new THREE.SphereGeometry(0.54, 24, 14, 0, Math.PI * 2, 0, Math.PI * 0.42),
         paintWhite
       );
-      roofDome.scale.set(0.98, 0.56, 1.55);
-      roofDome.position.set(0, 0.24, -0.02);
+      roofDome.scale.set(1.2, 0.54, 1.42);
+      roofDome.position.set(0, 0.27, -0.1);
       roofDome.castShadow = true;
       this.bodyTiltGroup.add(roofDome);
 
@@ -7576,73 +7814,251 @@ kbd {
       rearStripe.rotation.x = 0.28;
       this.bodyTiltGroup.add(rearStripe);
 
-      // 2. PANORAMIC R22 TWO-PIECE BUBBLE WINDSHIELD & SIDE DOORS
-      // Swept forward-curving windshield bubble
-      const canopyGeo = new THREE.SphereGeometry(0.55, 26, 18, 0, Math.PI * 2, 0, Math.PI * 0.55);
+      // 2. WIDE PANORAMIC BUBBLE WINDSHIELD & SIDE DOORS (high visibility!)
+      const canopyGeo = new THREE.SphereGeometry(0.55, 26, 18, 0, Math.PI * 2, 0, Math.PI * 0.56);
       const canopy = new THREE.Mesh(canopyGeo, glassMat);
-      canopy.scale.set(0.98, 1.15, 2.02);
-      canopy.position.set(0, -0.1, 0.56);
+      canopy.scale.set(1.24, 1.18, 2.08);
+      canopy.position.set(0, -0.08, 0.58);
       this.bodyTiltGroup.add(canopy);
 
-      // Signature R22 center windshield bow/spine (clearly visible in Front & Top drawings)
-      const bowCurve = new THREE.CatmullRomCurve3([
-        new THREE.Vector3(0, -0.34, 1.62),
-        new THREE.Vector3(0, 0.02, 1.48),
-        new THREE.Vector3(0, 0.34, 1.12),
-        new THREE.Vector3(0, 0.51, 0.58)
-      ]);
-      const centerBow = new THREE.Mesh(new THREE.TubeGeometry(bowCurve, 16, 0.022, 8, false), darkSteel);
-      this.bodyTiltGroup.add(centerBow);
+      // Slim curved canopy frame arches sweeping wide around outer cockpit periphery
+      [-1, 1].forEach((side) => {
+        const archCurve = new THREE.CatmullRomCurve3([
+          new THREE.Vector3(side * 0.17, 0.14, 1.12),
+          new THREE.Vector3(side * 0.54, 0.12, 0.96),
+          new THREE.Vector3(side * 0.67, -0.04, 0.68),
+          new THREE.Vector3(side * 0.66, -0.36, 0.64)
+        ]);
+        const archTube = new THREE.Mesh(new THREE.TubeGeometry(archCurve, 18, 0.014, 8, false), darkSteel);
+        this.bodyTiltGroup.add(archTube);
+      });
 
-      // Forward-leaning door frames & curved side bubble windows
+      // Slim wide-set door frames & curved side bubble windows
       [-1, 1].forEach((side) => {
         const doorFrontCurve = new THREE.CatmullRomCurve3([
-          new THREE.Vector3(side * 0.54, -0.46, 0.72),
-          new THREE.Vector3(side * 0.56, 0.02, 0.58),
-          new THREE.Vector3(side * 0.49, 0.44, 0.34)
+          new THREE.Vector3(side * 0.66, -0.45, 0.72),
+          new THREE.Vector3(side * 0.68, 0.04, 0.56),
+          new THREE.Vector3(side * 0.6, 0.46, 0.3)
         ]);
-        const doorFront = new THREE.Mesh(new THREE.TubeGeometry(doorFrontCurve, 12, 0.02, 6, false), darkSteel);
+        const doorFront = new THREE.Mesh(new THREE.TubeGeometry(doorFrontCurve, 12, 0.014, 6, false), darkSteel);
         this.bodyTiltGroup.add(doorFront);
 
         const doorRearCurve = new THREE.CatmullRomCurve3([
-          new THREE.Vector3(side * 0.54, -0.46, 0.04),
-          new THREE.Vector3(side * 0.56, 0.02, -0.14),
-          new THREE.Vector3(side * 0.49, 0.44, -0.22)
+          new THREE.Vector3(side * 0.66, -0.45, 0.04),
+          new THREE.Vector3(side * 0.68, 0.04, -0.14),
+          new THREE.Vector3(side * 0.6, 0.46, -0.24)
         ]);
-        const doorRear = new THREE.Mesh(new THREE.TubeGeometry(doorRearCurve, 12, 0.02, 6, false), darkSteel);
+        const doorRear = new THREE.Mesh(new THREE.TubeGeometry(doorRearCurve, 12, 0.014, 6, false), darkSteel);
         this.bodyTiltGroup.add(doorRear);
 
         // Door sill & handle
-        const sill = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.04, 0.72), darkSteel);
-        sill.position.set(side * 0.55, -0.45, 0.38);
+        const sill = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.036, 0.72), darkSteel);
+        sill.position.set(side * 0.67, -0.44, 0.38);
         this.bodyTiltGroup.add(sill);
       });
 
-      // 3. R22 INTERIOR: VERTICAL CENTER CONSOLE, T-BAR CYCLIC & TWO SEATS
-      const consoleBox = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.52, 0.34), matteBlack);
-      consoleBox.position.set(0, -0.16, 1.08);
-      consoleBox.rotation.x = -0.18;
-      this.bodyTiltGroup.add(consoleBox);
+      // 3. COMPACT DUAL-MFD GLASS COCKPIT CENTER CONSOLE PEDESTAL (lowered for wide forward visibility!)
+      this.cockpitConsoleGroup = new THREE.Group();
+      this.cockpitConsoleGroup.position.set(0, -0.15, 1.08);
+      this.cockpitConsoleGroup.scale.setScalar(0.76);
+      this.bodyTiltGroup.add(this.cockpitConsoleGroup);
 
-      const consoleFace = new THREE.Mesh(
-        new THREE.PlaneGeometry(0.24, 0.46),
-        new THREE.MeshBasicMaterial({ map: createR22ConsoleTexture() })
+      const slateMetal = new THREE.MeshStandardMaterial({
+        color: 0x4b5563,
+        roughness: 0.44,
+        metalness: 0.65
+      });
+      const bezelDark = new THREE.MeshStandardMaterial({
+        color: 0x161b22,
+        roughness: 0.58,
+        metalness: 0.45
+      });
+      const softkeyMat = new THREE.MeshStandardMaterial({
+        color: 0x0b0f16,
+        roughness: 0.7,
+        metalness: 0.25
+      });
+
+      // Upper Twin-MFD Housing & Glare-Shield Brow (angled slightly toward pilot)
+      const upperDeck = new THREE.Group();
+      upperDeck.position.set(0, 0.14, 0.05);
+      upperDeck.rotation.x = 0.1;
+      this.cockpitConsoleGroup.add(upperDeck);
+
+      // Main rugged upper avionics backbox
+      const mfdHousing = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.31, 0.12), bezelDark);
+      mfdHousing.position.set(0, 0.01, 0.05);
+      upperDeck.add(mfdHousing);
+
+      // Top angled glare-shield hood / eyebrow with dual digital strip LCDs
+      const browBlock = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.072, 0.15), slateMetal);
+      browBlock.position.set(0, 0.195, 0.045);
+      upperDeck.add(browBlock);
+
+      const browLcdFace = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.42, 0.064),
+        new THREE.MeshBasicMaterial({ map: createGlareShieldLcdTexture() })
       );
-      consoleFace.position.set(0, -0.14, 0.905);
-      consoleFace.rotation.y = Math.PI;
-      consoleFace.rotation.x = 0.18;
-      this.bodyTiltGroup.add(consoleFace);
+      browLcdFace.position.set(0, 0.195, -0.031);
+      browLcdFace.rotation.y = Math.PI;
+      upperDeck.add(browLcdFace);
 
-      // Iconic Robinson T-Bar Cyclic Stick (center vertical mast + crossbar with dual grips!)
-      const tStem = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.022, 0.46, 8), darkSteel);
-      tStem.position.set(0, -0.26, 0.74);
-      tStem.rotation.x = -0.12;
-      const tCross = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.54, 8), alumMat);
-      tCross.rotation.z = Math.PI / 2;
-      tCross.position.set(0, -0.04, 0.7);
-      this.bodyTiltGroup.add(tStem, tCross);
+      // Live Canvas Textures for the Dual Portrait Glass MFDs
+      this.cockpitGpsCanvas = document.createElement('canvas');
+      this.cockpitGpsCanvas.width = 256;
+      this.cockpitGpsCanvas.height = 320;
+      this.cockpitGpsCtx = this.cockpitGpsCanvas.getContext('2d');
+      this.cockpitGpsTex = new THREE.CanvasTexture(this.cockpitGpsCanvas);
+      this.cockpitGpsTex.encoding = THREE.sRGBEncoding;
+
+      this.cockpitFuelCanvas = document.createElement('canvas');
+      this.cockpitFuelCanvas.width = 256;
+      this.cockpitFuelCanvas.height = 320;
+      this.cockpitFuelCtx = this.cockpitFuelCanvas.getContext('2d');
+      this.cockpitFuelTex = new THREE.CanvasTexture(this.cockpitFuelCanvas);
+      this.cockpitFuelTex.encoding = THREE.sRGBEncoding;
+
+      // Build Left (+X from pilot POV) & Right (-X from pilot POV) Rugged Portrait MFD Bezels
+      const buildPortraitMfd = (cx, screenTex) => {
+        const frame = new THREE.Mesh(new THREE.BoxGeometry(0.196, 0.258, 0.018), slateMetal);
+        frame.position.set(cx, 0.022, -0.012);
+        upperDeck.add(frame);
+
+        const innerWell = new THREE.Mesh(new THREE.BoxGeometry(0.168, 0.222, 0.012), matteBlack);
+        innerWell.position.set(cx, 0.022, -0.019);
+        upperDeck.add(innerWell);
+
+        const screen = new THREE.Mesh(
+          new THREE.PlaneGeometry(0.158, 0.208),
+          new THREE.MeshBasicMaterial({ map: screenTex })
+        );
+        screen.position.set(cx, 0.022, -0.026);
+        screen.rotation.y = Math.PI;
+        upperDeck.add(screen);
+
+        // Tactical bezel softkeys along left, right, & bottom edges
+        for (let i = 0; i < 6; i++) {
+          const ky = 0.105 - i * 0.033;
+          [-0.088, 0.088].forEach((kx) => {
+            const key = new THREE.Mesh(new THREE.BoxGeometry(0.011, 0.016, 0.008), softkeyMat);
+            key.position.set(cx + kx, ky, -0.022);
+            upperDeck.add(key);
+          });
+        }
+        for (let i = 0; i < 5; i++) {
+          const kx = -0.06 + i * 0.03;
+          const bKey = new THREE.Mesh(new THREE.BoxGeometry(0.016, 0.01, 0.008), softkeyMat);
+          bKey.position.set(cx + kx, -0.098, -0.022);
+          upperDeck.add(bKey);
+        }
+        // Corner rotary knobs
+        [
+          [-0.084, 0.138],
+          [0.084, 0.138],
+          [-0.084, -0.095],
+          [0.084, -0.095]
+        ].forEach(([kx, ky]) => {
+          const knob = new THREE.Mesh(new THREE.CylinderGeometry(0.007, 0.008, 0.012, 8), darkSteel);
+          knob.rotation.x = Math.PI / 2;
+          knob.position.set(cx + kx, ky, -0.025);
+          upperDeck.add(knob);
+        });
+      };
+
+      // Looking forward (+Z), +X is screen-LEFT (GPS MFD), -X is screen-RIGHT (Fuel & Attitude MFD)!
+      buildPortraitMfd(0.102, this.cockpitGpsTex);
+      buildPortraitMfd(-0.102, this.cockpitFuelTex);
+
+      // Mid Avionics Sub-Panel (narrower pedestal directly below the twin MFDs)
+      const midPanelGroup = new THREE.Group();
+      midPanelGroup.position.set(0, -0.078, 0.025);
+      midPanelGroup.rotation.x = 0.24;
+      this.cockpitConsoleGroup.add(midPanelGroup);
+
+      const midBox = new THREE.Mesh(new THREE.BoxGeometry(0.31, 0.135, 0.16), bezelDark);
+      midBox.position.set(0, 0, 0.075);
+      midPanelGroup.add(midBox);
+
+      const midFace = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.292, 0.124),
+        new THREE.MeshBasicMaterial({ map: createMidSubPanelTexture() })
+      );
+      midFace.position.set(0, 0, -0.006);
+      midFace.rotation.y = Math.PI;
+      midPanelGroup.add(midFace);
+
+      // Lower Sloped Dual-FMS / CDU Keypad Pedestal (between the seats)
+      const lowerDeck = new THREE.Group();
+      lowerDeck.position.set(0, -0.225, -0.075);
+      lowerDeck.rotation.x = 0.88;
+      this.cockpitConsoleGroup.add(lowerDeck);
+
+      const lowerBox = new THREE.Mesh(new THREE.BoxGeometry(0.33, 0.25, 0.14), bezelDark);
+      lowerBox.position.set(0, 0, 0.068);
+      lowerDeck.add(lowerBox);
+
+      const lowerFace = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.31, 0.232),
+        new THREE.MeshBasicMaterial({ map: createCduKeypadTexture() })
+      );
+      lowerFace.position.set(0, 0, -0.004);
+      lowerFace.rotation.y = Math.PI;
+      lowerDeck.add(lowerFace);
+
+      // Dark curved lower glareshield coaming wings sweeping to cockpit sides
+      [-1, 1].forEach((side) => {
+        const wing = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.05, 0.28), matteBlack);
+        wing.position.set(side * 0.34, -0.25, 0.02);
+        wing.rotation.z = side * -0.18;
+        wing.rotation.y = side * 0.24;
+        this.cockpitConsoleGroup.add(wing);
+      });
+
+      // Center Fighter-Style Cyclic Stick Grip rising cleanly in front of lower keypad
+      const cyclicGroup = new THREE.Group();
+      cyclicGroup.position.set(0, -0.27, -0.19);
+      this.cockpitConsoleGroup.add(cyclicGroup);
+
+      const cyclicBoot = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.042, 0.07, 10), matteBlack);
+      cyclicBoot.position.set(0, 0.02, 0);
+      const cyclicShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.014, 0.15, 8), darkSteel);
+      cyclicShaft.position.set(0, 0.1, 0.01);
+      cyclicShaft.rotation.x = 0.12;
+      const cyclicHead = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.055, 0.042), bezelDark);
+      cyclicHead.position.set(0, 0.175, 0.018);
+      const redBtn = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.006, 0.006, 0.008, 8),
+        new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.3 })
+      );
+      redBtn.rotation.x = Math.PI / 2;
+      redBtn.position.set(0.009, 0.184, -0.005);
+      const yellowHat = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.007, 0.005, 0.008, 8),
+        new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.35 })
+      );
+      yellowHat.rotation.x = Math.PI / 2;
+      yellowHat.position.set(-0.009, 0.186, -0.005);
+      cyclicGroup.add(cyclicBoot, cyclicShaft, cyclicHead, redBtn, yellowHat);
+
+      // Twin Side Collective / Throttle Levers flanking the console (matches reference silhouette!)
+      [-1, 1].forEach((side) => {
+        const leverGrp = new THREE.Group();
+        leverGrp.position.set(side * 0.27, -0.19, -0.06);
+        const arm = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.16, 0.045), darkSteel);
+        arm.position.set(0, 0.05, 0);
+        arm.rotation.x = 0.25;
+        const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.11, 10), matteBlack);
+        grip.rotation.z = Math.PI / 2;
+        grip.position.set(side * 0.045, 0.12, 0.022);
+        const switchCap = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.034, 0.03), slateMetal);
+        switchCap.position.set(0, 0.125, 0.015);
+        leverGrp.add(arm, grip, switchCap);
+        this.cockpitConsoleGroup.add(leverGrp);
+      });
 
       // Two slim side-by-side R22 seats (pilot sits on starboard / -X side)
+      this.pilotGroup = new THREE.Group();
+      this.bodyTiltGroup.add(this.pilotGroup);
       [-0.26, 0.26].forEach((sx, idx) => {
         const back = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.62, 0.09), matteBlack);
         back.position.set(sx, -0.06, 0.08);
@@ -7652,7 +8068,7 @@ kbd {
         this.bodyTiltGroup.add(back, cushion);
 
         if (idx === 0) {
-          // Pilot with white flight helmet in starboard seat
+          // Pilot with white flight helmet in starboard seat (hidden in cockpit view so camera never clips)
           const torso = new THREE.Mesh(
             new THREE.CylinderGeometry(0.14, 0.17, 0.44, 10),
             new THREE.MeshStandardMaterial({ color: 0x1e3a5f, roughness: 0.85 })
@@ -7662,7 +8078,7 @@ kbd {
           helmet.position.set(sx, 0.19, 0.24);
           const visor = new THREE.Mesh(new THREE.SphereGeometry(0.126, 10, 8, 0, Math.PI), matteBlack);
           visor.position.set(sx, 0.19, 0.27);
-          this.bodyTiltGroup.add(torso, helmet, visor);
+          this.pilotGroup.add(torso, helmet, visor);
         }
       });
 
@@ -8502,11 +8918,16 @@ kbd {
       this.replayActive = false;
       this.replayTime = 0;
       this.replayDuration = 0;
-      this.replayCamIdx = 0; // 0: Fuel Tech POV, 1: Tail Boom Action Cam, 2: Random Tripod (12m)
+      this.replayCamIdx = 0; // 0: Fuel Tech POV, 1: Tail Boom, 2: Tripod (12m), 3: Gameplay Cam, 4: Free Drone
       this.replaySlowMo = false;
+      this.replayPaused = false;
       this.replayHudHidden = false;
       this.replaySimTime = 0;
       this.replayTripodPos = new THREE.Vector3();
+      this.dronePos = new THREE.Vector3();
+      this.droneYaw = 0;
+      this.dronePitch = -0.18;
+      this.replayScrubbing = false;
       this.replaySlungMeshes = null;
       this.replayFallingPool = [];
       this.npcCamFov = 58;
@@ -8720,12 +9141,46 @@ kbd {
       this.elReplayHud = document.getElementById('replay-hud');
       this.elReplayCamName = document.getElementById('replay-cam-name');
       this.elReplaySlowPill = document.getElementById('replay-slow-pill');
+      this.elReplayPausedPill = document.getElementById('replay-paused-pill');
       this.elReplayTripodHint = document.getElementById('replay-tripod-hint');
+      this.elReplayDroneHint = document.getElementById('replay-drone-hint');
       this.elReplayFill = document.getElementById('replay-progress-fill');
+      this.elReplayTrack = document.getElementById('replay-track');
       this.elReplayTimeCur = document.getElementById('replay-time-cur');
       this.elReplayTimeDur = document.getElementById('replay-time-dur');
+      this.btnReplayPlayPause = document.getElementById('btn-replay-playpause');
       this.btnReplay = document.getElementById('btn-replay');
       this.elScoreWrap = document.getElementById('score-wrap');
+
+      if (this.btnReplayPlayPause) {
+        this.btnReplayPlayPause.addEventListener('click', (e) => {
+          e.stopPropagation();
+          this.replayPaused = !this.replayPaused;
+          this._syncReplayHudLabels();
+        });
+      }
+      if (this.elReplayTrack) {
+        const scrubFromEvent = (e) => {
+          const rect = this.elReplayTrack.getBoundingClientRect();
+          if (rect.width <= 0) return;
+          const frac = THREE.MathUtils.clamp((e.clientX - rect.left) / rect.width, 0, 1);
+          this.replayTime = frac * Math.max(0.01, this.replayDuration - 0.01);
+          this.npcDropLinger = 0;
+        };
+        this.elReplayTrack.addEventListener('mousedown', (e) => {
+          e.stopPropagation();
+          this.replayScrubbing = true;
+          scrubFromEvent(e);
+        });
+        window.addEventListener('mousemove', (e) => {
+          if (this.replayActive && this.replayScrubbing) {
+            scrubFromEvent(e);
+          }
+        });
+        window.addEventListener('mouseup', () => {
+          this.replayScrubbing = false;
+        });
+      }
 
       if (this.btnReplay) {
         this.btnReplay.addEventListener('click', () => {
@@ -8878,22 +9333,27 @@ kbd {
         this._syncKeyOverlay();
         this.audio.init();
 
-        // Instant Replay Controls: Left/Right swap cameras, Up relocates Tripod, Space toggles 0.5x Slow-Mo, Esc/P exits!
+        // Instant Replay Controls: Left/Right swap 5 cameras, Up relocates Tripod, F aims Drone, Space Slow-Mo, H/K HUD/Keys, Esc exits!
         if (this.replayActive) {
           if (!e.repeat) {
+            const numCams = 5;
             if (code === 'Escape' || code === 'KeyP') {
               this._exitReplay();
             } else if (code === 'ArrowRight') {
-              this.replayCamIdx = (this.replayCamIdx + 1) % 3;
+              this.replayCamIdx = (this.replayCamIdx + 1) % numCams;
               if (this.replayCamIdx === 2) this._randomizeReplayTripod(this.heli.position);
+              if (this.replayCamIdx === 4) this._initDroneCam(this.heli.position);
               this._syncReplayHudLabels();
             } else if (code === 'ArrowLeft') {
-              this.replayCamIdx = (this.replayCamIdx + 2) % 3;
+              this.replayCamIdx = (this.replayCamIdx + numCams - 1) % numCams;
               if (this.replayCamIdx === 2) this._randomizeReplayTripod(this.heli.position);
+              if (this.replayCamIdx === 4) this._initDroneCam(this.heli.position);
               this._syncReplayHudLabels();
             } else if (code === 'ArrowUp' && this.replayCamIdx === 2) {
               this._randomizeReplayTripod(this.heli.position);
               this._showDropToast('TRIPOD RELOCATED');
+            } else if (code === 'KeyF' && this.replayCamIdx === 4) {
+              this._aimDroneAt(this.heli.position);
             } else if (code === 'Space') {
               this.replaySlowMo = !this.replaySlowMo;
               this._syncReplayHudLabels();
@@ -8966,9 +9426,15 @@ kbd {
         this.mouseDragging = false;
       });
 
-      // Mouse free-look: click canvas for pointer lock, or drag with mouse button
+      // Mouse free-look: click canvas for pointer lock, or drag with mouse button (also aims Free Drone Cam in Replay!)
       this.canvas.addEventListener('mousedown', (e) => {
-        if (!this.started || this.paused || this.tutorialModalOpen || this.replayActive) return;
+        if (this.replayActive) {
+          if (this.replayCamIdx === 4 && (e.button === 0 || e.button === 2)) {
+            this.mouseDragging = true;
+          }
+          return;
+        }
+        if (!this.started || this.paused || this.tutorialModalOpen) return;
         this.audio.init();
         if (this.elCamHint) this.elCamHint.classList.add('hidden');
         if (this.tutorialPending && !this.tutorialActive) {
@@ -8992,6 +9458,19 @@ kbd {
       });
 
       window.addEventListener('mousemove', (e) => {
+        if (this.replayActive) {
+          if (this.replayCamIdx === 4 && this.mouseDragging && !this.replayScrubbing) {
+            const dSens = 0.0032;
+            const ySign = this.invertCamY ? -1 : 1;
+            this.droneYaw -= e.movementX * dSens;
+            this.dronePitch = THREE.MathUtils.clamp(
+              this.dronePitch - e.movementY * dSens * ySign,
+              -1.45,
+              1.45
+            );
+          }
+          return;
+        }
         if (this.paused) return;
         const locked = document.pointerLockElement === this.canvas;
         if (!locked && !this.mouseDragging) return;
@@ -10162,14 +10641,34 @@ kbd {
       const fwd = this.heli.getLocalForward();
       const up = this.heli.getLocalUp();
 
-      if (this.cameraMode === 1) {
-        // R22 Cockpit view (starboard / right pilot seat looking over T-bar cyclic & center console)
+      const inCockpit = this.cameraMode === 1;
+      if (this.heli.pilotGroup) {
+        this.heli.pilotGroup.visible = !inCockpit;
+      }
+      // Hide duplicate 2D corner GPS & Fuel HUDs in cockpit view (both are live on the 3D center console!)
+      if (!this.replayActive) {
+        const keepMfdForTut = this.tutorialActive && this.tutorialStep === 'gps_zoom';
+        const keepFuelForTut = this.tutorialActive && this.tutorialStep === 'fuel_demo';
+        if (this.elMfdWrap) this.elMfdWrap.classList.toggle('hidden', inCockpit && !keepMfdForTut);
+        if (this.elFuelWrap) this.elFuelWrap.classList.toggle('hidden', inCockpit && !keepFuelForTut);
+      }
+
+      const desiredNear = inCockpit ? 0.05 : 0.3;
+      const desiredFov = inCockpit ? 74 : 64;
+      if (this.camera.near !== desiredNear || this.camera.fov !== desiredFov) {
+        this.camera.near = desiredNear;
+        this.camera.fov = desiredFov;
+        this.camera.updateProjectionMatrix();
+      }
+
+      if (inCockpit) {
+        // Wide Panoramic Cockpit View from starboard (right) pilot seat
         const right = this.heli.getLocalRight();
         const eyePos = p
           .clone()
-          .addScaledVector(up, 0.22)
-          .addScaledVector(fwd, 0.45)
-          .addScaledVector(right, 0.24);
+          .addScaledVector(up, 0.24)
+          .addScaledVector(fwd, 0.38)
+          .addScaledVector(right, 0.28);
         const headQuat = this.heli.quaternion
           .clone()
           .multiply(
@@ -10813,6 +11312,208 @@ kbd {
       ctx.fill();
     }
 
+    _updateCockpitDisplays(timeSec, groundY) {
+      if (!this.heli || !this.heli.cockpitGpsCtx || !this.heli.cockpitFuelCtx) return;
+      if (this.cameraMode !== 1 && this._cockpitDisplaysInit) return;
+      this._cockpitDisplaysInit = true;
+
+      // 1. LEFT PORTRAIT MFD: Live Rotating Topographic GPS Moving Map
+      const gCtx = this.heli.cockpitGpsCtx;
+      const gw = 256;
+      const gh = 320;
+      gCtx.fillStyle = '#050a14';
+      gCtx.fillRect(0, 0, gw, gh);
+
+      // Top tactical navigation header
+      gCtx.fillStyle = '#0c1829';
+      gCtx.fillRect(0, 0, gw, 26);
+      gCtx.strokeStyle = '#1e3a5f';
+      gCtx.lineWidth = 1.5;
+      gCtx.beginPath();
+      gCtx.moveTo(0, 26);
+      gCtx.lineTo(gw, 26);
+      gCtx.stroke();
+
+      const hdgTxt = this.elGpsHdg ? this.elGpsHdg.textContent : '000°';
+      const altTxt = this.elGpsAlt ? this.elGpsAlt.textContent : 'ALT 0m';
+      const spdTxt = this.elGpsSpd ? this.elGpsSpd.textContent : '0 KT';
+      gCtx.font = 'bold 12px monospace';
+      gCtx.fillStyle = '#38bdf8';
+      gCtx.fillText('TAC MAP', 8, 17);
+      gCtx.fillStyle = '#4ade80';
+      gCtx.fillText(`${hdgTxt} · ${altTxt}`, 88, 17);
+
+      // Inlay the live rotating topographic GPS canvas right into the portrait MFD!
+      if (this.elGpsCanvas) {
+        gCtx.drawImage(this.elGpsCanvas, 6, 32, 244, 246);
+        gCtx.strokeStyle = 'rgba(56, 189, 248, 0.55)';
+        gCtx.lineWidth = 1.5;
+        gCtx.strokeRect(6, 32, 244, 246);
+      }
+
+      // Bottom waypoint & softkey bar
+      const distTxt = this.elGpsDist ? this.elGpsDist.textContent : '---';
+      gCtx.fillStyle = '#0b1422';
+      gCtx.fillRect(0, 282, gw, 38);
+      gCtx.font = 'bold 11px monospace';
+      gCtx.fillStyle = '#fbbf24';
+      gCtx.fillText(`TGT ${distTxt}`, 10, 297);
+      gCtx.fillStyle = '#94a3b8';
+      gCtx.fillText(`SPD ${spdTxt}`, 170, 297);
+      gCtx.fillStyle = '#64748b';
+      gCtx.font = 'bold 10px monospace';
+      ['MAP', 'RTE', 'ZOM', 'TRK', 'DAT'].forEach((lbl, i) => {
+        gCtx.fillStyle = i === 0 ? '#4ade80' : '#94a3b8';
+        gCtx.fillText(lbl, 14 + i * 48, 314);
+      });
+      this.heli.cockpitGpsTex.needsUpdate = true;
+
+      // 2. RIGHT PORTRAIT MFD: Live Artificial Horizon (Top) + Inlaid Fuel Qty Gauge (Bottom)
+      const fCtx = this.heli.cockpitFuelCtx;
+      const isLow = this.heli.fuel <= 20 && !this.isRefueling;
+      const flashOn = isLow && Math.sin(timeSec * 12) > 0;
+
+      fCtx.fillStyle = flashOn ? '#2a0808' : '#060a12';
+      fCtx.fillRect(0, 0, gw, gh);
+
+      // Header bar
+      fCtx.fillStyle = flashOn ? '#450a0a' : '#0c1829';
+      fCtx.fillRect(0, 0, gw, 24);
+      fCtx.font = 'bold 12px monospace';
+      fCtx.fillStyle = flashOn ? '#fca5a5' : '#38bdf8';
+      fCtx.fillText('PFD / FUEL SYS', 8, 16);
+      fCtx.fillStyle = this.isRefueling ? '#38bdf8' : isLow ? '#ef4444' : '#4ade80';
+      fCtx.fillText(
+        this.isRefueling ? 'REFUELING' : isLow ? 'LOW FUEL!' : 'NORM',
+        166,
+        16
+      );
+
+      // Top Half: Live Artificial Horizon / Attitude Ball (matches reference right MFD!)
+      const attX = 128;
+      const attY = 86;
+      const attR = 54;
+      const euler = new THREE.Euler().setFromQuaternion(this.heli.quaternion, 'YXZ');
+      const pitchPx = THREE.MathUtils.clamp(euler.x * 80, -40, 40);
+      const rollRad = -euler.z;
+
+      fCtx.save();
+      fCtx.beginPath();
+      fCtx.arc(attX, attY, attR, 0, Math.PI * 2);
+      fCtx.clip();
+
+      fCtx.translate(attX, attY);
+      fCtx.rotate(rollRad);
+
+      // Sky & Ground hemispheres
+      fCtx.fillStyle = '#0ea5e9';
+      fCtx.fillRect(-attR - 20, -attR - 40, (attR + 20) * 2, attR + 40 + pitchPx);
+      fCtx.fillStyle = '#92400e';
+      fCtx.fillRect(-attR - 20, pitchPx, (attR + 20) * 2, attR + 50);
+
+      // Horizon line & pitch ladder
+      fCtx.strokeStyle = '#ffffff';
+      fCtx.lineWidth = 2;
+      fCtx.beginPath();
+      fCtx.moveTo(-attR, pitchPx);
+      fCtx.lineTo(attR, pitchPx);
+      fCtx.stroke();
+
+      fCtx.lineWidth = 1.2;
+      [-24, -12, 12, 24].forEach((py) => {
+        const wTick = Math.abs(py) === 24 ? 18 : 10;
+        fCtx.beginPath();
+        fCtx.moveTo(-wTick, pitchPx + py);
+        fCtx.lineTo(wTick, pitchPx + py);
+        fCtx.stroke();
+      });
+      fCtx.restore();
+
+      // Attitude bezel ring & fixed aircraft wings symbol
+      fCtx.strokeStyle = '#64748b';
+      fCtx.lineWidth = 2;
+      fCtx.beginPath();
+      fCtx.arc(attX, attY, attR, 0, Math.PI * 2);
+      fCtx.stroke();
+
+      fCtx.strokeStyle = '#facc15';
+      fCtx.lineWidth = 2.5;
+      fCtx.beginPath();
+      fCtx.moveTo(attX - 24, attY);
+      fCtx.lineTo(attX - 8, attY);
+      fCtx.lineTo(attX - 8, attY + 5);
+      fCtx.moveTo(attX + 24, attY);
+      fCtx.lineTo(attX + 8, attY);
+      fCtx.lineTo(attX + 8, attY + 5);
+      fCtx.stroke();
+      fCtx.fillStyle = '#facc15';
+      fCtx.fillRect(attX - 2, attY - 2, 4, 4);
+
+      // Flanking micro vertical tapes (RPM left, COLL right)
+      const drawMiniTape = (tx, label, frac, col) => {
+        fCtx.fillStyle = '#0f172a';
+        fCtx.fillRect(tx, 34, 16, 102);
+        fCtx.strokeStyle = '#334155';
+        fCtx.lineWidth = 1;
+        fCtx.strokeRect(tx, 34, 16, 102);
+        const hBar = Math.round(THREE.MathUtils.clamp(frac, 0, 1) * 98);
+        fCtx.fillStyle = col;
+        fCtx.fillRect(tx + 2, 134 - hBar, 12, hBar);
+        fCtx.fillStyle = '#cbd5e1';
+        fCtx.font = 'bold 9px monospace';
+        fCtx.fillText(label, tx - 2, 148);
+      };
+      drawMiniTape(16, 'RPM', this.heli.rotorRpm, '#4ade80');
+      drawMiniTape(224, 'COL', this.heli.collective, '#38bdf8');
+
+      // Divider between Attitude & Inlaid Fuel Gauge
+      fCtx.strokeStyle = '#1e293b';
+      fCtx.lineWidth = 1.5;
+      fCtx.beginPath();
+      fCtx.moveTo(10, 154);
+      fCtx.lineTo(gw - 10, 154);
+      fCtx.stroke();
+
+      // Bottom Half: Live Inlaid Round Fuel Quantity Gauge!
+      if (this.fuelCanvas) {
+        const dialSize = 138;
+        const dx = (gw - dialSize) * 0.5;
+        const dy = 158;
+        fCtx.drawImage(this.fuelCanvas, dx, dy, dialSize, dialSize);
+        fCtx.strokeStyle = flashOn ? '#ef4444' : this.isRefueling ? '#38bdf8' : '#475569';
+        fCtx.lineWidth = 2.5;
+        fCtx.beginPath();
+        fCtx.arc(gw * 0.5, dy + dialSize * 0.5, dialSize * 0.5 - 1, 0, Math.PI * 2);
+        fCtx.stroke();
+      }
+
+      // Flanking Fuel digital readouts (GAL left, % right)
+      const gals = (this.heli.fuel / 100) * 75;
+      fCtx.font = 'bold 11px monospace';
+      fCtx.fillStyle = '#94a3b8';
+      fCtx.fillText('GAL', 12, 212);
+      fCtx.fillStyle = isLow ? '#f87171' : '#4ade80';
+      fCtx.font = 'bold 14px monospace';
+      fCtx.fillText(gals.toFixed(0), 12, 229);
+
+      fCtx.font = 'bold 11px monospace';
+      fCtx.fillStyle = '#94a3b8';
+      fCtx.fillText('PCT', 216, 212);
+      fCtx.fillStyle = this.isRefueling ? '#38bdf8' : isLow ? '#f87171' : '#4ade80';
+      fCtx.font = 'bold 14px monospace';
+      fCtx.fillText(`${Math.round(this.heli.fuel)}%`, 208, 229);
+
+      // Bottom softkey labels
+      fCtx.fillStyle = '#0b1422';
+      fCtx.fillRect(0, 300, gw, 20);
+      fCtx.font = 'bold 10px monospace';
+      ['ENG', 'FUEL', 'SYS', 'CHK', 'MSG'].forEach((lbl, i) => {
+        fCtx.fillStyle = i === 1 ? '#4ade80' : '#94a3b8';
+        fCtx.fillText(lbl, 12 + i * 49, 314);
+      });
+      this.heli.cockpitFuelTex.needsUpdate = true;
+    }
+
     // =========================================================================
     // Interactive First-Tree Flight Tutorial (10 Guided Steps + Replay/Skip)
     // =========================================================================
@@ -10836,11 +11537,16 @@ kbd {
       this.replayActive = false;
       this.replayTime = 0;
       this.replayDuration = 0;
-      this.replayCamIdx = 0; // 0: Fuel Tech POV, 1: Tail Boom Action Cam, 2: Random Tripod (12m)
+      this.replayCamIdx = 0; // 0: Fuel Tech POV, 1: Tail Boom, 2: Tripod (12m), 3: Gameplay Cam, 4: Free Drone
       this.replaySlowMo = false;
+      this.replayPaused = false;
       this.replayHudHidden = false;
       this.replaySimTime = 0;
       this.replayTripodPos = new THREE.Vector3();
+      this.dronePos = new THREE.Vector3();
+      this.droneYaw = 0;
+      this.dronePitch = -0.18;
+      this.replayScrubbing = false;
       this.replaySlungMeshes = null;
       this.replayFallingPool = [];
       this.npcCamFov = 58;
@@ -11167,6 +11873,20 @@ kbd {
         }
       }
 
+      // Record exact 3rd-person gameplay camera position (using player's live mouse-look yaw, pitch & radius!)
+      const rOut = this.heli.ropeLowered || this.heli.carriedTrees.length > 0;
+      const gRad = this.camRadius || (rOut ? 21.5 : 11.5);
+      const gPitch = THREE.MathUtils.clamp(
+        (this.cameraMode === 2 ? 0.42 : 0.28) + this.camPitchOffset,
+        -0.45,
+        1.35
+      );
+      const gHoriz = Math.cos(gPitch) * gRad;
+      const gVert = Math.sin(gPitch) * gRad;
+      const gCamX = this.heli.position.x - Math.sin(this.camWorldYaw) * gHoriz;
+      const gCamZ = this.heli.position.z - Math.cos(this.camWorldYaw) * gHoriz;
+      const gCamY = Math.max(getTerrainHeight(gCamX, gCamZ) + 1.8, this.heli.position.y + gVert);
+
       this.replayFrames.push({
         t: this.replayRecordClock,
         px: this.heli.position.x,
@@ -11179,6 +11899,9 @@ kbd {
         hx: this.heli.hookPos.x,
         hy: this.heli.hookPos.y,
         hz: this.heli.hookPos.z,
+        gCamX,
+        gCamY,
+        gCamZ,
         ropeLowered: this.heli.ropeLowered,
         ropeLength: this.heli.ropeLength,
         collective: this.heli.collective,
@@ -11299,8 +12022,10 @@ kbd {
       this.wasPointerLocked = false;
       this.replayTime = 0;
       this.replaySlowMo = false;
+      this.replayPaused = false;
       this.replayCamIdx = 0;
       this.replaySimTime = 0;
+      this.droneInitialized = false;
       this.replayDuration = Math.max(
         0.5,
         this.replayFrames[this.replayFrames.length - 1].t - this.replayFrames[0].t
@@ -11334,6 +12059,9 @@ kbd {
       if (!this.replayActive) return;
       this.replayActive = false;
       this.replaySlowMo = false;
+      this.replayPaused = false;
+      this.replayScrubbing = false;
+      this.mouseDragging = false;
 
       // Restore exact saved live world & camera state
       const b = this._liveBackup;
@@ -11486,16 +12214,46 @@ kbd {
       }
     }
 
+    _initDroneCam(targetPos) {
+      if (this.droneInitialized) return;
+      this.droneInitialized = true;
+      const p = targetPos || this.heli.position;
+      const dx = p.x - 10;
+      const dz = p.z + 12;
+      const dy = Math.max(getTerrainHeight(dx, dz) + 2.5, p.y + 4.5);
+      this.dronePos.set(dx, dy, dz);
+      this._aimDroneAt(p);
+    }
+
+    _aimDroneAt(targetPos) {
+      const dx = targetPos.x - this.dronePos.x;
+      const dy = targetPos.y - this.dronePos.y;
+      const dz = targetPos.z - this.dronePos.z;
+      const horiz = Math.hypot(dx, dz) || 0.001;
+      this.droneYaw = Math.atan2(dx, dz);
+      this.dronePitch = THREE.MathUtils.clamp(Math.atan2(dy, horiz), -1.45, 1.45);
+    }
+
     _syncReplayHudLabels() {
       const names = [
         'FUEL TRUCK NPC POV',
         'TAIL BOOM ACTION CAM',
-        'RANDOM TRIPOD CAM (12m)'
+        'RANDOM TRIPOD CAM (12m)',
+        'GAMEPLAY CAM',
+        'FREE DRONE CAM'
       ];
       if (this.elReplayCamName) this.elReplayCamName.textContent = names[this.replayCamIdx] || names[0];
       if (this.elReplaySlowPill) this.elReplaySlowPill.classList.toggle('hidden', !this.replaySlowMo);
+      if (this.elReplayPausedPill) this.elReplayPausedPill.classList.toggle('hidden', !this.replayPaused);
+      if (this.btnReplayPlayPause) {
+        this.btnReplayPlayPause.innerHTML = this.replayPaused ? '&#9654; Play' : '&#9208; Pause';
+        this.btnReplayPlayPause.classList.toggle('paused', this.replayPaused);
+      }
       if (this.elReplayTripodHint) {
         this.elReplayTripodHint.classList.toggle('hidden', this.replayCamIdx !== 2);
+      }
+      if (this.elReplayDroneHint) {
+        this.elReplayDroneHint.classList.toggle('hidden', this.replayCamIdx !== 4);
       }
       if (this.elReplayTimeDur) {
         this.elReplayTimeDur.textContent = `${this.replayDuration.toFixed(1)}s`;
@@ -11523,14 +12281,16 @@ kbd {
       const frames = this.replayFrames;
       if (frames.length < 2) return;
 
-      const rate = this.replaySlowMo ? 0.5 : 1.0;
+      const rate = this.replayPaused ? 0 : this.replaySlowMo ? 0.5 : 1.0;
       const effDt = dt * rate;
       this.replaySimTime += effDt;
-      this.replayTime += effDt;
-      if (this.replayTime >= this.replayDuration) {
-        this.replayTime = this.replayTime % this.replayDuration;
-        this.npcDropLinger = 0;
-        this.npcCamLook.set(frames[0].px, frames[0].py, frames[0].pz);
+      if (!this.replayPaused) {
+        this.replayTime += effDt;
+        if (this.replayTime >= this.replayDuration) {
+          this.replayTime = this.replayTime % this.replayDuration;
+          this.npcDropLinger = 0;
+          this.npcCamLook.set(frames[0].px, frames[0].py, frames[0].pz);
+        }
       }
 
       const tStart = frames[0].t;
@@ -11748,12 +12508,81 @@ kbd {
         this.camera.position.copy(this._rCamPos);
         this.camera.lookAt(this._rCamLook);
         desiredFov = 98;
-      } else {
+      } else if (this.replayCamIdx === 2) {
         // Camera 2: Random Tripod Camera within 12m radius of helicopter (Up Arrow relocates!)
         this.camera.up.set(0, 1, 0);
         this.camera.position.copy(this.replayTripodPos);
         this.camera.lookAt(this.heli.position);
         desiredFov = 56;
+      } else if (this.replayCamIdx === 3) {
+        // Camera 3: Gameplay Cam (Direct 3rd-person replay with player's recorded mouse-look camera movements!)
+        const gx0 = f0.gCamX !== undefined ? f0.gCamX : this.heli.position.x - 10;
+        const gy0 = f0.gCamY !== undefined ? f0.gCamY : this.heli.position.y + 4;
+        const gz0 = f0.gCamZ !== undefined ? f0.gCamZ : this.heli.position.z - 10;
+        const gx1 = f1.gCamX !== undefined ? f1.gCamX : gx0;
+        const gy1 = f1.gCamY !== undefined ? f1.gCamY : gy0;
+        const gz1 = f1.gCamZ !== undefined ? f1.gCamZ : gz0;
+        this._rCamPos.set(
+          THREE.MathUtils.lerp(gx0, gx1, a),
+          THREE.MathUtils.lerp(gy0, gy1, a),
+          THREE.MathUtils.lerp(gz0, gz1, a)
+        );
+        this.camera.up.set(0, 1, 0);
+        this.camera.position.copy(this._rCamPos);
+        this.camera.lookAt(this.heli.position);
+        desiredFov = 64;
+      } else {
+        // Camera 4: Free Drone Cam (Fly anywhere with WASD + Shift/Ctrl, drag mouse to aim, stays parked where placed!)
+        const cosP = Math.cos(this.dronePitch);
+        const sinP = Math.sin(this.dronePitch);
+        const sinY = Math.sin(this.droneYaw);
+        const cosY = Math.cos(this.droneYaw);
+
+        const fwdX = sinY * cosP;
+        const fwdY = sinP;
+        const fwdZ = cosY * cosP;
+        const rightX = -cosY;
+        const rightZ = sinY;
+
+        const moveSpd = 18.0;
+        const k = this.keys;
+        if (k.KeyW) {
+          this.dronePos.x += fwdX * moveSpd * dt;
+          this.dronePos.y += fwdY * moveSpd * dt;
+          this.dronePos.z += fwdZ * moveSpd * dt;
+        }
+        if (k.KeyS) {
+          this.dronePos.x -= fwdX * moveSpd * dt;
+          this.dronePos.y -= fwdY * moveSpd * dt;
+          this.dronePos.z -= fwdZ * moveSpd * dt;
+        }
+        if (k.KeyD) {
+          this.dronePos.x += rightX * moveSpd * dt;
+          this.dronePos.z += rightZ * moveSpd * dt;
+        }
+        if (k.KeyA) {
+          this.dronePos.x -= rightX * moveSpd * dt;
+          this.dronePos.z -= rightZ * moveSpd * dt;
+        }
+        if (k.ShiftLeft || k.ShiftRight || k.KeyE) {
+          this.dronePos.y += moveSpd * 0.75 * dt;
+        }
+        if (k.ControlLeft || k.ControlRight || k.KeyQ) {
+          this.dronePos.y -= moveSpd * 0.75 * dt;
+        }
+
+        const minGround = getTerrainHeight(this.dronePos.x, this.dronePos.z) + 0.6;
+        if (this.dronePos.y < minGround) this.dronePos.y = minGround;
+
+        this._rCamLook.set(
+          this.dronePos.x + fwdX * 15,
+          this.dronePos.y + fwdY * 15,
+          this.dronePos.z + fwdZ * 15
+        );
+        this.camera.up.set(0, 1, 0);
+        this.camera.position.copy(this.dronePos);
+        this.camera.lookAt(this._rCamLook);
+        desiredFov = 64;
       }
 
       if (Math.abs(this.camera.fov - desiredFov) > 0.1) {
@@ -11837,11 +12666,12 @@ kbd {
 
         this._updateCamera(dt);
 
-        // Throttle 2D GPS MFD canvas redraws to 20 Hz for silky-smooth 60 FPS WebGL rendering
+        // Throttle 2D GPS MFD & 3D Cockpit display redraws to 20 Hz for silky-smooth 60 FPS WebGL rendering
         this.gpsHudAccum += dt;
         if (this.gpsHudAccum >= 0.05) {
           this.gpsHudAccum = 0;
           this._updateGps(timeSec, groundY);
+          this._updateCockpitDisplays(timeSec, groundY);
         }
       }
 
