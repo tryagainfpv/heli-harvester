@@ -1,0 +1,9023 @@
+(function () {
+  const {
+    World,
+    getTerrainHeight,
+    getRiverZ,
+    createDetailedSpruceMesh,
+    TREE_TYPES,
+    WORLD_RADIUS,
+    HIGHWAY_X,
+    TRUCK_POS,
+    TRUCK_DROP_POS,
+    FUEL_TRUCK_POS,
+    FUEL_PAD_CENTER,
+    HELI_START_POS,
+    DROP_RINGS,
+    isInsideOrchardMask,
+    isInsideOrchardPond,
+    getMapState
+  } = window.WorldModule;
+
+  const INVERT_Y_KEY = 'heli_invert_cam_y_v1';
+  const KEY_OVERLAY_STORAGE = 'heli_key_overlay_v1';
+  const HELI_MODEL_STORAGE = 'heli_model_v1';
+  const KID_MODE_STORAGE = 'heli_kid_mode_v1';
+  const GAMEPAD_BINDS_STORAGE = 'heli_gamepad_binds_v1';
+  const CAREER_STORAGE = 'heli_career_v1';
+  const PROFILES_STORAGE = 'heli_profiles_v1';
+  const MAX_PROFILES = 3;
+
+  const HELI_CATALOG = [
+    {
+      id: 'r22',
+      name: 'Robin',
+      price: 0,
+      speed: 65,
+      load: 60,
+      handling: 88,
+      abilityTitle: 'Standard Trainer',
+      abilityDesc: 'Lightweight piston trainer with forgiving rotor response. No special buffs.',
+      fuelBurnMult: 1.0,
+      payoutMult: 1.0,
+      speedMult: 1.0,
+      maxCapacity: 1,
+      handlingMult: 1.0
+    },
+    {
+      id: 'service1a',
+      name: 'Kestrel',
+      price: 20000,
+      speed: 82,
+      load: 74,
+      handling: 86,
+      abilityTitle: 'Low Operating Cost',
+      abilityDesc: 'Increased cruise speed plus a +25% bonus to end-of-shift payouts.',
+      fuelBurnMult: 0.92,
+      payoutMult: 1.25,
+      speedMult: 1.12,
+      maxCapacity: 1,
+      handlingMult: 1.0
+    },
+    {
+      id: 'md500',
+      name: 'Sparrow',
+      price: 30000,
+      speed: 84,
+      load: 82,
+      handling: 84,
+      abilityTitle: 'Upgraded Smart Line',
+      abilityDesc: 'Longer cargo line with subtle magnetic guidance near the tree grab radius.',
+      fuelBurnMult: 0.85,
+      payoutMult: 1.0,
+      speedMult: 1.08,
+      maxCapacity: 1,
+      handlingMult: 1.0
+    },
+    {
+      id: 'littlebird',
+      name: 'Peregrine',
+      price: 45000,
+      speed: 92,
+      load: 86,
+      handling: 94,
+      abilityTitle: 'Upgraded Smart Line · Low Maintenance Workhorse',
+      abilityDesc: 'Upgraded magnetic smart line plus +40% bonus to end-of-shift payouts.',
+      fuelBurnMult: 0.82,
+      payoutMult: 1.40,
+      speedMult: 1.14,
+      maxCapacity: 1,
+      handlingMult: 1.06
+    },
+    {
+      id: 'phoenix',
+      name: 'Phoenix',
+      price: 75000,
+      speed: 90,
+      load: 94,
+      handling: 78,
+      abilityTitle: 'Heavy Lift · Long Line',
+      abilityDesc: 'Longer cargo line plus Heavy Lift capable of bundling 2 trees at once (+25% multi-drop bonus).',
+      fuelBurnMult: 0.80,
+      payoutMult: 1.0,
+      speedMult: 1.10,
+      maxCapacity: 2,
+      handlingMult: 0.86,
+      isLarge: true
+    },
+    {
+      id: 'uh60',
+      name: 'Raven',
+      price: 100000,
+      speed: 88,
+      load: 100,
+      handling: 58,
+      abilityTitle: 'Lift Master',
+      abilityDesc: 'Heavy-lift Huey capable of bundling up to 3 trees at once (+25% 2× / +50% 3× multi-drop bonus).',
+      fuelBurnMult: 0.75,
+      payoutMult: 1.0,
+      speedMult: 1.06,
+      maxCapacity: 3,
+      handlingMult: 0.68,
+      isLarge: true
+    }
+  ];
+
+  function makeDefaultCareer() {
+    return {
+      bank: 0,
+      totalEarnings: 0,
+      totalTrees: 0,
+      ownedHelis: ['r22'],
+      selectedHeli: 'r22',
+      debugUnlockAll: false,
+      tutorialCompleted: false,
+      options: {
+        volume: 0.85,
+        invertCamY: false,
+        kidMode: false,
+        assistsEnabled: true,
+        keyOverlayEnabled: false
+      }
+    };
+  }
+
+  function sanitizeCareer(saved) {
+    const def = makeDefaultCareer();
+    if (saved && typeof saved === 'object') {
+      if (typeof saved.bank === 'number') def.bank = Math.max(0, Math.round(saved.bank));
+      if (typeof saved.totalEarnings === 'number') def.totalEarnings = Math.max(0, Math.round(saved.totalEarnings));
+      if (typeof saved.totalTrees === 'number') def.totalTrees = Math.max(0, Math.round(saved.totalTrees));
+      if (Array.isArray(saved.ownedHelis) && saved.ownedHelis.length > 0) {
+        def.ownedHelis = Array.from(new Set(['r22', ...saved.ownedHelis]));
+      }
+      if (saved.debugUnlockAll === true) {
+        def.debugUnlockAll = true;
+        def.ownedHelis = Array.from(new Set([...def.ownedHelis, ...HELI_CATALOG.map((h) => h.id)]));
+      }
+      if (typeof saved.selectedHeli === 'string' && def.ownedHelis.includes(saved.selectedHeli)) {
+        def.selectedHeli = saved.selectedHeli;
+      }
+      if (saved.tutorialCompleted === true) {
+        def.tutorialCompleted = true;
+      }
+      if (saved.options && typeof saved.options === 'object') {
+        if (typeof saved.options.volume === 'number' && !Number.isNaN(saved.options.volume)) {
+          def.options.volume = Math.max(0, Math.min(1, saved.options.volume));
+        }
+        if (typeof saved.options.invertCamY === 'boolean') def.options.invertCamY = saved.options.invertCamY;
+        if (typeof saved.options.kidMode === 'boolean') def.options.kidMode = saved.options.kidMode;
+        if (typeof saved.options.assistsEnabled === 'boolean') def.options.assistsEnabled = saved.options.assistsEnabled;
+        if (typeof saved.options.keyOverlayEnabled === 'boolean') def.options.keyOverlayEnabled = saved.options.keyOverlayEnabled;
+      }
+    }
+    return def;
+  }
+
+  function loadProfileStore() {
+    try {
+      const raw = JSON.parse(localStorage.getItem(PROFILES_STORAGE) || 'null');
+      if (raw && Array.isArray(raw.slots)) {
+        const slots = [];
+        for (let i = 0; i < MAX_PROFILES; i++) {
+          const s = raw.slots[i];
+          if (s && typeof s === 'object' && typeof s.name === 'string' && s.name.trim()) {
+            slots.push({ name: s.name.trim().slice(0, 20), career: sanitizeCareer(s.career) });
+          } else {
+            slots.push(null);
+          }
+        }
+        let activeSlot = typeof raw.activeSlot === 'number' ? raw.activeSlot : -1;
+        if (activeSlot < 0 || activeSlot >= MAX_PROFILES || !slots[activeSlot]) {
+          activeSlot = slots.findIndex((s) => Boolean(s));
+        }
+        return { activeSlot, slots };
+      }
+    } catch (_) {}
+
+    // One-time migration from legacy single-save career into Pilot 1
+    let migrated = makeDefaultCareer();
+    try {
+      const old = JSON.parse(localStorage.getItem(CAREER_STORAGE) || 'null');
+      if (old && typeof old === 'object') migrated = sanitizeCareer(old);
+    } catch (_) {}
+    const store = {
+      activeSlot: 0,
+      slots: [{ name: 'Pilot 1', career: migrated }, null, null]
+    };
+    try {
+      localStorage.setItem(PROFILES_STORAGE, JSON.stringify(store));
+    } catch (_) {}
+    return store;
+  }
+
+  const DEFAULT_GAMEPAD_BINDS = {
+    regular: {
+      pitch: { type: 'axis', index: 1, dir: -1, label: 'Pitch Forward / Back' },
+      roll: { type: 'axis', index: 0, dir: 1, label: 'Roll Left / Right' },
+      collUp: { type: 'btn', index: 7, label: 'Collective Up' },
+      collDown: { type: 'btn', index: 6, label: 'Collective Down' },
+      yawLeft: { type: 'btn', index: 4, label: 'Yaw Left' },
+      yawRight: { type: 'btn', index: 5, label: 'Yaw Right' },
+      ropeDrop: { type: 'btn', index: 0, label: 'Deploy Rope / Drop Tree' },
+      camera: { type: 'btn', index: 3, label: 'Swap Camera' },
+      assists: { type: 'btn', index: 2, label: 'Toggle Flight Assists' },
+      centerCam: { type: 'btn', index: 1, label: 'Center Camera' },
+      lights: { type: 'btn', index: 12, label: 'Landing Lights' },
+      pause: { type: 'btn', index: 9, label: 'Pause Menu' }
+    },
+    kid: {
+      fwdBack: { type: 'axis', index: 1, dir: -1, label: 'Fly Forward / Back' },
+      turn: { type: 'axis', index: 0, dir: -1, label: 'Coordinated Turn' },
+      takeoffLand: { type: 'btn', index: 3, label: 'Auto Take Off / Land' },
+      ropeDrop: { type: 'btn', index: 0, label: 'Lower Rope / Drop Tree' },
+      camera: { type: 'btn', index: 2, label: 'Swap Camera' },
+      pause: { type: 'btn', index: 9, label: 'Pause Menu' }
+    }
+  };
+
+  function cloneDefaultGamepadBinds() {
+    return JSON.parse(JSON.stringify(DEFAULT_GAMEPAD_BINDS));
+  }
+
+  function loadGamepadBinds() {
+    const def = cloneDefaultGamepadBinds();
+    try {
+      const saved = JSON.parse(localStorage.getItem(GAMEPAD_BINDS_STORAGE) || 'null');
+      if (saved && saved.regular && saved.kid) {
+        for (const mode of ['regular', 'kid']) {
+          for (const key of Object.keys(def[mode])) {
+            if (saved[mode][key]) {
+              def[mode][key] = Object.assign({}, def[mode][key], saved[mode][key]);
+            }
+          }
+        }
+      }
+    } catch (_) {}
+    return def;
+  }
+
+  function renderXboxIconHtml(bind) {
+    if (!bind) return '';
+    if (bind.type === 'axis') {
+      const map = {
+        0: '<span class="xb-icon xb-stick">LS &harr;</span>',
+        1: '<span class="xb-icon xb-stick">LS &#8597;</span>',
+        2: '<span class="xb-icon xb-stick">RS &harr;</span>',
+        3: '<span class="xb-icon xb-stick">RS &#8597;</span>'
+      };
+      return map[bind.index] || `<span class="xb-icon xb-stick">AX${bind.index}</span>`;
+    }
+    const btnMap = {
+      0: '<span class="xb-icon xb-a">A</span>',
+      1: '<span class="xb-icon xb-b">B</span>',
+      2: '<span class="xb-icon xb-x">X</span>',
+      3: '<span class="xb-icon xb-y">Y</span>',
+      4: '<span class="xb-icon xb-bumper">LB</span>',
+      5: '<span class="xb-icon xb-bumper">RB</span>',
+      6: '<span class="xb-icon xb-trigger">LT</span>',
+      7: '<span class="xb-icon xb-trigger">RT</span>',
+      8: '<span class="xb-icon xb-menu">&#10697;</span>',
+      9: '<span class="xb-icon xb-menu">&#9776;</span>',
+      10: '<span class="xb-icon xb-stick">L3</span>',
+      11: '<span class="xb-icon xb-stick">R3</span>',
+      12: '<span class="xb-icon xb-dpad">D-&uarr;</span>',
+      13: '<span class="xb-icon xb-dpad">D-&darr;</span>',
+      14: '<span class="xb-icon xb-dpad">D-&larr;</span>',
+      15: '<span class="xb-icon xb-dpad">D-&rarr;</span>'
+    };
+    return btnMap[bind.index] || `<span class="xb-icon xb-bumper">B${bind.index}</span>`;
+  }
+
+  class Game {
+    constructor() {
+      this.canvas = document.getElementById('game-canvas');
+      this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, powerPreference: 'high-performance' });
+      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+      this.renderer.setSize(window.innerWidth, window.innerHeight);
+      this.renderer.shadowMap.enabled = true;
+      this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      this.renderer.toneMappingExposure = 0.84;
+      this.renderer.outputEncoding = THREE.sRGBEncoding;
+
+      this.scene = new THREE.Scene();
+      this.camera = new THREE.PerspectiveCamera(64, window.innerWidth / window.innerHeight, 0.3, 6500);
+
+      // Defer heavy world construction to staged async loader so browser never freezes on startup!
+      this.world = new World(this.scene, true);
+      this.heli = null;
+      this.audio = new window.SoundEngine();
+
+      this.keys = {};
+      this.mouseDragging = false;
+      this.started = false;
+      this.readyToLaunch = false;
+      this.paused = false;
+      this.cameraMode = 0; // 0: Chase, 1: Cockpit, 2: Wide Follow
+      this.camZoomMult = 1.0; // Mousewheel 3rd-person zoom multiplier (0.45x .. 2.4x)
+      this.cockpitFov = null; // Mousewheel cockpit FOV override (45 .. 120 deg; null = model default)
+      this.assistsEnabled = true;
+      this.profileStore = loadProfileStore();
+      const activeProf =
+        this.profileStore.activeSlot >= 0 ? this.profileStore.slots[this.profileStore.activeSlot] : null;
+      this.career = activeProf ? activeProf.career : makeDefaultCareer();
+      window.__DEBUG_UNLOCK_ALL = Boolean(this.career.debugUnlockAll);
+      this.invertCamY = localStorage.getItem(INVERT_Y_KEY) === '1';
+      this.keyOverlayEnabled = localStorage.getItem(KEY_OVERLAY_STORAGE) === '1';
+      this.heliModel = this.career.selectedHeli || 'r22';
+      this.kidMode = localStorage.getItem(KID_MODE_STORAGE) === '1';
+      this.shiftBasePay = 0;
+      this.shiftBonusPay = 0;
+      this.shiftMissPay = 0;
+      this.shiftFuelCost = 0;
+      this.refuelCostAccum = 0;
+      this.shiftEndingRTB = false;
+      this.endShiftFading = false;
+      this.padOrbitActive = false;
+      this.padOrbitAngle = 0.65;
+      this.hangarActive = false;
+      this.hangarIdx = 0;
+      this.hangarReturnTo = 'pause';
+      this._hangarBackup = null;
+      this.kidAirborne = false;
+      this.kidYaw = Math.PI / 2;
+      this.kidPitch = 0;
+      this.kidRoll = 0;
+      this.gpBinds = loadGamepadBinds();
+      this.gpConnected = false;
+      this.gpName = '';
+      this.gpPrevBtns = [];
+      this.gpModalOpen = false;
+      this.optionsModalOpen = false;
+      this.gpModalTab = 'regular';
+      this.gpListening = null;
+      this.gpInput = {
+        pitch: 0,
+        roll: 0,
+        yaw: 0,
+        coll: 0,
+        camX: 0,
+        camY: 0,
+        kidFwd: 0,
+        kidTurn: 0
+      };
+      this.keyOverlayEls = {};
+
+      // Free camera look state (independent of helicopter rotation in third-person!)
+      this.camWorldYaw = Math.PI / 2;
+      this.camYawOffset = 0;
+      this.camPitchOffset = 0;
+      this.wasPointerLocked = false;
+      this.cameraEnabledOnce = false;
+
+      this.targetAltitude = 1.72;
+      this.bumpCooldown = 0;
+      this.washTimer = 0;
+      this.dropCooldown = 0;
+      this.gpsHudAccum = 0;
+      this.fuelHudAccum = 0;
+      this.lastClockStr = '';
+      this.selectedTree = null;
+      this.activeTeam = null;
+      this.fallingTrees = [];
+      this.score = 0;
+      this.treesLoaded = 0;
+      this.runActive = false;
+      this.runElapsed = 0;
+
+      // Full 12-Minute Workday Cycle (720s real-time: 05:45 AM Dawn -> 07:45 PM Sunset Dusk)
+      this.DAY_DURATION_SEC = 720;
+      this.dayElapsed = 0;
+      this.dayComplete = false;
+      this.dropStats = { bullseye: 0, close: 0, outer: 0, miss: 0 };
+
+      // Interactive First-Tree Flight Tutorial State (only plays on new profiles until completed!)
+      this.tutorialPending = !Boolean(this.career && this.career.tutorialCompleted);
+      this.tutorialActive = false;
+      this.tutorialModalOpen = false;
+      this.tutorialFrozen = false;
+      this.introCutsceneActive = false;
+      this.introCutsceneTime = 0;
+      this._radioCapHideTimer = null;
+      this._radioNextTimer = null;
+      this._radioCapToken = 0;
+      this._radioPlaying = false;
+      this._radioCurrentClip = null;
+      this._radioQueue = [];
+      this.tutorialStep = 'takeoff';
+      this.tutStepTimer = 0;
+      this.tutPitchAccum = 0;
+      this.tutRollAccum = 0;
+      this.tutYawAccum = 0;
+      this.tutTreeDropped = false;
+      this.tutDropDelay = 0;
+      this.tutRefuelDone = false;
+
+      // Instant Replay System (12-Second Rolling Ring Buffer + 3 Cinematic Cameras + 0.5x Slow-Mo)
+      this.REPLAY_MAX_SEC = 12.0;
+      this.REPLAY_SAMPLE_DT = 1 / 30;
+      this.replayFrames = [];
+      this.replayRecordAccum = 0;
+      this.replayRecordClock = 0;
+      this.replayActive = false;
+      this.replayTime = 0;
+      this.replayDuration = 0;
+      this.replayCamIdx = 0; // 0: Fuel Tech POV, 1: Tail Boom, 2: Tripod (12m), 3: Gameplay Cam, 4: Free Drone
+      this.replaySlowMo = false;
+      this.replayPaused = false;
+      this.replayHudHidden = false;
+      this.replaySimTime = 0;
+      this.replayTripodPos = new THREE.Vector3();
+      this.dronePos = new THREE.Vector3();
+      this.droneYaw = 0;
+      this.dronePitch = -0.18;
+      this.replayScrubbing = false;
+      this.replaySlungMeshes = null;
+      this.replayFallingPool = [];
+      this.npcCamFov = 58;
+      this.npcCamLook = new THREE.Vector3();
+      this.npcLastDropPos = new THREE.Vector3();
+      this.npcDropLinger = 0;
+      this._liveBackup = null;
+      this._rPosA = new THREE.Vector3();
+      this._rPosB = new THREE.Vector3();
+      this._rQuatA = new THREE.Quaternion();
+      this._rQuatB = new THREE.Quaternion();
+      this._rHookA = new THREE.Vector3();
+      this._rHookB = new THREE.Vector3();
+      this._rCamPos = new THREE.Vector3();
+      this._rCamLook = new THREE.Vector3();
+      this._rCamUp = new THREE.Vector3();
+
+      this.camPos = new THREE.Vector3(0, 8, -18);
+      this.camLook = new THREE.Vector3(0, 2, 4);
+      this.camLookDir = new THREE.Vector3(0, 0, 1);
+      this.chaseHeading = new THREE.Vector3(0, 0, 1);
+      this.lastTime = performance.now();
+
+      this._bindUI();
+      this._initAsync();
+    }
+
+    async _initAsync() {
+      const elPlayLbl = document.getElementById('btn-play-label');
+      const btnPlay = document.getElementById('btn-play-launch');
+      const elLoading = document.getElementById('loading-screen');
+      this.elLoading = elLoading;
+
+      const setProg = (pct) => {
+        if (elPlayLbl && pct < 100) {
+          elPlayLbl.textContent = `Loading ${Math.round(pct)}%`;
+        }
+      };
+      const tick = () => new Promise((r) => setTimeout(r, 14));
+
+      await this.world.buildAsync(setProg);
+
+      setProg(84, 'Assembling helicopters & glass avionics...');
+      await tick();
+      this.heli = new window.Helicopter(this.scene);
+      this.heli.setModel(this.heliModel);
+      this._syncFuelTruckForModel(this.heliModel);
+
+      setProg(91, 'Charting aerial topographic MFD map...');
+      await tick();
+      this._buildTopoMapCanvas();
+      this._bindInput();
+      this._resetFlight();
+      this._updateDayClockHud();
+
+      setProg(96, 'Pre-compiling WebGL shaders & shadow maps...');
+      await tick();
+      // Pre-compile all materials & render 2 warm-up frames behind loading screen -> ZERO first-frame lag spike!
+      this.world.update(0.016, 0, this.heli.position, 0.0);
+      this.heli.updateVisuals(0.016, 0, FUEL_PAD_CENTER.y, FUEL_PAD_CENTER.y, this.world.lowLightFactor);
+      this._updateCamera(0.016);
+      this._updateGps(0, FUEL_PAD_CENTER.y);
+      this._renderFuelGauge(0, false);
+      this.renderer.compile(this.scene, this.camera);
+      this._updateTargetHudMarker();
+      this.renderer.render(this.scene, this.camera);
+      await tick();
+      this._updateTargetHudMarker();
+      this.renderer.render(this.scene, this.camera);
+
+      setProg(100, '');
+      this.readyToLaunch = true;
+      this._initMenuDroneShow();
+      if (elLoading) elLoading.classList.add('live-drone');
+      ['score-wrap', 'mfd-wrap', 'fuel-wrap', 'key-overlay'].forEach((id) => {
+        const el = document.getElementById(id);
+        if (el) el.classList.add('hidden');
+      });
+
+      // Optional 4-view orthographic/telephoto studio inspection sheet via ?inspect=md500 or ?inspect=littlebird
+      const inspectParam = new URLSearchParams(window.location.search).get('inspect');
+      if (inspectParam === 'md500') {
+        this._renderMd500InspectionSheet();
+        return;
+      } else if (inspectParam === 'littlebird') {
+        this._renderLittleBirdOverlaySheet();
+        return;
+      } else if (inspectParam === 'uh60') {
+        this._renderUH60OverlaySheet();
+        return;
+      } else if (inspectParam === 'world') {
+        this._renderWorldInspectionSheet();
+        return;
+      }
+
+      const elFsPopup = document.getElementById('fs-prompt-popup');
+      const btnFsEnable = document.getElementById('btn-fs-prompt-enable');
+      const btnFsClose = document.getElementById('btn-fs-prompt-close');
+      const elCamHint = document.getElementById('cam-click-hint');
+      this.elCamHint = elCamHint;
+      this.elTutBanner = document.getElementById('tutorial-banner');
+      this.elTutStepLbl = document.getElementById('tut-step-lbl');
+      this.elTutText = document.getElementById('tut-text');
+      this.elTutSub = document.getElementById('tut-sub');
+      this.elTutPopup = document.getElementById('tutorial-popup-modal');
+      this.elTutPopStep = document.getElementById('tut-pop-step');
+      this.elTutPopTitle = document.getElementById('tut-pop-title');
+      this.elTutPopSub = document.getElementById('tut-pop-sub');
+      this.elRadioCapBox = document.getElementById('radio-caption-box');
+      this.elRadioCapChan = document.getElementById('radio-cap-chan');
+      this.elRadioCapText = document.getElementById('radio-cap-text');
+      this.elRadioCapSkip = document.getElementById('radio-cap-skip');
+      this._fuelTechGreeted = false;
+      this.elTutModal = document.getElementById('tutorial-complete-modal');
+      this.elMfdWrap = document.getElementById('mfd-wrap');
+      this.elFuelWrap = document.getElementById('fuel-wrap');
+
+      const btnTutNext = document.getElementById('btn-tut-next');
+      if (btnTutNext) {
+        btnTutNext.addEventListener('click', (e) => {
+          e.stopPropagation();
+          this._onTutorialPopupNext();
+        });
+      }
+      const btnTutPopSkip = document.getElementById('btn-tut-pop-skip');
+      if (btnTutPopSkip) {
+        btnTutPopSkip.addEventListener('click', (e) => {
+          e.stopPropagation();
+          this._skipTutorial();
+        });
+      }
+
+      const btnSkipTut = document.getElementById('btn-skip-tut');
+      if (btnSkipTut) {
+        btnSkipTut.addEventListener('click', (e) => {
+          e.stopPropagation();
+          this._skipTutorial();
+        });
+      }
+      const btnTutStartShift = document.getElementById('btn-tut-start-shift');
+      if (btnTutStartShift) {
+        btnTutStartShift.addEventListener('click', (e) => {
+          e.stopPropagation();
+          this._finishTutorialAndStartShift();
+        });
+      }
+      const btnTutPractice = document.getElementById('btn-tut-practice');
+      if (btnTutPractice) {
+        btnTutPractice.addEventListener('click', (e) => {
+          e.stopPropagation();
+          this._restartTutorialWithNewTree();
+        });
+      }
+
+      const showCamHintAfterFs = () => {
+        if (elFsPopup) elFsPopup.classList.add('hidden');
+        if (this.tutorialPending && !this.tutorialActive) {
+          this._startTutorial();
+        } else {
+          this._startNewDay();
+          if (elCamHint && document.pointerLockElement !== this.canvas && !this.gpConnected) {
+            elCamHint.classList.remove('hidden');
+          }
+        }
+      };
+
+      if (btnFsEnable) {
+        btnFsEnable.addEventListener('click', (e) => {
+          e.stopPropagation();
+          this.toggleFullscreen();
+          showCamHintAfterFs();
+        });
+      }
+      if (btnFsClose) {
+        btnFsClose.addEventListener('click', (e) => {
+          e.stopPropagation();
+          showCamHintAfterFs();
+        });
+      }
+
+      if (btnPlay) {
+        btnPlay.disabled = false;
+        if (elPlayLbl) elPlayLbl.textContent = 'Play';
+
+        // Title Screen Music + bottom-center Mute button
+        const btnTitleMusicMute = document.getElementById('btn-title-music-mute');
+        const syncTitleMusicBtn = () => {
+          if (!btnTitleMusicMute) return;
+          const muted = Boolean(this.audio && this.audio.titleMusicMuted);
+          btnTitleMusicMute.textContent = muted ? '🔇 Muted' : '🔊 Music';
+          btnTitleMusicMute.classList.toggle('muted', muted);
+        };
+        syncTitleMusicBtn();
+        if (btnTitleMusicMute) {
+          btnTitleMusicMute.addEventListener('click', (e) => {
+            e.stopPropagation();
+            if (this.audio && this.audio.toggleTitleMusicMute) {
+              this.audio.toggleTitleMusicMute();
+              syncTitleMusicBtn();
+            }
+          });
+        }
+        if (this.audio && this.audio.startTitleMusic) {
+          this.audio.startTitleMusic();
+        }
+
+        // Main Menu "Select Pilot" inline profile switcher + Create / Delete Confirmation modals
+        const titleMainControls = document.getElementById('title-main-controls');
+        const titleProfileControls = document.getElementById('title-profile-controls');
+        const btnSelectPilot = document.getElementById('btn-select-pilot');
+        const btnProfileBack = document.getElementById('btn-profile-back');
+        const profileCreateModal = document.getElementById('profile-create-modal');
+        const profileNameInput = document.getElementById('profile-name-input');
+        const profileCreateMsg = document.getElementById('profile-create-msg');
+        const btnProfileCreateConfirm = document.getElementById('btn-profile-create-confirm');
+        const btnProfileCreateCancel = document.getElementById('btn-profile-create-cancel');
+        const profileDeleteModal = document.getElementById('profile-delete-modal');
+        const profileDeleteDesc = document.getElementById('profile-delete-desc');
+        const btnProfileDeleteConfirm = document.getElementById('btn-profile-delete-confirm');
+        const btnProfileDeleteCancel = document.getElementById('btn-profile-delete-cancel');
+
+        this._pendingCreateSlot = -1;
+        this._pendingDeleteSlot = -1;
+
+        const openProfileSelect = () => {
+          this._renderProfileSlots();
+          if (titleMainControls) titleMainControls.classList.add('hidden');
+          if (titleProfileControls) titleProfileControls.classList.remove('hidden');
+        };
+        const closeProfileSelect = () => {
+          if (titleProfileControls) titleProfileControls.classList.add('hidden');
+          if (titleMainControls) titleMainControls.classList.remove('hidden');
+          this._syncBankLabels();
+        };
+        this._openProfileSelect = openProfileSelect;
+        this._closeProfileSelect = closeProfileSelect;
+
+        this._openCreateProfileModal = (slotIdx) => {
+          this._pendingCreateSlot = slotIdx;
+          if (profileNameInput) profileNameInput.value = `Pilot ${slotIdx + 1}`;
+          if (profileCreateMsg) profileCreateMsg.textContent = '';
+          if (profileCreateModal) profileCreateModal.classList.remove('hidden');
+          if (profileNameInput) {
+            setTimeout(() => {
+              profileNameInput.focus();
+              profileNameInput.select();
+            }, 20);
+          }
+        };
+
+        this._openDeleteProfileModal = (slotIdx) => {
+          const slot = this.profileStore.slots[slotIdx];
+          if (!slot) return;
+          this._pendingDeleteSlot = slotIdx;
+          if (profileDeleteDesc) {
+            profileDeleteDesc.innerHTML = `Are you sure you want to delete <strong>${slot.name}</strong> ($${slot.career.bank.toLocaleString()} bank, ${slot.career.totalTrees} trees) and all of its progress? This cannot be undone.`;
+          }
+          if (profileDeleteModal) profileDeleteModal.classList.remove('hidden');
+        };
+
+        if (btnSelectPilot) {
+          btnSelectPilot.classList.remove('hidden');
+          btnSelectPilot.addEventListener('click', (e) => {
+            e.stopPropagation();
+            if (!this.readyToLaunch) return;
+            openProfileSelect();
+          });
+        }
+        if (btnProfileBack) {
+          btnProfileBack.addEventListener('click', (e) => {
+            e.stopPropagation();
+            closeProfileSelect();
+          });
+        }
+        const commitCreateProfile = () => {
+          const idx = this._pendingCreateSlot;
+          if (idx < 0 || idx >= MAX_PROFILES) return;
+          const name = profileNameInput ? profileNameInput.value.trim() : '';
+          if (!name) {
+            if (profileCreateMsg) profileCreateMsg.textContent = 'Please enter a pilot name.';
+            return;
+          }
+          this.profileStore.slots[idx] = { name: name.slice(0, 20), career: makeDefaultCareer() };
+          this._switchProfile(idx);
+          if (profileCreateModal) profileCreateModal.classList.add('hidden');
+          this._renderProfileSlots();
+          closeProfileSelect();
+        };
+        if (btnProfileCreateConfirm) {
+          btnProfileCreateConfirm.addEventListener('click', (e) => {
+            e.stopPropagation();
+            commitCreateProfile();
+          });
+        }
+        if (btnProfileCreateCancel) {
+          btnProfileCreateCancel.addEventListener('click', (e) => {
+            e.stopPropagation();
+            if (profileCreateModal) profileCreateModal.classList.add('hidden');
+          });
+        }
+        if (profileNameInput) {
+          profileNameInput.addEventListener('keydown', (e) => {
+            e.stopPropagation();
+            if (e.key === 'Enter') commitCreateProfile();
+            if (e.key === 'Escape' && profileCreateModal) profileCreateModal.classList.add('hidden');
+          });
+        }
+        if (btnProfileDeleteConfirm) {
+          btnProfileDeleteConfirm.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const idx = this._pendingDeleteSlot;
+            if (idx >= 0 && idx < MAX_PROFILES) {
+              this.profileStore.slots[idx] = null;
+              if (this.profileStore.activeSlot === idx) {
+                const nextIdx = this.profileStore.slots.findIndex((s) => Boolean(s));
+                if (nextIdx >= 0) {
+                  this._switchProfile(nextIdx);
+                } else {
+                  this.profileStore.activeSlot = -1;
+                  this.career = makeDefaultCareer();
+                  window.__DEBUG_UNLOCK_ALL = false;
+                  this.debugAuthed = false;
+                  this.heliModel = 'r22';
+                  if (this.heli) this.heli.setModel('r22');
+                  this._syncFuelTruckForModel('r22');
+                  this._saveProfileStore();
+                }
+              } else {
+                this._saveProfileStore();
+              }
+              this._renderProfileSlots();
+              this._syncBankLabels();
+            }
+            if (profileDeleteModal) profileDeleteModal.classList.add('hidden');
+          });
+        }
+        if (btnProfileDeleteCancel) {
+          btnProfileDeleteCancel.addEventListener('click', (e) => {
+            e.stopPropagation();
+            if (profileDeleteModal) profileDeleteModal.classList.add('hidden');
+          });
+        }
+
+        // Pause Menu Developer Debug (Per-Profile Isolation!)
+        const btnPauseDebug = document.getElementById('btn-pause-debug');
+        const debugModal = document.getElementById('debug-modal');
+        const debugPwView = document.getElementById('debug-pw-view');
+        const debugToolsView = document.getElementById('debug-tools-view');
+        const debugInput = document.getElementById('debug-pw-input');
+        const debugMsg = document.getElementById('debug-pw-msg');
+        const debugToolsMsg = document.getElementById('debug-tools-msg');
+        const dbgPilotReadout = document.getElementById('dbg-pilot-readout');
+        const dbgBankReadout = document.getElementById('dbg-bank-readout');
+        const btnDebugSubmit = document.getElementById('btn-debug-submit');
+        const btnDebugCancel = document.getElementById('btn-debug-cancel');
+        const btnDbgAddCash = document.getElementById('btn-dbg-add-cash');
+        const btnDbgUnlockAll = document.getElementById('btn-dbg-unlock-all');
+        const btnDbgResetProg = document.getElementById('btn-dbg-reset-prog');
+        const btnDbgDone = document.getElementById('btn-dbg-done');
+        this.debugAuthed = false;
+
+        const syncDebugUi = () => {
+          if (dbgPilotReadout) {
+            dbgPilotReadout.textContent = this._getActiveProfileName();
+          }
+          if (dbgBankReadout) {
+            dbgBankReadout.textContent = `$${(this.career ? this.career.bank : 0).toLocaleString()}`;
+          }
+          if (btnPauseDebug) {
+            btnPauseDebug.classList.toggle('unlocked', Boolean(this.debugAuthed));
+            btnPauseDebug.textContent = this.debugAuthed ? 'Debug Menu' : 'Debug';
+          }
+        };
+        this._syncDebugUi = syncDebugUi;
+        const showDebugView = (authed) => {
+          if (debugPwView) debugPwView.classList.toggle('hidden', authed);
+          if (debugToolsView) debugToolsView.classList.toggle('hidden', !authed);
+          syncDebugUi();
+        };
+
+        if (btnPauseDebug) {
+          syncDebugUi();
+          btnPauseDebug.addEventListener('click', (e) => {
+            e.stopPropagation();
+            if (!debugModal) return;
+            if (debugInput) debugInput.value = '';
+            if (debugMsg) debugMsg.textContent = '';
+            if (debugToolsMsg) debugToolsMsg.textContent = '';
+            showDebugView(this.debugAuthed);
+            debugModal.classList.remove('hidden');
+            if (!this.debugAuthed && debugInput) setTimeout(() => debugInput.focus(), 20);
+          });
+        }
+        const tryDebugAuth = () => {
+          const val = debugInput ? debugInput.value.trim() : '';
+          if (val === 'possum89') {
+            this.debugAuthed = true;
+            if (debugMsg) debugMsg.textContent = '';
+            if (debugToolsMsg) debugToolsMsg.textContent = `Debug access granted for ${this._getActiveProfileName()}.`;
+            showDebugView(true);
+          } else if (debugMsg) {
+            debugMsg.textContent = 'Incorrect password.';
+            debugMsg.classList.remove('ok');
+          }
+        };
+        if (btnDebugSubmit) {
+          btnDebugSubmit.addEventListener('click', (e) => {
+            e.stopPropagation();
+            tryDebugAuth();
+          });
+        }
+        if (btnDebugCancel) {
+          btnDebugCancel.addEventListener('click', (e) => {
+            e.stopPropagation();
+            if (debugModal) debugModal.classList.add('hidden');
+          });
+        }
+        if (btnDbgDone) {
+          btnDbgDone.addEventListener('click', (e) => {
+            e.stopPropagation();
+            if (debugModal) debugModal.classList.add('hidden');
+          });
+        }
+        if (btnDbgAddCash) {
+          btnDbgAddCash.addEventListener('click', (e) => {
+            e.stopPropagation();
+            this.career.bank += 10000;
+            this._saveCareer();
+            this._syncBankLabels();
+            syncDebugUi();
+            this.audio.init();
+            this.audio.playChaChing();
+            if (debugToolsMsg) debugToolsMsg.textContent = `+$10,000 added to ${this._getActiveProfileName()}! (Bank: $${this.career.bank.toLocaleString()})`;
+          });
+        }
+        const btnDbgFreeCam = document.getElementById('btn-dbg-freecam');
+        if (btnDbgFreeCam) {
+          btnDbgFreeCam.addEventListener('click', (e) => {
+            e.stopPropagation();
+            if (debugModal) debugModal.classList.add('hidden');
+            this._toggleFreeCam();
+          });
+        }
+        const btnDbgCowRoundup = document.getElementById('btn-dbg-cow-roundup');
+        if (btnDbgCowRoundup) {
+          btnDbgCowRoundup.addEventListener('click', (e) => {
+            e.stopPropagation();
+            if (debugModal) debugModal.classList.add('hidden');
+            this._startCowRoundupMode();
+          });
+        }
+        const btnDbgWildfire = document.getElementById('btn-dbg-wildfire');
+        if (btnDbgWildfire) {
+          btnDbgWildfire.addEventListener('click', (e) => {
+            e.stopPropagation();
+            if (debugModal) debugModal.classList.add('hidden');
+            this._startWildfireMode();
+          });
+        }
+        const btnWfAlertOk = document.getElementById('btn-wf-alert-ok');
+        if (btnWfAlertOk) {
+          btnWfAlertOk.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const alertModal = document.getElementById('wildfire-alert-modal');
+            if (alertModal) alertModal.classList.add('hidden');
+            this.wfAlertOpen = false;
+            this.paused = false;
+          });
+        }
+        const btnCowHangar = document.getElementById('btn-cow-hangar');
+        if (btnCowHangar) {
+          btnCowHangar.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const cowModal = document.getElementById('cow-result-modal');
+            if (cowModal) cowModal.classList.add('hidden');
+            this._openHangar('workday');
+          });
+        }
+        const btnCowNext = document.getElementById('btn-cow-next');
+        if (btnCowNext) {
+          btnCowNext.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const cowModal = document.getElementById('cow-result-modal');
+            if (cowModal) cowModal.classList.add('hidden');
+            this.cowRoundupMode = false;
+            this.cowRoundupDone = false;
+            this.cowRoundupCompletedThisShift = false;
+            if (this.world) {
+              this.world.clearCowRoundup();
+              this.world._setHarvestPropsVisible(true);
+            }
+            this._startNewDay(false);
+          });
+        }
+        const btnCowMainMenu = document.getElementById('btn-cow-main-menu');
+        if (btnCowMainMenu) {
+          btnCowMainMenu.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const cowModal = document.getElementById('cow-result-modal');
+            if (cowModal) cowModal.classList.add('hidden');
+            this._returnToMainMenu();
+          });
+        }
+        const btnWfHangar = document.getElementById('btn-wf-hangar');
+        if (btnWfHangar) {
+          btnWfHangar.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const wfModal = document.getElementById('wildfire-result-modal');
+            if (wfModal) wfModal.classList.add('hidden');
+            this._openHangar('wildfire');
+          });
+        }
+        const btnWfHarvest = document.getElementById('btn-wf-harvest');
+        if (btnWfHarvest) {
+          btnWfHarvest.addEventListener('click', (e) => {
+            e.stopPropagation();
+            this._exitWildfireMode(false);
+          });
+        }
+        const btnWfMainMenu = document.getElementById('btn-wf-main-menu');
+        if (btnWfMainMenu) {
+          btnWfMainMenu.addEventListener('click', (e) => {
+            e.stopPropagation();
+            this._returnToMainMenu();
+          });
+        }
+        if (btnDbgUnlockAll) {
+          btnDbgUnlockAll.addEventListener('click', (e) => {
+            e.stopPropagation();
+            this.career.debugUnlockAll = true;
+            this.career.ownedHelis = Array.from(
+              new Set([...this.career.ownedHelis, ...HELI_CATALOG.map((h) => h.id)])
+            );
+            window.__DEBUG_UNLOCK_ALL = true;
+            this._saveCareer();
+            this._syncBankLabels();
+            syncDebugUi();
+            this.audio.init();
+            this.audio.playChaChing();
+            if (debugToolsMsg) debugToolsMsg.textContent = `All aircraft unlocked for ${this._getActiveProfileName()}!`;
+          });
+        }
+        if (btnDbgResetProg) {
+          btnDbgResetProg.addEventListener('click', (e) => {
+            e.stopPropagation();
+            this.career = makeDefaultCareer();
+            window.__DEBUG_UNLOCK_ALL = false;
+            this.heliModel = 'r22';
+            if (this.heli) this.heli.setModel('r22');
+            this._syncFuelTruckForModel('r22');
+            this._saveCareer();
+            this._syncBankLabels();
+            syncDebugUi();
+            if (debugToolsMsg) debugToolsMsg.textContent = `${this._getActiveProfileName()} reset to $0.`;
+          });
+        }
+        if (debugInput) {
+          debugInput.addEventListener('keydown', (e) => {
+            e.stopPropagation();
+            if (e.key === 'Enter') tryDebugAuth();
+            if (e.key === 'Escape' && debugModal) debugModal.classList.add('hidden');
+          });
+        }
+        this._syncBankLabels();
+        btnPlay.addEventListener('click', () => {
+          if (!this.readyToLaunch) return;
+          if (this.profileStore.activeSlot < 0 || !this.profileStore.slots[this.profileStore.activeSlot]) {
+            if (this._openProfileSelect) this._openProfileSelect();
+            return;
+          }
+          if (this._needsFreshMapOnPlay) {
+            this._regenerateWorldMap();
+            this._needsFreshMapOnPlay = false;
+            this._mapRegeneratedForSession = true;
+          }
+          this.started = true;
+          this.paused = false;
+          if (this.menuDroneGroup) this.menuDroneGroup.visible = false;
+          ['score-wrap', 'mfd-wrap', 'fuel-wrap'].forEach((id) => {
+            const el = document.getElementById(id);
+            if (el) el.classList.remove('hidden');
+          });
+          if (this.elKeyOverlay) {
+            this.elKeyOverlay.classList.toggle('hidden', !this.keyOverlayEnabled);
+          }
+          this.audio.init();
+          if (this.audio.stopTitleMusic) this.audio.stopTitleMusic(450);
+          if (this.audio.setMenuSilent) this.audio.setMenuSilent(false);
+          if (elLoading) elLoading.classList.add('fade-out');
+          if (elFsPopup && !document.fullscreenElement) {
+            elFsPopup.classList.remove('hidden');
+          } else if (this.tutorialPending && !this.tutorialActive) {
+            this._startTutorial();
+          } else {
+            this._startNewDay();
+          }
+          this._syncKidModeUi();
+          this.lastTime = performance.now();
+        });
+      } else {
+        this.started = true;
+      }
+
+      // Dev-only Cockpit Lab: ?cockpit=<heliId>&look=<yawDeg>,<pitchDeg>&cam=<mode>
+      const cockpitLabId = new URLSearchParams(window.location.search).get('cockpit');
+      if (cockpitLabId) this._startCockpitLab(cockpitLabId);
+
+      this.lastTime = performance.now();
+      requestAnimationFrame((t) => this._loop(t));
+    }
+
+    _startCockpitLab(id) {
+      const q = new URLSearchParams(window.location.search);
+      this.heliModel = id;
+      this.heli.setModel(id);
+      this._syncFuelTruckForModel(id);
+      this.tutorialPending = false;
+      this.started = true;
+      this.paused = false;
+      if (this.menuDroneGroup) this.menuDroneGroup.visible = false;
+      if (this.elLoading) this.elLoading.style.display = 'none';
+      ['fs-prompt-popup', 'cam-click-hint', 'key-overlay'].forEach((elId) => {
+        const el = document.getElementById(elId);
+        if (el) el.classList.add('hidden');
+      });
+      this.cameraMode = q.has('cam') ? Number(q.get('cam')) : 1;
+      const look = (q.get('look') || '0,0').split(',').map(Number);
+      const parseVec = (key) => (q.has(key) ? new THREE.Vector3(...q.get(key).split(',').map(Number)) : null);
+      this._cockpitLab = {
+        yaw: THREE.MathUtils.degToRad(look[0] || 0),
+        pitch: THREE.MathUtils.degToRad(look[1] || 0),
+        ext: parseVec('ext'),
+        at: parseVec('at') || new THREE.Vector3(0, 0, 0),
+        eye: parseVec('eye'),
+        fov: q.has('fov') ? Number(q.get('fov')) : null
+      };
+      if (q.has('day')) this.dayElapsed = this.DAY_DURATION_SEC * Number(q.get('day'));
+      if (q.has('alt')) {
+        this.heli.position.y += Number(q.get('alt'));
+        this._cockpitLab.holdPos = this.heli.position.clone();
+      }
+      if (q.has('rope')) this.heli.ropeLowered = true;
+      if (q.has('dump')) {
+        setTimeout(() => this._cockpitLabDump(), Number(q.get('dump')) || 12000);
+      }
+    }
+
+    _cockpitLabDump() {
+      const pre = document.createElement('pre');
+      pre.id = 'lab-log';
+      const lines = [];
+      const grp = this.heli.models[this.heli.modelId].group;
+      const inv = new THREE.Matrix4().copy(this.heli.bodyTiltGroup.matrixWorld).invert();
+      const v = new THREE.Vector3();
+      grp.updateMatrixWorld(true);
+      grp.traverse((o) => {
+        if (!o.isMesh || !o.geometry || !o.geometry.attributes.position) return;
+        if (o.userData && o.userData._isCelOutline) return;
+        const pos = o.geometry.attributes.position;
+        const m = new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld);
+        const b = new THREE.Box3();
+        for (let i = 0; i < pos.count; i++) b.expandByPoint(v.fromBufferAttribute(pos, i).applyMatrix4(m));
+        const mats = (Array.isArray(o.material) ? o.material : [o.material]).map((mm) => `${mm.type}:${mm.name}:${mm.transparent ? 'T' + mm.opacity.toFixed(2) : ''}`);
+        const f = (x) => x.toFixed(2);
+        lines.push(`${o.name} vis=${o.visible} verts=${pos.count} min=${f(b.min.x)},${f(b.min.y)},${f(b.min.z)} max=${f(b.max.x)},${f(b.max.y)},${f(b.max.z)} ${mats.join('|')}`);
+      });
+      pre.textContent = 'LABDUMP\n' + lines.join('\n') + '\nEND';
+      document.body.appendChild(pre);
+    }
+
+    _bindUI() {
+      this.elPauseMenu = document.getElementById('pause-menu');
+      this.elGpsCanvas = document.getElementById('gps-canvas');
+      this.gpsCtx = this.elGpsCanvas ? this.elGpsCanvas.getContext('2d') : null;
+      this.elGpsMode = document.getElementById('gps-mode');
+      this.elGpsDist = document.getElementById('gps-dist');
+      this.elGpsHdg = document.getElementById('gps-hdg');
+      this.elGpsAlt = document.getElementById('gps-alt');
+      this.elGpsSpd = document.getElementById('gps-spd');
+      this.elMfdScreen = document.getElementById('mfd-screen');
+      this.gpsZoomSteps = [220, 380, 580, 880];
+      this.gpsZoomIdx = 1;
+      this._needsFreshMapOnPlay = false;
+      this._mapRegeneratedForSession = false;
+      this._hasPlayedFirstShift = false;
+      this.mfdBrtSteps = [1.0, 0.82, 0.64];
+      this.mfdBrtIdx = 0;
+      this.elScore = document.getElementById('hud-score');
+      this.elLoaded = document.getElementById('hud-loaded');
+      this.elDayPhase = document.getElementById('hud-day-phase');
+      this.elDayClock = document.getElementById('hud-day-clock');
+      this.elCrashBanner = document.getElementById('crash-banner');
+      this.elCrashTitle = document.getElementById('crash-title');
+      this.elRunBox = document.getElementById('run-timer-box');
+      this.elRunDivider = document.getElementById('run-timer-divider');
+      this.elRunTime = document.getElementById('hud-run-time');
+      this.elDropToastWrap = document.getElementById('drop-toast-wrap');
+      this.elSummaryModal = document.getElementById('day-summary-modal');
+      this.elFadeCurtain = document.getElementById('fade-curtain');
+      this.elRadioBanner = document.getElementById('radio-banner');
+      this.elHangarOverlay = document.getElementById('hangar-overlay');
+
+      const btnHangar = document.getElementById('btn-hangar');
+      this.elBtnHangar = btnHangar;
+      this.elHangarBtnWrap = document.getElementById('hangar-btn-wrap');
+      if (btnHangar) {
+        btnHangar.addEventListener('click', (e) => {
+          e.stopPropagation();
+          if (!this.dayComplete && !this._isLandedOnHelipad()) return;
+          this._openHangar('pause');
+        });
+      }
+      const btnInvHangar = document.getElementById('btn-inv-hangar');
+      if (btnInvHangar) {
+        btnInvHangar.addEventListener('click', (e) => {
+          e.stopPropagation();
+          this._openHangar('invoice');
+        });
+      }
+      const btnInvMainMenu = document.getElementById('btn-inv-main-menu');
+      if (btnInvMainMenu) {
+        btnInvMainMenu.addEventListener('click', (e) => {
+          e.stopPropagation();
+          this._returnToMainMenu();
+        });
+      }
+      const btnHangarBack = document.getElementById('btn-hangar-back');
+      if (btnHangarBack) {
+        btnHangarBack.addEventListener('click', (e) => {
+          e.stopPropagation();
+          this._closeHangar();
+        });
+      }
+      const btnHangarPrev = document.getElementById('btn-hangar-prev');
+      if (btnHangarPrev) {
+        btnHangarPrev.addEventListener('click', (e) => {
+          e.stopPropagation();
+          this._stepHangar(-1);
+        });
+      }
+      const btnHangarNext = document.getElementById('btn-hangar-next');
+      if (btnHangarNext) {
+        btnHangarNext.addEventListener('click', (e) => {
+          e.stopPropagation();
+          this._stepHangar(1);
+        });
+      }
+      const btnHangarAction = document.getElementById('btn-hangar-action');
+      if (btnHangarAction) {
+        btnHangarAction.addEventListener('click', (e) => {
+          e.stopPropagation();
+          this._onHangarAction();
+        });
+      }
+      this._syncBankLabels();
+
+      const chkInvertY = document.getElementById('chk-invert-y');
+      const chkKidMode = document.getElementById('chk-kid-mode');
+      const chkAssists = document.getElementById('chk-assists');
+      const chkKeyOverlay = document.getElementById('chk-key-overlay');
+      const rngMasterVol = document.getElementById('rng-master-vol');
+      const elOptVolVal = document.getElementById('opt-vol-val');
+      this.elChkInvertY = chkInvertY;
+      this.elChkKidMode = chkKidMode;
+      this.elChkAssists = chkAssists;
+      this.elChkKeyOverlay = chkKeyOverlay;
+      this.elRngMasterVol = rngMasterVol;
+      this.elOptVolVal = elOptVolVal;
+      if (rngMasterVol) {
+        rngMasterVol.addEventListener('input', (e) => {
+          const pct = Math.max(0, Math.min(100, Number(e.target.value) || 0));
+          this.masterVolume = pct / 100;
+          if (elOptVolVal) elOptVolVal.textContent = `${Math.round(pct)}%`;
+          if (this.audio && this.audio.setVolume) this.audio.setVolume(this.masterVolume);
+          this._saveProfileOptions();
+        });
+      }
+      this.elKidDock = document.getElementById('kid-dock');
+      this.btnKidTakeoff = document.getElementById('btn-kid-takeoff');
+      this.btnKidRope = document.getElementById('btn-kid-rope');
+      if (chkKidMode) {
+        chkKidMode.checked = this.kidMode;
+        chkKidMode.addEventListener('change', (e) => {
+          this.kidMode = e.target.checked;
+          localStorage.setItem(KID_MODE_STORAGE, this.kidMode ? '1' : '0');
+          this._saveProfileOptions();
+          if (this.kidMode && this.heli) {
+            const fwd = this.heli.getLocalForward();
+            this.kidYaw = Math.atan2(fwd.x, fwd.z);
+            this.kidPitch = 0;
+            this.kidRoll = 0;
+            this.kidAirborne = !this.heli.onGround;
+          }
+          this.elControlsMini = document.getElementById('controls-mini-box');
+      this.elGpModal = document.getElementById('gamepad-modal');
+      this.elGpBindList = document.getElementById('gp-bind-list');
+      this.elGpStatusDot = document.getElementById('gp-status-dot');
+      this.elGpModalDot = document.getElementById('gp-modal-dot');
+      this.elGpModalName = document.getElementById('gp-modal-name');
+      this.elGpListenNote = document.getElementById('gp-listen-note');
+      this.elGpTabReg = document.getElementById('gp-tab-regular');
+      this.elGpTabKid = document.getElementById('gp-tab-kid');
+
+      const btnGpBindings = document.getElementById('btn-gp-bindings');
+      if (btnGpBindings) {
+        btnGpBindings.addEventListener('click', (e) => {
+          e.stopPropagation();
+          this._openGamepadModal();
+        });
+      }
+      const btnGpClose = document.getElementById('btn-gp-close');
+      if (btnGpClose) {
+        btnGpClose.addEventListener('click', (e) => {
+          e.stopPropagation();
+          this._closeGamepadModal();
+        });
+      }
+      const btnGpReset = document.getElementById('btn-gp-reset');
+      if (btnGpReset) {
+        btnGpReset.addEventListener('click', (e) => {
+          e.stopPropagation();
+          this.gpBinds = cloneDefaultGamepadBinds();
+          this.gpListening = null;
+          localStorage.setItem(GAMEPAD_BINDS_STORAGE, JSON.stringify(this.gpBinds));
+          this._renderGamepadBindList();
+          this._syncControlsLegendUi();
+          this._syncControlsLegendUi();
+          this._syncKidModeUi();
+        });
+      }
+      if (this.elGpTabReg) {
+        this.elGpTabReg.addEventListener('click', () => {
+          this.gpModalTab = 'regular';
+          this.gpListening = null;
+          this._renderGamepadBindList();
+        });
+      }
+      if (this.elGpTabKid) {
+        this.elGpTabKid.addEventListener('click', () => {
+          this.gpModalTab = 'kid';
+          this.gpListening = null;
+          this._renderGamepadBindList();
+        });
+      }
+      window.addEventListener('gamepadconnected', () => this._syncControlsLegendUi());
+      window.addEventListener('gamepaddisconnected', () => this._syncControlsLegendUi());
+      this._syncControlsLegendUi();
+      this._syncKidModeUi();
+        });
+      }
+      if (this.btnKidTakeoff) {
+        this.btnKidTakeoff.addEventListener('click', (e) => {
+          e.stopPropagation();
+          this._toggleKidTakeoff();
+        });
+      }
+      if (this.btnKidRope) {
+        this.btnKidRope.addEventListener('click', (e) => {
+          e.stopPropagation();
+          if (!this.started || this.paused || this.replayActive || !this.heli) return;
+          this.audio.init();
+          if (!this.heli.ropeLowered) {
+            this.heli.deployRope();
+          } else if (this.heli.carriedTrees.length > 0 && this.dropCooldown <= 0) {
+            this._dropCarriedTree();
+          } else if (this.heli.carriedTrees.length === 0 && this.dropCooldown <= 0) {
+            this.heli.retractRope();
+          }
+          this._syncKidModeUi();
+          this.elControlsMini = document.getElementById('controls-mini-box');
+      this.elGpModal = document.getElementById('gamepad-modal');
+      this.elGpBindList = document.getElementById('gp-bind-list');
+      this.elGpStatusDot = document.getElementById('gp-status-dot');
+      this.elGpModalDot = document.getElementById('gp-modal-dot');
+      this.elGpModalName = document.getElementById('gp-modal-name');
+      this.elGpListenNote = document.getElementById('gp-listen-note');
+      this.elGpTabReg = document.getElementById('gp-tab-regular');
+      this.elGpTabKid = document.getElementById('gp-tab-kid');
+
+      const btnGpBindings = document.getElementById('btn-gp-bindings');
+      if (btnGpBindings) {
+        btnGpBindings.addEventListener('click', (e) => {
+          e.stopPropagation();
+          this._openGamepadModal();
+        });
+      }
+      const btnGpClose = document.getElementById('btn-gp-close');
+      if (btnGpClose) {
+        btnGpClose.addEventListener('click', (e) => {
+          e.stopPropagation();
+          this._closeGamepadModal();
+        });
+      }
+      const btnGpReset = document.getElementById('btn-gp-reset');
+      if (btnGpReset) {
+        btnGpReset.addEventListener('click', (e) => {
+          e.stopPropagation();
+          this.gpBinds = cloneDefaultGamepadBinds();
+          this.gpListening = null;
+          localStorage.setItem(GAMEPAD_BINDS_STORAGE, JSON.stringify(this.gpBinds));
+          this._renderGamepadBindList();
+          this._syncControlsLegendUi();
+          this._syncControlsLegendUi();
+          this._syncKidModeUi();
+        });
+      }
+      if (this.elGpTabReg) {
+        this.elGpTabReg.addEventListener('click', () => {
+          this.gpModalTab = 'regular';
+          this.gpListening = null;
+          this._renderGamepadBindList();
+        });
+      }
+      if (this.elGpTabKid) {
+        this.elGpTabKid.addEventListener('click', () => {
+          this.gpModalTab = 'kid';
+          this.gpListening = null;
+          this._renderGamepadBindList();
+        });
+      }
+      window.addEventListener('gamepadconnected', () => this._syncControlsLegendUi());
+      window.addEventListener('gamepaddisconnected', () => this._syncControlsLegendUi());
+      this._syncControlsLegendUi();
+      this._syncKidModeUi();
+        });
+      }
+      this.elControlsMini = document.getElementById('controls-mini-box');
+      this.elGpModal = document.getElementById('gamepad-modal');
+      this.elGpBindList = document.getElementById('gp-bind-list');
+      this.elGpStatusDot = document.getElementById('gp-status-dot');
+      this.elGpModalDot = document.getElementById('gp-modal-dot');
+      this.elGpModalName = document.getElementById('gp-modal-name');
+      this.elGpListenNote = document.getElementById('gp-listen-note');
+      this.elGpTabReg = document.getElementById('gp-tab-regular');
+      this.elGpTabKid = document.getElementById('gp-tab-kid');
+
+      const btnGpBindings = document.getElementById('btn-gp-bindings');
+      if (btnGpBindings) {
+        btnGpBindings.addEventListener('click', (e) => {
+          e.stopPropagation();
+          this._openGamepadModal();
+        });
+      }
+      const btnGpClose = document.getElementById('btn-gp-close');
+      if (btnGpClose) {
+        btnGpClose.addEventListener('click', (e) => {
+          e.stopPropagation();
+          this._closeGamepadModal();
+        });
+      }
+      const btnGpReset = document.getElementById('btn-gp-reset');
+      if (btnGpReset) {
+        btnGpReset.addEventListener('click', (e) => {
+          e.stopPropagation();
+          this.gpBinds = cloneDefaultGamepadBinds();
+          this.gpListening = null;
+          localStorage.setItem(GAMEPAD_BINDS_STORAGE, JSON.stringify(this.gpBinds));
+          this._renderGamepadBindList();
+          this._syncControlsLegendUi();
+          this._syncControlsLegendUi();
+          this._syncKidModeUi();
+        });
+      }
+      if (this.elGpTabReg) {
+        this.elGpTabReg.addEventListener('click', () => {
+          this.gpModalTab = 'regular';
+          this.gpListening = null;
+          this._renderGamepadBindList();
+        });
+      }
+      if (this.elGpTabKid) {
+        this.elGpTabKid.addEventListener('click', () => {
+          this.gpModalTab = 'kid';
+          this.gpListening = null;
+          this._renderGamepadBindList();
+        });
+      }
+      window.addEventListener('gamepadconnected', () => this._syncControlsLegendUi());
+      window.addEventListener('gamepaddisconnected', () => this._syncControlsLegendUi());
+      this._syncControlsLegendUi();
+      this._syncKidModeUi();
+      this.elKeyOverlay = document.getElementById('key-overlay');
+      if (this.elKeyOverlay) {
+        this.elKeyOverlay.classList.toggle('hidden', !this.keyOverlayEnabled);
+        this.elKeyOverlay.querySelectorAll('.ko-key[data-key]').forEach((el) => {
+          this.keyOverlayEls[el.getAttribute('data-key')] = el;
+        });
+      }
+
+      chkInvertY.checked = this.invertCamY;
+      chkAssists.checked = this.assistsEnabled;
+      if (chkKeyOverlay) {
+        chkKeyOverlay.checked = this.keyOverlayEnabled;
+        chkKeyOverlay.addEventListener('change', (e) => {
+          this.keyOverlayEnabled = e.target.checked;
+          localStorage.setItem(KEY_OVERLAY_STORAGE, this.keyOverlayEnabled ? '1' : '0');
+          if (this.elKeyOverlay) {
+            this.elKeyOverlay.classList.toggle('hidden', !this.keyOverlayEnabled);
+          }
+          this._syncKeyOverlay();
+          this._saveProfileOptions();
+        });
+      }
+
+      chkInvertY.addEventListener('change', (e) => {
+        this.invertCamY = e.target.checked;
+        localStorage.setItem(INVERT_Y_KEY, this.invertCamY ? '1' : '0');
+        this._saveProfileOptions();
+      });
+
+      chkAssists.addEventListener('change', (e) => {
+        this.assistsEnabled = e.target.checked;
+        this.targetAltitude = this.heli.position.y;
+        this._saveProfileOptions();
+      });
+
+      this._applyProfileOptions();
+
+      this.elReplayHud = document.getElementById('replay-hud');
+      this.elReplayCamName = document.getElementById('replay-cam-name');
+      this.elReplaySlowPill = document.getElementById('replay-slow-pill');
+      this.elReplayPausedPill = document.getElementById('replay-paused-pill');
+      this.elReplayTripodHint = document.getElementById('replay-tripod-hint');
+      this.elReplayDroneHint = document.getElementById('replay-drone-hint');
+      this.elReplayFill = document.getElementById('replay-progress-fill');
+      this.elReplayTrack = document.getElementById('replay-track');
+      this.elReplayTimeCur = document.getElementById('replay-time-cur');
+      this.elReplayTimeDur = document.getElementById('replay-time-dur');
+      this.btnReplayPlayPause = document.getElementById('btn-replay-playpause');
+      this.btnReplay = document.getElementById('btn-replay');
+      this.elScoreWrap = document.getElementById('score-wrap');
+
+      if (this.btnReplayPlayPause) {
+        this.btnReplayPlayPause.addEventListener('click', (e) => {
+          e.stopPropagation();
+          this.replayPaused = !this.replayPaused;
+          this._syncReplayHudLabels();
+        });
+      }
+      if (this.elReplayTrack) {
+        const scrubFromEvent = (e) => {
+          const rect = this.elReplayTrack.getBoundingClientRect();
+          if (rect.width <= 0) return;
+          const frac = THREE.MathUtils.clamp((e.clientX - rect.left) / rect.width, 0, 1);
+          this.replayTime = frac * Math.max(0.01, this.replayDuration - 0.01);
+          this.npcDropLinger = 0;
+        };
+        this.elReplayTrack.addEventListener('mousedown', (e) => {
+          e.stopPropagation();
+          this.replayScrubbing = true;
+          scrubFromEvent(e);
+        });
+        window.addEventListener('mousemove', (e) => {
+          if (this.replayActive && this.replayScrubbing) {
+            scrubFromEvent(e);
+          }
+        });
+        window.addEventListener('mouseup', () => {
+          this.replayScrubbing = false;
+        });
+      }
+
+      if (this.btnReplay) {
+        this.btnReplay.addEventListener('click', () => {
+          this._enterReplay();
+        });
+      }
+      const btnExitReplay = document.getElementById('btn-exit-replay');
+      if (btnExitReplay) {
+        btnExitReplay.addEventListener('click', (e) => {
+          e.stopPropagation();
+          this._exitReplay();
+        });
+      }
+      this.btnReplayToggleKeys = document.getElementById('btn-replay-toggle-keys');
+      this.btnReplayHideHud = document.getElementById('btn-replay-hide-hud');
+      this.btnReplayShowHud = document.getElementById('btn-replay-show-hud');
+      if (this.btnReplayToggleKeys) {
+        this.btnReplayToggleKeys.addEventListener('click', (e) => {
+          e.stopPropagation();
+          this._setReplayKeysVisible(!this.replayKeysVisible);
+        });
+      }
+      if (this.btnReplayHideHud) {
+        this.btnReplayHideHud.addEventListener('click', (e) => {
+          e.stopPropagation();
+          this._setReplayHudHidden(true);
+        });
+      }
+      if (this.btnReplayShowHud) {
+        this.btnReplayShowHud.addEventListener('click', (e) => {
+          e.stopPropagation();
+          this._setReplayHudHidden(false);
+        });
+      }
+
+      this.elOptionsModal = document.getElementById('options-modal');
+      const btnOptions = document.getElementById('btn-options');
+      if (btnOptions) {
+        btnOptions.addEventListener('click', (e) => {
+          e.stopPropagation();
+          this._openOptionsModal();
+        });
+      }
+      const btnOptionsClose = document.getElementById('btn-options-close');
+      if (btnOptionsClose) {
+        btnOptionsClose.addEventListener('click', (e) => {
+          e.stopPropagation();
+          this._closeOptionsModal();
+        });
+      }
+      const btnMainMenu = document.getElementById('btn-main-menu');
+      if (btnMainMenu) {
+        btnMainMenu.addEventListener('click', (e) => {
+          e.stopPropagation();
+          this._returnToMainMenu();
+        });
+      }
+
+      document.getElementById('btn-fullscreen').addEventListener('click', () => this.toggleFullscreen());
+      const btnEndShift = document.getElementById('btn-end-shift');
+      if (btnEndShift) {
+        btnEndShift.addEventListener('click', () => {
+          this.setPaused(false);
+          this._triggerEndShiftRadio();
+        });
+      }
+      document.getElementById('btn-resume').addEventListener('click', () => {
+        this.setPaused(false);
+        this._relockCameraIfEnabled();
+      });
+      document.getElementById('btn-reset').addEventListener('click', () => {
+        this._startNewDay();
+        this.setPaused(false);
+      });
+      const btnNewDay = document.getElementById('btn-new-day');
+      if (btnNewDay) {
+        btnNewDay.addEventListener('click', () => {
+          this._startNewDay();
+        });
+      }
+
+      // Interactive green-lit MFD bezel buttons
+      const bindMfdBtn = (id, fn) => {
+        const el = document.getElementById(id);
+        if (el) {
+          el.addEventListener('click', (e) => {
+            e.stopPropagation();
+            fn();
+          });
+        }
+      };
+      bindMfdBtn('mfd-zoom-in', () => {
+        this.gpsZoomIdx = Math.max(0, this.gpsZoomIdx - 1);
+      });
+      bindMfdBtn('mfd-zoom-out', () => {
+        this.gpsZoomIdx = Math.min(this.gpsZoomSteps.length - 1, this.gpsZoomIdx + 1);
+      });
+      bindMfdBtn('mfd-gain-btn', () => {
+        this.gpsZoomIdx = (this.gpsZoomIdx + 1) % this.gpsZoomSteps.length;
+      });
+      bindMfdBtn('mfd-brt-btn', () => {
+        this.mfdBrtIdx = (this.mfdBrtIdx + 1) % this.mfdBrtSteps.length;
+        if (this.elMfdScreen) {
+          this.elMfdScreen.style.filter = `brightness(${this.mfdBrtSteps[this.mfdBrtIdx]})`;
+        }
+      });
+      bindMfdBtn('mfd-cam-btn', () => {
+        this.cameraMode = (this.cameraMode + 1) % 3;
+        const fwd = this.heli.getLocalForward();
+        this.camWorldYaw = Math.atan2(fwd.x, fwd.z);
+        this.camYawOffset = 0;
+        this.camPitchOffset = 0;
+      });
+      bindMfdBtn('mfd-assist-btn', () => {
+        this.assistsEnabled = !this.assistsEnabled;
+        chkAssists.checked = this.assistsEnabled;
+        this.targetAltitude = this.heli.position.y;
+      });
+      bindMfdBtn('mfd-mute-btn', () => {
+        this.audio.setMuted(!this.audio.muted);
+      });
+
+      // Digital Round Aviation Fuel Gauge (Bottom-Right)
+      this.fuelCanvas = document.getElementById('fuel-gauge-canvas');
+      this.fuelCtx = this.fuelCanvas ? this.fuelCanvas.getContext('2d') : null;
+      this.elFuelScreen = document.getElementById('fuel-screen');
+      this.elFuelLed = document.getElementById('fuel-led');
+      this.elFuelAckBtn = document.getElementById('fuel-ack-btn');
+      this.fuelUnitGals = true;
+      this.fuelAlarmAck = false;
+      this.fuelAlarmTimer = 0;
+      this.fuelBrtSteps = [1.0, 0.82, 0.64];
+      this.fuelBrtIdx = 0;
+      this.isRefueling = false;
+      this.refuelCrewState = 'idle';
+
+      bindMfdBtn('fuel-ack-btn', () => {
+        this.fuelAlarmAck = !this.fuelAlarmAck;
+      });
+      bindMfdBtn('fuel-unit-btn', () => {
+        this.fuelUnitGals = !this.fuelUnitGals;
+      });
+      bindMfdBtn('fuel-brt-btn', () => {
+        this.fuelBrtIdx = (this.fuelBrtIdx + 1) % this.fuelBrtSteps.length;
+        if (this.elFuelScreen) {
+          this.elFuelScreen.style.filter = `brightness(${this.fuelBrtSteps[this.fuelBrtIdx]})`;
+        }
+      });
+    }
+
+    _renderMd500InspectionSheet() {
+      const elLoading = document.getElementById('loading-screen');
+      if (elLoading) elLoading.classList.add('hidden');
+      this.paused = true;
+      this.started = false;
+      this.heli.setModel('md500');
+      this.heli.position.set(0, 60, 0);
+      this.heli.quaternion.set(0, 0, 0, 1);
+      this.heli.updateVisuals(0, 0, 0, 0, 0);
+      this.heli.root.position.copy(this.heli.position);
+      this.heli.root.quaternion.set(0, 0, 0, 1);
+      this.heli.bodyTiltGroup.quaternion.set(0, 0, 0, 1);
+      this.heli.ropeGroup.visible = false;
+      if (this.heli.hoverReticle) this.heli.hoverReticle.visible = false;
+      if (this.heli.rotorBlurDisc) this.heli.rotorBlurDisc.visible = false;
+      this.world.update(0, 0, this.heli.position, 0.48);
+
+      const out = document.createElement('canvas');
+      out.width = 1200;
+      out.height = 900;
+      out.style.cssText =
+        'position:fixed;inset:0;width:100vw;height:100vh;object-fit:contain;background:#0f172a;z-index:9999;';
+      document.body.appendChild(out);
+      const ctx = out.getContext('2d');
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(0, 0, out.width, out.height);
+
+      // Telephoto 26° FOV so Front/Side/Top match orthographic blueprint proportions cleanly!
+      const prevFov = this.camera.fov;
+      this.camera.fov = 26;
+      this.camera.aspect = 600 / 450;
+      this.camera.updateProjectionMatrix();
+      this.renderer.setSize(600, 450, false);
+
+      const views = [
+        {
+          label: 'FRONT (compare Blueprint Top-Left)',
+          pos: [0, 60.15, 16.5],
+          look: [0, 60.1, 0.0],
+          up: [0, 1, 0],
+          x: 0,
+          y: 0
+        },
+        {
+          label: 'SIDE (compare Blueprint Top-Right)',
+          pos: [-18.5, 60.15, -1.25],
+          look: [0, 60.1, -1.25],
+          up: [0, 1, 0],
+          x: 600,
+          y: 0
+        },
+        {
+          label: 'TOP (compare Blueprint Bottom-Left)',
+          pos: [0, 81.0, -1.2],
+          look: [0, 60.0, -1.2],
+          up: [0, 0, -1],
+          x: 0,
+          y: 450
+        },
+        {
+          label: '3/4 ISOMETRIC (compare Blueprint Bottom-Right)',
+          pos: [-12.5, 67.0, 9.5],
+          look: [0, 59.95, -1.0],
+          up: [0, 1, 0],
+          x: 600,
+          y: 450
+        }
+      ];
+
+      for (const v of views) {
+        this.camera.up.set(v.up[0], v.up[1], v.up[2]);
+        this.camera.position.set(v.pos[0], v.pos[1], v.pos[2]);
+        this.camera.lookAt(v.look[0], v.look[1], v.look[2]);
+        this._updateTargetHudMarker();
+      this.renderer.render(this.scene, this.camera);
+        ctx.drawImage(this.canvas, v.x, v.y, 600, 450);
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(v.x + 1, v.y + 1, 598, 448);
+        ctx.fillStyle = 'rgba(15,23,42,0.82)';
+        ctx.fillRect(v.x + 10, v.y + 10, 330, 26);
+        ctx.fillStyle = '#f8fafc';
+        ctx.font = 'bold 13px monospace';
+        ctx.fillText(v.label, v.x + 18, v.y + 27);
+      }
+
+      this.camera.fov = prevFov;
+      this.camera.updateProjectionMatrix();
+    }
+
+    _renderLittleBirdOverlaySheet() {
+      const elLoading = document.getElementById('loading-screen');
+      if (elLoading) elLoading.classList.add('hidden');
+      this.paused = true;
+      this.started = false;
+      this.heli.setModel('littlebird');
+      this.heli.position.set(0, 60, 0);
+      this.heli.quaternion.set(0, 0, 0, 1);
+      this.heli.updateVisuals(0, 0, 0, 0, 0);
+      this.heli.root.position.copy(this.heli.position);
+      this.heli.root.quaternion.set(0, 0, 0, 1);
+      this.heli.bodyTiltGroup.quaternion.set(0, 0, 0, 1);
+      this.heli.ropeGroup.visible = false;
+      if (this.heli.hoverReticle) this.heli.hoverReticle.visible = false;
+      if (this.heli.rotorBlurDisc) this.heli.rotorBlurDisc.visible = false;
+      this.world.update(0, 0, this.heli.position, 0.48);
+
+      // Hide world clutter during 1:1 orthographic studio panels; composite black-ink blueprint on top with 'multiply'!
+      const prevBg = this.scene.background;
+      const prevFog = this.scene.fog;
+      const hiddenChildren = [];
+      for (const ch of this.scene.children) {
+        if (ch !== this.heli.root && !ch.isLight) {
+          if (ch.visible) {
+            ch.visible = false;
+            hiddenChildren.push(ch);
+          }
+        }
+      }
+      this.scene.background = new THREE.Color(0xffffff);
+      this.scene.fog = null;
+
+      const out = document.createElement('canvas');
+      out.width = 1200;
+      out.height = 900;
+      out.style.cssText =
+        'position:fixed;inset:0;width:100vw;height:100vh;object-fit:contain;background:#ffffff;z-index:9999;';
+      document.body.appendChild(out);
+      const ctx = out.getContext('2d');
+
+      const renderAll = (bpImg) => {
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, 1200, 900);
+
+        const qw = 600;
+        const qh = 450;
+        this.renderer.setSize(qw, qh, false);
+
+        // 1:1 True Orthographic Panels with exact blueprint ink overlaid via 'multiply'
+        // Calibrated to blueprint's exact pixels-per-meter (~36.5 px/m) so ALL 3 views lock 1:1!
+        const orthoPanels = [
+          {
+            label: '1:1 OVERLAY — RIGHT SIDE VIEW',
+            // Right Side View (nose LEFT, tail RIGHT): x=188..672 (484px), y=45..222 (177px)
+            crop: [188, 38, 488, 195],
+            halfH: 3.15,
+            pos: [18, 60.05, -1.08],
+            look: [0, 60.05, -1.08],
+            up: [0, 1, 0],
+            x: 0,
+            y: 0
+          },
+          {
+            label: '1:1 OVERLAY — FRONT VIEW',
+            // Front View: x=675..1000, y=42..248
+            crop: [675, 42, 326, 206],
+            halfH: 1.96,
+            pos: [0, 60.06, 18],
+            look: [0, 60.06, 0],
+            up: [0, 1, 0],
+            x: 600,
+            y: 0
+          },
+          {
+            label: '1:1 OVERLAY — TOP VIEW',
+            // Top View (nose LEFT, tail RIGHT): calibrated to match hub-to-hub 1:1!
+            crop: [182, 412, 498, 262],
+            halfH: 5.55,
+            pos: [0, 82, -1.95],
+            look: [0, 60, -1.95],
+            up: [1, 0, 0],
+            x: 0,
+            y: 450
+          }
+        ];
+
+        for (const p of orthoPanels) {
+          // 1. Render true Orthographic 3D Little Bird onto pure white studio backdrop
+          const aspect = qw / qh;
+          const oCam = new THREE.OrthographicCamera(
+            -p.halfH * aspect,
+            p.halfH * aspect,
+            p.halfH,
+            -p.halfH,
+            0.1,
+            200
+          );
+          oCam.up.set(p.up[0], p.up[1], p.up[2]);
+          oCam.position.set(p.pos[0], p.pos[1], p.pos[2]);
+          oCam.lookAt(p.look[0], p.look[1], p.look[2]);
+          this.renderer.render(this.scene, oCam);
+
+          ctx.save();
+          ctx.globalAlpha = 0.72;
+          ctx.drawImage(this.canvas, p.x, p.y, qw, qh);
+          ctx.restore();
+
+          // 2. Overlay razor-sharp black blueprint ink directly on top via 'multiply'!
+          if (bpImg) {
+            const [sx, sy, sw, sh] = p.crop;
+            const scale = Math.min((qw - 16) / sw, (qh - 36) / sh);
+            const dw = sw * scale;
+            const dh = sh * scale;
+            const dx = p.x + (qw - dw) * 0.5;
+            const dy = p.y + 24 + (qh - 28 - dh) * 0.5;
+            ctx.save();
+            ctx.globalCompositeOperation = 'multiply';
+            ctx.drawImage(bpImg, sx, sy, sw, sh, dx, dy, dw, dh);
+            ctx.restore();
+          }
+
+          ctx.strokeStyle = '#0284c7';
+          ctx.lineWidth = 2;
+          ctx.strokeRect(p.x + 1, p.y + 1, qw - 2, qh - 2);
+          ctx.fillStyle = 'rgba(15,23,42,0.88)';
+          ctx.fillRect(p.x + 8, p.y + 8, 280, 24);
+          ctx.fillStyle = '#f8fafc';
+          ctx.font = 'bold 12px monospace';
+          ctx.fillText(p.label, p.x + 16, p.y + 24);
+        }
+
+        // Bottom-Right Quadrant: Clean solid 3/4 Beauty Render in the Oregon valley!
+        for (const ch of hiddenChildren) ch.visible = true;
+        this.scene.background = prevBg;
+        this.scene.fog = prevFog;
+        this.camera.fov = 26;
+        this.camera.aspect = qw / qh;
+        this.camera.updateProjectionMatrix();
+        this.camera.up.set(0, 1, 0);
+        this.camera.position.set(11.5, 66.2, 8.8);
+        this.camera.lookAt(0, 60.0, -0.8);
+        this._updateTargetHudMarker();
+      this.renderer.render(this.scene, this.camera);
+        ctx.drawImage(this.canvas, 600, 450, qw, qh);
+        ctx.strokeStyle = '#0284c7';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(601, 451, qw - 2, qh - 2);
+        ctx.fillStyle = 'rgba(15,23,42,0.88)';
+        ctx.fillRect(608, 458, 280, 24);
+        ctx.fillStyle = '#f8fafc';
+        ctx.font = 'bold 12px monospace';
+        ctx.fillText('CLEAN 3/4 BEAUTY VIEW', 616, 474);
+      };
+
+      const bpImg = new Image();
+      bpImg.onload = () => renderAll(bpImg);
+      bpImg.onerror = () => renderAll(null);
+      bpImg.src = 'assets/littlebird_bp.jpg';
+    }
+
+    /**
+     * 1:1 Orthographic Blueprint Overlay Inspection Sheet for the UH-60 Black Hawk (?inspect=uh60).
+     * Renders the 3D UH-60 directly underneath the exact 3-view Sikorsky UH-60 blueprint ink
+     * (Left Side, Front, Top) plus a 3/4 Perspective Hero view in the 4th quadrant!
+     */
+    _renderUH60OverlaySheet() {
+      const elLoading = document.getElementById('loading-screen');
+      if (elLoading) elLoading.classList.add('hidden');
+      this.paused = true;
+      this.started = false;
+      this.heli.setModel('uh60');
+      this.heli.models.uh60.group.scale.setScalar(1.0);
+      this.heli.models.uh60.group.position.y = 0;
+      this.heli._hangarStatic = true;
+      this.heli.position.set(0, 60, 0);
+      this.heli.quaternion.set(0, 0, 0, 1);
+      if (this.heli.mainRotor) this.heli.mainRotor.rotation.y = 0.0;
+      this.heli.updateVisuals(0, 0, 0, 0, 0);
+      this.heli.root.position.copy(this.heli.position);
+      this.heli.root.quaternion.copy(this.heli.quaternion);
+      this.heli.ropeGroup.visible = false;
+      if (this.heli.rotorBlurDisc) this.heli.rotorBlurDisc.visible = false;
+      if (this.heli.hoverReticle) this.heli.hoverReticle.visible = false;
+
+      // Studio lighting so every contour is crisp under the blueprint ink
+      this.scene.add(new THREE.AmbientLight(0xffffff, 1.35));
+      const keyL = new THREE.DirectionalLight(0xffffff, 1.25);
+      keyL.position.set(16, 26, 20);
+      this.scene.add(keyL);
+      const fillL = new THREE.DirectionalLight(0xdbeafe, 0.75);
+      fillL.position.set(-18, -8, -14);
+      this.scene.add(fillL);
+
+      for (const ch of this.scene.children) {
+        if (ch !== this.heli.root && !ch.isLight) ch.visible = false;
+      }
+      this.scene.background = new THREE.Color(0xffffff);
+      this.scene.fog = null;
+
+      const out = document.createElement('canvas');
+      out.width = 1280;
+      out.height = 880;
+      out.style.cssText =
+        'position:fixed;inset:0;width:100vw;height:100vh;object-fit:contain;background:#ffffff;z-index:9999;';
+      document.body.appendChild(out);
+      const ctx = out.getContext('2d');
+
+      const renderAll = (bpImg) => {
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, 1280, 880);
+
+        const qw = 640;
+        const qh = 440;
+        this.renderer.setSize(qw, qh, false);
+
+        // Calibrated to uh60_blueprint.jpg (640x362) — locked 1:1 to ground line & fuselage centerline!
+        const orthoPanels = [
+          {
+            label: '1:1 OVERLAY — LEFT SIDE VIEW',
+            // Left Side View (nose LEFT, tail RIGHT): x=92..576 (484px), y=214..356 (142px)
+            crop: [92, 214, 484, 142],
+            halfH: 4.55,
+            pos: [24, 60.28, -1.68],
+            look: [0, 60.28, -1.68],
+            up: [0, 1, 0],
+            x: 0,
+            y: 0,
+            rotorYaw: 0.0
+          },
+          {
+            label: '1:1 OVERLAY — FRONT VIEW',
+            // Front View: x=344..628 (284px), y=26..170 (144px)
+            crop: [344, 26, 284, 144],
+            halfH: 2.38,
+            pos: [-0.88, 60.28, 24],
+            look: [-0.88, 60.28, 0],
+            up: [0, 1, 0],
+            x: 640,
+            y: 0,
+            rotorYaw: 0.42
+          },
+          {
+            label: '1:1 OVERLAY — TOP VIEW',
+            // Top View (nose LEFT, tail RIGHT): x=6..468 (462px), y=8..302 (294px)
+            crop: [6, 8, 462, 294],
+            halfH: 4.45,
+            pos: [-1.18, 86, -1.85],
+            look: [-1.18, 60, -1.85],
+            up: [-1, 0, 0],
+            x: 0,
+            y: 440,
+            rotorYaw: -0.24
+          }
+        ];
+
+        for (const p of orthoPanels) {
+          if (this.heli.mainRotor) this.heli.mainRotor.rotation.y = p.rotorYaw;
+          const aspect = qw / qh;
+          const oCam = new THREE.OrthographicCamera(
+            -p.halfH * aspect,
+            p.halfH * aspect,
+            p.halfH,
+            -p.halfH,
+            0.1,
+            200
+          );
+          oCam.up.set(p.up[0], p.up[1], p.up[2]);
+          oCam.position.set(p.pos[0], p.pos[1], p.pos[2]);
+          oCam.lookAt(p.look[0], p.look[1], p.look[2]);
+          this.renderer.render(this.scene, oCam);
+
+          ctx.save();
+          ctx.globalAlpha = 0.72;
+          ctx.drawImage(this.canvas, p.x, p.y, qw, qh);
+          ctx.restore();
+
+          if (bpImg) {
+            const [sx, sy, sw, sh] = p.crop;
+            const scale = Math.min((qw - 20) / sw, (qh - 36) / sh);
+            const dw = sw * scale;
+            const dh = sh * scale;
+            const dx = p.x + (qw - dw) * 0.5;
+            const dy = p.y + (qh - dh) * 0.5;
+            ctx.save();
+            ctx.globalCompositeOperation = 'multiply';
+            ctx.drawImage(bpImg, sx, sy, sw, sh, dx, dy, dw, dh);
+            ctx.restore();
+          }
+
+          ctx.strokeStyle = '#cbd5e1';
+          ctx.lineWidth = 2;
+          ctx.strokeRect(p.x, p.y, qw, qh);
+          ctx.fillStyle = 'rgba(15,23,42,0.88)';
+          ctx.fillRect(p.x + 10, p.y + 10, 260, 26);
+          ctx.fillStyle = '#38bdf8';
+          ctx.font = 'bold 12px Consolas, monospace';
+          ctx.fillText(p.label, p.x + 18, p.y + 27);
+        }
+
+        // 4th Quadrant: 3/4 Perspective Hero Beauty View
+        if (this.heli.mainRotor) this.heli.mainRotor.rotation.y = 0.42;
+        const pCam = new THREE.PerspectiveCamera(36, qw / qh, 0.1, 200);
+        pCam.position.set(-9.8, 63.2, 7.6);
+        pCam.lookAt(0, 59.8, -1.4);
+        this.renderer.render(this.scene, pCam);
+        ctx.drawImage(this.canvas, 640, 440, qw, qh);
+        ctx.strokeStyle = '#cbd5e1';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(640, 440, qw, qh);
+        ctx.fillStyle = 'rgba(15,23,42,0.88)';
+        ctx.fillRect(650, 450, 260, 26);
+        ctx.fillStyle = '#facc15';
+        ctx.font = 'bold 12px Consolas, monospace';
+        ctx.fillText('3/4 HERO PERSPECTIVE — UH-60', 658, 467);
+      };
+
+      const bpImg = new Image();
+      bpImg.onload = () => renderAll(bpImg);
+      bpImg.onerror = () => renderAll(null);
+      bpImg.src = 'assets/uh60_blueprint.jpg';
+    }
+
+    /**
+     * 4-View Aerial World Inspection Contact Sheet (?inspect=world)
+     * Captures: (1) Highway, Traffic & Ranch Compound, (2) Orchard, Forest & Cascade Mountains,
+     * (3) River, Bridge, Dock & Autumn Shoreline, (4) High Aerial Valley Overview!
+     */
+    _renderWorldInspectionSheet() {
+      const elLoading = document.getElementById('loading-screen');
+      if (elLoading) elLoading.classList.add('hidden');
+      ['score-wrap', 'mfd-wrap', 'fuel-wrap', 'key-overlay'].forEach((id) => {
+        const el = document.getElementById(id);
+        if (el) el.classList.add('hidden');
+      });
+      this.paused = true;
+      this.started = false;
+      this.world.update(1.2, 4.5, new THREE.Vector3(60, 40, 0), 0.78);
+
+      const out = document.createElement('canvas');
+      out.width = 1280;
+      out.height = 880;
+      out.style.cssText =
+        'position:fixed;inset:0;width:100vw;height:100vh;object-fit:contain;background:#0f172a;z-index:9999;';
+      document.body.appendChild(out);
+      const ctx = out.getContext('2d');
+      const qw = 640;
+      const qh = 440;
+      this.renderer.setSize(qw, qh, false);
+
+      const views = [
+        { label: '1. HIGHWAY, TRAFFIC & RANCH COMPOUND', pos: [-56, 36, 48], look: [18, 6, -48], x: 0, y: 0 },
+        { label: '2. ORCHARD, FOREST & CASCADE PEAKS', pos: [-22, 46, 8], look: [260, 26, -32], x: 640, y: 0 },
+        { label: '3. RIVER, BRIDGE, DOCK & AUTUMN SHORE', pos: [-44, 28, -210], look: [85, 4, -150], x: 0, y: 440 },
+        { label: '4. HIGH AERIAL VALLEY OVERVIEW', pos: [-110, 128, 125], look: [140, 12, -25], x: 640, y: 440 }
+      ];
+
+      for (const v of views) {
+        const cam = new THREE.PerspectiveCamera(54, qw / qh, 0.5, 5500);
+        cam.position.set(v.pos[0], v.pos[1], v.pos[2]);
+        cam.lookAt(v.look[0], v.look[1], v.look[2]);
+        this.renderer.render(this.scene, cam);
+        ctx.drawImage(this.canvas, v.x, v.y, qw, qh);
+        ctx.strokeStyle = '#334155';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(v.x, v.y, qw, qh);
+        ctx.fillStyle = 'rgba(15,23,42,0.84)';
+        ctx.fillRect(v.x + 10, v.y + 10, 320, 24);
+        ctx.fillStyle = '#fde68a';
+        ctx.font = 'bold 12px Consolas, monospace';
+        ctx.fillText(v.label, v.x + 18, v.y + 26);
+      }
+    }
+
+    _bindInput() {
+      window.addEventListener('resize', () => {
+        this.camera.aspect = window.innerWidth / window.innerHeight;
+        this.camera.updateProjectionMatrix();
+        this.renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+
+      window.addEventListener('keydown', (e) => {
+        const code = e.code;
+        if (
+          [
+            'Space',
+            'ShiftLeft',
+            'ShiftRight',
+            'ControlLeft',
+            'ControlRight',
+            'ArrowUp',
+            'ArrowDown',
+            'ArrowLeft',
+            'ArrowRight',
+            'F11'
+          ].includes(code) ||
+          (code === 'Escape' && document.fullscreenElement)
+        ) {
+          e.preventDefault();
+        }
+        this.keys[code] = true;
+        this._syncKeyOverlay();
+        this.audio.init();
+
+        // Hangar Showroom Keyboard Navigation
+        if (this.hangarActive) {
+          if (!e.repeat) {
+            if (code === 'Escape' || code === 'KeyP') this._closeHangar();
+            else if (code === 'ArrowLeft') this._stepHangar(-1);
+            else if (code === 'ArrowRight') this._stepHangar(1);
+          }
+          return;
+        }
+
+        // Instant Replay Controls: Left/Right swap 5 cameras, Up relocates Tripod, F aims Drone, Space Slow-Mo, H/K HUD/Keys, Esc exits!
+        if (this.replayActive) {
+          if (!e.repeat) {
+            const numCams = 5;
+            if (code === 'Escape' || code === 'KeyP') {
+              this._exitReplay();
+            } else if (code === 'ArrowRight') {
+              this.replayCamIdx = (this.replayCamIdx + 1) % numCams;
+              if (this.replayCamIdx === 2) this._randomizeReplayTripod(this.heli.position);
+              if (this.replayCamIdx === 4) this._initDroneCam(this.heli.position);
+              this._syncReplayHudLabels();
+            } else if (code === 'ArrowLeft') {
+              this.replayCamIdx = (this.replayCamIdx + numCams - 1) % numCams;
+              if (this.replayCamIdx === 2) this._randomizeReplayTripod(this.heli.position);
+              if (this.replayCamIdx === 4) this._initDroneCam(this.heli.position);
+              this._syncReplayHudLabels();
+            } else if (code === 'ArrowUp' && this.replayCamIdx === 2) {
+              this._randomizeReplayTripod(this.heli.position);
+              this._showDropToast('TRIPOD RELOCATED');
+            } else if (code === 'KeyF' && this.replayCamIdx === 4) {
+              this._aimDroneAt(this.heli.position);
+            } else if (code === 'Space') {
+              this.replaySlowMo = !this.replaySlowMo;
+              this._syncReplayHudLabels();
+            } else if (code === 'KeyH') {
+              this._setReplayHudHidden(!this.replayHudHidden);
+            } else if (code === 'KeyK') {
+              this._setReplayKeysVisible(!this.replayKeysVisible);
+            }
+          }
+          return;
+        }
+
+        // Free Cam mode: Escape exits Free Cam cleanly without triggering helicopter inputs
+        if (this.freeCamActive) {
+          if (code === 'Escape' && !e.repeat) {
+            this._toggleFreeCam(false);
+          }
+          return;
+        }
+
+        if ((code === 'Escape' || code === 'KeyP') && !e.repeat) {
+          if (this.gpModalOpen) {
+            this._closeGamepadModal();
+            return;
+          }
+          if (this.optionsModalOpen) {
+            this._closeOptionsModal();
+            return;
+          }
+          if (!this.started || this.dayComplete || this.tutorialModalOpen) return;
+          this.setPaused(!this.paused);
+          return;
+        }
+        if (!this.started || this.paused || this.dayComplete || this.tutorialModalOpen) return;
+
+        if (code === 'KeyK' && !e.repeat && (this.tutorialActive || this.introCutsceneActive)) {
+          this._skipTutorial();
+          return;
+        }
+
+        if (code === 'Space' && !e.repeat) {
+          if (this.wildfireMode) {
+            if (!this.heli.ropeLowered) {
+              this.heli.deployRope();
+            } else if ((this.wfBucketFill || 0) <= 0.02 && this.dropCooldown <= 0) {
+              this.heli.retractRope();
+            }
+          } else if (!this.heli.ropeLowered) {
+            this.heli.deployRope();
+          } else if (this.heli.carriedTrees.length > 0 && this.dropCooldown <= 0) {
+            this._dropCarriedTree();
+          } else if (this.heli.carriedTrees.length === 0 && this.dropCooldown <= 0) {
+            this.heli.retractRope();
+          }
+          if (this.controlMode === 'kid') this._syncKidModeUi();
+        } else if (code === 'KeyF' && !e.repeat) {
+          if (this.heli.carriedTrees.length > 0 && this.dropCooldown <= 0) {
+            this._dropCarriedTree();
+          }
+        } else if (code === 'KeyC' && !e.repeat) {
+          this.cameraMode = (this.cameraMode + 1) % 3;
+          const fwd = this.heli.getLocalForward();
+          this.camWorldYaw = Math.atan2(fwd.x, fwd.z);
+          this.camYawOffset = 0;
+          this.camPitchOffset = 0;
+        } else if (code === 'KeyV' && !e.repeat) {
+          const fwd = this.heli.getLocalForward();
+          this.camWorldYaw = Math.atan2(fwd.x, fwd.z);
+          this.camYawOffset = 0;
+          this.camPitchOffset = 0;
+        } else if (code === 'KeyT' && !e.repeat) {
+          if (this.kidMode) {
+            this._toggleKidTakeoff();
+          } else {
+            this.assistsEnabled = !this.assistsEnabled;
+            document.getElementById('chk-assists').checked = this.assistsEnabled;
+            this.targetAltitude = this.heli.position.y;
+          }
+        } else if (code === 'KeyL' && !e.repeat) {
+          this.heli.landingLightsOn = !this.heli.landingLightsOn;
+          this._showDropToast(
+            this.heli.landingLightsOn ? 'LANDING LIGHTS: ON' : 'LANDING LIGHTS: OFF'
+          );
+        } else if (code === 'KeyR' && !e.repeat) {
+          this._resetFlight();
+        } else if (code === 'KeyM' && !e.repeat) {
+          this.audio.setMuted(!this.audio.muted);
+        }
+      });
+
+      window.addEventListener('keyup', (e) => {
+        this.keys[e.code] = false;
+        this._syncKeyOverlay();
+      });
+
+      window.addEventListener('blur', () => {
+        this.keys = {};
+        this._syncKeyOverlay();
+        this.mouseDragging = false;
+      });
+
+      // Mouse free-look: click canvas for pointer lock, or drag with mouse button (also aims Free Drone Cam in Replay!)
+      this.canvas.addEventListener('mousedown', (e) => {
+        if (this.replayActive) {
+          if (this.replayCamIdx === 4 && (e.button === 0 || e.button === 2)) {
+            this.mouseDragging = true;
+          }
+          return;
+        }
+        if (!this.started || this.paused || this.tutorialModalOpen || this.tutorialFrozen) return;
+        this.audio.init();
+        this.cameraEnabledOnce = true;
+        if (this.elCamHint) this.elCamHint.classList.add('hidden');
+        if (this.tutorialPending && !this.tutorialActive) {
+          this._startTutorial();
+        }
+        if (e.button === 0 || e.button === 2) {
+          this.mouseDragging = true;
+          this._requestCanvasPointerLock();
+        }
+      });
+
+      this.canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+
+      window.addEventListener('mouseup', () => {
+        this.mouseDragging = false;
+      });
+
+      // Mousewheel zoom in/out during gameplay: 3rd-person zooms camera distance; Cockpit adjusts FOV (45°..120°)
+      window.addEventListener(
+        'wheel',
+        (e) => {
+          if (
+            !this.started ||
+            this.paused ||
+            this.hangarActive ||
+            this.dayComplete ||
+            this.replayActive ||
+            this.introCutsceneActive ||
+            this.optionsModalOpen ||
+            this.gpModalOpen ||
+            this.tutorialModalOpen
+          ) {
+            return;
+          }
+          if (Math.abs(e.deltaY) < 0.01) return;
+          e.preventDefault();
+          const dir = Math.sign(e.deltaY);
+          if (this.cameraMode === 1) {
+            const curFov = this.cockpitFov !== null ? this.cockpitFov : this.camera.fov || 74;
+            this.cockpitFov = THREE.MathUtils.clamp(curFov + dir * 4, 45, 120);
+          } else {
+            this.camZoomMult = THREE.MathUtils.clamp(
+              this.camZoomMult * (dir > 0 ? 1.09 : 1 / 1.09),
+              0.45,
+              2.4
+            );
+          }
+        },
+        { passive: false }
+      );
+
+      window.addEventListener('mousemove', (e) => {
+        if (this.gpConnected && !this.replayActive) return;
+        if (this.replayActive) {
+          if (this.replayCamIdx === 4 && this.mouseDragging && !this.replayScrubbing) {
+            const dSens = 0.0032;
+            const ySign = this.invertCamY ? -1 : 1;
+            this.droneYaw -= e.movementX * dSens;
+            this.dronePitch = THREE.MathUtils.clamp(
+              this.dronePitch - e.movementY * dSens * ySign,
+              -1.45,
+              1.45
+            );
+          }
+          return;
+        }
+        if (this.paused) return;
+        const locked = document.pointerLockElement === this.canvas;
+        if (!locked && !this.mouseDragging) return;
+
+        const sens = 0.0028;
+        const ySign = this.invertCamY ? -1 : 1;
+        if (this.cameraMode === 1) {
+          this.camYawOffset -= e.movementX * sens;
+        } else {
+          this.camWorldYaw -= e.movementX * sens;
+        }
+        this.camPitchOffset = THREE.MathUtils.clamp(
+          this.camPitchOffset + e.movementY * sens * ySign,
+          -0.95,
+          1.15
+        );
+      });
+
+      document.addEventListener('pointerlockchange', () => {
+        const locked = document.pointerLockElement === this.canvas;
+        if (
+          this.wasPointerLocked &&
+          !locked &&
+          !this.paused &&
+          !this.tutorialModalOpen &&
+          !this.tutorialFrozen &&
+          !this.dayComplete &&
+          !this.replayActive
+        ) {
+          // Pressing Esc while pointer-locked exits lock -> open pause menu
+          this.setPaused(true);
+        }
+        this.wasPointerLocked = locked;
+      });
+
+      document.addEventListener('fullscreenchange', () => {
+        const inFs = Boolean(document.fullscreenElement);
+        const btnFs = document.getElementById('btn-fullscreen');
+        if (btnFs) {
+          btnFs.textContent = inFs ? 'Exit Fullscreen' : 'Fullscreen (Locks Ctrl+W)';
+        }
+        if (inFs) {
+          this._lockKeyboardForFlight();
+        } else if (navigator.keyboard && navigator.keyboard.unlock) {
+          try {
+            navigator.keyboard.unlock();
+          } catch (_) {}
+        }
+      });
+
+      // Safety net when not in fullscreen so accidental Ctrl+W prompts instead of silently closing the tab
+      window.addEventListener('beforeunload', (e) => {
+        if (!this.paused) {
+          e.preventDefault();
+          e.returnValue = '';
+        }
+      });
+    }
+
+    _requestCanvasPointerLock() {
+      if (this.gpConnected || !this.canvas || !this.canvas.requestPointerLock) return;
+      if (document.pointerLockElement === this.canvas) return;
+      try {
+        const p = this.canvas.requestPointerLock();
+        if (p && typeof p.catch === 'function') p.catch(() => {});
+      } catch (_) {}
+    }
+
+    _relockCameraIfEnabled() {
+      if (this.cameraEnabledOnce && !this.gpConnected && !this.paused && !this.tutorialFrozen && !this.tutorialModalOpen && !this.replayActive) {
+        this._requestCanvasPointerLock();
+      }
+    }
+
+    async _lockKeyboardForFlight() {
+      if (navigator.keyboard && navigator.keyboard.lock) {
+        try {
+          // Lock Escape & F11 along with flight keys so tapping Esc opens the Pause Menu WITHOUT exiting fullscreen!
+          await navigator.keyboard.lock([
+            'Escape',
+            'F11',
+            'ControlLeft',
+            'ControlRight',
+            'ShiftLeft',
+            'ShiftRight',
+            'KeyW',
+            'KeyA',
+            'KeyS',
+            'KeyD',
+            'KeyQ',
+            'KeyE',
+            'Space'
+          ]);
+        } catch (_) {}
+      }
+    }
+
+    async toggleFullscreen() {
+      try {
+        if (!document.fullscreenElement) {
+          await document.documentElement.requestFullscreen();
+          await this._lockKeyboardForFlight();
+        } else {
+          if (navigator.keyboard && navigator.keyboard.unlock) {
+            try {
+              navigator.keyboard.unlock();
+            } catch (_) {}
+          }
+          await document.exitFullscreen();
+        }
+      } catch (_) {}
+    }
+
+    _syncKeyOverlay() {
+      if (!this.keyOverlayEnabled || !this.keyOverlayEls) return;
+      const k = this.keys;
+      const setP = (id, active) => {
+        const el = this.keyOverlayEls[id];
+        if (el) el.classList.toggle('pressed', Boolean(active));
+      };
+      setP('q', k.KeyQ);
+      setP('w', k.KeyW || k.ArrowUp);
+      setP('e', k.KeyE);
+      setP('a', k.KeyA || k.ArrowLeft);
+      setP('s', k.KeyS || k.ArrowDown);
+      setP('d', k.KeyD || k.ArrowRight);
+      setP('shift', k.ShiftLeft || k.ShiftRight);
+      setP('ctrl', k.ControlLeft || k.ControlRight || k.KeyZ || k.KeyX);
+      setP('space', k.Space);
+    }
+
+    _isLandedOnHelipad() {
+      if (!this.heli || this.heli.crashed) return false;
+      const distPad = Math.hypot(
+        this.heli.position.x - FUEL_PAD_CENTER.x,
+        this.heli.position.z - FUEL_PAD_CENTER.z
+      );
+      const padRadius = this.world && this.world.militaryFuelTruckActive ? 13.5 : 8.5;
+      const padSurfaceY = this._getGroundSurfaceHeight(this.heli.position.x, this.heli.position.z);
+      const agl = this.heli.position.y - padSurfaceY;
+      return distPad <= padRadius && agl <= 2.6 && this.heli.velocity.length() < 2.2;
+    }
+
+    _syncPauseHangarAvailability() {
+      const canSwitch = this.dayComplete || this._isLandedOnHelipad();
+      if (this.elBtnHangar) {
+        this.elBtnHangar.disabled = !canSwitch;
+        this.elBtnHangar.title = canSwitch ? '' : 'Must be landed on helipad to switch';
+      }
+      if (this.elHangarBtnWrap) {
+        this.elHangarBtnWrap.classList.toggle('locked', !canSwitch);
+      }
+    }
+
+    setPaused(paused) {
+      this.paused = paused;
+      this.keys = {};
+      this._syncKeyOverlay();
+      this.mouseDragging = false;
+      this.elPauseMenu.classList.toggle('hidden', !paused);
+      if (paused) {
+        this._syncPauseHangarAvailability();
+      }
+      if (paused && this.btnReplay) {
+        const hasReplay = this.replayFrames.length >= 6;
+        this.btnReplay.disabled = !hasReplay;
+        const recSec = hasReplay
+          ? Math.min(
+              this.REPLAY_MAX_SEC,
+              this.replayFrames[this.replayFrames.length - 1].t - this.replayFrames[0].t
+            ).toFixed(1)
+          : '0.0';
+        this.btnReplay.textContent = hasReplay
+          ? `Instant Replay (Last ${recSec}s)`
+          : 'Instant Replay (Fly to record)';
+      }
+      if (paused) {
+        this.audio.updateRotor(false, 0, false, false);
+        if (document.pointerLockElement === this.canvas && document.exitPointerLock) {
+          document.exitPointerLock();
+        }
+      } else {
+        if (this.audio && this.audio.setMenuSilent) this.audio.setMenuSilent(false);
+        if (this.audio && this.audio.setHelicopterModel) this.audio.setHelicopterModel(this.heliModel);
+        this.lastTime = performance.now();
+      }
+      this.elControlsMini = document.getElementById('controls-mini-box');
+      this.elGpModal = document.getElementById('gamepad-modal');
+      this.elGpBindList = document.getElementById('gp-bind-list');
+      this.elGpStatusDot = document.getElementById('gp-status-dot');
+      this.elGpModalDot = document.getElementById('gp-modal-dot');
+      this.elGpModalName = document.getElementById('gp-modal-name');
+      this.elGpListenNote = document.getElementById('gp-listen-note');
+      this.elGpTabReg = document.getElementById('gp-tab-regular');
+      this.elGpTabKid = document.getElementById('gp-tab-kid');
+
+      const btnGpBindings = document.getElementById('btn-gp-bindings');
+      if (btnGpBindings) {
+        btnGpBindings.addEventListener('click', (e) => {
+          e.stopPropagation();
+          this._openGamepadModal();
+        });
+      }
+      const btnGpClose = document.getElementById('btn-gp-close');
+      if (btnGpClose) {
+        btnGpClose.addEventListener('click', (e) => {
+          e.stopPropagation();
+          this._closeGamepadModal();
+        });
+      }
+      const btnGpReset = document.getElementById('btn-gp-reset');
+      if (btnGpReset) {
+        btnGpReset.addEventListener('click', (e) => {
+          e.stopPropagation();
+          this.gpBinds = cloneDefaultGamepadBinds();
+          this.gpListening = null;
+          localStorage.setItem(GAMEPAD_BINDS_STORAGE, JSON.stringify(this.gpBinds));
+          this._renderGamepadBindList();
+          this._syncControlsLegendUi();
+          this._syncControlsLegendUi();
+          this._syncKidModeUi();
+        });
+      }
+      if (this.elGpTabReg) {
+        this.elGpTabReg.addEventListener('click', () => {
+          this.gpModalTab = 'regular';
+          this.gpListening = null;
+          this._renderGamepadBindList();
+        });
+      }
+      if (this.elGpTabKid) {
+        this.elGpTabKid.addEventListener('click', () => {
+          this.gpModalTab = 'kid';
+          this.gpListening = null;
+          this._renderGamepadBindList();
+        });
+      }
+      window.addEventListener('gamepadconnected', () => this._syncControlsLegendUi());
+      window.addEventListener('gamepaddisconnected', () => this._syncControlsLegendUi());
+      this._syncControlsLegendUi();
+      this._syncKidModeUi();
+    }
+
+    _toggleKidTakeoff() {
+      if (!this.started || this.paused || this.replayActive || !this.heli || this.heli.crashed) return;
+      this.audio.init();
+      if (this.heli.fuelEmpty && !this.kidAirborne) {
+        this._showDropToast('OUT OF FUEL — LANDED', 'miss');
+        return;
+      }
+      this.kidAirborne = !this.kidAirborne;
+      if (this.kidAirborne) {
+        const fwd = this.heli.getLocalForward();
+        this.kidYaw = Math.atan2(fwd.x, fwd.z);
+        this.heli.onGround = false;
+        this._showDropToast('AUTO TAKE OFF · HOVERING', 'bullseye');
+      } else {
+        this._showDropToast('AUTO LANDING...');
+      }
+      this.elControlsMini = document.getElementById('controls-mini-box');
+      this.elGpModal = document.getElementById('gamepad-modal');
+      this.elGpBindList = document.getElementById('gp-bind-list');
+      this.elGpStatusDot = document.getElementById('gp-status-dot');
+      this.elGpModalDot = document.getElementById('gp-modal-dot');
+      this.elGpModalName = document.getElementById('gp-modal-name');
+      this.elGpListenNote = document.getElementById('gp-listen-note');
+      this.elGpTabReg = document.getElementById('gp-tab-regular');
+      this.elGpTabKid = document.getElementById('gp-tab-kid');
+
+      const btnGpBindings = document.getElementById('btn-gp-bindings');
+      if (btnGpBindings) {
+        btnGpBindings.addEventListener('click', (e) => {
+          e.stopPropagation();
+          this._openGamepadModal();
+        });
+      }
+      const btnGpClose = document.getElementById('btn-gp-close');
+      if (btnGpClose) {
+        btnGpClose.addEventListener('click', (e) => {
+          e.stopPropagation();
+          this._closeGamepadModal();
+        });
+      }
+      const btnGpReset = document.getElementById('btn-gp-reset');
+      if (btnGpReset) {
+        btnGpReset.addEventListener('click', (e) => {
+          e.stopPropagation();
+          this.gpBinds = cloneDefaultGamepadBinds();
+          this.gpListening = null;
+          localStorage.setItem(GAMEPAD_BINDS_STORAGE, JSON.stringify(this.gpBinds));
+          this._renderGamepadBindList();
+          this._syncControlsLegendUi();
+          this._syncControlsLegendUi();
+          this._syncKidModeUi();
+        });
+      }
+      if (this.elGpTabReg) {
+        this.elGpTabReg.addEventListener('click', () => {
+          this.gpModalTab = 'regular';
+          this.gpListening = null;
+          this._renderGamepadBindList();
+        });
+      }
+      if (this.elGpTabKid) {
+        this.elGpTabKid.addEventListener('click', () => {
+          this.gpModalTab = 'kid';
+          this.gpListening = null;
+          this._renderGamepadBindList();
+        });
+      }
+      window.addEventListener('gamepadconnected', () => this._syncControlsLegendUi());
+      window.addEventListener('gamepaddisconnected', () => this._syncControlsLegendUi());
+      this._syncControlsLegendUi();
+      this._syncKidModeUi();
+    }
+
+    _syncKidModeUi() {
+      if (!this.elKidDock) return;
+      const showDock =
+        this.kidMode &&
+        this.started &&
+        !this.paused &&
+        !this.replayActive &&
+        !this.dayComplete &&
+        !this.tutorialModalOpen;
+      this.elKidDock.classList.toggle('hidden', !showDock);
+      const kb = this.gpBinds.kid;
+      const toIcon = this.gpConnected ? ` ${renderXboxIconHtml(kb.takeoffLand)}` : ' <kbd>T</kbd>';
+      const rpIcon = this.gpConnected ? ` ${renderXboxIconHtml(kb.ropeDrop)}` : ' <kbd>Space</kbd>';
+      if (this.btnKidTakeoff) {
+        this.btnKidTakeoff.innerHTML = this.kidAirborne
+          ? `LAND${toIcon}`
+          : `TAKE OFF${toIcon}`;
+        this.btnKidTakeoff.classList.toggle('airborne', this.kidAirborne);
+      }
+      if (this.btnKidRope && this.heli) {
+        this.btnKidRope.innerHTML = !this.heli.ropeLowered
+          ? `LOWER ROPE${rpIcon}`
+          : this.heli.carriedTrees.length > 0
+            ? `DROP TREE${rpIcon}`
+            : `RETRACT ROPE${rpIcon}`;
+      }
+      const elHints = document.getElementById('kid-dock-hints');
+      if (elHints) {
+        if (this.gpConnected) {
+          elHints.innerHTML = `
+            <span>${renderXboxIconHtml(kb.fwdBack)} Forward / Back</span>
+            <span>${renderXboxIconHtml(kb.turn)} Turn</span>
+            <span>${renderXboxIconHtml(kb.camera)} Camera</span>
+            <span>Auto Hover</span>
+          `;
+        } else {
+          elHints.innerHTML = `
+            <span><kbd>&uarr;</kbd><kbd>&darr;</kbd> Forward / Back</span>
+            <span><kbd>&larr;</kbd><kbd>&rarr;</kbd> Coordinated Turn</span>
+            <span>Auto Hover Height</span>
+          `;
+        }
+      }
+    }
+
+    _syncControlsLegendUi() {
+      if (!this.elControlsMini) return;
+      const reg = this.gpBinds.regular;
+      const kid = this.gpBinds.kid;
+      if (this.gpConnected) {
+        if (this.kidMode) {
+          this.elControlsMini.innerHTML = `
+            <div>${renderXboxIconHtml(kid.fwdBack)} Forward/Back · ${renderXboxIconHtml(kid.turn)} Coordinated Turn</div>
+            <div>${renderXboxIconHtml(kid.takeoffLand)} Take Off / Land · ${renderXboxIconHtml(kid.ropeDrop)} Rope / Drop</div>
+            <div>${renderXboxIconHtml(kid.camera)} Camera · ${renderXboxIconHtml(kid.pause)} Pause · Auto-Follow Cam</div>
+          `;
+        } else {
+          this.elControlsMini.innerHTML = `
+            <div>${renderXboxIconHtml(reg.pitch)} Pitch · ${renderXboxIconHtml(reg.roll)} Roll · ${renderXboxIconHtml(reg.yawLeft)} ${renderXboxIconHtml(reg.yawRight)} Yaw</div>
+            <div>${renderXboxIconHtml(reg.collUp)} / ${renderXboxIconHtml(reg.collDown)} Collective · ${renderXboxIconHtml(reg.ropeDrop)} Rope / Drop</div>
+            <div>${renderXboxIconHtml(reg.camera)} Cam · ${renderXboxIconHtml(reg.assists)} Assists · ${renderXboxIconHtml(reg.lights)} Lights · Auto-Follow Cam</div>
+          `;
+        }
+      } else if (this.kidMode) {
+        this.elControlsMini.innerHTML = `
+          <div><kbd>&uarr;</kbd><kbd>&darr;</kbd> Forward / Back · <kbd>&larr;</kbd><kbd>&rarr;</kbd> Coordinated Turn</div>
+          <div><kbd>T</kbd> Auto Take Off / Land · <kbd>Space</kbd> Lower Rope / Drop Tree</div>
+          <div><kbd>C</kbd> Camera · <kbd>L</kbd> Lights · <kbd>R</kbd> Reset · Auto Hover Active</div>
+        `;
+      } else {
+        this.elControlsMini.innerHTML = `
+          <div><kbd>W</kbd><kbd>S</kbd> Pitch · <kbd>A</kbd><kbd>D</kbd> Roll · <kbd>Q</kbd><kbd>E</kbd> Yaw</div>
+          <div><kbd>Shift</kbd> / <kbd>Ctrl</kbd> (or <kbd>Z</kbd>) Collective · <kbd>Space</kbd> Deploy / Drop</div>
+          <div><kbd>Mouse</kbd> Free Look · <kbd>V</kbd> Center · <kbd>C</kbd> Cam · <kbd>L</kbd> Lights · <kbd>R</kbd> Reset</div>
+        `;
+      }
+    }
+
+    _openOptionsModal() {
+      this.optionsModalOpen = true;
+      if (this.elPauseMenu) this.elPauseMenu.classList.add('hidden');
+      if (this.elOptionsModal) this.elOptionsModal.classList.remove('hidden');
+      this._syncControlsLegendUi();
+    }
+
+    _closeOptionsModal() {
+      this.optionsModalOpen = false;
+      if (this.elOptionsModal) this.elOptionsModal.classList.add('hidden');
+      if (this.elPauseMenu && this.paused) this.elPauseMenu.classList.remove('hidden');
+    }
+
+    _returnToMainMenu() {
+      if (this._endShiftFadeTimer) {
+        clearTimeout(this._endShiftFadeTimer);
+        this._endShiftFadeTimer = null;
+      }
+      this.optionsModalOpen = false;
+      this.gpModalOpen = false;
+      this.paused = false;
+      this.started = false;
+      this._needsFreshMapOnPlay = true;
+      this.dayElapsed = 0;
+      this.dayComplete = false;
+      this.shiftEndingRTB = false;
+      this.endShiftFading = false;
+      this.padOrbitActive = false;
+      this.hangarActive = false;
+      this.introCutsceneActive = false;
+      this.tutorialActive = false;
+      this.tutorialModalOpen = false;
+      this.tutorialFrozen = false;
+      // Preserve incomplete tutorial state (do NOT mark tutorialCompleted = true when returning to menu!)
+      this.tutorialPending = !Boolean(this.career && this.career.tutorialCompleted);
+      if (this.wildfireMode) this._exitWildfireMode(true);
+      if (this.cowRoundupMode || this.cowRoundupCompletedThisShift) {
+        this.cowRoundupMode = false;
+        this.cowRoundupDone = false;
+        this.cowRoundupCompletedThisShift = false;
+        if (this.world) {
+          this.world.clearCowRoundup();
+          this.world._setHarvestPropsVisible(true);
+        }
+      }
+      const cowModalEl = document.getElementById('cow-result-modal');
+      if (cowModalEl) cowModalEl.classList.add('hidden');
+      this._clearTutorialZooms();
+      this._hideRadioCaption();
+      if (this.heli && this.heli.cockpit) this.heli.cockpit.forceRestore();
+      this.wasPointerLocked = false;
+      this.keys = {};
+      if (this.audio.setMenuSilent) this.audio.setMenuSilent(true);
+      if (this.audio.startTitleMusic) this.audio.startTitleMusic();
+      this.audio.updateRotor(false, 0, false, false);
+      if (this.elFadeCurtain) this.elFadeCurtain.classList.remove('active');
+      if (this.elSummaryModal) this.elSummaryModal.classList.add('hidden');
+      if (this.elRadioBanner) this.elRadioBanner.classList.add('hidden');
+      if (this.elHangarOverlay) this.elHangarOverlay.classList.add('hidden');
+      if (this.elPauseMenu) this.elPauseMenu.classList.add('hidden');
+      if (this.elOptionsModal) this.elOptionsModal.classList.add('hidden');
+      if (this.elGpModal) this.elGpModal.classList.add('hidden');
+      if (this.elTutModal) this.elTutModal.classList.add('hidden');
+      if (this.elTutPopup) this.elTutPopup.classList.add('hidden');
+      if (this.elTutBanner) this.elTutBanner.classList.add('hidden');
+      if (this.elCamHint) this.elCamHint.classList.add('hidden');
+      ['score-wrap', 'mfd-wrap', 'fuel-wrap', 'key-overlay'].forEach((id) => {
+        const el = document.getElementById(id);
+        if (el) el.classList.add('hidden');
+      });
+      if (this.elLoading) this.elLoading.classList.remove('fade-out');
+      this._pickRandomMenuDroneShot();
+      this.lastClockStr = '';
+      this._resetFlight();
+      this._updateDayClockHud();
+      this._syncKidModeUi();
+      if (document.pointerLockElement === this.canvas && document.exitPointerLock) {
+        document.exitPointerLock();
+      }
+      if (document.fullscreenElement) {
+        if (navigator.keyboard && navigator.keyboard.unlock) {
+          try {
+            navigator.keyboard.unlock();
+          } catch (_) {}
+        }
+        if (document.exitFullscreen) {
+          try {
+            const p = document.exitFullscreen();
+            if (p && typeof p.catch === 'function') p.catch(() => {});
+          } catch (_) {}
+        }
+      }
+    }
+
+    _openGamepadModal() {
+      this.gpModalOpen = true;
+      this.gpListening = null;
+      this.gpModalTab = this.kidMode ? 'kid' : 'regular';
+      if (this.elOptionsModal) this.elOptionsModal.classList.add('hidden');
+      if (this.elPauseMenu) this.elPauseMenu.classList.add('hidden');
+      if (this.elGpModal) this.elGpModal.classList.remove('hidden');
+      this._renderGamepadBindList();
+    }
+
+    _closeGamepadModal() {
+      this.gpModalOpen = false;
+      this.gpListening = null;
+      if (this.elGpModal) this.elGpModal.classList.add('hidden');
+      if (this.optionsModalOpen && this.elOptionsModal) {
+        this.elOptionsModal.classList.remove('hidden');
+      } else if (this.elPauseMenu && this.paused) {
+        this.elPauseMenu.classList.remove('hidden');
+      }
+      this._syncControlsLegendUi();
+      this._syncKidModeUi();
+    }
+
+    _renderGamepadBindList() {
+      if (!this.elGpBindList) return;
+      if (this.elGpTabReg) this.elGpTabReg.classList.toggle('active', this.gpModalTab === 'regular');
+      if (this.elGpTabKid) this.elGpTabKid.classList.toggle('active', this.gpModalTab === 'kid');
+      const modeBinds = this.gpBinds[this.gpModalTab];
+      this.elGpBindList.innerHTML = '';
+      for (const actionKey of Object.keys(modeBinds)) {
+        const b = modeBinds[actionKey];
+        const defB = DEFAULT_GAMEPAD_BINDS[this.gpModalTab][actionKey];
+        const isListening =
+          this.gpListening &&
+          this.gpListening.mode === this.gpModalTab &&
+          this.gpListening.action === actionKey;
+        const isAxis = b.type === 'axis';
+        const isInverted = isAxis && defB && (b.dir || 1) !== (defB.dir || 1);
+        const invertBtnHtml = isAxis
+          ? `<button class="btn-gp-invert${isInverted ? ' inverted' : ''}" title="Reverse stick axis direction">${isInverted ? 'Reversed' : 'Reverse'}</button>`
+          : '';
+        const row = document.createElement('div');
+        row.className = `gp-bind-row${isListening ? ' listening' : ''}`;
+        row.innerHTML = `
+          <span class="gp-bind-label">${b.label}</span>
+          <div class="gp-bind-right">
+            ${isListening ? '<span style="color:#38bdf8;font-size:11px;font-weight:800;">Press input...</span>' : renderXboxIconHtml(b)}
+            ${invertBtnHtml}
+            <button class="btn-gp-rebind">${isListening ? 'Cancel' : 'Rebind'}</button>
+          </div>
+        `;
+        const invBtn = row.querySelector('.btn-gp-invert');
+        if (invBtn) {
+          invBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            b.dir = -(b.dir || 1);
+            localStorage.setItem(GAMEPAD_BINDS_STORAGE, JSON.stringify(this.gpBinds));
+            this._renderGamepadBindList();
+          });
+        }
+        row.querySelector('.btn-gp-rebind').addEventListener('click', (e) => {
+          e.stopPropagation();
+          if (isListening) {
+            this.gpListening = null;
+          } else {
+            this.gpListening = { mode: this.gpModalTab, action: actionKey, armDelay: 0.2 };
+          }
+          this._renderGamepadBindList();
+        });
+        this.elGpBindList.appendChild(row);
+      }
+      if (this.elGpListenNote) {
+        this.elGpListenNote.innerHTML = this.gpListening
+          ? '<strong>Listening...</strong> Press any Xbox button, trigger, D-Pad direction, or move a stick.'
+          : 'Click <strong>Rebind</strong> on any action, then press a button, trigger, or move a stick on your Xbox controller.';
+      }
+    }
+
+    _pollGamepad(dt) {
+      const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+      let pad = null;
+      // Prefer the gamepad that is actively sending input (prevents phantom virtual controllers at slot 0 from shadowing the real Xbox pad!)
+      for (let i = 0; i < pads.length; i++) {
+        const cand = pads[i];
+        if (!cand || !cand.connected) continue;
+        const hasInput =
+          (cand.buttons && cand.buttons.some((b) => b && (b.pressed || b.value > 0.25))) ||
+          (cand.axes && cand.axes.some((a) => Math.abs(a) > 0.22));
+        if (hasInput) {
+          this.activePadIndex = i;
+          pad = cand;
+          break;
+        }
+      }
+      if (!pad && this.activePadIndex !== undefined && pads[this.activePadIndex] && pads[this.activePadIndex].connected) {
+        pad = pads[this.activePadIndex];
+      }
+      if (!pad) {
+        for (let i = 0; i < pads.length; i++) {
+          if (pads[i] && pads[i].connected && pads[i].mapping === 'standard') {
+            pad = pads[i];
+            break;
+          }
+        }
+      }
+      if (!pad) {
+        for (let i = 0; i < pads.length; i++) {
+          if (pads[i] && pads[i].connected) {
+            pad = pads[i];
+            break;
+          }
+        }
+      }
+
+      const wasConn = this.gpConnected;
+      this.gpConnected = Boolean(pad);
+      this.gpName = pad ? pad.id : '';
+      if (this.elGpStatusDot) this.elGpStatusDot.classList.toggle('connected', this.gpConnected);
+      if (this.elGpModalDot) this.elGpModalDot.classList.toggle('connected', this.gpConnected);
+      if (this.elGpModalName) {
+        if (this.gpConnected) {
+          const axStr = (pad.axes || [])
+            .slice(0, 6)
+            .map((v, idx) => `${idx}:${v.toFixed(1)}`)
+            .join(' ');
+          this.elGpModalName.textContent = `${this.gpName.slice(0, 32)} · ${axStr}`;
+        } else {
+          this.elGpModalName.textContent = 'No controller detected — press any button';
+        }
+      }
+      if (wasConn !== this.gpConnected) {
+        if (this.gpConnected) {
+          this.wasPointerLocked = false;
+          if (this.elCamHint) this.elCamHint.classList.add('hidden');
+          if (document.pointerLockElement === this.canvas && document.exitPointerLock) {
+            document.exitPointerLock();
+          }
+        }
+        this._syncControlsLegendUi();
+        this._syncKidModeUi();
+      }
+
+      const g = this.gpInput;
+      g.pitch = 0;
+      g.roll = 0;
+      g.yaw = 0;
+      g.coll = 0;
+      g.camX = 0;
+      g.camY = 0;
+      g.kidFwd = 0;
+      g.kidTurn = 0;
+      if (!pad) return;
+
+      const btns = pad.buttons || [];
+      const axes = pad.axes || [];
+      const dz = (v, d = 0.12) => {
+        if (Math.abs(v) < d) return 0;
+        const s = (Math.abs(v) - d) / (1 - d);
+        return Math.sign(v) * s;
+      };
+      const btnVal = (idx) => {
+        const b = btns[idx];
+        if (!b) return 0;
+        return typeof b.value === 'number' ? b.value : b.pressed ? 1 : 0;
+      };
+      const justPressed = (idx) => {
+        const cur = btnVal(idx) > 0.5;
+        const prev = Boolean(this.gpPrevBtns[idx]);
+        return cur && !prev;
+      };
+      const readAnalog = (bind) => {
+        if (!bind) return 0;
+        if (bind.type === 'axis') {
+          return dz(axes[bind.index] || 0, 0.12) * (bind.dir || 1);
+        }
+        return btnVal(bind.index);
+      };
+      const readActionJustPressed = (bind) => {
+        if (!bind || bind.type !== 'btn') return false;
+        return justPressed(bind.index);
+      };
+
+      // Live Rebinding Capture inside Controller Bindings Modal!
+      if (this.gpModalOpen && this.gpListening) {
+        if (this.gpListening.armDelay > 0) {
+          this.gpListening.armDelay -= dt;
+        } else {
+          let captured = null;
+          for (let i = 0; i < btns.length; i++) {
+            if (justPressed(i)) {
+              captured = { type: 'btn', index: i };
+              break;
+            }
+          }
+          if (!captured) {
+            for (let a = 0; a < axes.length; a++) {
+              if (Math.abs(axes[a]) > 0.65) {
+                captured = { type: 'axis', index: a, dir: axes[a] > 0 ? 1 : -1 };
+                break;
+              }
+            }
+          }
+          if (captured) {
+            const target = this.gpBinds[this.gpListening.mode][this.gpListening.action];
+            target.type = captured.type;
+            target.index = captured.index;
+            if (captured.dir !== undefined) target.dir = captured.dir;
+            localStorage.setItem(GAMEPAD_BINDS_STORAGE, JSON.stringify(this.gpBinds));
+            this.gpListening = null;
+            this._renderGamepadBindList();
+            this._syncControlsLegendUi();
+            this._syncKidModeUi();
+          }
+        }
+        this.gpPrevBtns = btns.map((b) => (typeof b.value === 'number' ? b.value > 0.5 : b.pressed));
+        return;
+      }
+
+      // Replay Mode Xbox Controls
+      if (this.replayActive) {
+        const numCams = 5;
+        if (justPressed(15)) {
+          this.replayCamIdx = (this.replayCamIdx + 1) % numCams;
+          if (this.replayCamIdx === 2) this._randomizeReplayTripod(this.heli.position);
+          if (this.replayCamIdx === 4) this._initDroneCam(this.heli.position);
+          this._syncReplayHudLabels();
+        } else if (justPressed(14)) {
+          this.replayCamIdx = (this.replayCamIdx + numCams - 1) % numCams;
+          if (this.replayCamIdx === 2) this._randomizeReplayTripod(this.heli.position);
+          if (this.replayCamIdx === 4) this._initDroneCam(this.heli.position);
+          this._syncReplayHudLabels();
+        } else if (justPressed(12) && this.replayCamIdx === 2) {
+          this._randomizeReplayTripod(this.heli.position);
+          this._showDropToast('TRIPOD RELOCATED');
+        } else if (justPressed(0)) {
+          this.replaySlowMo = !this.replaySlowMo;
+          this._syncReplayHudLabels();
+        } else if (justPressed(2)) {
+          this.replayPaused = !this.replayPaused;
+          this._syncReplayHudLabels();
+        } else if (justPressed(1) || justPressed(9)) {
+          this._exitReplay();
+        }
+        this.gpPrevBtns = btns.map((b) => (typeof b.value === 'number' ? b.value > 0.5 : b.pressed));
+        return;
+      }
+
+      // Pause / Resume with Xbox Menu button
+      const activeBinds = this.kidMode ? this.gpBinds.kid : this.gpBinds.regular;
+      if (readActionJustPressed(activeBinds.pause) && this.started && !this.dayComplete && !this.tutorialModalOpen) {
+        if (this.gpModalOpen) {
+          this._closeGamepadModal();
+        } else if (this.optionsModalOpen) {
+          this._closeOptionsModal();
+        } else {
+          this.setPaused(!this.paused);
+        }
+      }
+
+      if (this.freeCamActive && this.started && !this.paused) {
+        this._updateFreeCam(dt);
+        this.world.update(dt, timeSec, this.heli.position, this.dayElapsed / this.DAY_DURATION_SEC);
+        this._updateTargetHudMarker();
+        this.renderer.render(this.scene, this.camera);
+        requestAnimationFrame((t) => this._loop(t));
+        return;
+      }
+
+      if (
+        this.started &&
+        !this.paused &&
+        !this.dayComplete &&
+        !this.tutorialModalOpen &&
+        !this.tutorialFrozen
+      ) {
+        // Free-camera rotation is disabled when using an Xbox controller (smooth auto-follow chase camera instead)
+        if (this.elCamHint) this.elCamHint.classList.add('hidden');
+
+        if (this.kidMode) {
+          const kb = this.gpBinds.kid;
+          g.kidFwd = readAnalog(kb.fwdBack);
+          g.kidTurn = readAnalog(kb.turn);
+          if (readActionJustPressed(kb.takeoffLand)) {
+            this._toggleKidTakeoff();
+          }
+          if (readActionJustPressed(kb.ropeDrop)) {
+            this.audio.init();
+            if (!this.heli.ropeLowered) {
+              this.heli.deployRope();
+            } else if (this.heli.carriedTrees.length > 0 && this.dropCooldown <= 0) {
+              this._dropCarriedTree();
+            } else if (this.heli.carriedTrees.length === 0 && this.dropCooldown <= 0) {
+              this.heli.retractRope();
+            }
+            this._syncKidModeUi();
+          }
+          if (readActionJustPressed(kb.camera)) {
+            this.cameraMode = (this.cameraMode + 1) % 3;
+            const fwd = this.heli.getLocalForward();
+            this.camWorldYaw = Math.atan2(fwd.x, fwd.z);
+            this.camYawOffset = 0;
+            this.camPitchOffset = 0;
+          }
+        } else {
+          const rb = this.gpBinds.regular;
+          g.pitch = readAnalog(rb.pitch);
+          g.roll = readAnalog(rb.roll);
+          g.yaw = readAnalog(rb.yawLeft) - readAnalog(rb.yawRight);
+          g.coll = readAnalog(rb.collUp) - readAnalog(rb.collDown);
+
+          if (readActionJustPressed(rb.ropeDrop)) {
+            this.audio.init();
+            if (!this.heli.ropeLowered) {
+              this.heli.deployRope();
+            } else if (this.heli.carriedTrees.length > 0 && this.dropCooldown <= 0) {
+              this._dropCarriedTree();
+            } else if (this.heli.carriedTrees.length === 0 && this.dropCooldown <= 0) {
+              this.heli.retractRope();
+            }
+          }
+          if (readActionJustPressed(rb.camera)) {
+            this.cameraMode = (this.cameraMode + 1) % 3;
+            const fwd = this.heli.getLocalForward();
+            this.camWorldYaw = Math.atan2(fwd.x, fwd.z);
+            this.camYawOffset = 0;
+            this.camPitchOffset = 0;
+          }
+          if (readActionJustPressed(rb.assists)) {
+            this.assistsEnabled = !this.assistsEnabled;
+            const chkA = document.getElementById('chk-assists');
+            if (chkA) chkA.checked = this.assistsEnabled;
+            this.targetAltitude = this.heli.position.y;
+          }
+          if (readActionJustPressed(rb.centerCam)) {
+            const fwd = this.heli.getLocalForward();
+            this.camWorldYaw = Math.atan2(fwd.x, fwd.z);
+            this.camYawOffset = 0;
+            this.camPitchOffset = 0;
+          }
+          if (readActionJustPressed(rb.lights)) {
+            this.heli.landingLightsOn = !this.heli.landingLightsOn;
+            this._showDropToast(
+              this.heli.landingLightsOn ? 'LANDING LIGHTS: ON' : 'LANDING LIGHTS: OFF'
+            );
+          }
+        }
+      }
+
+      this.gpPrevBtns = btns.map((b) => (typeof b.value === 'number' ? b.value > 0.5 : b.pressed));
+    }
+
+    _syncScoreHud() {
+      if (this.elScore) {
+        const sign = this.score < 0 ? '-' : '';
+        this.elScore.textContent = `${sign}$${Math.abs(this.score).toLocaleString()}`;
+      }
+      if (this.elLoaded) this.elLoaded.textContent = String(this.treesLoaded);
+      if (this.elCrashBanner) {
+        this.elCrashBanner.classList.toggle('hidden', !this.heli.crashed);
+      }
+      if (this.elRunBox && this.elRunDivider) {
+        this.elRunBox.classList.toggle('hidden', !this.runActive);
+        this.elRunDivider.classList.toggle('hidden', !this.runActive);
+      }
+      if (this.elRunTime && this.runActive) {
+        this.elRunTime.textContent = `${this.runElapsed.toFixed(1)}s`;
+      }
+    }
+
+    _triggerBladeStrike(reason = 'ROTOR BLADES DESTROYED') {
+      if (this.heli.bladesBroken || this.heli.exploded) return;
+      this.heli.breakBlades();
+      this.runActive = false;
+      this.bumpCooldown = 0.5;
+      this.audio.playBladeSnap();
+      this.audio.updateRotor(false, 0, false, false);
+      this.world.spawnBurst(this.heli.position.clone().add(new THREE.Vector3(0, 1.3, 0)), 0xfbbf24, 24);
+
+      // Violent imbalance jolt as the rotor disc tears apart
+      this.heli.angularVelocity.x += (Math.random() - 0.5) * 4.5;
+      this.heli.angularVelocity.y += (Math.random() < 0.5 ? -1 : 1) * (3.2 + Math.random() * 2.5);
+      this.heli.angularVelocity.z += (Math.random() - 0.5) * 5.0;
+
+      if (this.elCrashTitle) this.elCrashTitle.textContent = reason;
+      this._syncScoreHud();
+    }
+
+    _triggerExplosion(reason = 'AIRFRAME EXPLODED') {
+      if (this.heli.exploded) return;
+      this.heli.breakBlades();
+      this.heli.exploded = true;
+      this.heli.crashed = true;
+      this.runActive = false;
+      this.bumpCooldown = 1.0;
+
+      this.audio.playExplosion();
+      this.audio.updateRotor(false, 0, false, false);
+      this.world.spawnExplosion(this.heli.position);
+
+      // Blast impulse tosses the airframe slightly
+      this.heli.velocity.y = Math.max(this.heli.velocity.y * 0.25, 4.5);
+      this.heli.velocity.x *= 0.35;
+      this.heli.velocity.z *= 0.35;
+      this.heli.angularVelocity.set(
+        (Math.random() - 0.5) * 5.2,
+        (Math.random() - 0.5) * 4.0,
+        (Math.random() - 0.5) * 5.8
+      );
+
+      if (this.elCrashTitle) this.elCrashTitle.textContent = reason;
+      this._syncScoreHud();
+    }
+
+    _showDropToast(text, variant = '') {
+      if (!this.elDropToastWrap) return;
+      const el = document.createElement('div');
+      el.className = `drop-toast ${variant}`.trim();
+      el.textContent = text;
+      this.elDropToastWrap.appendChild(el);
+      setTimeout(() => el.remove(), 2450);
+    }
+
+    _getActiveProfileName() {
+      const idx = this.profileStore ? this.profileStore.activeSlot : -1;
+      const slot = idx >= 0 ? this.profileStore.slots[idx] : null;
+      return slot ? slot.name : 'No Pilot';
+    }
+
+    _saveProfileStore() {
+      try {
+        localStorage.setItem(PROFILES_STORAGE, JSON.stringify(this.profileStore));
+      } catch (_) {}
+    }
+
+    _applyProfileOptions() {
+      const opts = (this.career && this.career.options) || {};
+      this.masterVolume = typeof opts.volume === 'number' ? opts.volume : 0.85;
+      this.invertCamY = Boolean(opts.invertCamY);
+      this.kidMode = Boolean(opts.kidMode);
+      this.assistsEnabled = opts.assistsEnabled !== false;
+      this.keyOverlayEnabled = Boolean(opts.keyOverlayEnabled);
+
+      if (this.audio && this.audio.setVolume) this.audio.setVolume(this.masterVolume);
+      if (this.elRngMasterVol) this.elRngMasterVol.value = String(Math.round(this.masterVolume * 100));
+      if (this.elOptVolVal) this.elOptVolVal.textContent = `${Math.round(this.masterVolume * 100)}%`;
+      if (this.elChkInvertY) this.elChkInvertY.checked = this.invertCamY;
+      if (this.elChkKidMode) this.elChkKidMode.checked = this.kidMode;
+      if (this.elChkAssists) this.elChkAssists.checked = this.assistsEnabled;
+      if (this.elChkKeyOverlay) this.elChkKeyOverlay.checked = this.keyOverlayEnabled;
+      if (this.elKeyOverlay) {
+        this.elKeyOverlay.classList.toggle('hidden', !this.started || !this.keyOverlayEnabled);
+      }
+      if (this._syncKidModeUi) this._syncKidModeUi();
+    }
+
+    _saveProfileOptions() {
+      if (!this.career) return;
+      this.career.options = {
+        volume: typeof this.masterVolume === 'number' ? this.masterVolume : 0.85,
+        invertCamY: Boolean(this.invertCamY),
+        kidMode: Boolean(this.kidMode),
+        assistsEnabled: Boolean(this.assistsEnabled),
+        keyOverlayEnabled: Boolean(this.keyOverlayEnabled)
+      };
+      this._saveCareer();
+    }
+
+    _switchProfile(slotIdx) {
+      const slot = this.profileStore.slots[slotIdx];
+      if (!slot) return;
+      this.profileStore.activeSlot = slotIdx;
+      this.career = sanitizeCareer(slot.career);
+      slot.career = this.career;
+      window.__DEBUG_UNLOCK_ALL = Boolean(this.career.debugUnlockAll);
+      this.tutorialPending = !Boolean(this.career.tutorialCompleted);
+      this.debugAuthed = false;
+      this.heliModel = this.career.selectedHeli || 'r22';
+      if (this.heli) this.heli.setModel(this.heliModel);
+      this._syncFuelTruckForModel(this.heliModel);
+      this._applyProfileOptions();
+      this._saveProfileStore();
+      this._syncBankLabels();
+      if (this._syncDebugUi) this._syncDebugUi();
+    }
+
+    _renderProfileSlots() {
+      const list = document.getElementById('profile-slots-list');
+      if (!list) return;
+      list.innerHTML = '';
+      for (let i = 0; i < MAX_PROFILES; i++) {
+        const slot = this.profileStore.slots[i];
+        const row = document.createElement('div');
+        row.className = 'profile-slot-row';
+        if (slot) {
+          const isActive = this.profileStore.activeSlot === i;
+          const btn = document.createElement('button');
+          btn.className = 'btn-profile-slot' + (isActive ? ' active' : '');
+          btn.innerHTML = `
+            <div>
+              <div class="profile-slot-name">${slot.name}</div>
+              <div class="profile-slot-meta">$${slot.career.bank.toLocaleString()} &middot; ${slot.career.totalTrees} Trees &middot; ${slot.career.ownedHelis.length} Aircraft</div>
+            </div>
+            ${isActive ? '<span class="profile-slot-badge">ACTIVE</span>' : ''}
+          `;
+          btn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            this._switchProfile(i);
+            if (this._closeProfileSelect) this._closeProfileSelect();
+          });
+          const del = document.createElement('button');
+          del.className = 'btn-profile-delete';
+          del.textContent = 'Delete';
+          del.addEventListener('click', (e) => {
+            e.stopPropagation();
+            if (this._openDeleteProfileModal) this._openDeleteProfileModal(i);
+          });
+          row.appendChild(btn);
+          row.appendChild(del);
+        } else {
+          const btn = document.createElement('button');
+          btn.className = 'btn-profile-slot empty';
+          btn.textContent = '+ Create New Pilot';
+          btn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            if (this._openCreateProfileModal) this._openCreateProfileModal(i);
+          });
+          row.appendChild(btn);
+        }
+        list.appendChild(row);
+      }
+    }
+
+    _saveCareer() {
+      const idx = this.profileStore ? this.profileStore.activeSlot : -1;
+      if (idx >= 0 && this.profileStore.slots[idx]) {
+        this.profileStore.slots[idx].career = this.career;
+      }
+      this._saveProfileStore();
+      this._syncBankLabels();
+    }
+
+    _syncBankLabels() {
+      const bankStr = `$${(this.career ? this.career.bank : 0).toLocaleString()}`;
+      const elTitlePilot = document.getElementById('title-pilot-name');
+      const elPauseBank = document.getElementById('pause-bank-val');
+      const elHangarBank = document.getElementById('hangar-bank-val');
+      if (elTitlePilot) elTitlePilot.textContent = this._getActiveProfileName();
+      if (elPauseBank) elPauseBank.textContent = bankStr;
+      if (elHangarBank) elHangarBank.textContent = bankStr;
+    }
+
+    _getActiveHeliSpec() {
+      return HELI_CATALOG.find((h) => h.id === this.heliModel) || HELI_CATALOG[0];
+    }
+
+    _syncFuelTruckForModel(modelId) {
+      if (this.audio && typeof this.audio.setHelicopterModel === 'function') {
+        this.audio.setHelicopterModel(modelId);
+      }
+      if (!this.world || !this.world.setMilitaryFuelTruck) return;
+      const spec = HELI_CATALOG.find((h) => h.id === modelId) || HELI_CATALOG[0];
+      this.world.setMilitaryFuelTruck(Boolean(spec && spec.isLarge));
+    }
+
+    _regenerateWorldMap(opts) {
+      if (!this.world || typeof this.world.regenerateMap !== 'function') return null;
+      const state = this.world.regenerateMap(opts);
+      this._buildTopoMapCanvas();
+      this._initPickerTeams();
+      this._updateGps(performance.now() / 1000, FUEL_PAD_CENTER.y);
+      return state;
+    }
+
+    _startNewDay(forceNormalShift = false) {
+      if (this._endShiftFadeTimer) {
+        clearTimeout(this._endShiftFadeTimer);
+        this._endShiftFadeTimer = null;
+      }
+      // Scheduled Shift Director (saved per pilot profile):
+      // Shifts 1-2: Normal -> Shift 3: Cow Roundup -> Shifts 4-5: Normal -> Shift 6: Wildfire -> Shift 7: Normal -> Shift 8+: Randomizer (20% Cow / 20% Fire / 60% Normal, no back-to-back minigames!)
+      if (!forceNormalShift && !this.tutorialActive && !this.tutorialPending && !this.wildfireMode && !this.cowRoundupMode) {
+        const nextShift = (this.career ? this.career.shiftCount || 0 : 0) + 1;
+        const lastWasMini = Boolean(this.career && this.career.lastShiftWasMinigame);
+        let chosenMode = 'normal';
+        if (nextShift === 3) {
+          chosenMode = 'cow';
+        } else if (nextShift === 6) {
+          chosenMode = 'fire';
+        } else if (nextShift >= 8 && !lastWasMini) {
+          const r = Math.random();
+          if (r < 0.20) chosenMode = 'cow';
+          else if (r < 0.40) chosenMode = 'fire';
+        }
+        if (chosenMode === 'fire') {
+          this._hasPlayedFirstShift = true;
+          this._startWildfireMode();
+          return;
+        }
+        if (chosenMode === 'cow') {
+          if (this._mapRegeneratedForSession) {
+            this._mapRegeneratedForSession = false;
+          } else if (this._hasPlayedFirstShift) {
+            this._regenerateWorldMap();
+          }
+          this._hasPlayedFirstShift = true;
+          this._startCowRoundupMode();
+          return;
+        }
+      }
+      if (this._mapRegeneratedForSession) {
+        this._mapRegeneratedForSession = false;
+      } else if (this._hasPlayedFirstShift) {
+        this._regenerateWorldMap();
+      }
+      this._hasPlayedFirstShift = true;
+      if (this.audio && this.audio.stopTitleMusic) this.audio.stopTitleMusic(400);
+      if (this.audio && this.audio.setMenuSilent) this.audio.setMenuSilent(false);
+      this.started = true;
+      this.paused = false;
+      this.dayElapsed = 0;
+      this.dayComplete = false;
+      this.shiftEndingRTB = false;
+      this.endShiftFading = false;
+      this.padOrbitActive = false;
+      this.hangarActive = false;
+      this.tutorialActive = false;
+      this.tutorialPending = false;
+      this.tutorialFrozen = false;
+      this.tutorialModalOpen = false;
+      this.lastClockStr = '';
+      this.gpsHudAccum = 1.0;
+      this.score = 0;
+      this.shiftBasePay = 0;
+      this.shiftBonusPay = 0;
+      this.shiftMissPay = 0;
+      this.shiftFuelCost = 0;
+      this.refuelCostAccum = 0;
+      this.treesLoaded = 0;
+      this.dropStats = { bullseye: 0, close: 0, outer: 0, miss: 0 };
+      if (this.elFadeCurtain) this.elFadeCurtain.classList.remove('active');
+      if (this.elSummaryModal) this.elSummaryModal.classList.add('hidden');
+      if (this.elRadioBanner) this.elRadioBanner.classList.add('hidden');
+      if (this.elHangarOverlay) this.elHangarOverlay.classList.add('hidden');
+      if (this.elPauseMenu) this.elPauseMenu.classList.add('hidden');
+      if (this.elLoading) this.elLoading.classList.add('fade-out');
+      if (this.elScoreWrap) this.elScoreWrap.classList.remove('hidden');
+      if (this.elMfdWrap) this.elMfdWrap.classList.remove('hidden');
+      if (this.elFuelWrap) this.elFuelWrap.classList.remove('hidden');
+      this._resetFlight();
+      this._updateDayClockHud();
+      this._updateGps(performance.now() / 1000, FUEL_PAD_CENTER.y);
+      this._syncKidModeUi();
+      this._relockCameraIfEnabled();
+      this.lastTime = performance.now();
+      this._playRadioTransmission(
+        'shift_start',
+        'Pilot, this is your flight controller. You are cleared for takeoff.',
+        null,
+        null,
+        'FLIGHT CONTROLLER'
+      );
+    }
+
+    _updateDayClockHud() {
+      const progress = THREE.MathUtils.clamp(this.dayElapsed / this.DAY_DURATION_SEC, 0, 1);
+      // 05:45 AM (345 min) -> 07:45 PM (1185 min) = 14-hour Pacific Northwest harvest shift
+      const totalMinutes = Math.floor(345 + progress * 840);
+      const hr24 = Math.floor(totalMinutes / 60) % 24;
+      const mins = totalMinutes % 60;
+      const ampm = hr24 >= 12 ? 'PM' : 'AM';
+      const hr12 = hr24 % 12 === 0 ? 12 : hr24 % 12;
+      const timeStr = `${String(hr12).padStart(2, '0')}:${String(mins).padStart(2, '0')} ${ampm}`;
+
+      let phase = 'DAY';
+      if (progress < 0.1) phase = 'DAWN';
+      else if (progress < 0.22) phase = 'SUNRISE';
+      else if (progress < 0.45) phase = 'MORNING';
+      else if (progress < 0.72) phase = 'MIDDAY';
+      else if (progress < 0.88) phase = 'GOLDEN HR';
+      else phase = 'SUNSET';
+
+      if (timeStr !== this.lastClockStr) {
+        this.lastClockStr = timeStr;
+        if (this.elDayPhase) this.elDayPhase.textContent = phase;
+        if (this.elDayClock) {
+          this.elDayClock.textContent = timeStr;
+          this.elDayClock.classList.toggle('sunset-warn', progress >= 0.86);
+        }
+      }
+    }
+
+    _triggerEndShiftRadio() {
+      if (this.shiftEndingRTB || this.dayComplete || this.endShiftFading) return;
+      this.shiftEndingRTB = true;
+      if (this.elRadioBanner) this.elRadioBanner.classList.add('hidden');
+      this._playRadioTransmission(
+        'shift_end',
+        'Pilot, this is your flight controller. Your shift is over. Proceed to the fuel truck.',
+        null,
+        null,
+        'FLIGHT CONTROLLER'
+      );
+      this._relockCameraIfEnabled();
+    }
+
+    _beginEndShiftFadeToInvoice() {
+      if (this.endShiftFading || this.dayComplete) return;
+      this.endShiftFading = true;
+      this.wasPointerLocked = false;
+      this.keys = {};
+      if (this.elRadioBanner) this.elRadioBanner.classList.add('hidden');
+      if (document.pointerLockElement === this.canvas && document.exitPointerLock) {
+        document.exitPointerLock();
+      }
+      if (this.elFadeCurtain) this.elFadeCurtain.classList.add('active');
+      if (this._endShiftFadeTimer) clearTimeout(this._endShiftFadeTimer);
+      this._endShiftFadeTimer = setTimeout(() => {
+        this._endShiftFadeTimer = null;
+        this._finishWorkday();
+        if (this.elFadeCurtain) this.elFadeCurtain.classList.remove('active');
+      }, 700);
+    }
+
+    _finishWorkday() {
+      if (this.dayComplete) return;
+      this.dayComplete = true;
+      this.endShiftFading = false;
+      this.shiftEndingRTB = false;
+      this.paused = false;
+      this.wasPointerLocked = false;
+      this.keys = {};
+      if (this.audio.setMenuSilent) this.audio.setMenuSilent(true);
+      this.audio.updateRotor(false, 0, false, false);
+      if (document.pointerLockElement === this.canvas && document.exitPointerLock) {
+        document.exitPointerLock();
+      }
+
+      // If finishing a Cow Roundup shift, show the dedicated Cow Roundup Score Card instead of the tree invoice!
+      if (this.cowRoundupCompletedThisShift) {
+        this.cowRoundupCompletedThisShift = false;
+        this.cowRoundupMode = false;
+        this.cowRoundupDone = false;
+        this.world.clearCowRoundup();
+        this.heli.reset(HELI_START_POS, Math.PI / 2);
+        this.heli.ropeGroup.visible = false;
+        if (this.heli.hoverReticle) this.heli.hoverReticle.visible = false;
+        this.padOrbitActive = true;
+        this.padOrbitAngle = 0.72;
+        if (this.elMfdWrap) this.elMfdWrap.classList.add('hidden');
+        if (this.elFuelWrap) this.elFuelWrap.classList.add('hidden');
+
+        const reward = 5000;
+        if (this.career) {
+          this.career.bank += reward;
+          this.career.totalEarnings += reward;
+          this.career.shiftCount = (this.career.shiftCount || 0) + 1;
+          this.career.lastShiftWasMinigame = true;
+          this._saveCareer();
+        }
+
+        const secsTotal = Math.max(0, Math.round(this.cowElapsedSec || 0));
+        const mins = Math.floor(secsTotal / 60);
+        const secs = secsTotal % 60;
+        const elCount = document.getElementById('cow-res-count');
+        const elTime = document.getElementById('cow-res-time');
+        const elFarm = document.getElementById('cow-res-farm');
+        const elReward = document.getElementById('cow-res-reward');
+        const elBank = document.getElementById('cow-res-bank');
+        const modal = document.getElementById('cow-result-modal');
+
+        if (elCount) elCount.textContent = `${this.cowReturned || this.cowTotal || 0} / ${this.cowTotal || 0}`;
+        if (elTime) elTime.textContent = `${mins}:${String(secs).padStart(2, '0')}`;
+        if (elFarm) elFarm.textContent = this.cowFarmerPropertyName || 'Cascade Farmstead';
+        if (elReward) elReward.textContent = `+$${reward.toLocaleString()}`;
+        if (elBank && this.career) elBank.textContent = `$${this.career.bank.toLocaleString()}`;
+
+        if (modal) modal.classList.remove('hidden');
+        if (this.audio.setMenuSilent) this.audio.setMenuSilent(false);
+        this.audio.playBullseye();
+        if (this.audio.startTitleMusic) this.audio.startTitleMusic();
+        return;
+      }
+
+      // Park helicopter cleanly on the Fuel Truck helipad & start cinematic orbiting camera!
+      this.heli.reset(HELI_START_POS, Math.PI / 2);
+      this.heli.ropeGroup.visible = false;
+      if (this.heli.hoverReticle) this.heli.hoverReticle.visible = false;
+      this.padOrbitActive = true;
+      this.padOrbitAngle = 0.65;
+      if (this.elScoreWrap) this.elScoreWrap.classList.add('hidden');
+      if (this.elMfdWrap) this.elMfdWrap.classList.add('hidden');
+      if (this.elFuelWrap) this.elFuelWrap.classList.add('hidden');
+      this._syncKidModeUi();
+
+      const { bullseye, close, outer, miss } = this.dropStats;
+      const inZoneTrees = bullseye + close + outer;
+      const totalShiftTrees = inZoneTrees + miss;
+      const subtotal = this.shiftBasePay + this.shiftBonusPay + this.shiftMissPay;
+      const spec = this._getActiveHeliSpec();
+      const abilityBonus = spec.payoutMult > 1 ? Math.round(subtotal * (spec.payoutMult - 1)) : 0;
+      const fuelCost = this.shiftFuelCost || 0;
+      const shiftTotal = Math.max(0, subtotal + abilityBonus - fuelCost);
+
+      // Commit earnings, trees & shift counter to persistent career profile!
+      this.career.bank += shiftTotal;
+      this.career.totalEarnings += shiftTotal;
+      this.career.totalTrees += totalShiftTrees;
+      this.career.shiftCount = (this.career.shiftCount || 0) + 1;
+      this.career.lastShiftWasMinigame = false;
+      this._saveCareer();
+
+      const setTxt = (id, val) => {
+        const el = document.getElementById(id);
+        if (el) el.textContent = val;
+      };
+      setTxt('inv-inzone-cnt', String(inZoneTrees));
+      setTxt('inv-inzone-pay', `$${this.shiftBasePay.toLocaleString()}`);
+      setTxt('inv-miss-cnt', String(miss));
+      setTxt('inv-miss-pay', `$${this.shiftMissPay.toLocaleString()}`);
+      setTxt('inv-bull-cnt', String(bullseye));
+      setTxt('inv-inner-cnt', String(close));
+      setTxt('inv-outer-cnt', String(outer));
+      setTxt('inv-bonus-pay', `+$${this.shiftBonusPay.toLocaleString()}`);
+      const elAbRow = document.getElementById('inv-ability-row');
+      if (elAbRow) elAbRow.classList.toggle('hidden', abilityBonus <= 0);
+      setTxt('inv-ability-pay', `+$${abilityBonus.toLocaleString()}`);
+      setTxt('inv-fuel-cost', fuelCost > 0 ? `-$${fuelCost.toLocaleString()}` : '$0');
+      setTxt('inv-shift-total', `$${shiftTotal.toLocaleString()}`);
+      setTxt('inv-career-trees', this.career.totalTrees.toLocaleString());
+      setTxt('inv-career-earnings', `$${this.career.totalEarnings.toLocaleString()}`);
+      setTxt('inv-career-bank', `$${this.career.bank.toLocaleString()}`);
+
+      if (this.elSummaryModal) this.elSummaryModal.classList.remove('hidden');
+      this.audio.playChaChing();
+      if (this.audio.startTitleMusic) this.audio.startTitleMusic();
+    }
+
+    _openHangar(returnTo = 'pause') {
+      if (this.hangarActive) return;
+      if (returnTo === 'pause' && !this.dayComplete && !this._isLandedOnHelipad()) return;
+      this.hangarActive = true;
+      this.hangarReturnTo = returnTo;
+      this.padOrbitActive = true;
+      this.padOrbitAngle = 0.72;
+      this.optionsModalOpen = false;
+      this.gpModalOpen = false;
+      this.wasPointerLocked = false;
+      this.keys = {};
+      if (this.audio.setMenuSilent) this.audio.setMenuSilent(true);
+      this.audio.updateRotor(false, 0, false, false);
+      if (document.pointerLockElement === this.canvas && document.exitPointerLock) {
+        document.exitPointerLock();
+      }
+
+      this._hangarBackup = {
+        pos: this.heli.position.clone(),
+        quat: this.heli.quaternion.clone(),
+        ropeVis: this.heli.ropeGroup.visible,
+        retVis: this.heli.hoverReticle ? this.heli.hoverReticle.visible : false,
+        dayProg: this.dayElapsed / this.DAY_DURATION_SEC
+      };
+
+      this.heli.position.copy(HELI_START_POS);
+      this.heli.quaternion.setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2);
+      this.heli._hangarStatic = true;
+      if (this.heli.cockpit) this.heli.cockpit.forceRestore();
+      this.heli.ropeGroup.visible = false;
+      if (this.heli.rotorBlurDisc) this.heli.rotorBlurDisc.visible = false;
+      if (this.heli.hoverReticle) this.heli.hoverReticle.visible = false;
+
+      if (this.elLoading) this.elLoading.classList.add('fade-out');
+      if (this.elPauseMenu) this.elPauseMenu.classList.add('hidden');
+      if (this.elSummaryModal) this.elSummaryModal.classList.add('hidden');
+      if (this.elScoreWrap) this.elScoreWrap.classList.add('hidden');
+      if (this.elMfdWrap) this.elMfdWrap.classList.add('hidden');
+      if (this.elFuelWrap) this.elFuelWrap.classList.add('hidden');
+      if (this.elHangarOverlay) this.elHangarOverlay.classList.remove('hidden');
+      this._syncKidModeUi();
+
+      this.hangarIdx = Math.max(0, HELI_CATALOG.findIndex((h) => h.id === this.career.selectedHeli));
+      this._renderHangarPreview();
+    }
+
+    _closeHangar() {
+      if (!this.hangarActive) return;
+      this.hangarActive = false;
+      this.heli._hangarStatic = false;
+      this.heli.setSilhouetteMode(false);
+      this.heliModel = this.career.selectedHeli;
+      this.heli.setModel(this.heliModel);
+      this._syncFuelTruckForModel(this.heliModel);
+
+      if (this.elHangarOverlay) this.elHangarOverlay.classList.add('hidden');
+
+      if (this.hangarReturnTo === 'invoice') {
+        this.padOrbitActive = true;
+        if (this.elSummaryModal) this.elSummaryModal.classList.remove('hidden');
+        return;
+      }
+
+      this.padOrbitActive = false;
+      if (this._hangarBackup) {
+        this.heli.position.copy(this._hangarBackup.pos);
+        // Keep helicopter centered on the active pad if we switched between civilian & military pads while landed!
+        if (this.heli.onGround || Math.abs(this._hangarBackup.pos.z - HELI_START_POS.z) < 8) {
+          this.heli.position.x = HELI_START_POS.x;
+        }
+        this.heli.quaternion.copy(this._hangarBackup.quat);
+        this.heli.ropeGroup.visible = this._hangarBackup.ropeVis;
+        if (this.heli.hoverReticle) this.heli.hoverReticle.visible = this._hangarBackup.retVis;
+        const gY = this._getGroundSurfaceHeight(this.heli.position.x, this.heli.position.z);
+        const hY = this._getGroundSurfaceHeight(this.heli.hookPos.x, this.heli.hookPos.z);
+        this.world.update(0, performance.now() / 1000, this.heli.position, this._hangarBackup.dayProg);
+        this.heli.updateVisuals(0, performance.now() / 1000, gY, hY, this.world.lowLightFactor);
+        this._hangarBackup = null;
+      }
+
+      if (this.hangarReturnTo === 'title') {
+        if (this.elLoading) this.elLoading.classList.remove('fade-out');
+      } else if (this.hangarReturnTo === 'wildfire') {
+        const wfModal = document.getElementById('wildfire-result-modal');
+        if (wfModal) wfModal.classList.remove('hidden');
+        this.padOrbitActive = true;
+      } else {
+        if (this.elScoreWrap) this.elScoreWrap.classList.remove('hidden');
+        if (this.elMfdWrap) this.elMfdWrap.classList.remove('hidden');
+        if (this.elFuelWrap) this.elFuelWrap.classList.remove('hidden');
+        if (this.elPauseMenu) this.elPauseMenu.classList.remove('hidden');
+        this._syncPauseHangarAvailability();
+      }
+      this._syncBankLabels();
+    }
+
+    _stepHangar(dir) {
+      this.hangarIdx = (this.hangarIdx + dir + HELI_CATALOG.length) % HELI_CATALOG.length;
+      this._renderHangarPreview();
+    }
+
+    _renderHangarPreview() {
+      const spec = HELI_CATALOG[this.hangarIdx] || HELI_CATALOG[0];
+      const owned = this.career.ownedHelis.includes(spec.id);
+      const equipped = this.career.selectedHeli === spec.id;
+
+      // Switch 3D airframe & apply pure pitch-black unlit silhouette if LOCKED!
+      this.heli._hangarStatic = true;
+      this.heli.setModel(spec.id);
+      this._syncFuelTruckForModel(spec.id);
+      this.heli.position.copy(HELI_START_POS);
+      if (this.heli.mainRotor) this.heli.mainRotor.rotation.y = 0.42;
+      this.heli.setSilhouetteMode(!owned);
+      this.heli.updateVisuals(0, performance.now() / 1000, FUEL_PAD_CENTER.y, FUEL_PAD_CENTER.y, 0.15);
+
+      const setTxt = (id, val) => {
+        const el = document.getElementById(id);
+        if (el) el.textContent = val;
+      };
+      setTxt('hangar-heli-name', spec.name);
+      setTxt('hangar-card-name', spec.name);
+      setTxt('hangar-ability-title', spec.abilityTitle);
+      setTxt('hangar-ability-desc', spec.abilityDesc);
+      setTxt('h-stat-speed-val', `${spec.speed}%`);
+      setTxt('h-stat-load-val', `${spec.load}%`);
+      setTxt('h-stat-handle-val', `${spec.handling}%`);
+      const setBar = (id, pct) => {
+        const el = document.getElementById(id);
+        if (el) el.style.width = `${pct}%`;
+      };
+      setBar('h-stat-speed-fill', spec.speed);
+      setBar('h-stat-load-fill', spec.load);
+      setBar('h-stat-handle-fill', spec.handling);
+
+      const elStatus = document.getElementById('hangar-card-status');
+      const btnAct = document.getElementById('btn-hangar-action');
+      if (elStatus) {
+        elStatus.classList.toggle('owned', owned);
+        elStatus.textContent = equipped
+          ? 'OWNED · EQUIPPED'
+          : owned
+            ? 'OWNED · READY TO FLY'
+            : `LOCKED · $${spec.price.toLocaleString()}`;
+      }
+      if (btnAct) {
+        btnAct.classList.toggle('buy', !owned);
+        if (equipped) {
+          btnAct.textContent = 'Equipped';
+          btnAct.disabled = true;
+        } else if (owned) {
+          btnAct.textContent = 'Select Helicopter';
+          btnAct.disabled = false;
+        } else if (this.career.bank >= spec.price) {
+          btnAct.textContent = `Buy ($${spec.price.toLocaleString()})`;
+          btnAct.disabled = false;
+        } else {
+          const need = spec.price - this.career.bank;
+          btnAct.textContent = `Need $${need.toLocaleString()} More`;
+          btnAct.disabled = true;
+        }
+      }
+      this._syncBankLabels();
+    }
+
+    _onHangarAction() {
+      const spec = HELI_CATALOG[this.hangarIdx];
+      if (!spec) return;
+      const owned = this.career.ownedHelis.includes(spec.id);
+      if (!owned) {
+        if (this.career.bank < spec.price) return;
+        this.career.bank -= spec.price;
+        this.career.ownedHelis.push(spec.id);
+        this.career.selectedHeli = spec.id;
+        this.heliModel = spec.id;
+        this._saveCareer();
+        this.audio.playChaChing();
+        this.world.spawnBurst(HELI_START_POS.clone().add(new THREE.Vector3(0, 0.8, 0)), 0xfacc15, 36);
+        this._showDropToast(`PURCHASED ${spec.name.toUpperCase()}!`, 'bullseye');
+      } else {
+        this.career.selectedHeli = spec.id;
+        this.heliModel = spec.id;
+        this._saveCareer();
+        this.audio.playHarvestPop();
+      }
+      this._renderHangarPreview();
+    }
+
+    _updatePadOrbitCamera(dt, timeSec) {
+      this.padOrbitAngle += dt * 0.28;
+      const dist = this.world && this.world.isMilitaryFuelTruck ? 18.6 : 10.6;
+      const cx = FUEL_PAD_CENTER.x + Math.cos(this.padOrbitAngle) * dist;
+      const cz = FUEL_PAD_CENTER.z + Math.sin(this.padOrbitAngle) * dist;
+      const cy = FUEL_PAD_CENTER.y + (this.world && this.world.isMilitaryFuelTruck ? 5.6 : 3.4) + Math.sin(this.padOrbitAngle * 0.7) * 0.55;
+
+      const orbitDayProg = this.hangarActive ? 0.76 : 0.94;
+      if (this.heli && this.heli.cockpit) this.heli.cockpit.update(false);
+      this.world.update(dt, timeSec, HELI_START_POS, orbitDayProg);
+      this.heli.updateVisuals(
+        this.hangarActive ? 0 : dt * 0.15,
+        timeSec,
+        FUEL_PAD_CENTER.y,
+        FUEL_PAD_CENTER.y,
+        this.world.lowLightFactor
+      );
+      if (this.hangarActive) {
+        const spec = HELI_CATALOG[this.hangarIdx];
+        if (spec && !this.career.ownedHelis.includes(spec.id)) {
+          this.heli.setSilhouetteMode(true);
+        }
+      }
+
+      this.camera.fov = 52;
+      this.camera.near = 0.25;
+      this.camera.updateProjectionMatrix();
+      this.camera.up.set(0, 1, 0);
+      this.camera.position.set(cx, cy, cz);
+      const lookX = this.dayComplete && !this.hangarActive ? FUEL_PAD_CENTER.x - 1.2 : FUEL_PAD_CENTER.x;
+      this.camera.lookAt(lookX, FUEL_PAD_CENTER.y + 1.15, FUEL_PAD_CENTER.z);
+    }
+
+    _resetFlight() {
+      this.heli.reset(HELI_START_POS, Math.PI / 2);
+      for (const ft of this.fallingTrees) {
+        this.scene.remove(ft.mesh);
+      }
+      this.fallingTrees = [];
+      if (this.world.truckCrew) this.world.truckCrew.reset();
+      this.runActive = false;
+      this.runElapsed = 0;
+      this.fuelAlarmAck = false;
+      this.fuelAlarmTimer = 0;
+      this.isRefueling = false;
+      this.refuelCrewState = 'idle';
+      this.targetAltitude = this.heli.position.y;
+      this.chaseHeading.set(1, 0, 0);
+      this.camWorldYaw = Math.PI / 2;
+      this.camYawOffset = 0;
+      this.camPitchOffset = 0;
+      this.kidAirborne = false;
+      this.kidYaw = Math.PI / 2;
+      this.kidPitch = 0;
+      this.kidRoll = 0;
+      this._initPickerTeams();
+      this._syncScoreHud();
+      if (!this._gpListenersBound) {
+        this._gpListenersBound = true;
+        this.elControlsMini = document.getElementById('controls-mini-box');
+        this.elGpModal = document.getElementById('gamepad-modal');
+        this.elGpBindList = document.getElementById('gp-bind-list');
+        this.elGpStatusDot = document.getElementById('gp-status-dot');
+        this.elGpModalDot = document.getElementById('gp-modal-dot');
+        this.elGpModalName = document.getElementById('gp-modal-name');
+        this.elGpListenNote = document.getElementById('gp-listen-note');
+        this.elGpTabReg = document.getElementById('gp-tab-regular');
+        this.elGpTabKid = document.getElementById('gp-tab-kid');
+
+        const btnGpBindings = document.getElementById('btn-gp-bindings');
+        if (btnGpBindings) {
+          btnGpBindings.addEventListener('click', (e) => {
+            e.stopPropagation();
+            this._openGamepadModal();
+          });
+        }
+        const btnGpClose = document.getElementById('btn-gp-close');
+        if (btnGpClose) {
+          btnGpClose.addEventListener('click', (e) => {
+            e.stopPropagation();
+            this._closeGamepadModal();
+          });
+        }
+        const btnGpReset = document.getElementById('btn-gp-reset');
+        if (btnGpReset) {
+          btnGpReset.addEventListener('click', (e) => {
+            e.stopPropagation();
+            this.gpBinds = cloneDefaultGamepadBinds();
+            this.gpListening = null;
+            localStorage.setItem(GAMEPAD_BINDS_STORAGE, JSON.stringify(this.gpBinds));
+            this._renderGamepadBindList();
+            this._syncControlsLegendUi();
+            this._syncKidModeUi();
+          });
+        }
+        if (this.elGpTabReg) {
+          this.elGpTabReg.addEventListener('click', () => {
+            this.gpModalTab = 'regular';
+            this.gpListening = null;
+            this._renderGamepadBindList();
+          });
+        }
+        if (this.elGpTabKid) {
+          this.elGpTabKid.addEventListener('click', () => {
+            this.gpModalTab = 'kid';
+            this.gpListening = null;
+            this._renderGamepadBindList();
+          });
+        }
+        window.addEventListener('gamepadconnected', () => this._syncControlsLegendUi());
+        window.addEventListener('gamepaddisconnected', () => this._syncControlsLegendUi());
+      }
+      this._syncControlsLegendUi();
+      this._syncKidModeUi();
+    }
+
+    _dropCarriedTree() {
+      if (this.cowRoundupMode) {
+        this._dropCarriedCow();
+        return;
+      }
+      const droppedList = this.heli.detachAllCarriedTrees();
+      if (!droppedList || droppedList.length === 0) return;
+
+      const dropRunTime = this.runElapsed;
+      const bundleSize = droppedList.length;
+      this.runActive = false;
+      this.runElapsed = 0;
+      this._syncScoreHud();
+
+      for (let i = 0; i < droppedList.length; i++) {
+        const dropped = droppedList[i];
+        dropped.mesh.position.copy(dropped.position);
+        dropped.mesh.quaternion.copy(dropped.quaternion);
+        this.scene.add(dropped.mesh);
+
+        this.fallingTrees.push({
+          type: dropped.type,
+          mesh: dropped.mesh,
+          velocity: dropped.velocity,
+          spinX: 1.4 + (i - 0.5) * 0.35,
+          spinZ: 0.9 + i * 0.25,
+          wallHitCooldown: 0,
+          runTime: dropRunTime,
+          bundleSize,
+          landed: false,
+          life: 5.0
+        });
+      }
+
+      this.dropCooldown = 0.45;
+      this.world.setTruckTargetVisible(false);
+      this._pickNextSelectedTree();
+      if (this.tutorialActive && (this.tutorialStep === 'swing_drop' || this.tutorialStep === 'fly_back')) {
+        this.tutTreeDropped = true;
+        this.tutDropDelay = 0;
+      }
+    }
+
+    _updateFallingTrees(dt) {
+      const WALL_X = 1.48;
+      const WALL_Z = 6.6;
+      const RIM_Y = 3.74;
+      const TREE_R = 0.46;
+
+      for (let i = this.fallingTrees.length - 1; i >= 0; i--) {
+        const ft = this.fallingTrees[i];
+        if (!ft.landed) {
+          if (ft.wallHitCooldown > 0) ft.wallHitCooldown -= dt;
+          ft.velocity.y -= 19.6 * dt;
+          ft.mesh.position.addScaledVector(ft.velocity, dt);
+          ft.mesh.rotation.x += dt * (ft.spinX || 1.4);
+          ft.mesh.rotation.z += dt * (ft.spinZ || 0.9);
+
+          let lx = ft.mesh.position.x - TRUCK_DROP_POS.x;
+          let lz = ft.mesh.position.z - TRUCK_DROP_POS.z;
+          const y = ft.mesh.position.y;
+
+          const playWallHit = () => {
+            if (ft.wallHitCooldown <= 0) {
+              ft.wallHitCooldown = 0.24;
+              this.audio.playBump();
+              this.world.spawnBurst(ft.mesh.position.clone(), 0x4ade80, 8);
+            }
+          };
+
+          // A. 18-Wheeler Open-Top Dump Trailer Side Walls (X = ±1.48) — Top Rim Roll-In/Out & Wall Bounce!
+          if (Math.abs(lz) <= WALL_Z + TREE_R) {
+            const absX = Math.abs(lx);
+            const sx = lx >= 0 ? 1 : -1;
+            if (y >= RIM_Y - 0.35 && y <= RIM_Y + TREE_R && absX >= WALL_X - TREE_R && absX <= WALL_X + TREE_R) {
+              if (absX < WALL_X) {
+                // Caught inside half of top rub rail -> rolls INWARD into the trailer bed!
+                ft.mesh.position.x = TRUCK_DROP_POS.x + sx * (WALL_X - TREE_R - 0.04);
+                ft.velocity.x = -sx * Math.max(2.3, Math.abs(ft.velocity.x) * 0.45);
+                ft.velocity.y = Math.max(1.1, -ft.velocity.y * 0.22);
+                ft.spinZ = sx * 5.2;
+              } else {
+                // Caught outside half of top rub rail -> bounces & rolls OUTWARD onto the ground!
+                ft.mesh.position.x = TRUCK_DROP_POS.x + sx * (WALL_X + TREE_R + 0.05);
+                ft.velocity.x = sx * Math.max(2.5, Math.abs(ft.velocity.x) * 0.5);
+                ft.velocity.y = Math.max(0.9, -ft.velocity.y * 0.24);
+                ft.spinZ = -sx * 4.8;
+              }
+              playWallHit();
+              lx = ft.mesh.position.x - TRUCK_DROP_POS.x;
+            } else if (y < RIM_Y - 0.35 && y > 0.55) {
+              if (absX >= WALL_X && absX < WALL_X + TREE_R + 0.14) {
+                // Bounced off the exterior steel trailer wall
+                ft.mesh.position.x = TRUCK_DROP_POS.x + sx * (WALL_X + TREE_R + 0.14);
+                ft.velocity.x = sx * Math.max(2.1, Math.abs(ft.velocity.x) * 0.45);
+                playWallHit();
+                lx = ft.mesh.position.x - TRUCK_DROP_POS.x;
+              } else if (absX < WALL_X && absX > WALL_X - TREE_R - 0.06) {
+                // Contained inside the steel dump bed walls
+                ft.mesh.position.x = TRUCK_DROP_POS.x + sx * (WALL_X - TREE_R - 0.06);
+                ft.velocity.x = -sx * Math.max(1.1, Math.abs(ft.velocity.x) * 0.4);
+                lx = ft.mesh.position.x - TRUCK_DROP_POS.x;
+              }
+            }
+          }
+
+          // B. Front Bulkhead & Rear Barn Tailgate Walls (Z = ±6.60) — Top Rim Roll-In/Out & Wall Bounce!
+          if (Math.abs(lx) <= WALL_X + TREE_R) {
+            const absZ = Math.abs(lz);
+            const sz = lz >= 0 ? 1 : -1;
+            if (y >= RIM_Y - 0.35 && y <= RIM_Y + TREE_R && absZ >= WALL_Z - TREE_R && absZ <= WALL_Z + TREE_R) {
+              if (absZ < WALL_Z) {
+                ft.mesh.position.z = TRUCK_DROP_POS.z + sz * (WALL_Z - TREE_R - 0.04);
+                ft.velocity.z = -sz * Math.max(2.3, Math.abs(ft.velocity.z) * 0.45);
+                ft.velocity.y = Math.max(1.1, -ft.velocity.y * 0.22);
+                ft.spinX = -sz * 5.2;
+              } else {
+                ft.mesh.position.z = TRUCK_DROP_POS.z + sz * (WALL_Z + TREE_R + 0.05);
+                ft.velocity.z = sz * Math.max(2.5, Math.abs(ft.velocity.z) * 0.5);
+                ft.velocity.y = Math.max(0.9, -ft.velocity.y * 0.24);
+                ft.spinX = sz * 4.8;
+              }
+              playWallHit();
+              lz = ft.mesh.position.z - TRUCK_DROP_POS.z;
+            } else if (y < RIM_Y - 0.35 && y > 0.55) {
+              if (absZ >= WALL_Z && absZ < WALL_Z + TREE_R + 0.14) {
+                ft.mesh.position.z = TRUCK_DROP_POS.z + sz * (WALL_Z + TREE_R + 0.14);
+                ft.velocity.z = sz * Math.max(2.1, Math.abs(ft.velocity.z) * 0.45);
+                playWallHit();
+                lz = ft.mesh.position.z - TRUCK_DROP_POS.z;
+              } else if (absZ < WALL_Z && absZ > WALL_Z - TREE_R - 0.06) {
+                ft.mesh.position.z = TRUCK_DROP_POS.z + sz * (WALL_Z - TREE_R - 0.06);
+                ft.velocity.z = -sz * Math.max(1.1, Math.abs(ft.velocity.z) * 0.4);
+                lz = ft.mesh.position.z - TRUCK_DROP_POS.z;
+              }
+            }
+          }
+
+          // C. Semi Tractor Cab / Sleeper Roof Deflection (trees bounce off cab onto ground!)
+          if (
+            ft.mesh.position.z > TRUCK_POS.z + 1.85 &&
+            ft.mesh.position.z < TRUCK_POS.z + 9.5 &&
+            Math.abs(lx) < 1.55 &&
+            ft.mesh.position.y < 4.3
+          ) {
+            const sx = lx >= 0 ? 1 : -1;
+            ft.mesh.position.x = TRUCK_DROP_POS.x + sx * 1.65;
+            ft.velocity.x = sx * Math.max(3.2, Math.abs(ft.velocity.x) * 0.5);
+            ft.velocity.y = Math.max(1.6, -ft.velocity.y * 0.3);
+            playWallHit();
+            lx = ft.mesh.position.x - TRUCK_DROP_POS.x;
+          }
+
+          const distTruck = Math.hypot(lx, lz);
+          const speedBonus = Math.max(0, Math.round((45 - ft.runTime) * 10));
+          const tStr = `${ft.runTime.toFixed(1)}s`;
+
+          // 1. STRICT BULLSEYE — tree MUST physically fall INSIDE the steel open-top trailer bed!
+          const strictlyInsideBed = Math.abs(lx) < WALL_X - 0.04 && Math.abs(lz) < WALL_Z - 0.04;
+          if (strictlyInsideBed && ft.mesh.position.y <= 2.35 && ft.velocity.y <= 0.6) {
+            this.scene.remove(ft.mesh);
+            this.world.addDeliveredVisual(ft.type);
+            if (this.world.truckCrew) this.world.truckCrew.celebrate();
+            this.world.spawnBurst(
+              new THREE.Vector3(ft.mesh.position.x, 2.6, ft.mesh.position.z),
+              0xfbbf24,
+              28
+            );
+            this.audio.playBullseye();
+            const bullseyeVoiceDelay = Math.max(
+              0.95,
+              ((this.audio.bullseyeBuffer && this.audio.bullseyeBuffer.duration) || 1.8) - 0.35
+            );
+            this.audio.playCrewCallout('bullseye', bullseyeVoiceDelay);
+            const basePay = 500;
+            const bonusPay = 1000;
+            const bSize = ft.bundleSize || 1;
+            const bMult = bSize >= 3 ? 1.5 : bSize === 2 ? 1.25 : 1.0;
+            const bundleExtra = Math.round((basePay + bonusPay) * (bMult - 1));
+            this.shiftBasePay += basePay;
+            this.shiftBonusPay += bonusPay + bundleExtra;
+            this.score = this.shiftBasePay + this.shiftBonusPay + this.shiftMissPay - this.shiftFuelCost;
+            this.treesLoaded += 1;
+            this.dropStats.bullseye += 1;
+            this._syncScoreHud();
+            const bTag = bSize > 1 ? `${bSize}× BUNDLE ` : '';
+            const bNote = bundleExtra > 0 ? ` + $${bundleExtra} bundle` : '';
+            this._showDropToast(
+              `${bTag}IN TRAILER! +$${basePay + bonusPay + bundleExtra} ($500 + $1000${bNote})`,
+              'bullseye'
+            );
+            this.fallingTrees.splice(i, 1);
+            continue;
+          }
+
+          // 2. Ground impact outside the trailer -> distance-scaled bonus ($150 touching truck -> $0 edge) or $10 outside!
+          const groundY = this._getGroundSurfaceHeight(ft.mesh.position.x, ft.mesh.position.z);
+          if (ft.mesh.position.y <= groundY + 0.35) {
+            ft.mesh.position.y = groundY + 0.35;
+            ft.landed = true;
+
+            if (distTruck <= DROP_RINGS.outer) {
+              this.world.spawnBurst(ft.mesh.position.clone(), 0x4ade80, 14);
+              const basePay = 500;
+              const proxFrac = THREE.MathUtils.clamp(
+                1 - (distTruck - 3.2) / Math.max(1, DROP_RINGS.outer - 3.2),
+                0,
+                1
+              );
+              const bonusPay = Math.round(500 * proxFrac);
+              const bSize = ft.bundleSize || 1;
+              const bMult = bSize >= 3 ? 1.5 : bSize === 2 ? 1.25 : 1.0;
+              const bundleExtra = Math.round((basePay + bonusPay) * (bMult - 1));
+              this.shiftBasePay += basePay;
+              this.shiftBonusPay += bonusPay + bundleExtra;
+              this.score = this.shiftBasePay + this.shiftBonusPay + this.shiftMissPay - this.shiftFuelCost;
+              if (distTruck <= DROP_RINGS.inner) {
+                this.dropStats.close += 1;
+              } else {
+                this.dropStats.outer += 1;
+              }
+              this._syncScoreHud();
+              this.audio.playChaChing();
+              const deliverVoiceDelay = Math.max(
+                0.55,
+                ((this.audio.chaChingBuffer && this.audio.chaChingBuffer.duration) || 0.8) - 0.15
+              );
+              this.audio.playCrewCallout('delivered', deliverVoiceDelay);
+              const lbl = distTruck <= DROP_RINGS.inner ? 'CLOSE DROP!' : 'OUTER RING';
+              const bTag = bSize > 1 ? `${bSize}× BUNDLE ` : '';
+              const bNote = bundleExtra > 0 ? ` + $${bundleExtra} bundle` : '';
+              this._showDropToast(
+                `${bTag}${lbl} +$${basePay + bonusPay + bundleExtra} ($500 + $${bonusPay}${bNote}) · Crew loading`
+              );
+            } else {
+              this.shiftMissPay += 10;
+              this.score = this.shiftBasePay + this.shiftBonusPay + this.shiftMissPay - this.shiftFuelCost;
+              this.dropStats.miss += 1;
+              this._syncScoreHud();
+              this.audio.playThud();
+              this._showDropToast(`OUTSIDE CIRCLE — +$10 (${tStr})`, 'miss');
+            }
+
+            // Hand off to the Truck Crew NPCs if dropped anywhere reasonably near the truck!
+            if (this.world.truckCrew && distTruck <= 55) {
+              this.world.truckCrew.assignGroundTree({
+                mesh: ft.mesh,
+                type: ft.type,
+                position: ft.mesh.position.clone()
+              });
+              this.fallingTrees.splice(i, 1);
+              continue;
+            }
+          }
+        } else {
+          ft.life -= dt;
+          if (ft.life <= 0) {
+            this.scene.remove(ft.mesh);
+            this.fallingTrees.splice(i, 1);
+          }
+        }
+      }
+    }
+
+    _pickFreeOrchardTree(forTeam) {
+      const takenIds = new Set();
+      const otherTeams = [];
+      for (const team of this.world.pickerTeams) {
+        if (team === forTeam) continue;
+        if (team.assignedTree) takenIds.add(team.assignedTree.id);
+        otherTeams.push(team);
+      }
+
+      // Uniformly random selection across ALL mature unharvested trees ANYWHERE in the 5x orchard (near, mid, far back, wings!)
+      const candidates = this.world.trees.filter((t) => {
+        if (t.harvested || takenIds.has(t.id)) return false;
+        for (const ot of otherTeams) {
+          if (ot.assignedTree) {
+            const d = Math.hypot(
+              t.position.x - ot.assignedTree.position.x,
+              t.position.z - ot.assignedTree.position.z
+            );
+            if (d < 95) return false;
+          }
+        }
+        return true;
+      });
+
+      const pool =
+        candidates.length > 0
+          ? candidates
+          : this.world.trees.filter((t) => !t.harvested && !takenIds.has(t.id));
+      if (pool.length === 0) return null;
+      return pool[Math.floor(Math.random() * pool.length)];
+    }
+
+    _initPickerTeams() {
+      const teams = this.world.pickerTeams;
+      if (!teams || teams.length === 0) return;
+
+      // Stage teams 0..(N-2) immediately across random areas of the 5x orchard; last team drives out!
+      for (let i = 0; i < teams.length; i++) {
+        const tree = this._pickFreeOrchardTree(teams[i]);
+        if (!tree) continue;
+        if (i < teams.length - 1 || (this.heli && this.heli.maxCapacity > 1)) {
+          teams[i].stageImmediatelyAt(tree);
+        } else {
+          const startDrivePos = new THREE.Vector3(24, getTerrainHeight(24, -52), -52);
+          teams[i].dispatchToTree(tree, startDrivePos);
+        }
+      }
+
+      this.activeTeam = teams[0];
+      this.selectedTree = teams[0].assignedTree;
+      this.world.setTargetTree(this.selectedTree);
+      this.world.setTruckTargetVisible(false);
+    }
+
+    _pickNextSelectedTree() {
+      const teams = this.world.pickerTeams;
+      if (!teams || teams.length === 0) return;
+
+      // Cycle to the next picker team that is ALREADY parked and waiting at his tree!
+      const startIdx = this.activeTeam ? (this.activeTeam.teamIndex + 1) % teams.length : 0;
+      let chosen = null;
+
+      for (let step = 0; step < teams.length; step++) {
+        const candidate = teams[(startIdx + step) % teams.length];
+        if (
+          candidate.state === 'waiting' &&
+          candidate.assignedTree &&
+          !candidate.assignedTree.harvested
+        ) {
+          chosen = candidate;
+          break;
+        }
+      }
+
+      // Fallback if all 3 are currently driving: pick whichever team is closest to arriving
+      if (!chosen) {
+        let bestDist = Infinity;
+        for (const team of teams) {
+          if (team.assignedTree && !team.assignedTree.harvested) {
+            const d = Math.hypot(
+              team.utvParkPos.x - team.utvPos.x,
+              team.utvParkPos.z - team.utvPos.z
+            );
+            if (d < bestDist) {
+              bestDist = d;
+              chosen = team;
+            }
+          }
+        }
+      }
+
+      this.activeTeam = chosen;
+      this.selectedTree = chosen ? chosen.assignedTree : null;
+      this.world.setTargetTree(this.selectedTree);
+      this.world.setTruckTargetVisible(false);
+    }
+
+    _getGroundSurfaceHeight(x, z) {
+      // Solid mobile helipad flatbed deck on the refueling truck (expanded for 10.6m x 15.6m Military Heavy Pad!)
+      if (this.world && this.world.isMilitaryFuelTruck) {
+        if (Math.abs(x - FUEL_PAD_CENTER.x) <= 5.25 && z >= FUEL_TRUCK_POS.z - 11.2 && z <= FUEL_TRUCK_POS.z + 4.4) {
+          return FUEL_PAD_CENTER.y;
+        }
+      } else if (
+        Math.abs(x - FUEL_PAD_CENTER.x) <= 2.95 &&
+        Math.abs(z - FUEL_PAD_CENTER.z) <= 4.15
+      ) {
+        return FUEL_PAD_CENTER.y;
+      }
+      const terrainY = getTerrainHeight(x, z);
+      if (Math.abs(x - HIGHWAY_X) <= 6.4) {
+        return Math.max(terrainY, 0.08);
+      }
+      return Math.max(terrainY, -1.8);
+    }
+
+    _updatePhysics(dt, ropeTensionVec) {
+      if (this.kidMode) {
+        return this._updateKidPhysics(dt, ropeTensionVec);
+      }
+      const k = this.keys;
+
+      // WARDOGS-style rotary flight controls:
+      // W/S = Cyclic Pitch (nose down / nose up)
+      // A/D = Cyclic Roll (bank left / bank right)
+      // Q/E = Anti-torque Yaw pedals (left / right)
+      // Shift = Collective Up, Ctrl (or Z) = Collective Down
+      // Space = Lower / Raise empty rope
+      const pitchInput = THREE.MathUtils.clamp(
+        (k['KeyW'] || k['ArrowUp'] ? 1 : 0) - (k['KeyS'] || k['ArrowDown'] ? 1 : 0) + this.gpInput.pitch,
+        -1,
+        1
+      );
+      const rollInput = THREE.MathUtils.clamp(
+        (k['KeyD'] || k['ArrowRight'] ? 1 : 0) - (k['KeyA'] || k['ArrowLeft'] ? 1 : 0) + this.gpInput.roll,
+        -1,
+        1
+      );
+      const yawInput = THREE.MathUtils.clamp(
+        (k['KeyQ'] ? 1 : 0) - (k['KeyE'] ? 1 : 0) + this.gpInput.yaw,
+        -1,
+        1
+      );
+      const collInput = THREE.MathUtils.clamp(
+        (k['ShiftLeft'] || k['ShiftRight'] ? 1 : 0) -
+          (k['ControlLeft'] || k['ControlRight'] || k['KeyZ'] || k['KeyX'] ? 1 : 0) +
+          this.gpInput.coll,
+        -1,
+        1
+      );
+      this.heli.pitchInput = pitchInput;
+      this.heli.rollInput = rollInput;
+      this.heli.yawInput = yawInput;
+      this.heli.collInput = collInput;
+
+      const carryWeight = this.heli.getTotalCarryWeight();
+      const spec = this._getActiveHeliSpec();
+      const handlingMult = spec.handlingMult || 1.0;
+      const weightPenalty = this.heli.maxCapacity > 1 ? 0.055 : 0.14;
+      const massFactor = 1.0 + carryWeight * weightPenalty;
+      const agility = Math.max(0.45, (1.0 - carryWeight * (this.heli.maxCapacity > 1 ? 0.035 : 0.09)) * handlingMult);
+
+      const GRAVITY = 19.6;
+      const BASE_MAX_THRUST = 44.0;
+
+      const localForward = this.heli.getLocalForward();
+      const localUp = this.heli.getLocalUp();
+      const localRight = this.heli.getLocalRight();
+
+      const groundSurfaceY = this._getGroundSurfaceHeight(this.heli.position.x, this.heli.position.z);
+      const skidOffset = 1.22;
+      const minCenterY = groundSurfaceY + skidOffset;
+      const agl = Math.max(0, this.heli.position.y - minCenterY);
+
+      const vel = this.heli.velocity;
+      const hSpeed = Math.hypot(vel.x, vel.z);
+      const vFwd = vel.dot(localForward);
+      const vSide = vel.dot(localRight);
+      const vUpBody = vel.dot(localUp);
+
+      const invQuat = this.heli.quaternion.clone().invert();
+      const localWorldUp = new THREE.Vector3(0, 1, 0).applyQuaternion(invQuat);
+
+      // 1. Rotational Dynamics (weighty ARMA / WARDOGS cyclic & pedals)
+      const cyclicPitchTorque = 4.6 * agility;
+      const cyclicRollTorque = 5.4 * agility;
+      const pedalYawTorque = 5.8 * agility;
+
+      if (!this.heli.onGround) {
+        if (pitchInput !== 0) this.lastPitchDir = Math.sign(pitchInput);
+        if (rollInput !== 0) this.lastRollDir = Math.sign(rollInput);
+        this.heli.angularVelocity.x += pitchInput * cyclicPitchTorque * dt;
+        this.heli.angularVelocity.z += rollInput * cyclicRollTorque * dt;
+        this.heli.angularVelocity.y += yawInput * pedalYawTorque * dt;
+        this.heli.angularVelocity.y -= collInput * 0.32 * dt;
+
+        // Normalize smoothly toward neutral with a very slight residual trim in the last input direction
+        if (this.assistsEnabled) {
+          const uprightBlend = THREE.MathUtils.smoothstep(localWorldUp.y, 0.25, 0.85);
+          const levelGain = 1.15 * uprightBlend;
+          if (pitchInput === 0) {
+            const targetUpZ = (this.lastPitchDir || 0) * 0.016;
+            this.heli.angularVelocity.x += (localWorldUp.z - targetUpZ) * levelGain * dt;
+          }
+          if (rollInput === 0) {
+            const targetUpX = -(this.lastRollDir || 0) * 0.016;
+            this.heli.angularVelocity.z += -(localWorldUp.x - targetUpX) * levelGain * dt;
+          }
+        }
+
+        // Weathercock tail-fin stability & bank-to-turn yaw coupling
+        if (hSpeed > 2.5) {
+          const sideFlowYaw = -vSide * 0.055 * Math.min(1.4, hSpeed / 16);
+          this.heli.angularVelocity.y += sideFlowYaw * dt;
+        }
+        const bankTurn = -localWorldUp.x * Math.min(1.0, Math.max(0, vFwd) / 16) * 0.95;
+        this.heli.angularVelocity.y += bankTurn * dt;
+
+        // Realistic rotor-disc flapping damping (retains rotational inertia)
+        const cyclicDamp = Math.exp(-3.5 * dt);
+        const yawDamp = Math.exp(-3.8 * dt);
+        this.heli.angularVelocity.x *= cyclicDamp;
+        this.heli.angularVelocity.z *= cyclicDamp;
+        this.heli.angularVelocity.y *= yawDamp;
+      } else {
+        this.heli.angularVelocity.y += yawInput * 2.5 * dt;
+        this.heli.angularVelocity.x += (pitchInput * 1.4 + localWorldUp.z * 8.0) * dt;
+        this.heli.angularVelocity.z += (rollInput * 1.4 - localWorldUp.x * 8.0) * dt;
+        this.heli.angularVelocity.multiplyScalar(Math.exp(-9.0 * dt));
+      }
+
+      const dq = new THREE.Quaternion().setFromEuler(
+        new THREE.Euler(
+          this.heli.angularVelocity.x * dt,
+          this.heli.angularVelocity.y * dt,
+          this.heli.angularVelocity.z * dt,
+          'YXZ'
+        )
+      );
+      this.heli.quaternion.multiply(dq).normalize();
+
+      this.heli.getLocalForward(localForward);
+      this.heli.getLocalUp(localUp);
+      this.heli.getLocalRight(localRight);
+
+      // Recompute body-frame velocity components with updated attitude
+      const vFwdPost = vel.dot(localForward);
+      const vSidePost = vel.dot(localRight);
+      const vUpPost = vel.dot(localUp);
+
+      // 2. Lift Modifiers (ETL, Ground Effect, VRS)
+      const etlFactor = 1.0 + 0.2 * THREE.MathUtils.smoothstep(hSpeed, 3.0, 20.0);
+      const igeFactor = 1.0 + 0.22 * (1.0 - THREE.MathUtils.clamp(agl / 9.5, 0, 1));
+      let vrsFactor = 1.0;
+      if (!this.heli.onGround && vel.y < -6.5 && hSpeed < 6.0) {
+        const vrsSeverity =
+          THREE.MathUtils.clamp((-vel.y - 6.5) / 7.0, 0, 1) * (1.0 - hSpeed / 6.0);
+        vrsFactor = 1.0 - 0.2 * vrsSeverity;
+        this.heli.angularVelocity.x += (Math.random() - 0.5) * vrsSeverity * 1.8 * dt;
+        this.heli.angularVelocity.z += (Math.random() - 0.5) * vrsSeverity * 1.8 * dt;
+      }
+
+      // Flare inflow: air rushing into the underside of the rotor disc when pulling back at speed
+      const flareInflow = Math.max(0, -vUpPost);
+
+      // 3. Collective & Neutral-Normalize Trim (never bounces back up when feathering descent to land!)
+      if (this.heli.onGround && collInput <= 0) {
+        this.heli.collective = THREE.MathUtils.lerp(this.heli.collective, 0.16, Math.min(1, dt * 4));
+        this.targetAltitude = minCenterY;
+        this.lastCollDir = 0;
+        this.lastPitchDir = 0;
+        this.lastRollDir = 0;
+      } else if (this.assistsEnabled && !this.heli.onGround) {
+        const liftEfficiency = etlFactor * igeFactor * vrsFactor;
+        const hoverColl = (GRAVITY * massFactor) / (BASE_MAX_THRUST * liftEfficiency);
+
+        if (collInput > 0) {
+          this.lastCollDir = 1;
+          this.heli.collective = THREE.MathUtils.lerp(this.heli.collective, 0.92, Math.min(1, dt * 3.2));
+          this.targetAltitude = this.heli.position.y;
+        } else if (collInput < 0) {
+          this.lastCollDir = -1;
+          this.heli.collective = THREE.MathUtils.lerp(this.heli.collective, 0.14, Math.min(1, dt * 3.8));
+          this.targetAltitude = this.heli.position.y;
+        } else if (flareInflow > 2.2) {
+          // During a pull-up flare or J-hook, keep cruise collective so rotor inflow naturally
+          // balloons/pulls the helicopter UP while arresting forward momentum!
+          const flareColl = THREE.MathUtils.clamp(hoverColl * 1.04, 0.36, 0.72);
+          this.heli.collective = THREE.MathUtils.lerp(this.heli.collective, flareColl, Math.min(1, dt * 3.0));
+          this.targetAltitude = Math.max(this.targetAltitude, this.heli.position.y);
+        } else {
+          // Normalize vertical speed almost to 0, while very slightly continuing in the last collective direction
+          // (feathering down-collective to land slows descent to a gentle -0.42 m/s settle instead of climbing!)
+          const residualVy = (this.lastCollDir || 0) * 0.42;
+          const vertCorrection = THREE.MathUtils.clamp((residualVy - vel.y) * 2.5, -7.5, 7.5);
+          const tiltComp = Math.max(0.55, localUp.y);
+          const desiredCollective = THREE.MathUtils.clamp(
+            ((GRAVITY + vertCorrection) * massFactor) / (BASE_MAX_THRUST * liftEfficiency * tiltComp),
+            0.14,
+            0.92
+          );
+          this.heli.collective = THREE.MathUtils.lerp(
+            this.heli.collective,
+            desiredCollective,
+            Math.min(1, dt * 5.0)
+          );
+          this.targetAltitude = this.heli.position.y;
+        }
+      } else {
+        this.heli.collective = THREE.MathUtils.clamp(
+          this.heli.collective + collInput * 0.52 * dt,
+          0.08,
+          1.0
+        );
+        this.targetAltitude = this.heli.position.y;
+      }
+
+      // 4. Thrust, Low-Drag Momentum, & Strong Rotor-Disc Flare Braking
+      if (this.heli.crashed || this.heli.bladesBroken) {
+        this.heli.rotorRpm = Math.max(0, this.heli.rotorRpm - dt * 1.6);
+        this.heli.collective = 0;
+      } else if (this.heli.fuelEmpty) {
+        this.heli.rotorRpm = Math.max(0, this.heli.rotorRpm - dt * 0.42);
+      } else if (this.heli.rotorRpm < 0.92) {
+        this.heli.rotorRpm = Math.min(0.92, this.heli.rotorRpm + dt * 0.55);
+      }
+      const thrustMag =
+        this.heli.crashed || this.heli.bladesBroken || this.heli.fuelEmpty
+          ? 0
+          : (this.heli.collective * BASE_MAX_THRUST * etlFactor * igeFactor * vrsFactor) / massFactor;
+      const accel = localUp.clone().multiplyScalar(thrustMag);
+      accel.y -= GRAVITY;
+
+      const speedMult = spec.speedMult || 1.0;
+      accel.x *= speedMult;
+      accel.z *= speedMult;
+
+      // Streamlined fuselage carries real momentum; broadside & rotor disc resist strongly (J-hook / flare)
+      const fwdDragScale = 1 / (speedMult * speedMult);
+      const fwdDrag = -(0.045 * vFwdPost + 0.0038 * vFwdPost * Math.abs(vFwdPost)) * fwdDragScale;
+      const sideDrag = -(0.16 * vSidePost + 0.008 * vSidePost * Math.abs(vSidePost));
+      const discDrag = -(0.72 * vUpPost + 0.024 * vUpPost * Math.abs(vUpPost));
+
+      accel.addScaledVector(localForward, fwdDrag);
+      accel.addScaledVector(localRight, sideDrag);
+      accel.addScaledVector(localUp, discDrag);
+
+      if (ropeTensionVec) {
+        accel.x += ropeTensionVec.x * 0.35;
+        accel.z += ropeTensionVec.z * 0.35;
+      }
+
+      vel.addScaledVector(accel, dt);
+
+      const totalSpeed = vel.length();
+      if (totalSpeed > 65) {
+        vel.multiplyScalar(65 / totalSpeed);
+      }
+
+      this.heli.position.addScaledVector(vel, dt);
+
+      // Valley boundary soft pushback (centered on the 5x orchard valley)
+      const cx = this.heli.position.x - 120;
+      const cz = this.heli.position.z;
+      const distFromCenter = Math.hypot(cx, cz);
+      if (distFromCenter > WORLD_RADIUS - 35) {
+        const pushBack = (distFromCenter - (WORLD_RADIUS - 35)) * 2.5;
+        this.heli.position.x -= (cx / distFromCenter) * pushBack * dt;
+        this.heli.position.z -= (cz / distFromCenter) * pushBack * dt;
+      }
+
+      if (this.heli.position.y > 150) {
+        this.heli.position.y = 150;
+        vel.y = Math.min(0, vel.y);
+      }
+
+      // 5. Realistic Skid Landing & Physical Crash (Finesse Bounce, Rotor Strike, or Fireball Explosion!)
+      const groundAfter = this._getGroundSurfaceHeight(this.heli.position.x, this.heli.position.z);
+      const minCenterAfter = groundAfter + skidOffset;
+
+      if (this.heli.position.y <= minCenterAfter + 0.04) {
+        const impactVy = vel.y;
+        const horizImpact = Math.hypot(vel.x, vel.z);
+        const groundImpactSpeed = Math.hypot(vel.x, vel.y, vel.z);
+        this.heli.position.y = minCenterAfter;
+
+        // Hard fuselage slam or upside-down ground crash -> 'SPLODE!
+        if (
+          !this.heli.exploded &&
+          (impactVy <= -9.0 ||
+            (groundImpactSpeed > 15.0 && impactVy < -4.0) ||
+            (localUp.y < 0.28 && (groundImpactSpeed > 4.0 || !this.heli.onGround)) ||
+            (this.heli.bladesBroken && impactVy <= -7.5))
+        ) {
+          this._triggerExplosion('HARD IMPACT');
+        } else if (localUp.y < 0.66) {
+          // Rotor blades strike the ground when banked/pitched too far over!
+          this.heli.angularVelocity.multiplyScalar(Math.exp(-3.5 * dt));
+          vel.x *= Math.exp(-3.5 * dt);
+          vel.z *= Math.exp(-3.5 * dt);
+          vel.y = Math.max(0, -impactVy * 0.2);
+          if (!this.heli.bladesBroken) {
+            this._triggerBladeStrike('ROTOR STRIKE');
+          }
+        } else if (
+          !this.heli.onGround &&
+          !this.heli.crashed &&
+          (impactVy <= -4.5 || localUp.y < 0.9 || horizImpact >= 6.0)
+        ) {
+          // Firm or sideways touchdown -> skid bounce & dynamic rollover torque (recoverable with finesse!)
+          if (impactVy < -3.6) {
+            vel.y = Math.min(9.5, -impactVy * 0.42);
+          } else {
+            vel.y = Math.max(0, vel.y);
+          }
+
+          // Dynamic rollover & pitch kick from sideways/awkward skid catch
+          this.heli.angularVelocity.z += vSidePost * 0.34;
+          this.heli.angularVelocity.x += vFwdPost * 0.14;
+          if (localUp.y < 0.86) {
+            this.heli.angularVelocity.z += -localWorldUp.x * 3.8;
+            this.heli.angularVelocity.x += -localWorldUp.z * 3.2;
+          }
+
+          // Skid drag on impact
+          vel.x *= 0.68;
+          vel.z *= 0.68;
+
+          if (this.bumpCooldown <= 0) {
+            this.bumpCooldown = 0.45;
+            this.audio.playBump();
+            this.world.spawnBurst(this.heli.position.clone().add(new THREE.Vector3(0, -1.0, 0)), 0xd97706, 10);
+          }
+        } else {
+          // Clean, finesse skid touchdown (or wrecked airframe sliding to rest)
+          vel.y = Math.max(0, vel.y);
+          const skidFriction = Math.exp((this.heli.crashed ? -3.2 : -5.8) * dt);
+          vel.x *= skidFriction;
+          vel.z *= skidFriction;
+          if (this.heli.crashed) {
+            this.heli.angularVelocity.multiplyScalar(Math.exp(-3.8 * dt));
+          }
+        }
+
+        const hoverCollective = (GRAVITY * massFactor) / (BASE_MAX_THRUST * igeFactor);
+        this.heli.onGround =
+          !this.heli.crashed &&
+          localUp.y > 0.78 &&
+          this.heli.collective < hoverCollective &&
+          vel.y <= 0.25;
+      } else {
+        this.heli.onGround = false;
+      }
+
+      // 6. Collisions: Orchard Spruce Trees, Trucks, UTVs, & Barn
+      const applyObstacleCollision = (nx, nz, pushX, pushZ, reason, isHardFuselageHit, sparkColor = 0xfbbf24) => {
+        const impactSpd = Math.hypot(vel.x, vel.z, vel.y);
+        this.heli.position.x = pushX;
+        this.heli.position.z = pushZ;
+        const bounce = Math.max(4.5, Math.min(13, impactSpd * 0.5));
+        vel.x = nx * bounce;
+        vel.z = nz * bounce;
+        vel.y = Math.max(vel.y * 0.4, 1.8);
+
+        this.heli.angularVelocity.x += (Math.random() - 0.5) * 3.8;
+        this.heli.angularVelocity.z += (Math.random() - 0.5) * 4.5;
+        this.heli.angularVelocity.y += (Math.random() - 0.5) * 3.2;
+
+        if (isHardFuselageHit) {
+          this._triggerExplosion(reason);
+        } else if (!this.heli.bladesBroken) {
+          this.world.spawnBurst(this.heli.position.clone(), sparkColor, 18);
+          this._triggerBladeStrike(reason);
+        } else if (this.bumpCooldown <= 0) {
+          this.bumpCooldown = 0.45;
+          this.audio.playBump();
+          this.world.spawnBurst(this.heli.position.clone(), sparkColor, 12);
+        }
+      };
+
+      // 6a. Orchard Spruce Tree Collisions (rotor blades clip outer canopy; fuselage slams trunk!)
+      for (const tree of this.world.trees) {
+        if (tree.harvested) continue;
+        const dx = this.heli.position.x - tree.position.x;
+        const dz = this.heli.position.z - tree.position.z;
+        const d = Math.hypot(dx, dz);
+        if (d < 3.4 && this.heli.position.y < tree.position.y + tree.height + 0.5) {
+          const nx = dx / (d || 1);
+          const nz = dz / (d || 1);
+          const impactSpd = Math.hypot(vel.x, vel.z, vel.y);
+          const hardTrunkHit = d < 1.35 && impactSpd > 13.0;
+          applyObstacleCollision(
+            nx,
+            nz,
+            tree.position.x + nx * (hardTrunkHit ? 1.8 : 3.55),
+            tree.position.z + nz * (hardTrunkHit ? 1.8 : 3.55),
+            hardTrunkHit ? 'TREE IMPACT' : 'TREE ROTOR STRIKE',
+            hardTrunkHit,
+            0x4ade80
+          );
+          break;
+        }
+      }
+
+      // Active rotor-disc radius & blade height for realistic rotor-tip strike checks!
+      const rotorRadius =
+        this.heliModel === 'uh60'
+          ? 7.2
+          : this.heliModel === 'phoenix'
+            ? 6.9
+            : this.heliModel === 'md500' || this.heliModel === 'littlebird'
+              ? 5.1
+              : 3.9;
+      const rotorY = this.heli.position.y + 1.25;
+
+      // 6b. Vehicle Collisions: 18-Wheeler Semi/Trailer & Fuel Truck Cab/Tanks
+      // (Landing pad collisions removed for now, and Fuel Truck cab disables rotor-tip box so takeoff/landing on the pad never false-triggers!)
+      const isMilPad = Boolean(this.world && this.world.isMilitaryFuelTruck);
+      const vehicleBoxes = [
+        {
+          // 18-Wheeler Logging Semi Tractor Cab & Exhaust Stacks
+          minX: TRUCK_POS.x - 1.75,
+          maxX: TRUCK_POS.x + 1.75,
+          minZ: TRUCK_POS.z + 2.2,
+          maxZ: TRUCK_POS.z + 9.6,
+          maxY: 4.35,
+          allowRotorHit: true,
+          label: 'SEMI CAB IMPACT',
+          rotorLabel: 'SEMI CAB ROTOR STRIKE'
+        },
+        {
+          // 18-Wheeler Open-Top Dump Trailer Walls
+          minX: TRUCK_POS.x - 1.75,
+          maxX: TRUCK_POS.x + 1.75,
+          minZ: TRUCK_POS.z - 11.7,
+          maxZ: TRUCK_POS.z + 2.2,
+          maxY: 3.85,
+          allowRotorHit: true,
+          label: 'TRAILER IMPACT',
+          rotorLabel: 'TRAILER ROTOR STRIKE'
+        },
+        {
+          // Refueling semi tractor cab & Avgas/JP-8 fuel tanks (hull impact only — safe to take off/land on helipad!)
+          minX: FUEL_TRUCK_POS.x - 2.35,
+          maxX: FUEL_TRUCK_POS.x + 2.35,
+          minZ: FUEL_TRUCK_POS.z + (isMilPad ? 4.8 : 3.1),
+          maxZ: FUEL_TRUCK_POS.z + (isMilPad ? 11.4 : 9.4),
+          maxY: 4.15,
+          allowRotorHit: false,
+          label: 'FUEL TRUCK IMPACT',
+          rotorLabel: 'FUEL TRUCK ROTOR STRIKE'
+        }
+      ];
+      for (const vb of vehicleBoxes) {
+        const hullHit =
+          this.heli.position.y < vb.maxY &&
+          this.heli.position.x > vb.minX - 1.15 &&
+          this.heli.position.x < vb.maxX + 1.15 &&
+          this.heli.position.z > vb.minZ - 1.15 &&
+          this.heli.position.z < vb.maxZ + 1.15;
+        const rotorHit =
+          vb.allowRotorHit &&
+          !hullHit &&
+          !this.heli.onGround &&
+          rotorY < vb.maxY + 0.25 &&
+          this.heli.position.y > 0.4 &&
+          this.heli.position.x > vb.minX - rotorRadius * 0.88 &&
+          this.heli.position.x < vb.maxX + rotorRadius * 0.88 &&
+          this.heli.position.z > vb.minZ - rotorRadius * 0.88 &&
+          this.heli.position.z < vb.maxZ + rotorRadius * 0.88;
+        if (hullHit || rotorHit) {
+          const cxBox = (vb.minX + vb.maxX) * 0.5;
+          const czBox = (vb.minZ + vb.maxZ) * 0.5;
+          const dx = this.heli.position.x - cxBox;
+          const dz = this.heli.position.z - czBox;
+          const d = Math.hypot(dx, dz) || 1;
+          const impactSpd = Math.hypot(vel.x, vel.z, vel.y);
+          applyObstacleCollision(
+            dx / d,
+            dz / d,
+            this.heli.position.x + (dx / d) * (hullHit ? 1.4 : 0.8),
+            this.heli.position.z + (dz / d) * (hullHit ? 1.4 : 0.8),
+            hullHit ? vb.label : vb.rotorLabel,
+            hullHit && impactSpd >= 11.0,
+            0xfbbf24
+          );
+        }
+      }
+
+      // 6e. Dense Surrounding Forest Trees (O(1) spatial hash grid: rotor canopy strikes & trunk impacts!)
+      if (this.world.forestGrid && this.world.forestGrid.size > 0) {
+        const gcx = Math.floor(this.heli.position.x / 18);
+        const gcz = Math.floor(this.heli.position.z / 18);
+        let hitForest = false;
+        for (let gx = gcx - 1; gx <= gcx + 1 && !hitForest; gx++) {
+          for (let gz = gcz - 1; gz <= gcz + 1 && !hitForest; gz++) {
+            const cell = this.world.forestGrid.get(`${gx},${gz}`);
+            if (!cell) continue;
+            for (let i = 0; i < cell.length; i++) {
+              const ft = cell[i];
+              if (this.heli.position.y > ft.y + ft.height) continue;
+              const dx = this.heli.position.x - ft.x;
+              const dz = this.heli.position.z - ft.z;
+              const d = Math.hypot(dx, dz);
+              const canopyHitR = ft.radius + rotorRadius * 0.72;
+              if (d < canopyHitR) {
+                const nx = dx / (d || 1);
+                const nz = dz / (d || 1);
+                const impactSpd = Math.hypot(vel.x, vel.z, vel.y);
+                const hardTrunkHit = d < ft.trunkR + 1.35 && impactSpd > 11.5;
+                applyObstacleCollision(
+                  nx,
+                  nz,
+                  ft.x + nx * (hardTrunkHit ? ft.trunkR + 1.8 : canopyHitR + 0.25),
+                  ft.z + nz * (hardTrunkHit ? ft.trunkR + 1.8 : canopyHitR + 0.25),
+                  hardTrunkHit ? 'FOREST TREE IMPACT' : 'FOREST ROTOR STRIKE',
+                  hardTrunkHit,
+                  0xd97706
+                );
+                hitForest = true;
+                break;
+              }
+            }
+          }
+        }
+      }
+
+      // 6f. Moving Highway Traffic Cars & Trucks
+      if (this.world.trafficVehicles && this.world.trafficVehicles.length > 0 && this.heli.position.y < 4.5) {
+        for (let i = 0; i < this.world.trafficVehicles.length; i++) {
+          const tv = this.world.trafficVehicles[i];
+          const dx = this.heli.position.x - tv.mesh.position.x;
+          const dz = this.heli.position.z - tv.mesh.position.z;
+          const halfLen = tv.halfLen || 2.8;
+          const hullHit = Math.abs(dx) < 2.15 && Math.abs(dz) < halfLen + 0.85 && this.heli.position.y < 3.1;
+          const rotorHit =
+            !hullHit &&
+            !this.heli.onGround &&
+            rotorY < 3.35 &&
+            Math.abs(dx) < 1.35 + rotorRadius * 0.85 &&
+            Math.abs(dz) < halfLen + rotorRadius * 0.85;
+          if (hullHit || rotorHit) {
+            const d = Math.hypot(dx, dz) || 1;
+            const nx = dx / d;
+            const nz = dz / d;
+            const relSpd = Math.hypot(vel.x, vel.z - tv.dir * tv.speed, vel.y);
+            applyObstacleCollision(
+              nx,
+              nz,
+              this.heli.position.x + nx * (hullHit ? 1.6 : 0.9),
+              this.heli.position.z + nz * (hullHit ? 1.6 : 0.9),
+              hullHit ? 'HIGHWAY VEHICLE IMPACT' : 'TRAFFIC ROTOR STRIKE',
+              hullHit && relSpd >= 9.5,
+              0xf97316
+            );
+            break;
+          }
+        }
+      }
+
+      // 6c. Moving Field UTV Collisions
+      for (const team of this.world.pickerTeams) {
+        const dx = this.heli.position.x - team.utvPos.x;
+        const dz = this.heli.position.z - team.utvPos.z;
+        const d = Math.hypot(dx, dz);
+        if (d < 2.2 && this.heli.position.y < team.utvPos.y + 2.5) {
+          const nx = dx / (d || 1);
+          const nz = dz / (d || 1);
+          const impactSpd = Math.hypot(vel.x, vel.z, vel.y);
+          applyObstacleCollision(
+            nx,
+            nz,
+            team.utvPos.x + nx * 2.35,
+            team.utvPos.z + nz * 2.35,
+            'UTV IMPACT',
+            impactSpd >= 11.0
+          );
+        }
+      }
+
+      // 6d. Barn & World Obstacles
+      for (const obs of this.world.obstacles) {
+        const dx = this.heli.position.x - obs.x;
+        const dz = this.heli.position.z - obs.z;
+        const d = Math.hypot(dx, dz);
+        const obsGround = getTerrainHeight(obs.x, obs.z);
+        if (d < obs.radius + 1.5 && this.heli.position.y < obsGround + obs.height + 1.0) {
+          const nx = dx / (d || 1);
+          const nz = dz / (d || 1);
+          const impactSpd = Math.hypot(vel.x, vel.z, vel.y);
+          applyObstacleCollision(
+            nx,
+            nz,
+            obs.x + nx * (obs.radius + 1.7),
+            obs.z + nz * (obs.radius + 1.7),
+            'BUILDING IMPACT',
+            impactSpd >= 11.0
+          );
+        }
+      }
+
+      this.washTimer -= dt;
+      if (this.washTimer <= 0 && !this.heli.bladesBroken && !this.heli.crashed) {
+        this.world.spawnRotorWash(this.heli.position, groundAfter);
+        this.washTimer = 0.05;
+      }
+
+      return { groundY: groundAfter, totalSpeed, collInput };
+    }
+
+    /**
+     * Kid Mode Simple Arcade Flight Physics:
+     * - One-button Auto Take Off / Hover & Auto Land
+     * - Arrow Up / Down (or W/S): smooth forward/backward pitch & cruise
+     * - Arrow Left / Right (or A/D): smooth coordinated banking turns
+     * - Automatic ideal tree-operation AGL (18.2m over terrain) — never flips or crashes!
+     */
+    _updateKidPhysics(dt, ropeTensionVec) {
+      const k = this.keys;
+      const fwdInput = THREE.MathUtils.clamp(
+        (k['ArrowUp'] || k['KeyW'] ? 1 : 0) - (k['ArrowDown'] || k['KeyS'] ? 1 : 0) + this.gpInput.kidFwd,
+        -1,
+        1
+      );
+      const turnInput = THREE.MathUtils.clamp(
+        (k['ArrowLeft'] || k['KeyA'] ? 1 : 0) - (k['ArrowRight'] || k['KeyD'] ? 1 : 0) + this.gpInput.kidTurn,
+        -1,
+        1
+      );
+      this.heli.pitchInput = fwdInput;
+      this.heli.rollInput = -turnInput;
+      this.heli.yawInput = turnInput;
+      this.heli.collInput = 0;
+
+      const groundY = this._getGroundSurfaceHeight(this.heli.position.x, this.heli.position.z);
+      const skidOffset = 1.22;
+      const minCenterY = groundY + skidOffset;
+      const vel = this.heli.velocity;
+
+      const wantFly = this.kidAirborne && !this.heli.fuelEmpty && !this.heli.crashed;
+
+      if (wantFly) {
+        this.heli.onGround = false;
+        this.heli.collective = THREE.MathUtils.lerp(this.heli.collective, 0.64, Math.min(1, dt * 4));
+        this.heli.rotorRpm = THREE.MathUtils.lerp(this.heli.rotorRpm, 0.96, Math.min(1, dt * 3));
+
+        // Coordinated banking turn with Left / Right arrow keys (respects heavy-heli handlingMult)
+        const hMult = this._getActiveHeliSpec().handlingMult || 1.0;
+        this.kidYaw += turnInput * 1.48 * hMult * dt;
+        const targetRoll = -turnInput * 0.34;
+        const targetPitch = fwdInput * 0.24;
+        this.kidRoll = THREE.MathUtils.lerp(this.kidRoll, targetRoll, 1 - Math.exp(-6.5 * hMult * dt));
+        this.kidPitch = THREE.MathUtils.lerp(this.kidPitch, targetPitch, 1 - Math.exp(-6.5 * dt));
+
+        // Smooth forward / backward velocity aligned to heading (clean coordinated turn arc!)
+        const sinY = Math.sin(this.kidYaw);
+        const cosY = Math.cos(this.kidYaw);
+        const desiredSpd = fwdInput > 0 ? 19.5 : fwdInput < 0 ? -9.5 : 0;
+        const targetVx = sinY * desiredSpd;
+        const targetVz = cosY * desiredSpd;
+        const hLerp = 1 - Math.exp(-(fwdInput !== 0 ? 3.2 : 2.6) * dt);
+        vel.x = THREE.MathUtils.lerp(vel.x, targetVx, hLerp);
+        vel.z = THREE.MathUtils.lerp(vel.z, targetVz, hLerp);
+
+        // Subtle pendulum feel without ever pulling off-course
+        if (ropeTensionVec) {
+          vel.x += ropeTensionVec.x * 0.04 * dt;
+          vel.z += ropeTensionVec.z * 0.04 * dt;
+        }
+
+        // Maintain PERFECT height above ground for long-line tree pickup & trailer drops (18.2 m AGL!)
+        const idealAgl = 18.2;
+        const targetY = groundY + idealAgl;
+        const altErr = targetY - this.heli.position.y;
+        const targetVy = THREE.MathUtils.clamp(altErr * 2.1, -7.0, 9.0);
+        vel.y = THREE.MathUtils.lerp(vel.y, targetVy, 1 - Math.exp(-5.0 * dt));
+      } else {
+        // Gentle automatic landing & soft touchdown (works cleanly on the Fuel Truck helipad too!)
+        this.kidRoll = THREE.MathUtils.lerp(this.kidRoll, 0, 1 - Math.exp(-7.0 * dt));
+        this.kidPitch = THREE.MathUtils.lerp(this.kidPitch, 0, 1 - Math.exp(-7.0 * dt));
+        vel.x *= Math.exp(-4.5 * dt);
+        vel.z *= Math.exp(-4.5 * dt);
+
+        if (this.heli.position.y > minCenterY + 0.04) {
+          const distDown = this.heli.position.y - minCenterY;
+          const descendSpd = Math.min(4.2, Math.max(1.2, distDown * 1.4));
+          vel.y = THREE.MathUtils.lerp(vel.y, -descendSpd, 1 - Math.exp(-5.0 * dt));
+          this.heli.onGround = false;
+          this.heli.collective = THREE.MathUtils.lerp(this.heli.collective, 0.36, Math.min(1, dt * 4));
+        } else {
+          this.heli.position.y = minCenterY;
+          vel.set(0, 0, 0);
+          this.heli.onGround = true;
+          this.heli.collective = THREE.MathUtils.lerp(this.heli.collective, 0.16, Math.min(1, dt * 4));
+          if (this.heli.fuelEmpty) {
+            this.kidAirborne = false;
+            this.heli.rotorRpm = Math.max(0.05, this.heli.rotorRpm - dt * 0.25);
+          }
+        }
+      }
+
+      // Integrate position & enforce world bounds + safe floor
+      this.heli.position.addScaledVector(vel, dt);
+      const rDist = Math.hypot(this.heli.position.x, this.heli.position.z);
+      if (rDist > WORLD_RADIUS - 14) {
+        const s = (WORLD_RADIUS - 14) / rDist;
+        this.heli.position.x *= s;
+        this.heli.position.z *= s;
+      }
+      const groundAfter = this._getGroundSurfaceHeight(this.heli.position.x, this.heli.position.z);
+      const minAfter = groundAfter + skidOffset;
+      if (this.heli.position.y < minAfter) {
+        this.heli.position.y = minAfter;
+        vel.y = Math.max(0, vel.y);
+        if (!wantFly) this.heli.onGround = true;
+      }
+
+      // Apply clean level-stabilized quaternion
+      this.heli.quaternion.setFromEuler(new THREE.Euler(this.kidPitch, this.kidYaw, this.kidRoll, 'YXZ'));
+      this.heli.angularVelocity.set(0, 0, 0);
+      this.targetAltitude = this.heli.position.y;
+
+      this.washTimer -= dt;
+      if (this.washTimer <= 0 && !this.heli.crashed) {
+        this.world.spawnRotorWash(this.heli.position, groundAfter);
+        this.washTimer = 0.05;
+      }
+      this.elControlsMini = document.getElementById('controls-mini-box');
+      this.elGpModal = document.getElementById('gamepad-modal');
+      this.elGpBindList = document.getElementById('gp-bind-list');
+      this.elGpStatusDot = document.getElementById('gp-status-dot');
+      this.elGpModalDot = document.getElementById('gp-modal-dot');
+      this.elGpModalName = document.getElementById('gp-modal-name');
+      this.elGpListenNote = document.getElementById('gp-listen-note');
+      this.elGpTabReg = document.getElementById('gp-tab-regular');
+      this.elGpTabKid = document.getElementById('gp-tab-kid');
+
+      const btnGpBindings = document.getElementById('btn-gp-bindings');
+      if (btnGpBindings) {
+        btnGpBindings.addEventListener('click', (e) => {
+          e.stopPropagation();
+          this._openGamepadModal();
+        });
+      }
+      const btnGpClose = document.getElementById('btn-gp-close');
+      if (btnGpClose) {
+        btnGpClose.addEventListener('click', (e) => {
+          e.stopPropagation();
+          this._closeGamepadModal();
+        });
+      }
+      const btnGpReset = document.getElementById('btn-gp-reset');
+      if (btnGpReset) {
+        btnGpReset.addEventListener('click', (e) => {
+          e.stopPropagation();
+          this.gpBinds = cloneDefaultGamepadBinds();
+          this.gpListening = null;
+          localStorage.setItem(GAMEPAD_BINDS_STORAGE, JSON.stringify(this.gpBinds));
+          this._renderGamepadBindList();
+          this._syncControlsLegendUi();
+          this._syncControlsLegendUi();
+          this._syncKidModeUi();
+        });
+      }
+      if (this.elGpTabReg) {
+        this.elGpTabReg.addEventListener('click', () => {
+          this.gpModalTab = 'regular';
+          this.gpListening = null;
+          this._renderGamepadBindList();
+        });
+      }
+      if (this.elGpTabKid) {
+        this.elGpTabKid.addEventListener('click', () => {
+          this.gpModalTab = 'kid';
+          this.gpListening = null;
+          this._renderGamepadBindList();
+        });
+      }
+      window.addEventListener('gamepadconnected', () => this._syncControlsLegendUi());
+      window.addEventListener('gamepaddisconnected', () => this._syncControlsLegendUi());
+      this._syncControlsLegendUi();
+      this._syncKidModeUi();
+
+      const totalSpeed = vel.length();
+      return { groundY: groundAfter, totalSpeed, collInput: wantFly ? 1 : 0 };
+    }
+
+    _updateLongLineHarvestAndDelivery(dt, timeSec) {
+      const carriedCount = this.heli.carriedTrees.length;
+      const maxCap = this.heli.maxCapacity || 1;
+      const hasRoom = carriedCount < maxCap;
+
+      // Update ALL 3 field picker teams every frame so UTVs drive across the orchard, board, and stage!
+      for (const team of this.world.pickerTeams) {
+        // Multi-tree heavy lift (UH-60): ANY waiting ground crew can hook onto your bundle while you still have room!
+        const isActive = hasRoom && (maxCap > 1 ? team.state === 'waiting' : team === this.activeTeam);
+        const hookedByTeam = team.update(dt, timeSec, this.heli, isActive, (t) =>
+          this._pickFreeOrchardTree(t)
+        );
+
+        if (hookedByTeam && team.assignedTree && !team.assignedTree.harvested && this.heli.carriedTrees.length < maxCap) {
+          const tree = team.assignedTree;
+          const slungMesh = this.world.harvestTree(tree);
+          if (slungMesh) {
+            this.heli.attachTree(tree.type, slungMesh);
+            this.audio.playCrewCallout('hooked', 0);
+            this.heli.hookVel.y -= 2.2;
+            const newCount = this.heli.carriedTrees.length;
+            if (!this.runActive) {
+              this.runActive = true;
+              this.runElapsed = 0;
+            }
+            if (newCount >= maxCap) {
+              this.selectedTree = null;
+              this.world.setTargetTree(null);
+              this.world.setTruckTargetVisible(true);
+              if (maxCap > 1) {
+                this._showDropToast(`FULL ${newCount}/${maxCap} BUNDLE! RETURN TO TRUCK (+50% BONUS)`, 'bullseye');
+              }
+            } else {
+              // Still have room on the UH-60 bundle -> guide to next ground crew tree!
+              this.activeTeam = team;
+              this._pickNextSelectedTree();
+              this.world.setTruckTargetVisible(true);
+              this._showDropToast(
+                `BUNDLE ${newCount}/${maxCap} HOOKED — GRAB MORE OR DROP AT TRUCK`
+              );
+            }
+            this._syncScoreHud();
+          }
+        }
+      }
+
+      if (this.heli.carriedTrees.length >= maxCap) {
+        this.world.setTargetTree(null);
+        this.world.setTruckTargetVisible(true);
+        return;
+      }
+
+      this.world.setTruckTargetVisible(this.heli.carriedTrees.length > 0);
+      if (!this.selectedTree || this.selectedTree.harvested) {
+        this._pickNextSelectedTree();
+      }
+      this.world.setTargetTree(this.selectedTree);
+    }
+
+    _updateCamera(dt) {
+      const p = this.heli.position;
+      const fwd = this.heli.getLocalForward();
+      const up = this.heli.getLocalUp();
+
+      if (this._cockpitLab) {
+        this.camYawOffset = this._cockpitLab.yaw;
+        this.camPitchOffset = this._cockpitLab.pitch;
+      }
+      const inCockpit = Boolean(
+        this.cameraMode === 1 &&
+        !this.hangarActive &&
+        !this.dayComplete &&
+        !this.replayActive &&
+        (this.started || this._cockpitLab)
+      );
+      if (this.heli.pilotGroup) {
+        this.heli.pilotGroup.visible = !inCockpit && this.heli.modelId !== 'service1a';
+      }
+      // Hide duplicate 2D corner GPS & Fuel HUDs in cockpit view (both are live on the 3D center console!)
+      if (!this.replayActive) {
+        const keepMfdForTut = this.tutorialActive && this.tutorialStep === 'gps_zoom';
+        const keepFuelForTut = this.tutorialActive && this.tutorialStep === 'fuel_demo';
+        if (this.elMfdWrap) this.elMfdWrap.classList.toggle('hidden', inCockpit && !keepMfdForTut);
+        if (this.elFuelWrap) this.elFuelWrap.classList.toggle('hidden', inCockpit && !keepFuelForTut);
+      }
+
+      // Per-aircraft right-seat cockpit system (js/cockpit.js) for migrated airframes
+      if (!this.heli.cockpit && window.CockpitManager) {
+        this.heli.cockpit = new window.CockpitManager(this.heli);
+      }
+      const ckManaged = this.heli.cockpit ? this.heli.cockpit.update(inCockpit) : false;
+      const ckCfg = ckManaged ? this.heli.cockpit.config(this.heli.modelId) : null;
+      const isUh60 = this.heli.modelId === 'uh60';
+
+      if (!ckManaged) {
+      // Switch between solid glossy obsidian exterior glazing & crystal-clear cockpit glass on MD 500E & AH-6 Little Bird!
+      if (this.heli.md500ExtWindshield) {
+        this.heli.md500ExtWindshield.visible = !inCockpit;
+      }
+      if (this.heli.md500IntWindshield) {
+        this.heli.md500IntWindshield.visible = inCockpit;
+      }
+      if (this.heli.lbExtWindshield) {
+        this.heli.lbExtWindshield.visible = !inCockpit;
+      }
+      if (this.heli.lbIntWindshield) {
+        this.heli.lbIntWindshield.visible = inCockpit;
+      }
+      // UH-60M Black Hawk dedicated 4-MFD Glass Cockpit interior toggle
+      if (this.heli.uh60ExtGroup) {
+        this.heli.uh60ExtGroup.visible = !(inCockpit && isUh60);
+      }
+      if (this.heli.uh60CockpitGroup) {
+        this.heli.uh60CockpitGroup.visible = inCockpit && isUh60;
+      }
+      if (this.heli.cockpitConsoleGroup) {
+        this.heli.cockpitConsoleGroup.visible = !isUh60 && inCockpit;
+      }
+      }
+
+      const labFov = this._cockpitLab && this._cockpitLab.fov;
+      const desiredNear = inCockpit ? (ckCfg ? 0.02 : 0.05) : 0.3;
+      const baseCockpitFov = ckCfg ? ckCfg.fov : isUh60 ? 78 : 74;
+      const targetFov = labFov || (inCockpit ? (this.cockpitFov !== null ? this.cockpitFov : baseCockpitFov) : 64);
+      const nextFov =
+        Math.abs(this.camera.fov - targetFov) < 0.08
+          ? targetFov
+          : THREE.MathUtils.lerp(this.camera.fov, targetFov, Math.min(1, dt * 14));
+      if (this.camera.near !== desiredNear || Math.abs(this.camera.fov - nextFov) > 0.001) {
+        this.camera.near = desiredNear;
+        this.camera.fov = nextFov;
+        this.camera.updateProjectionMatrix();
+      }
+
+      // Dev-only Cockpit Lab external inspection camera (heli-local ext -> at)
+      if (this._cockpitLab && this._cockpitLab.ext) {
+        this.heli.root.updateMatrixWorld(true);
+        const bt = this.heli.bodyTiltGroup;
+        bt.updateWorldMatrix(true, false);
+        const camW = this._cockpitLab.ext.clone().applyMatrix4(bt.matrixWorld);
+        const atW = this._cockpitLab.at.clone().applyMatrix4(bt.matrixWorld);
+        this.camera.position.copy(camW);
+        this.camera.up.set(0, 1, 0);
+        this.camera.lookAt(atW);
+        return;
+      }
+
+      if (inCockpit && ckCfg) {
+        // Right (starboard) seat eye point, rigidly locked to current-frame visual airframe (ZERO 1-frame lag!)
+        this.heli.root.updateMatrixWorld(true);
+        const bt = this.heli.bodyTiltGroup;
+        bt.updateWorldMatrix(true, false);
+        const eyeL = this._cockpitLab && this._cockpitLab.eye ? this._cockpitLab.eye : new THREE.Vector3(...ckCfg.eye);
+        const eyePos = eyeL.clone().applyMatrix4(bt.matrixWorld);
+        const bodyQuat = new THREE.Quaternion();
+        bt.getWorldQuaternion(bodyQuat);
+        const headQuat = bodyQuat.multiply(
+          new THREE.Quaternion().setFromEuler(new THREE.Euler(this.camPitchOffset, this.camYawOffset, 0, 'YXZ'))
+        );
+        const lookDir = new THREE.Vector3(0, 0, 1).applyQuaternion(headQuat);
+        const lookUp = new THREE.Vector3(0, 1, 0).applyQuaternion(headQuat);
+        this.camera.position.copy(eyePos);
+        this.camera.up.copy(lookUp);
+        this.camera.lookAt(eyePos.clone().addScaledVector(lookDir, 25));
+        this.camLookDir.copy(lookDir);
+        return;
+      }
+
+      if (inCockpit) {
+        // Wide Panoramic Cockpit View from starboard (right) pilot seat
+        const right = this.heli.getLocalRight();
+        const eyePos = isUh60
+          ? p
+              .clone()
+              .addScaledVector(up, 0.72)
+              .addScaledVector(fwd, 1.96)
+              .addScaledVector(right, 0.52)
+          : p
+              .clone()
+              .addScaledVector(up, 0.24)
+              .addScaledVector(fwd, 0.38)
+              .addScaledVector(right, 0.28);
+        const headQuat = this.heli.quaternion
+          .clone()
+          .multiply(
+            new THREE.Quaternion().setFromEuler(
+              new THREE.Euler(this.camPitchOffset, this.camYawOffset, 0, 'YXZ')
+            )
+          );
+        const lookDir = new THREE.Vector3(0, 0, 1).applyQuaternion(headQuat);
+        const lookUp = new THREE.Vector3(0, 1, 0).applyQuaternion(headQuat);
+        this.camera.position.copy(eyePos);
+        this.camera.up.copy(lookUp);
+        this.camera.lookAt(eyePos.clone().addScaledVector(lookDir, 25));
+        this.camLookDir.copy(lookDir);
+        return;
+      }
+
+      this.camera.up.set(0, 1, 0);
+
+      const ropeOut = this.heli.ropeLowered || this.heli.carriedTrees.length > 0;
+      const heliCamScale = isUh60 || this.heliModel === 'phoenix' ? 1.38 : 1.0;
+      const targetRadius = (this.cameraMode === 0 ? (ropeOut ? 21.5 : 11.5) : 24) * heliCamScale * this.camZoomMult;
+      this.camRadius = THREE.MathUtils.lerp(this.camRadius || targetRadius, targetRadius, Math.min(1, dt * 5));
+      const basePitch = this.cameraMode === 0 ? 0.28 : 0.42;
+      const orbitPitch = THREE.MathUtils.clamp(basePitch + this.camPitchOffset, -0.45, 1.35);
+
+      // Free-camera rotation is disabled when an Xbox controller is connected -> smooth chase camera behind heli!
+      if (this.gpConnected) {
+        const targetYaw = this.kidMode ? this.kidYaw : Math.atan2(fwd.x, fwd.z);
+        let diff = targetYaw - this.camWorldYaw;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        this.camWorldYaw += diff * (1 - Math.exp(-3.4 * dt));
+        this.camPitchOffset = THREE.MathUtils.lerp(this.camPitchOffset, 0, 1 - Math.exp(-4.0 * dt));
+        this.camYawOffset = 0;
+      } else if (
+        this.kidMode &&
+        !this.mouseDragging &&
+        document.pointerLockElement !== this.canvas
+      ) {
+        let diff = this.kidYaw - this.camWorldYaw;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        this.camWorldYaw += diff * (1 - Math.exp(-3.0 * dt));
+      }
+      const orbitYaw = this.camWorldYaw;
+
+      const horizDist = Math.cos(orbitPitch) * this.camRadius;
+      const vertDist = Math.sin(orbitPitch) * this.camRadius;
+
+      const camX = p.x - Math.sin(orbitYaw) * horizDist;
+      const camZ = p.z - Math.cos(orbitYaw) * horizDist;
+      const minCamY = getTerrainHeight(camX, camZ) + 1.8;
+      const camY = Math.max(minCamY, p.y + vertDist);
+
+      this.camera.position.set(camX, camY, camZ);
+      this.camera.lookAt(p);
+
+      this.camLookDir.subVectors(p, this.camera.position).normalize();
+    }
+
+    _buildTopoMapCanvas() {
+      // Pre-render an aerial USGS-style topographic chart of the valley (contour lines, river, highway, seasonal orchard)
+      this.topoBounds = { minX: -140, maxX: 740, minZ: -420, maxZ: 420 };
+      const size = 400;
+      const c = document.createElement('canvas');
+      c.width = size;
+      c.height = size;
+      const ctx = c.getContext('2d');
+      const img = ctx.createImageData(size, size);
+      const data = img.data;
+
+      const { minX, maxX, minZ, maxZ } = this.topoBounds;
+      const spanX = maxX - minX;
+      const spanZ = maxZ - minZ;
+      const mapState = typeof getMapState === 'function' ? getMapState() : null;
+      const season = mapState ? mapState.season : 'autumn';
+
+      for (let py = 0; py < size; py++) {
+        const wz = minZ + (py / size) * spanZ;
+        for (let px = 0; px < size; px++) {
+          const wx = minX + (px / size) * spanX;
+          const idx = (py * size + px) * 4;
+
+          const rz = getRiverZ(wx);
+          const inRiver = Math.abs(wz - rz) < 17.5;
+          const inPond = typeof isInsideOrchardPond === 'function' && isInsideOrchardPond(wx, wz, 0);
+          const roadCenterX = window.WorldModule && typeof window.WorldModule.getRoadX === 'function' ? window.WorldModule.getRoadX(wz) : HIGHWAY_X;
+          const onRoad = Math.abs(wx - roadCenterX) < 6.0;
+          const onDirt = !onRoad && window.WorldModule && typeof window.WorldModule.isOnDirtRoad === 'function' && window.WorldModule.isOnDirtRoad(wx, wz, 0.6);
+
+          let r, g, b;
+          if (inRiver || inPond) {
+            if (season === 'winter') {
+              r = inPond ? 140 : 42; g = inPond ? 186 : 108; b = inPond ? 214 : 152;
+            } else {
+              r = inPond ? 32 : 24; g = inPond ? 112 : 88; b = inPond ? 156 : 128;
+            }
+          } else if (onRoad) {
+            r = 58; g = 65; b = 76;
+          } else if (onDirt) {
+            r = 138; g = 114; b = 82;
+          } else {
+            const h = getTerrainHeight(wx, wz);
+            const inOrchard = typeof isInsideOrchardMask === 'function' && isInsideOrchardMask(wx, wz, 0);
+
+            if (season === 'winter') {
+              if (inOrchard) {
+                // Crisp snow-covered orchard clearing
+                r = 188; g = 204; b = 218;
+              } else if (h < 10) {
+                r = 122; g = 142; b = 160;
+              } else if (h < 22) {
+                r = 144; g = 162; b = 178;
+              } else if (h < 36) {
+                r = 160; g = 174; b = 190;
+              } else {
+                r = 178; g = 188; b = 200;
+              }
+            } else if (season === 'summer') {
+              if (inOrchard) {
+                r = 62; g = 108; b = 56;
+              } else if (h < 6) {
+                r = 34; g = 68; b = 38;
+              } else if (h < 16) {
+                r = 46; g = 82; b = 44;
+              } else if (h < 28) {
+                r = 68; g = 92; b = 50;
+              } else {
+                r = 88; g = 94; b = 82;
+              }
+            } else {
+              // Autumn hypsometric elevation tinting
+              if (inOrchard) {
+                r = 68; g = 90; b = 52;
+              } else if (h < 4) {
+                r = 44; g = 66; b = 46;
+              } else if (h < 12) {
+                r = 64; g = 82; b = 52;
+              } else if (h < 22) {
+                r = 96; g = 86; b = 54;
+              } else if (h < 36) {
+                r = 114; g = 84; b = 56;
+              } else {
+                r = 96; g = 86; b = 80;
+              }
+            }
+
+            // Crisp topographic contour lines every 4m of elevation!
+            const mod = ((h % 4) + 4) % 4;
+            if (mod < 0.24 || mod > 3.76) {
+              if (season === 'winter') {
+                r = Math.max(0, r - 24);
+                g = Math.max(0, g - 20);
+                b = Math.max(0, b - 14);
+              } else {
+                r = Math.min(255, r + 28);
+                g = Math.min(255, g + 26);
+                b = Math.min(255, b + 18);
+              }
+            }
+          }
+
+          data[idx] = r;
+          data[idx + 1] = g;
+          data[idx + 2] = b;
+          data[idx + 3] = 255;
+        }
+      }
+      ctx.putImageData(img, 0, 0);
+
+      const toPx = (wx, wz) => ({
+        x: ((wx - minX) / spanX) * size,
+        y: ((wz - minZ) / spanZ) * size
+      });
+
+      // Yellow highway centerline
+      const roadTop = toPx(HIGHWAY_X, minZ);
+      const roadBot = toPx(HIGHWAY_X, maxZ);
+      ctx.strokeStyle = 'rgba(234, 179, 8, 0.7)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(roadTop.x, roadTop.y);
+      ctx.lineTo(roadBot.x, roadBot.y);
+      ctx.stroke();
+
+      // Orchard spruce rows overlay
+      ctx.fillStyle = season === 'winter' ? 'rgba(22, 82, 74, 0.85)' : 'rgba(22, 101, 52, 0.85)';
+      for (const tree of this.world.trees) {
+        const pt = toPx(tree.position.x, tree.position.z);
+        ctx.fillRect(pt.x - 1, pt.y - 1, 2.2, 2.2);
+      }
+
+      // 18-Wheeler logging semi & mobile helipad markers on topo map
+      const tPt = toPx(TRUCK_DROP_POS.x, TRUCK_DROP_POS.z);
+      ctx.fillStyle = '#facc15';
+      ctx.fillRect(tPt.x - 2.5, tPt.y - 8, 5, 16);
+
+      const fPt = toPx(FUEL_PAD_CENTER.x, FUEL_PAD_CENTER.z);
+      ctx.fillStyle = '#e2e8f0';
+      ctx.fillRect(fPt.x - 3, fPt.y - 5, 6, 10);
+
+      this.topoCanvas = c;
+    }
+
+    _updateGps(timeSec, groundY) {
+      if (!this.gpsCtx || !this.topoCanvas) return;
+
+      const ctx = this.gpsCtx;
+      const w = this.elGpsCanvas.width;
+      const h = this.elGpsCanvas.height;
+      const carriedCount = this.heli.carriedTrees.length;
+      const maxCap = this.heli.maxCapacity || 1;
+      const fullBundle = carriedCount >= maxCap;
+      const carrying = fullBundle;
+      let targetPos = this.shiftEndingRTB
+        ? FUEL_PAD_CENTER
+        : fullBundle
+          ? TRUCK_DROP_POS
+          : this.selectedTree
+            ? this.selectedTree.position
+            : carriedCount > 0
+              ? TRUCK_DROP_POS
+              : null;
+      if (this.wildfireMode && this.world.wildfireMode) {
+        const wfs = this.world.wildfireState;
+        if (this.wfAwaitingLanding) {
+          targetPos = { x: FUEL_PAD_CENTER.x, z: FUEL_PAD_CENTER.z };
+        } else if ((this.wfBucketFill || 0) < 0.25 && this.world.wildfireLake) {
+          targetPos = { x: this.world.wildfireLake.x, z: this.world.wildfireLake.z };
+        } else if (wfs && wfs.burningCount > 0) {
+          targetPos = wfs.spreadFrontCount > 0 ? wfs.spreadFrontCentroid : wfs.ignitionCenter;
+        }
+      } else if (this.cowRoundupMode && this.world.cowFarmerTarget) {
+        if (this.cowRoundupDone) {
+          targetPos = { x: FUEL_PAD_CENTER.x, z: FUEL_PAD_CENTER.z };
+        } else if (this.heli.carriedTrees.length > 0) {
+          targetPos = { x: this.world.cowFarmerTarget.centerX, z: this.world.cowFarmerTarget.centerZ };
+        } else {
+          const nc = this._getNearestRunawayCow();
+          if (nc) targetPos = { x: nc.x, z: nc.z };
+        }
+      }
+
+      const p = this.heli.position;
+      const fwd = this.heli.getLocalForward();
+      const hdgRad = Math.atan2(fwd.x, -fwd.z); // 0 = North (-Z), +PI/2 = East (+X)
+      const hdgDeg = ((Math.round((hdgRad * 180) / Math.PI) % 360) + 360) % 360;
+      const altAgl = Math.max(0, Math.round(p.y - groundY));
+      const spdKt = Math.round(Math.hypot(this.heli.velocity.x, this.heli.velocity.z) * 1.94384);
+
+      if (this.elGpsHdg) this.elGpsHdg.textContent = `${String(hdgDeg).padStart(3, '0')}°`;
+      if (this.elGpsAlt) this.elGpsAlt.textContent = `ALT ${altAgl}m`;
+      if (this.elGpsSpd) this.elGpsSpd.textContent = `${spdKt} KT`;
+
+      if (targetPos) {
+        const dist = Math.round(Math.hypot(targetPos.x - p.x, targetPos.z - p.z));
+        if (this.elGpsMode) {
+          if (this.wildfireMode && this.world.wildfireMode) {
+            const wfs = this.world.wildfireState;
+            this.elGpsMode.textContent =
+              (this.wfBucketFill || 0) < 0.25
+                ? 'WATER LAKE'
+                : wfs && wfs.spreadFrontCount > 0
+                  ? 'SPREAD FRONT'
+                  : 'FIRE MOP-UP';
+            this.elGpsMode.classList.toggle('deliver', (this.wfBucketFill || 0) >= 0.25);
+          } else {
+            this.elGpsMode.textContent = this.shiftEndingRTB
+              ? 'RTB · FUEL PAD'
+              : fullBundle
+                ? maxCap > 1
+                  ? `TRUCK (${carriedCount}/${maxCap})`
+                  : 'TRUCK DROP'
+                : carriedCount > 0
+                  ? `BUNDLE ${carriedCount}/${maxCap}`
+                  : 'TGT TREE';
+            this.elGpsMode.classList.toggle('deliver', fullBundle || this.shiftEndingRTB);
+          }
+        }
+        if (this.elGpsDist) {
+          this.elGpsDist.textContent = `${dist}m`;
+        }
+      }
+
+      // HEADING-UP MFD MOVING MAP: helicopter sits at (cx, cy) ALWAYS pointing straight UP!
+      const cx = w * 0.5;
+      const cy = h * 0.62;
+      const viewSpan = this.gpsZoomSteps[this.gpsZoomIdx] || 260;
+      const pxPerMeter = w / viewSpan;
+
+      ctx.fillStyle = '#0a1624';
+      ctx.fillRect(0, 0, w, h);
+
+      // Rotate entire full-color topographic map, UTVs, flight path & target by -hdgRad around (cx, cy)
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(-hdgRad);
+
+      // 1. Draw full-color pre-rendered topographic map aligned to helicopter world pos
+      const { minX, maxX, minZ, maxZ } = this.topoBounds;
+      const mapLeft = (minX - p.x) * pxPerMeter;
+      const mapTop = (minZ - p.z) * pxPerMeter;
+      const mapW = (maxX - minX) * pxPerMeter;
+      const mapH = (maxZ - minZ) * pxPerMeter;
+      ctx.drawImage(this.topoCanvas, mapLeft, mapTop, mapW, mapH);
+
+      const relPt = (wx, wz) => ({
+        x: (wx - p.x) * pxPerMeter,
+        y: (wz - p.z) * pxPerMeter
+      });
+
+      // 2. Draw either Wildfire Tactical Overlay OR Tree Harvest Picker UTVs
+      if (this.wildfireMode && this.world.wildfireMode) {
+        // 2a. Mountain Lake / Water Source
+        if (this.world.wildfireLake) {
+          const lk = this.world.wildfireLake;
+          const lPt = relPt(lk.x, lk.z);
+          ctx.fillStyle = 'rgba(14, 165, 233, 0.72)';
+          ctx.strokeStyle = '#bae6fd';
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.ellipse(lPt.x, lPt.y, Math.max(4, lk.rx * pxPerMeter), Math.max(3, lk.rz * pxPerMeter), 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        }
+
+        // 2b. Forest Fire Trees (wet firebreak = cyan, extinguished = gray, burning = orange, spread front = pulsing red!)
+        const sfPulse = 0.55 + 0.45 * Math.sin(timeSec * 8.0);
+        for (let i = 0; i < this.world.fireTrees.length; i++) {
+          const ft = this.world.fireTrees[i];
+          if (ft.state === 'healthy') continue;
+          const fPt = relPt(ft.x, ft.z);
+          if (Math.abs(fPt.x) > w || Math.abs(fPt.y) > h) continue;
+          if (ft.state === 'wet') {
+            ctx.fillStyle = 'rgba(56, 189, 248, 0.72)';
+            ctx.fillRect(fPt.x - 1.6, fPt.y - 1.6, 3.2, 3.2);
+          } else if (ft.state === 'extinguished') {
+            ctx.fillStyle = 'rgba(100, 116, 139, 0.65)';
+            ctx.fillRect(fPt.x - 1.5, fPt.y - 1.5, 3.0, 3.0);
+          } else if (ft.state === 'burning') {
+            ctx.fillStyle = ft.isSpreadFront ? '#ef4444' : '#f97316';
+            ctx.beginPath();
+            ctx.arc(fPt.x, fPt.y, ft.isSpreadFront ? 2.9 : 2.1, 0, Math.PI * 2);
+            ctx.fill();
+            if (ft.isSpreadFront) {
+              ctx.strokeStyle = `rgba(254, 240, 138, ${0.45 + sfPulse * 0.5})`;
+              ctx.lineWidth = 1.2;
+              ctx.beginPath();
+              ctx.arc(fPt.x, fPt.y, 4.2 + sfPulse * 1.8, 0, Math.PI * 2);
+              ctx.stroke();
+            }
+          }
+        }
+
+        // 2c. Downwind Spread-Front Vector Chevrons on the leading edge!
+        const wfs = this.world.wildfireState;
+        const ww = this.world.wildfireWind;
+        if (wfs && wfs.spreadFrontCount > 0 && ww) {
+          const sfPt = relPt(wfs.spreadFrontCentroid.x, wfs.spreadFrontCentroid.z);
+          const sfTip = relPt(
+            wfs.spreadFrontCentroid.x + ww.dirX * 36,
+            wfs.spreadFrontCentroid.z + ww.dirZ * 36
+          );
+          ctx.strokeStyle = `rgba(251, 146, 60, ${0.65 + sfPulse * 0.35})`;
+          ctx.lineWidth = 2.2;
+          ctx.beginPath();
+          ctx.moveTo(sfPt.x, sfPt.y);
+          ctx.lineTo(sfTip.x, sfTip.y);
+          ctx.stroke();
+          // Arrowhead
+          const ang = Math.atan2(sfTip.y - sfPt.y, sfTip.x - sfPt.x);
+          ctx.fillStyle = '#fde047';
+          ctx.beginPath();
+          ctx.moveTo(sfTip.x, sfTip.y);
+          ctx.lineTo(sfTip.x - Math.cos(ang - 0.5) * 7, sfTip.y - Math.sin(ang - 0.5) * 7);
+          ctx.lineTo(sfTip.x - Math.cos(ang + 0.5) * 7, sfTip.y - Math.sin(ang + 0.5) * 7);
+          ctx.closePath();
+          ctx.fill();
+        }
+
+        // 2d. Protected Structures (Cabin, Farm, Ranch)
+        for (const struct of this.world.wildfireStructures) {
+          const sPt = relPt(struct.x, struct.z);
+          ctx.fillStyle = struct.burning ? '#ef4444' : struct.threatened ? '#facc15' : '#4ade80';
+          ctx.strokeStyle = '#0f172a';
+          ctx.lineWidth = 1.4;
+          ctx.fillRect(sPt.x - 4, sPt.y - 4, 8, 8);
+          ctx.strokeRect(sPt.x - 4, sPt.y - 4, 8, 8);
+          if (struct.threatened || struct.burning) {
+            ctx.strokeStyle = `rgba(239, 68, 68, ${0.5 + sfPulse * 0.5})`;
+            ctx.lineWidth = 1.8;
+            ctx.beginPath();
+            ctx.arc(sPt.x, sPt.y, 7.5 + sfPulse * 3.5, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+        }
+
+        // Override course guidance target: Fuel Truck when awaiting landing, Lake when empty, Fire when carrying water!
+        if (this.wfAwaitingLanding) {
+          targetPos = { x: FUEL_PAD_CENTER.x, z: FUEL_PAD_CENTER.z };
+        } else if ((this.wfBucketFill || 0) < 0.25 && this.world.wildfireLake) {
+          targetPos = { x: this.world.wildfireLake.x, z: this.world.wildfireLake.z };
+        } else if (wfs && wfs.burningCount > 0) {
+          targetPos = wfs.spreadFrontCount > 0 ? wfs.spreadFrontCentroid : wfs.ignitionCenter;
+        }
+      } else if (this.cowRoundupMode) {
+        // Draw Farmer's fenced pasture drop zone + runaway orchard cows on MFD!
+        const ft = this.world.cowFarmerTarget;
+        if (ft) {
+          const fPt = relPt(ft.centerX, ft.centerZ);
+          ctx.save();
+          ctx.fillStyle = 'rgba(34, 255, 102, 0.28)';
+          ctx.strokeStyle = '#22ff66';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(fPt.x, fPt.y, Math.max(8, 32 * pxPerMeter), 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#dcfce7';
+          ctx.font = 'bold 9px monospace';
+          ctx.textAlign = 'center';
+          ctx.fillText('FARM', fPt.x, fPt.y + 3);
+          ctx.restore();
+        }
+        const cows = this.world.runawayCows || [];
+        for (let i = 0; i < cows.length; i++) {
+          const c = cows[i];
+          if (c.collected) continue;
+          const cPt = relPt(c.x, c.z);
+          ctx.fillStyle = '#22ff66';
+          ctx.strokeStyle = '#052e16';
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.arc(cPt.x, cPt.y, 4.2, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        }
+        if (this.cowRoundupDone) {
+          targetPos = { x: FUEL_PAD_CENTER.x, z: FUEL_PAD_CENTER.z };
+        } else if (this.heli.carriedTrees.length > 0 && ft) {
+          targetPos = { x: ft.centerX, z: ft.centerZ };
+        } else {
+          const nc = this._getNearestRunawayCow();
+          if (nc) targetPos = { x: nc.x, z: nc.z };
+        }
+      } else {
+        for (const team of this.world.pickerTeams) {
+          const uPt = relPt(team.utvPos.x, team.utvPos.z);
+          ctx.fillStyle = team.state === 'driving' ? '#fb923c' : '#e2e8f0';
+          ctx.strokeStyle = '#0f172a';
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.arc(uPt.x, uPt.y, team === this.activeTeam ? 3.4 : 2.6, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        }
+      }
+
+      // 3. Simulated curved aviation flight path from R22 nose into next objective
+      if (targetPos) {
+        const tgtPt = relPt(targetPos.x, targetPos.z);
+        const distWorld = Math.hypot(targetPos.x - p.x, targetPos.z - p.z);
+        const leadDist = Math.min(distWorld * 0.35, 50);
+        const flatFwdLen = Math.hypot(fwd.x, fwd.z) || 1;
+        const ctrlPt = relPt(
+          p.x + (fwd.x / flatFwdLen) * leadDist,
+          p.z + (fwd.z / flatFwdLen) * leadDist
+        );
+
+        // Glowing course underlay
+        ctx.strokeStyle = carrying ? 'rgba(251, 191, 36, 0.35)' : 'rgba(244, 114, 182, 0.35)';
+        ctx.lineWidth = 4.5;
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.quadraticCurveTo(ctrlPt.x, ctrlPt.y, tgtPt.x, tgtPt.y);
+        ctx.stroke();
+
+        // Animated marching dashed aviation course line
+        ctx.save();
+        ctx.strokeStyle = carrying ? '#fbbf24' : '#f472b6';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([6, 4]);
+        ctx.lineDashOffset = -timeSec * 22;
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.quadraticCurveTo(ctrlPt.x, ctrlPt.y, tgtPt.x, tgtPt.y);
+        ctx.stroke();
+        ctx.restore();
+
+        // Pulsing objective waypoint marker
+        const pulse = 5.5 + Math.sin(timeSec * 6) * 1.5;
+        ctx.strokeStyle = carrying ? '#fbbf24' : '#4ade80';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(tgtPt.x, tgtPt.y, pulse, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.fillStyle = carrying ? '#fef08a' : '#86efac';
+        ctx.beginPath();
+        ctx.arc(tgtPt.x, tgtPt.y, 2.8, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // 4. Live ground-track velocity vector (cyan)
+      const vLen = Math.hypot(this.heli.velocity.x, this.heli.velocity.z);
+      if (vLen > 1.2) {
+        const vEnd = relPt(p.x + this.heli.velocity.x * 1.4, p.z + this.heli.velocity.z * 1.4);
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.9)';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(vEnd.x, vEnd.y);
+        ctx.stroke();
+      }
+
+      ctx.restore();
+
+      // 5. Screen-space Aviation Compass Rose Ring & Rotating North ('N') Indicator
+      if (this.wildfireMode && this.world.wildfireWind) {
+        const ww = this.world.wildfireWind;
+        ctx.save();
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.84)';
+        ctx.fillRect(6, h - 38, 102, 22);
+        ctx.strokeStyle = 'rgba(251, 146, 60, 0.65)';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(6, h - 38, 102, 22);
+        ctx.fillStyle = '#fde68a';
+        ctx.font = 'bold 9px Consolas, monospace';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(`WIND ${String(ww.deg).padStart(3, '0')}° ${ww.speedKt}KT`, 12, h - 27);
+        // Rotating wind direction arrow relative to helicopter heading
+        const wScreenAng = Math.atan2(ww.dirZ, ww.dirX) - hdgRad;
+        ctx.translate(w - 24, h - 27);
+        ctx.rotate(wScreenAng);
+        ctx.strokeStyle = '#fb923c';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(-8, 0);
+        ctx.lineTo(8, 0);
+        ctx.lineTo(3, -4);
+        ctx.moveTo(8, 0);
+        ctx.lineTo(3, 4);
+        ctx.stroke();
+        ctx.restore();
+      }
+      const roseR = 66;
+      ctx.strokeStyle = 'rgba(74, 222, 128, 0.28)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.arc(cx, cy, roseR, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Cardinal ticks rotating with heading
+      const cardinals = [
+        { ang: 0, lbl: 'N', col: '#ef4444' },
+        { ang: Math.PI / 2, lbl: 'E', col: '#86efac' },
+        { ang: Math.PI, lbl: 'S', col: '#86efac' },
+        { ang: -Math.PI / 2, lbl: 'W', col: '#86efac' }
+      ];
+      ctx.font = 'bold 9px Consolas, monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      for (const c of cardinals) {
+        const screenAng = c.ang - hdgRad - Math.PI / 2;
+        const tx = cx + Math.cos(screenAng) * (roseR + 8);
+        const ty = cy + Math.sin(screenAng) * (roseR + 8);
+        if (ty > 26 && ty < h - 14) {
+          ctx.fillStyle = c.col;
+          ctx.fillText(c.lbl, tx, ty);
+        }
+      }
+
+      // Lubber line straight up at 12 o'clock
+      ctx.strokeStyle = 'rgba(74, 222, 128, 0.75)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(cx, cy - roseR - 2);
+      ctx.lineTo(cx, cy - roseR + 6);
+      ctx.stroke();
+
+      // 6. Fixed White Robinson R22 Aircraft Symbol ALWAYS Pointing Straight UP!
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.fillStyle = '#ffffff';
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(0, -8);
+      ctx.lineTo(5.5, 5.5);
+      ctx.lineTo(0, 2.5);
+      ctx.lineTo(-5.5, 5.5);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    _updateFuel(dt, timeSec) {
+      const vel = this.heli.velocity;
+      const speed = Math.hypot(vel.x, vel.y, vel.z);
+      const onMobilePad =
+        this.world && this.world.isMilitaryFuelTruck
+          ? Math.abs(this.heli.position.x - FUEL_PAD_CENTER.x) <= 5.35 &&
+            this.heli.position.z >= FUEL_TRUCK_POS.z - 11.3 &&
+            this.heli.position.z <= FUEL_TRUCK_POS.z + 4.5
+          : Math.abs(this.heli.position.x - FUEL_PAD_CENTER.x) <= 3.05 &&
+            Math.abs(this.heli.position.z - FUEL_PAD_CENTER.z) <= 4.35;
+      const fullStopAtTruck =
+        onMobilePad && this.heli.onGround && speed < 0.35 && !this.heli.crashed;
+      if (this.shiftEndingRTB && !this.wildfireMode && fullStopAtTruck && !this.endShiftFading && !this.dayComplete) {
+        this._beginEndShiftFadeToInvoice();
+        return;
+      }
+      const needsRefuel = fullStopAtTruck && this.heli.fuel < 99.95;
+      if (!onMobilePad || !this.heli.onGround) {
+        this._fuelTechGreeted = false;
+      } else if (needsRefuel && !this._fuelTechGreeted && !this.shiftEndingRTB && !this.dayComplete) {
+        this._fuelTechGreeted = true;
+        this._playRadioTransmission(
+          'fuel_tech',
+          "Pilot, this is your refueling tech. Hold 'er steady, I'll get you filled up in no time.",
+          null,
+          null,
+          'FUEL TECH'
+        );
+      }
+
+      // Animate refueling NPC walking out to attach the hose & pump fuel!
+      const crewRes = this.world.updateFuelCrew(
+        dt,
+        timeSec,
+        this.heli.position,
+        this.heli.quaternion,
+        needsRefuel
+      );
+      this.refuelCrewState = crewRes.state;
+      this.isRefueling = crewRes.hoseAttached && needsRefuel;
+
+      if (this.isRefueling) {
+        // Fill at exact rate: 0.25 tank per 2 seconds = 12.5% per second!
+        // Nominal AVGAS fuel cost: $3 per 0.5 seconds with floating "-$3" sprites out of the fuel tank!
+        const prevFuel = this.heli.fuel;
+        this.heli.fuel = Math.min(100, this.heli.fuel + 12.5 * dt);
+        if (this.heli.fuel > 0) this.heli.fuelEmpty = false;
+        this.refuelCostAccum += dt;
+        while (this.refuelCostAccum >= 0.5) {
+          this.refuelCostAccum -= 0.5;
+          this.shiftFuelCost += 3;
+          this.score = this.shiftBasePay + this.shiftBonusPay + this.shiftMissPay - this.shiftFuelCost;
+          this._syncScoreHud();
+          const floatPos =
+            crewRes.nozzleWorld ||
+            new THREE.Vector3(this.heli.position.x, this.heli.position.y + 0.4, this.heli.position.z);
+          this.world.spawnFuelCostFloat(floatPos);
+        }
+        if (prevFuel < 100 && this.heli.fuel >= 100) {
+          this.heli.fuel = 100;
+          this.fuelAlarmAck = false;
+          this.refuelCostAccum = 0;
+          this.audio.playRefuelComplete();
+          this._showDropToast('REFUEL COMPLETE — 75 GAL', 'bullseye');
+          if (this.tutorialActive && this.tutorialStep === 'land_refuel') {
+            this.tutRefuelDone = true;
+          }
+        }
+      } else {
+        this.refuelCostAccum = 0;
+        if (!this.heli.crashed && !this.heli.fuelEmpty) {
+          // Burn through a full tank in ~3 minutes (180s), or 5 minutes (300s) with MD 500E Extended Fuel Tank!
+          let burnRate = 0;
+          if (!fullStopAtTruck) {
+            const fuelMult = this._getActiveHeliSpec().fuelBurnMult || 1.0;
+            burnRate =
+              (this.heli.onGround ? 0.08 : 0.48 + this.heli.collective * 0.16) * fuelMult;
+          }
+          const minTutFuel = this.tutorialActive && this.tutorialStep === 'land_refuel' ? 6 : 0;
+          this.heli.fuel = Math.max(minTutFuel, this.heli.fuel - burnRate * dt);
+          if (this.heli.fuel <= 0) {
+            this.heli.fuel = 0;
+            this.heli.fuelEmpty = true;
+            this._showDropToast('FUEL EXHAUSTED — ENGINE FLAMEOUT!', 'miss');
+          }
+        }
+      }
+
+      // Low-fuel cockpit warning alarm (< 20%)
+      const isLow = this.heli.fuel < 20 && !this.heli.crashed;
+      if (!isLow && this.heli.fuel >= 22) {
+        this.fuelAlarmAck = false;
+      }
+      if (isLow && !this.isRefueling && !this.fuelAlarmAck) {
+        this.fuelAlarmTimer -= dt;
+        if (this.fuelAlarmTimer <= 0) {
+          this.audio.playLowFuelAlarm();
+          this.fuelAlarmTimer = this.heli.fuel < 8 ? 0.95 : 1.65;
+        }
+      } else {
+        this.fuelAlarmTimer = Math.min(this.fuelAlarmTimer, 0.25);
+      }
+
+      // Throttle 2D fuel gauge canvas redraws to 20 Hz (cuts CPU canvas work by 67% with smooth needle!)
+      this.fuelHudAccum += dt;
+      if (this.fuelHudAccum >= 0.05) {
+        this.fuelHudAccum = 0;
+        this._renderFuelGauge(timeSec, isLow);
+      }
+    }
+
+    _renderFuelGauge(timeSec, isLow) {
+      const ctx = this.fuelCtx;
+      if (!ctx) return;
+
+      const w = this.fuelCanvas.width;
+      const h = this.fuelCanvas.height;
+      const cx = w * 0.5;
+      const cy = h * 0.5;
+      const r = w * 0.48;
+      const fuelFrac = THREE.MathUtils.clamp(this.heli.fuel / 100, 0, 1);
+      const gals = fuelFrac * 75;
+      const flashOn = isLow && !this.isRefueling && Math.sin(timeSec * 10.0) > 0;
+
+      // Update bezel LED, screen flash ring, & ACK button state
+      if (this.elFuelScreen) {
+        this.elFuelScreen.classList.toggle('low-flash', flashOn);
+      }
+      if (this.elFuelLed) {
+        this.elFuelLed.className = `fuel-led ${
+          this.isRefueling || this.refuelCrewState === 'walking_to_heli'
+            ? 'refuel'
+            : isLow
+              ? 'low'
+              : ''
+        }`.trim();
+      }
+      if (this.elFuelAckBtn) {
+        this.elFuelAckBtn.className = `fuel-btn ${
+          isLow && !this.fuelAlarmAck ? 'warn' : 'lit'
+        }`;
+      }
+
+      ctx.clearRect(0, 0, w, h);
+
+      // 1. Round Digital Instrument Face Background (flashes red/amber on low fuel!)
+      const bgGrad = ctx.createRadialGradient(cx - 18, cy - 20, 8, cx, cy, r);
+      if (flashOn) {
+        bgGrad.addColorStop(0, '#5a1616');
+        bgGrad.addColorStop(0.68, '#380d0d');
+        bgGrad.addColorStop(1, '#1a0606');
+      } else {
+        bgGrad.addColorStop(0, '#2a2e35');
+        bgGrad.addColorStop(0.7, '#1a1d22');
+        bgGrad.addColorStop(1, '#101216');
+      }
+      ctx.fillStyle = bgGrad;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Subtle digital LCD scanlines for glass-cockpit look
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.025)';
+      for (let sy = 4; sy < h; sy += 4) {
+        ctx.fillRect(0, sy, w, 1);
+      }
+
+      // 2. Reference Dial Arc Geometry:
+      // Sweeps clockwise from E (162 deg, ~8:30) through 25, 50, to 75 (32 deg / 392 deg, ~4:05)
+      const startDeg = 162;
+      const sweepDeg = 230;
+      const degToRad = (d) => (d * Math.PI) / 180;
+
+      // Subtle green/red digital arc ring behind the ticks
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = 'rgba(239, 68, 68, 0.55)';
+      ctx.beginPath();
+      ctx.arc(cx, cy, r - 14, degToRad(startDeg), degToRad(startDeg + sweepDeg * 0.2));
+      ctx.stroke();
+
+      ctx.strokeStyle = this.isRefueling
+        ? 'rgba(56, 189, 248, 0.45)'
+        : 'rgba(74, 222, 128, 0.28)';
+      ctx.beginPath();
+      ctx.arc(
+        cx,
+        cy,
+        r - 14,
+        degToRad(startDeg + sweepDeg * 0.2),
+        degToRad(startDeg + sweepDeg)
+      );
+      ctx.stroke();
+
+      // 3. Crisp White Aviation Tick Marks (matching reference photo!)
+      const totalTicks = 15; // every 5 GALS from 0 (E) to 75
+      for (let i = 0; i <= totalTicks; i++) {
+        const frac = i / totalTicks;
+        const ang = degToRad(startDeg + frac * sweepDeg);
+        const isMajor = i % 5 === 0; // E (0), 25, 50, 75
+        const outerR = r - 9;
+        const innerR = isMajor ? r - 25 : r - 19;
+
+        ctx.strokeStyle = i === 0 ? '#ef4444' : '#f1f5f9';
+        ctx.lineWidth = isMajor ? 3.2 : 1.8;
+        ctx.beginPath();
+        ctx.moveTo(cx + Math.cos(ang) * innerR, cy + Math.sin(ang) * innerR);
+        ctx.lineTo(cx + Math.cos(ang) * outerR, cy + Math.sin(ang) * outerR);
+        ctx.stroke();
+      }
+
+      // Red E-stop dot below E (matching photo detail)
+      const dotAng = degToRad(144);
+      ctx.fillStyle = '#e2e8f0';
+      ctx.beginPath();
+      ctx.arc(cx + Math.cos(dotAng) * (r - 22), cy + Math.sin(dotAng) * (r - 22), 2.8, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 4. Dial Numerals: E, 25, 50, 75
+      const labels = [
+        { frac: 0, text: 'E', color: '#f87171' },
+        { frac: 1 / 3, text: '25', color: '#f8fafc' },
+        { frac: 2 / 3, text: '50', color: '#f8fafc' },
+        { frac: 1, text: '75', color: '#f8fafc' }
+      ];
+      ctx.font = '800 15px "Segoe UI", system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      for (const lbl of labels) {
+        const ang = degToRad(startDeg + lbl.frac * sweepDeg);
+        const lr = r - 39;
+        ctx.fillStyle = lbl.color;
+        ctx.fillText(lbl.text, cx + Math.cos(ang) * lr, cy + Math.sin(ang) * lr);
+      }
+
+      // 5. Inner Dial Screws (12 o'clock & 6 o'clock, matching reference gauge!)
+      [cy - 54, cy + 72].forEach((sy) => {
+        ctx.fillStyle = '#334155';
+        ctx.beginPath();
+        ctx.arc(cx, sy, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#64748b';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+        ctx.strokeStyle = '#0f172a';
+        ctx.beginPath();
+        ctx.moveTo(cx - 2.4, sy);
+        ctx.lineTo(cx + 2.4, sy);
+        ctx.moveTo(cx, sy - 2.4);
+        ctx.lineTo(cx, sy + 2.4);
+        ctx.stroke();
+      });
+
+      // 6. Bold Aviation Dial Legends: "FUEL" above center, "QTY / GALS" below center
+      ctx.fillStyle = '#f8fafc';
+      ctx.font = '800 16px "Segoe UI", system-ui, sans-serif';
+      ctx.fillText('FUEL', cx, cy - 28);
+
+      ctx.font = '800 13px "Segoe UI", system-ui, sans-serif';
+      ctx.fillStyle = '#e2e8f0';
+      ctx.fillText('QTY', cx, cy + 25);
+      ctx.fillText('GALS', cx, cy + 39);
+
+      // 7. Crisp Digital Readout Pill (or LOW FUEL / REFUELING Annunciator)
+      const boxW = 78;
+      const boxH = 18;
+      const boxX = cx - boxW * 0.5;
+      const boxY = cy + 49;
+      ctx.fillStyle = flashOn
+        ? 'rgba(220, 38, 38, 0.92)'
+        : this.isRefueling
+          ? 'rgba(14, 116, 144, 0.88)'
+          : 'rgba(6, 12, 20, 0.82)';
+      ctx.strokeStyle = flashOn
+        ? '#fca5a5'
+        : this.isRefueling
+          ? '#38bdf8'
+          : 'rgba(74, 222, 128, 0.55)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.roundRect(boxX, boxY, boxW, boxH, 4);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.font = '800 10px Consolas, monospace';
+      if (this.isRefueling) {
+        ctx.fillStyle = '#e0f2fe';
+        ctx.fillText(`REFUEL ${Math.round(this.heli.fuel)}%`, cx, boxY + 9.5);
+      } else if (this.refuelCrewState === 'walking_to_heli') {
+        ctx.fillStyle = '#7dd3fc';
+        ctx.fillText('HOOKING HOSE', cx, boxY + 9.5);
+      } else if (flashOn) {
+        ctx.fillStyle = '#ffffff';
+        ctx.fillText('LOW FUEL', cx, boxY + 9.5);
+      } else {
+        ctx.fillStyle = isLow ? '#fca5a5' : '#4ade80';
+        const readout = this.fuelUnitGals
+          ? `${gals.toFixed(1)} GAL`
+          : `${Math.round(this.heli.fuel)}%`;
+        ctx.fillText(readout, cx, boxY + 9.5);
+      }
+
+      // 8. Tapered White Aviation Needle with Red/Orange Tip & Brushed Center Hub!
+      const needleAng = degToRad(startDeg + fuelFrac * sweepDeg);
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(needleAng);
+
+      // Drop shadow for depth
+      ctx.shadowColor = 'rgba(0, 0, 0, 0.65)';
+      ctx.shadowBlur = 5;
+      ctx.shadowOffsetY = 2;
+
+      // Tapered white needle body
+      ctx.fillStyle = '#f8fafc';
+      ctx.beginPath();
+      ctx.moveTo(-10, -4.5);
+      ctx.lineTo(r - 22, -2.0);
+      ctx.lineTo(r - 12, 0);
+      ctx.lineTo(r - 22, 2.0);
+      ctx.lineTo(-10, 4.5);
+      ctx.closePath();
+      ctx.fill();
+
+      // Red-orange tip matching the reference gauge
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = '#f97316';
+      ctx.beginPath();
+      ctx.moveTo(r - 26, -2.2);
+      ctx.lineTo(r - 12, 0);
+      ctx.lineTo(r - 26, 2.2);
+      ctx.closePath();
+      ctx.fill();
+
+      // Raised center hub cap
+      const capGrad = ctx.createRadialGradient(-3, -3, 1, 0, 0, 12);
+      capGrad.addColorStop(0, '#ffffff');
+      capGrad.addColorStop(0.65, '#cbd5e1');
+      capGrad.addColorStop(1, '#64748b');
+      ctx.fillStyle = capGrad;
+      ctx.beginPath();
+      ctx.arc(0, 0, 11.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      // 9. Subtle Curved Instrument Glass Glare
+      const glassGrad = ctx.createLinearGradient(cx - r, cy - r, cx + r * 0.4, cy + r * 0.3);
+      glassGrad.addColorStop(0, 'rgba(255, 255, 255, 0.12)');
+      glassGrad.addColorStop(0.45, 'rgba(255, 255, 255, 0.02)');
+      glassGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+      ctx.fillStyle = glassGrad;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r - 1, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    _updateCockpitDisplays(timeSec, groundY) {
+      if (!this.heli || !this.heli.cockpitGpsCtx || !this.heli.cockpitFuelCtx) return;
+      if (this.cameraMode !== 1 && this._cockpitDisplaysInit) return;
+      this._cockpitDisplaysInit = true;
+
+      // 1. LEFT PORTRAIT MFD: Live Rotating Topographic GPS Moving Map
+      const gCtx = this.heli.cockpitGpsCtx;
+      const gw = 256;
+      const gh = 320;
+      gCtx.fillStyle = '#050a14';
+      gCtx.fillRect(0, 0, gw, gh);
+
+      // Top tactical navigation header
+      gCtx.fillStyle = '#0c1829';
+      gCtx.fillRect(0, 0, gw, 26);
+      gCtx.strokeStyle = '#1e3a5f';
+      gCtx.lineWidth = 1.5;
+      gCtx.beginPath();
+      gCtx.moveTo(0, 26);
+      gCtx.lineTo(gw, 26);
+      gCtx.stroke();
+
+      const hdgTxt = this.elGpsHdg ? this.elGpsHdg.textContent : '000°';
+      const altTxt = this.elGpsAlt ? this.elGpsAlt.textContent : 'ALT 0m';
+      const spdTxt = this.elGpsSpd ? this.elGpsSpd.textContent : '0 KT';
+      gCtx.font = 'bold 12px monospace';
+      gCtx.fillStyle = '#38bdf8';
+      gCtx.fillText('TAC MAP', 8, 17);
+      gCtx.fillStyle = '#4ade80';
+      gCtx.fillText(`${hdgTxt} · ${altTxt}`, 88, 17);
+
+      // Inlay the live rotating topographic GPS canvas right into the portrait MFD!
+      if (this.elGpsCanvas) {
+        gCtx.drawImage(this.elGpsCanvas, 6, 32, 244, 246);
+        gCtx.strokeStyle = 'rgba(56, 189, 248, 0.55)';
+        gCtx.lineWidth = 1.5;
+        gCtx.strokeRect(6, 32, 244, 246);
+      }
+
+      // Bottom waypoint & softkey bar
+      const distTxt = this.elGpsDist ? this.elGpsDist.textContent : '---';
+      gCtx.fillStyle = '#0b1422';
+      gCtx.fillRect(0, 282, gw, 38);
+      gCtx.font = 'bold 11px monospace';
+      gCtx.fillStyle = '#fbbf24';
+      gCtx.fillText(`TGT ${distTxt}`, 10, 297);
+      gCtx.fillStyle = '#94a3b8';
+      gCtx.fillText(`SPD ${spdTxt}`, 170, 297);
+      gCtx.fillStyle = '#64748b';
+      gCtx.font = 'bold 10px monospace';
+      ['MAP', 'RTE', 'ZOM', 'TRK', 'DAT'].forEach((lbl, i) => {
+        gCtx.fillStyle = i === 0 ? '#4ade80' : '#94a3b8';
+        gCtx.fillText(lbl, 14 + i * 48, 314);
+      });
+      this.heli.cockpitGpsTex.needsUpdate = true;
+
+      // 2. RIGHT PORTRAIT MFD: Live Artificial Horizon (Top) + Inlaid Fuel Qty Gauge (Bottom)
+      const fCtx = this.heli.cockpitFuelCtx;
+      const isLow = this.heli.fuel <= 20 && !this.isRefueling;
+      const flashOn = isLow && Math.sin(timeSec * 12) > 0;
+
+      fCtx.fillStyle = flashOn ? '#2a0808' : '#060a12';
+      fCtx.fillRect(0, 0, gw, gh);
+
+      // Header bar
+      fCtx.fillStyle = flashOn ? '#450a0a' : '#0c1829';
+      fCtx.fillRect(0, 0, gw, 24);
+      fCtx.font = 'bold 12px monospace';
+      fCtx.fillStyle = flashOn ? '#fca5a5' : '#38bdf8';
+      fCtx.fillText('PFD / FUEL SYS', 8, 16);
+      fCtx.fillStyle = this.isRefueling ? '#38bdf8' : isLow ? '#ef4444' : '#4ade80';
+      fCtx.fillText(
+        this.isRefueling ? 'REFUELING' : isLow ? 'LOW FUEL!' : 'NORM',
+        166,
+        16
+      );
+
+      // Top Half: Live Artificial Horizon / Attitude Ball (matches reference right MFD!)
+      const attX = 128;
+      const attY = 86;
+      const attR = 54;
+      const euler = new THREE.Euler().setFromQuaternion(this.heli.quaternion, 'YXZ');
+      const pitchPx = THREE.MathUtils.clamp(euler.x * 80, -40, 40);
+      const rollRad = -euler.z;
+
+      fCtx.save();
+      fCtx.beginPath();
+      fCtx.arc(attX, attY, attR, 0, Math.PI * 2);
+      fCtx.clip();
+
+      fCtx.translate(attX, attY);
+      fCtx.rotate(rollRad);
+
+      // Sky & Ground hemispheres
+      fCtx.fillStyle = '#0ea5e9';
+      fCtx.fillRect(-attR - 20, -attR - 40, (attR + 20) * 2, attR + 40 + pitchPx);
+      fCtx.fillStyle = '#92400e';
+      fCtx.fillRect(-attR - 20, pitchPx, (attR + 20) * 2, attR + 50);
+
+      // Horizon line & pitch ladder
+      fCtx.strokeStyle = '#ffffff';
+      fCtx.lineWidth = 2;
+      fCtx.beginPath();
+      fCtx.moveTo(-attR, pitchPx);
+      fCtx.lineTo(attR, pitchPx);
+      fCtx.stroke();
+
+      fCtx.lineWidth = 1.2;
+      [-24, -12, 12, 24].forEach((py) => {
+        const wTick = Math.abs(py) === 24 ? 18 : 10;
+        fCtx.beginPath();
+        fCtx.moveTo(-wTick, pitchPx + py);
+        fCtx.lineTo(wTick, pitchPx + py);
+        fCtx.stroke();
+      });
+      fCtx.restore();
+
+      // Attitude bezel ring & fixed aircraft wings symbol
+      fCtx.strokeStyle = '#64748b';
+      fCtx.lineWidth = 2;
+      fCtx.beginPath();
+      fCtx.arc(attX, attY, attR, 0, Math.PI * 2);
+      fCtx.stroke();
+
+      fCtx.strokeStyle = '#facc15';
+      fCtx.lineWidth = 2.5;
+      fCtx.beginPath();
+      fCtx.moveTo(attX - 24, attY);
+      fCtx.lineTo(attX - 8, attY);
+      fCtx.lineTo(attX - 8, attY + 5);
+      fCtx.moveTo(attX + 24, attY);
+      fCtx.lineTo(attX + 8, attY);
+      fCtx.lineTo(attX + 8, attY + 5);
+      fCtx.stroke();
+      fCtx.fillStyle = '#facc15';
+      fCtx.fillRect(attX - 2, attY - 2, 4, 4);
+
+      // Flanking micro vertical tapes (RPM left, COLL right)
+      const drawMiniTape = (tx, label, frac, col) => {
+        fCtx.fillStyle = '#0f172a';
+        fCtx.fillRect(tx, 34, 16, 102);
+        fCtx.strokeStyle = '#334155';
+        fCtx.lineWidth = 1;
+        fCtx.strokeRect(tx, 34, 16, 102);
+        const hBar = Math.round(THREE.MathUtils.clamp(frac, 0, 1) * 98);
+        fCtx.fillStyle = col;
+        fCtx.fillRect(tx + 2, 134 - hBar, 12, hBar);
+        fCtx.fillStyle = '#cbd5e1';
+        fCtx.font = 'bold 9px monospace';
+        fCtx.fillText(label, tx - 2, 148);
+      };
+      drawMiniTape(16, 'RPM', this.heli.rotorRpm, '#4ade80');
+      drawMiniTape(224, 'COL', this.heli.collective, '#38bdf8');
+
+      // Divider between Attitude & Inlaid Fuel Gauge
+      fCtx.strokeStyle = '#1e293b';
+      fCtx.lineWidth = 1.5;
+      fCtx.beginPath();
+      fCtx.moveTo(10, 154);
+      fCtx.lineTo(gw - 10, 154);
+      fCtx.stroke();
+
+      // Bottom Half: Live Inlaid Round Fuel Quantity Gauge!
+      if (this.fuelCanvas) {
+        const dialSize = 138;
+        const dx = (gw - dialSize) * 0.5;
+        const dy = 158;
+        fCtx.drawImage(this.fuelCanvas, dx, dy, dialSize, dialSize);
+        fCtx.strokeStyle = flashOn ? '#ef4444' : this.isRefueling ? '#38bdf8' : '#475569';
+        fCtx.lineWidth = 2.5;
+        fCtx.beginPath();
+        fCtx.arc(gw * 0.5, dy + dialSize * 0.5, dialSize * 0.5 - 1, 0, Math.PI * 2);
+        fCtx.stroke();
+      }
+
+      // Flanking Fuel digital readouts (GAL left, % right)
+      const gals = (this.heli.fuel / 100) * 75;
+      fCtx.font = 'bold 11px monospace';
+      fCtx.fillStyle = '#94a3b8';
+      fCtx.fillText('GAL', 12, 212);
+      fCtx.fillStyle = isLow ? '#f87171' : '#4ade80';
+      fCtx.font = 'bold 14px monospace';
+      fCtx.fillText(gals.toFixed(0), 12, 229);
+
+      fCtx.font = 'bold 11px monospace';
+      fCtx.fillStyle = '#94a3b8';
+      fCtx.fillText('PCT', 216, 212);
+      fCtx.fillStyle = this.isRefueling ? '#38bdf8' : isLow ? '#f87171' : '#4ade80';
+      fCtx.font = 'bold 14px monospace';
+      fCtx.fillText(`${Math.round(this.heli.fuel)}%`, 208, 229);
+
+      // Bottom softkey labels
+      fCtx.fillStyle = '#0b1422';
+      fCtx.fillRect(0, 300, gw, 20);
+      fCtx.font = 'bold 10px monospace';
+      ['ENG', 'FUEL', 'SYS', 'CHK', 'MSG'].forEach((lbl, i) => {
+        fCtx.fillStyle = i === 1 ? '#4ade80' : '#94a3b8';
+        fCtx.fillText(lbl, 12 + i * 49, 314);
+      });
+      this.heli.cockpitFuelTex.needsUpdate = true;
+    }
+
+    // =========================================================================
+    // Interactive First-Tree Flight Tutorial (10 Guided Steps + Replay/Skip)
+    // =========================================================================
+    _startTutorial() {
+      this.tutorialPending = false;
+      this.tutorialActive = true;
+      this.tutorialModalOpen = false;
+      this.tutPitchAccum = 0;
+      this.tutRollAccum = 0;
+      this.tutYawAccum = 0;
+      this.tutTreeDropped = false;
+      this.tutDropDelay = 0;
+      this.tutRefuelDone = false;
+
+      // Instant Replay System (12-Second Rolling Ring Buffer + 3 Cinematic Cameras + 0.5x Slow-Mo)
+      this.REPLAY_MAX_SEC = 12.0;
+      this.REPLAY_SAMPLE_DT = 1 / 30;
+      this.replayFrames = [];
+      this.replayRecordAccum = 0;
+      this.replayRecordClock = 0;
+      this.replayActive = false;
+      this.replayTime = 0;
+      this.replayDuration = 0;
+      this.replayCamIdx = 0; // 0: Fuel Tech POV, 1: Tail Boom, 2: Tripod (12m), 3: Gameplay Cam, 4: Free Drone
+      this.replaySlowMo = false;
+      this.replayPaused = false;
+      this.replayHudHidden = false;
+      this.replaySimTime = 0;
+      this.replayTripodPos = new THREE.Vector3();
+      this.dronePos = new THREE.Vector3();
+      this.droneYaw = 0;
+      this.dronePitch = -0.18;
+      this.replayScrubbing = false;
+      this.replaySlungMeshes = null;
+      this.replayFallingPool = [];
+      this.npcCamFov = 58;
+      this.npcCamLook = new THREE.Vector3();
+      this.npcLastDropPos = new THREE.Vector3();
+      this.npcDropLinger = 0;
+      this._liveBackup = null;
+      this._rPosA = new THREE.Vector3();
+      this._rPosB = new THREE.Vector3();
+      this._rQuatA = new THREE.Quaternion();
+      this._rQuatB = new THREE.Quaternion();
+      this._rHookA = new THREE.Vector3();
+      this._rHookB = new THREE.Vector3();
+      this._rCamPos = new THREE.Vector3();
+      this._rCamLook = new THREE.Vector3();
+      this._rCamUp = new THREE.Vector3();
+      if (this.elTutModal) this.elTutModal.classList.add('hidden');
+      if (this.elTutPopup) this.elTutPopup.classList.add('hidden');
+      if (this.elTutBanner) this.elTutBanner.classList.add('hidden');
+      this.tutorialFrozen = false;
+      this._assignBackOfFarmTutorialTree();
+      this._startIntroCutscene();
+    }
+
+    _playRadioTransmission(clipKey, captionText, onEnded, onStart, speaker = 'FLIGHT CONTROLLER') {
+      // Never cut off an active radio clip: queue any incoming transmission to fire right after!
+      if (this._radioPlaying) {
+        if (this._radioCurrentClip === clipKey) return;
+        if (this._radioQueue.some((item) => item.clipKey === clipKey)) return;
+        this._radioQueue.push({ clipKey, captionText, onEnded, onStart, speaker });
+        return;
+      }
+      this._startRadioTransmissionNow(clipKey, captionText, onEnded, onStart, speaker);
+    }
+
+    _startRadioTransmissionNow(clipKey, captionText, onEnded, onStart, speaker = 'FLIGHT CONTROLLER') {
+      if (this._radioCapHideTimer) {
+        clearTimeout(this._radioCapHideTimer);
+        this._radioCapHideTimer = null;
+      }
+      if (this._radioNextTimer) {
+        clearTimeout(this._radioNextTimer);
+        this._radioNextTimer = null;
+      }
+      const token = ++this._radioCapToken;
+      this._radioPlaying = true;
+      this._radioCurrentClip = clipKey;
+
+      if (typeof onStart === 'function') onStart();
+      if (this.elRadioCapChan) this.elRadioCapChan.textContent = `VHF 122.80 · ${speaker || 'FLIGHT CONTROLLER'}`;
+      if (this.elRadioCapText) this.elRadioCapText.textContent = captionText || '';
+      const isTutClip = [
+        'welcome',
+        'takeoff',
+        'pitch_roll',
+        'yaw',
+        'gps_zoom',
+        'lower_rope',
+        'pickup_tree',
+        'swing_drop',
+        'fuel_demo'
+      ].includes(clipKey);
+      if (this.elRadioCapSkip) {
+        this.elRadioCapSkip.classList.toggle('hidden', !isTutClip);
+      }
+      if (this.elRadioCapBox) {
+        this.elRadioCapBox.classList.remove('hidden', 'idle');
+      }
+      this.audio.playRadioVoice(clipKey, () => {
+        if (token !== this._radioCapToken) return;
+        this._radioPlaying = false;
+        this._radioCurrentClip = null;
+        if (typeof onEnded === 'function') onEnded();
+
+        if (this._radioQueue.length > 0) {
+          const next = this._radioQueue.shift();
+          this._radioNextTimer = setTimeout(() => {
+            if (token !== this._radioCapToken) return;
+            this._startRadioTransmissionNow(
+              next.clipKey,
+              next.captionText,
+              next.onEnded,
+              next.onStart,
+              next.speaker
+            );
+          }, 420);
+          return;
+        }
+
+        if (this.elRadioCapBox) this.elRadioCapBox.classList.add('idle');
+        this._radioCapHideTimer = setTimeout(() => {
+          if (token !== this._radioCapToken) return;
+          if (this.elRadioCapBox) this.elRadioCapBox.classList.add('hidden');
+        }, 2200);
+      });
+    }
+
+    _hideRadioCaption() {
+      this._radioCapToken++;
+      this._radioPlaying = false;
+      this._radioCurrentClip = null;
+      this._radioQueue = [];
+      if (this._radioCapHideTimer) {
+        clearTimeout(this._radioCapHideTimer);
+        this._radioCapHideTimer = null;
+      }
+      if (this._radioNextTimer) {
+        clearTimeout(this._radioNextTimer);
+        this._radioNextTimer = null;
+      }
+      if (this.audio && this.audio.stopRadioVoice) this.audio.stopRadioVoice();
+      if (this.elRadioCapBox) this.elRadioCapBox.classList.add('hidden');
+    }
+
+    _startIntroCutscene() {
+      this.introCutsceneActive = true;
+      this.introCutsceneTime = 0;
+      if (this.heli && this.heli.cockpit) this.heli.cockpit.forceRestore();
+      // Temporarily hide corner HUD during the cinematic intro drone footage
+      if (this.elScoreWrap) this.elScoreWrap.classList.add('hidden');
+      if (this.elMfdWrap) this.elMfdWrap.classList.add('hidden');
+      if (this.elFuelWrap) this.elFuelWrap.classList.add('hidden');
+      if (this.elCamHint) this.elCamHint.classList.add('hidden');
+
+      const welcomeCaption =
+        "Welcome to the company, pilot. Let's get you sorted out with some basic controls to get you started.";
+      this._playRadioTransmission('welcome', welcomeCaption, () => {
+        if (!this.introCutsceneActive) return;
+        setTimeout(() => {
+          if (!this.introCutsceneActive) return;
+          this._finishIntroCutscene();
+        }, 450);
+      });
+    }
+
+    _finishIntroCutscene() {
+      this.introCutsceneActive = false;
+      this.lastTime = performance.now();
+      if (this.elScoreWrap) this.elScoreWrap.classList.remove('hidden');
+      if (this.elMfdWrap) this.elMfdWrap.classList.remove('hidden');
+      if (this.elFuelWrap) this.elFuelWrap.classList.remove('hidden');
+      if (this.cameraEnabledOnce) {
+        this._relockCameraIfEnabled();
+      } else if (this.elCamHint && document.pointerLockElement !== this.canvas && !this.gpConnected) {
+        this.elCamHint.classList.remove('hidden');
+      }
+      this._syncKidModeUi();
+      // Immediately start live gameplay controls briefing over the radio!
+      this._setTutorialStep('takeoff');
+    }
+
+    _updateIntroCutscene(dt, timeSec) {
+      this.introCutsceneTime += dt;
+      const t = this.introCutsceneTime;
+      const dayProgress = this.dayElapsed / this.DAY_DURATION_SEC;
+
+      // Keep helicopter idling on the helipad & world alive during intro drone sweep
+      const groundY = this._getGroundSurfaceHeight(this.heli.position.x, this.heli.position.z);
+      this.world.update(dt, timeSec, this.heli.position, dayProgress);
+      this.heli.updateVisuals(dt * 0.45, timeSec, groundY, groundY, this.world.lowLightFactor);
+      this.audio.updateRotor(true, 0.14, false, false);
+
+      this.camera.fov = 56;
+      this.camera.near = 0.25;
+      this.camera.updateProjectionMatrix();
+      this.camera.up.set(0, 1, 0);
+
+      if (t < 2.8) {
+        // Shot 1 (0.0s - 2.8s): Smooth cinematic drone orbit showing player's helicopter on the landing pad
+        const p = t / 2.8;
+        const ang = 0.55 + p * 0.72;
+        const dist = 10.5 - p * 1.4;
+        const cx = FUEL_PAD_CENTER.x + Math.cos(ang) * dist;
+        const cz = FUEL_PAD_CENTER.z + Math.sin(ang) * dist;
+        const cy = FUEL_PAD_CENTER.y + 3.2 + p * 1.6;
+        this.camera.position.set(cx, cy, cz);
+        this.camera.lookAt(FUEL_PAD_CENTER.x, FUEL_PAD_CENTER.y + 1.3, FUEL_PAD_CENTER.z);
+      } else {
+        // Shot 2 (2.8s+): Sweeping aerial drone glide out over the Oregon Christmas tree orchard
+        const p = Math.min(1, (t - 2.8) / 3.6);
+        const ease = p * p * (3 - 2 * p);
+        const tgt = this.selectedTree ? this.selectedTree.position : new THREE.Vector3(70, 0, 0);
+        const cx = THREE.MathUtils.lerp(FUEL_PAD_CENTER.x + 14, Math.min(tgt.x - 18, 85), ease);
+        const cz = THREE.MathUtils.lerp(FUEL_PAD_CENTER.z - 16, tgt.z + 18, ease);
+        const cy = THREE.MathUtils.lerp(18, 28, ease);
+        const lx = THREE.MathUtils.lerp(FUEL_PAD_CENTER.x + 55, tgt.x + 25, ease);
+        const lz = THREE.MathUtils.lerp(0, tgt.z, ease);
+        this.camera.position.set(cx, cy, cz);
+        this.camera.lookAt(lx, 4.0, lz);
+      }
+    }
+
+    _assignBackOfFarmTutorialTree() {
+      if (!this.world || !this.world.trees || !this.world.pickerTeams || this.world.pickerTeams.length === 0) {
+        return;
+      }
+      const unharvested = this.world.trees.filter((t) => !t.harvested);
+      if (unharvested.length === 0) return;
+      // Sort deepest-first (largest X = far back of the farm) and pick from the back 15% of the orchard!
+      unharvested.sort((a, b) => b.position.x - a.position.x);
+      const backCount = Math.max(1, Math.floor(unharvested.length * 0.15));
+      const chosen = unharvested[Math.floor(Math.random() * backCount)];
+      const team = this.activeTeam || this.world.pickerTeams[0];
+      if (team && chosen) {
+        team.stageImmediatelyAt(chosen);
+        this.activeTeam = team;
+        this.selectedTree = chosen;
+        this.world.setTargetTree(chosen);
+      }
+    }
+
+    _clearTutorialZooms() {
+      if (this.elMfdWrap) this.elMfdWrap.classList.remove('tut-zoom-mfd');
+      if (this.elFuelWrap) this.elFuelWrap.classList.remove('tut-zoom-fuel');
+    }
+
+    _setTutorialStep(step) {
+      this.tutorialStep = step;
+      this.tutStepTimer = 0;
+      this.tutPostDoneTimer = 0;
+      this._clearTutorialZooms();
+
+      const steps = {
+        takeoff: {
+          clip: 'takeoff',
+          caption:
+            'Press the Shift key to increase your collective and gain altitude. Press your Control key to decrease your collective and lower your altitude.'
+        },
+        pitch_roll: {
+          clip: 'pitch_roll',
+          caption:
+            'Press your W, A, S, and D keys to pitch the aircraft forward, backward, and roll it left and right.'
+        },
+        yaw: {
+          clip: 'yaw',
+          caption:
+            'Press your Q and E keys to engage your tail rotor and yaw the aircraft left or right.'
+        },
+        gps_zoom: {
+          clip: 'gps_zoom',
+          caption:
+            'Reference your TAC Map in the MFD on the lower left-hand corner of the screen. This gives you your flight path to your next objective.'
+        },
+        lower_rope: {
+          clip: 'lower_rope',
+          caption:
+            'While in flight, press the Spacebar to lower and retract your long-line.'
+        },
+        pickup_tree: {
+          clip: 'pickup_tree',
+          caption:
+            'Once you approach your target tree, arrest your forward momentum and let the line swing over to the tree. Your ground crew member will attach the tree to the line.'
+        },
+        swing_drop: {
+          clip: 'swing_drop',
+          caption:
+            "Follow your TAC Map back to the loading trailer. Arrest your momentum before you approach, swing the line over, and press Spacebar to release the tree, targeting the inside of the trailer. You will be paid for each tree, and the closer you get to the trailer, the more bonus pay you'll receive. Get the tree inside the trailer and you'll receive a large bonus."
+        },
+        fuel_demo: {
+          clip: 'fuel_demo',
+          caption:
+            'Keep an eye on your fuel gauge. Periodically, when you get low on fuel, an alarm will sound. Proceed to the refueling truck, land on the helipad, and get refueled.'
+        }
+      };
+
+      const info = steps[step];
+      if (!info) return;
+
+      // Non-blocking radio transmission with synchronized HUD zoom & fuel alarm callbacks
+      this.tutorialFrozen = false;
+      if (this.elTutPopup) this.elTutPopup.classList.add('hidden');
+      if (this.elTutBanner) this.elTutBanner.classList.add('hidden');
+
+      let onStart = null;
+      let onEnded = null;
+      if (step === 'gps_zoom') {
+        onStart = () => {
+          if (this.elMfdWrap) this.elMfdWrap.classList.add('tut-zoom-mfd');
+        };
+        onEnded = () => {
+          if (this.elMfdWrap) this.elMfdWrap.classList.remove('tut-zoom-mfd');
+        };
+      } else if (step === 'fuel_demo') {
+        onStart = () => {
+          if (this.elFuelWrap) this.elFuelWrap.classList.add('tut-zoom-fuel');
+          if (this.heli.fuel > 17) {
+            this.heli.fuel = 16;
+            this.fuelAlarmAck = false;
+            this.fuelAlarmTimer = 0;
+          }
+        };
+        onEnded = () => {
+          if (this.elFuelWrap) this.elFuelWrap.classList.remove('tut-zoom-fuel');
+        };
+      }
+
+      this._playRadioTransmission(info.clip, info.caption, onEnded, onStart);
+    }
+
+    _onTutorialPopupNext() {
+      if (!this.tutorialActive || !this.tutorialFrozen) return;
+      this.tutorialFrozen = false;
+      this.tutStepTimer = 0;
+      this.tutPostDoneTimer = 0;
+      if (this.elTutPopup) this.elTutPopup.classList.add('hidden');
+      this.lastTime = performance.now();
+
+      if (this.elTutBanner) this.elTutBanner.classList.remove('hidden');
+      if (this.cameraEnabledOnce) {
+        if (this.elCamHint) this.elCamHint.classList.add('hidden');
+        this._relockCameraIfEnabled();
+      } else if (this.elCamHint && document.pointerLockElement !== this.canvas && !this.gpConnected) {
+        this.elCamHint.classList.remove('hidden');
+      }
+      this._syncKidModeUi();
+    }
+
+    _updateTutorial(dt, groundY) {
+      if (!this.tutorialActive || this.tutorialModalOpen || this.tutorialFrozen) return;
+      this.tutStepTimer += dt;
+
+      const agl = this.heli.position.y - groundY;
+      const step = this.tutorialStep;
+      const radioBusy = this._radioPlaying || this._radioQueue.length > 0;
+
+      if (step === 'takeoff') {
+        if (!this.heli.onGround && agl > 3.5) {
+          this.tutPostDoneTimer += dt;
+          if (!radioBusy && this.tutPostDoneTimer >= 2.0) {
+            this._setTutorialStep('pitch_roll');
+          }
+        }
+      } else if (step === 'pitch_roll') {
+        if (this.keys.KeyW || this.keys.KeyS || this.keys.ArrowUp || this.keys.ArrowDown || Math.abs(this.gpInput.pitch) > 0.2 || Math.abs(this.gpInput.kidFwd) > 0.2) {
+          this.tutPitchAccum += dt;
+        }
+        if (this.keys.KeyA || this.keys.KeyD || this.keys.ArrowLeft || this.keys.ArrowRight || Math.abs(this.gpInput.roll) > 0.2 || Math.abs(this.gpInput.kidTurn) > 0.2) {
+          this.tutRollAccum += dt;
+        }
+        const practicedEnough =
+          (this.tutPitchAccum >= 0.7 && this.tutRollAccum >= 0.7) ||
+          this.tutPitchAccum + this.tutRollAccum >= 1.6;
+        if (!radioBusy && practicedEnough && this.tutStepTimer >= 3.5) {
+          this._setTutorialStep('yaw');
+        }
+      } else if (step === 'yaw') {
+        if (this.keys.KeyQ || this.keys.KeyE || Math.abs(this.gpInput.yaw) > 0.2 || (this.kidMode && (this.keys.ArrowLeft || this.keys.ArrowRight || Math.abs(this.gpInput.kidTurn) > 0.2))) {
+          this.tutYawAccum += dt;
+        }
+        if (!radioBusy && this.tutYawAccum >= 0.7 && this.tutStepTimer >= 3.0) {
+          this._setTutorialStep('gps_zoom');
+        }
+      } else if (step === 'gps_zoom') {
+        if (!radioBusy && this.tutStepTimer >= 1.0) {
+          this._setTutorialStep(this.heli.ropeLowered ? 'pickup_tree' : 'lower_rope');
+        }
+      } else if (step === 'lower_rope') {
+        const distTree = this.selectedTree
+          ? Math.hypot(
+              this.heli.position.x - this.selectedTree.position.x,
+              this.heli.position.z - this.selectedTree.position.z
+            )
+          : 999;
+        if (this.heli.ropeLowered || distTree < 48) {
+          this.tutPostDoneTimer += dt;
+          if (!radioBusy && this.tutPostDoneTimer >= 1.6) {
+            this._setTutorialStep('pickup_tree');
+          }
+        }
+      } else if (step === 'pickup_tree') {
+        if (this.heli.carriedTrees.length > 0) {
+          this.tutPostDoneTimer += dt;
+          if (!radioBusy && this.tutPostDoneTimer >= 1.6) {
+            this._setTutorialStep('swing_drop');
+          }
+        }
+      } else if (step === 'swing_drop') {
+        if (this.tutTreeDropped) {
+          this.tutDropDelay += dt;
+          if (!radioBusy && this.tutDropDelay >= 2.2) {
+            this._setTutorialStep('fuel_demo');
+          }
+        }
+      } else if (step === 'fuel_demo') {
+        if (!radioBusy && (this.tutRefuelDone || (this.isRefueling && this.heli.fuel >= 99.5))) {
+          this._openTutorialCompleteModal();
+        }
+      }
+    }
+
+    _openTutorialCompleteModal() {
+      this._clearTutorialZooms();
+      this.tutorialActive = false;
+      this.tutorialPending = false;
+      if (this.career) {
+        this.career.tutorialCompleted = true;
+        this._saveCareer();
+      }
+      this.tutorialModalOpen = true;
+      this.paused = false;
+      this.wasPointerLocked = false;
+      this.keys = {};
+      if (this.audio.setMenuSilent) this.audio.setMenuSilent(true);
+      if (this.audio.startTitleMusic) this.audio.startTitleMusic();
+      this.audio.updateRotor(false, 0, false, false);
+      if (this.elPauseMenu) this.elPauseMenu.classList.add('hidden');
+      if (this.elTutBanner) this.elTutBanner.classList.add('hidden');
+      if (this.elTutModal) this.elTutModal.classList.remove('hidden');
+      if (document.pointerLockElement === this.canvas && document.exitPointerLock) {
+        document.exitPointerLock();
+      }
+      this._playRadioTransmission(
+        'complete',
+        'Well, that concludes basic pilot orientation. Welcome to the company. Are you ready to start your first shift?'
+      );
+    }
+
+    _skipTutorial() {
+      this._clearTutorialZooms();
+      this.tutorialPending = false;
+      this.tutorialActive = false;
+      this.tutorialModalOpen = false;
+      this.tutorialFrozen = false;
+      this.introCutsceneActive = false;
+      this._hideRadioCaption();
+      if (this.career) {
+        this.career.tutorialCompleted = true;
+        this._saveCareer();
+      }
+      if (this.elScoreWrap) this.elScoreWrap.classList.remove('hidden');
+      if (this.elMfdWrap) this.elMfdWrap.classList.remove('hidden');
+      if (this.elFuelWrap) this.elFuelWrap.classList.remove('hidden');
+      if (this.elTutBanner) this.elTutBanner.classList.add('hidden');
+      if (this.elTutPopup) this.elTutPopup.classList.add('hidden');
+      if (this.elTutModal) this.elTutModal.classList.add('hidden');
+      this.lastTime = performance.now();
+      this._syncKidModeUi();
+      this._relockCameraIfEnabled();
+      if (this.heli && this.heli.fuel < 25) {
+        this.heli.fuel = 100;
+        this.fuelAlarmAck = false;
+      }
+      this._showDropToast('TUTORIAL SKIPPED — SHIFT ACTIVE!', 'bullseye');
+      this._playRadioTransmission(
+        'shift_start',
+        'Pilot, this is your flight controller. You are cleared for takeoff.',
+        null,
+        null,
+        'FLIGHT CONTROLLER'
+      );
+    }
+
+    _finishTutorialAndStartShift() {
+      this._hideRadioCaption();
+      this.tutorialPending = false;
+      this.tutorialActive = false;
+      this.tutorialModalOpen = false;
+      if (this.elTutModal) this.elTutModal.classList.add('hidden');
+      if (this.elTutBanner) this.elTutBanner.classList.add('hidden');
+      this._startNewDay();
+      this._relockCameraIfEnabled();
+      this._showDropToast('SHIFT STARTED (05:45 AM) — GOOD LUCK!', 'bullseye');
+    }
+
+    _restartTutorialWithNewTree() {
+      this._hideRadioCaption();
+      this.tutorialModalOpen = false;
+      if (this.elTutModal) this.elTutModal.classList.add('hidden');
+      this.dayElapsed = 0;
+      this.lastClockStr = '';
+      this._updateDayClockHud();
+      this._resetFlight();
+      this._startTutorial();
+      this._showDropToast('PRACTICE RUN — NEW TARGET TREE SELECTED');
+    }
+
+    // =========================================================================
+    // Instant Replay System (12s Rolling Buffer · 3 Cameras · 0.5x Slow-Motion)
+    // =========================================================================
+    _recordReplayFrame(dt) {
+      this.replayRecordClock += dt;
+      this.replayRecordAccum += dt;
+      if (this.replayRecordAccum < this.REPLAY_SAMPLE_DT) return;
+      this.replayRecordAccum = 0;
+
+      const k = this.keys;
+      const keyBits =
+        (k.KeyQ ? 1 : 0) |
+        (k.KeyW || k.ArrowUp ? 2 : 0) |
+        (k.KeyE ? 4 : 0) |
+        (k.KeyA || k.ArrowLeft ? 8 : 0) |
+        (k.KeyS || k.ArrowDown ? 16 : 0) |
+        (k.KeyD || k.ArrowRight ? 32 : 0) |
+        (k.ShiftLeft || k.ShiftRight ? 64 : 0) |
+        (k.ControlLeft || k.ControlRight || k.KeyZ || k.KeyX ? 128 : 0) |
+        (k.Space ? 256 : 0);
+
+      const utvs = this.world.pickerTeams.map((tm) => {
+        const w = tm.worker;
+        return {
+          x: tm.utvPos.x,
+          y: tm.utvPos.y,
+          z: tm.utvPos.z,
+          yaw: tm.utvYaw,
+          wx: w ? w.root.position.x : 0,
+          wy: w ? w.root.position.y : 0,
+          wz: w ? w.root.position.z : 0,
+          wRotY: w ? w.root.rotation.y : 0,
+          wVis: w ? w.root.visible : false,
+          wLaX: w && w.leftArm ? w.leftArm.rotation.x : 0,
+          wRaX: w && w.rightArm ? w.rightArm.rotation.x : 0,
+          wLlX: w && w.leftLeg ? w.leftLeg.rotation.x : 0,
+          wRlX: w && w.rightLeg ? w.rightLeg.rotation.x : 0
+        };
+      });
+
+      const truckCrewSnap = this.world.truckCrew
+        ? this.world.truckCrew.members.map((m) => ({
+            x: m.root.position.x,
+            y: m.root.position.y,
+            z: m.root.position.z,
+            rotY: m.root.rotation.y,
+            laX: m.leftArm ? m.leftArm.rotation.x : 0,
+            raX: m.rightArm ? m.rightArm.rotation.x : 0,
+            llX: m.leftLeg ? m.leftLeg.rotation.x : 0,
+            rlX: m.rightLeg ? m.rightLeg.rotation.x : 0
+          }))
+        : [];
+
+      const fg = this.world.fuelCrew ? this.world.fuelCrew.guy : null;
+      const fuelGuy = fg
+        ? { x: fg.position.x, y: fg.position.y, z: fg.position.z, rotY: fg.rotation.y }
+        : null;
+
+      const carryingKey =
+        this.heli.carriedTrees.length > 0 && this.heli.carriedTrees[0].type
+          ? this.heli.carriedTrees[0].type.key
+          : null;
+
+      // Capture ALL loose trees in the world: airborne falling trees + grounded/crew-hauled trees!
+      const falling = [];
+      const pushTreeSnap = (mesh, type, landed) => {
+        if (!mesh) return;
+        falling.push({
+          typeKey: type ? type.key : 'spruce',
+          landed: Boolean(landed),
+          x: mesh.position.x,
+          y: mesh.position.y,
+          z: mesh.position.z,
+          qx: mesh.quaternion.x,
+          qy: mesh.quaternion.y,
+          qz: mesh.quaternion.z,
+          qw: mesh.quaternion.w
+        });
+      };
+      for (let i = 0; i < this.fallingTrees.length; i++) {
+        const ft = this.fallingTrees[i];
+        pushTreeSnap(ft.mesh, ft.type, ft.landed);
+      }
+      if (this.world.truckCrew) {
+        if (this.world.truckCrew.activeJob && this.world.truckCrew.activeJob.treeEntry) {
+          const te = this.world.truckCrew.activeJob.treeEntry;
+          pushTreeSnap(te.mesh, te.type, true);
+        }
+        for (let i = 0; i < this.world.truckCrew.queue.length; i++) {
+          const q = this.world.truckCrew.queue[i];
+          pushTreeSnap(q.mesh, q.type, true);
+        }
+      }
+
+      // Record exact 3rd-person gameplay camera position (using player's live mouse-look yaw, pitch & radius!)
+      const rOut = this.heli.ropeLowered || this.heli.carriedTrees.length > 0;
+      const gRad = this.camRadius || (rOut ? 21.5 : 11.5);
+      const gPitch = THREE.MathUtils.clamp(
+        (this.cameraMode === 2 ? 0.42 : 0.28) + this.camPitchOffset,
+        -0.45,
+        1.35
+      );
+      const gHoriz = Math.cos(gPitch) * gRad;
+      const gVert = Math.sin(gPitch) * gRad;
+      const gCamX = this.heli.position.x - Math.sin(this.camWorldYaw) * gHoriz;
+      const gCamZ = this.heli.position.z - Math.cos(this.camWorldYaw) * gHoriz;
+      const gCamY = Math.max(getTerrainHeight(gCamX, gCamZ) + 1.8, this.heli.position.y + gVert);
+
+      this.replayFrames.push({
+        t: this.replayRecordClock,
+        px: this.heli.position.x,
+        py: this.heli.position.y,
+        pz: this.heli.position.z,
+        qx: this.heli.quaternion.x,
+        qy: this.heli.quaternion.y,
+        qz: this.heli.quaternion.z,
+        qw: this.heli.quaternion.w,
+        hx: this.heli.hookPos.x,
+        hy: this.heli.hookPos.y,
+        hz: this.heli.hookPos.z,
+        gCamX,
+        gCamY,
+        gCamZ,
+        ropeLowered: this.heli.ropeLowered,
+        ropeLength: this.heli.ropeLength,
+        collective: this.heli.collective,
+        rotorRpm: this.heli.rotorRpm,
+        carryingKey,
+        falling,
+        harvestCount: this.world.harvestHistory ? this.world.harvestHistory.length : 0,
+        deliveredCount: this.world.deliveredCount || 0,
+        dayProgress: this.dayElapsed / this.DAY_DURATION_SEC,
+        utvs,
+        truckCrew: truckCrewSnap,
+        fuelGuy,
+        keyBits
+      });
+
+      // Prune frames older than 12 seconds
+      const cutoff = this.replayRecordClock - this.REPLAY_MAX_SEC;
+      while (this.replayFrames.length > 2 && this.replayFrames[1].t < cutoff) {
+        this.replayFrames.shift();
+      }
+    }
+
+    _enterReplay() {
+      if (this.replayFrames.length < 4 || this.replayActive) return;
+
+      // Save exact live state so exiting replay resumes cleanly with zero disruption
+      const fg = this.world.fuelCrew ? this.world.fuelCrew.guy : null;
+      this._liveBackup = {
+        pos: this.heli.position.clone(),
+        quat: this.heli.quaternion.clone(),
+        hookPos: this.heli.hookPos.clone(),
+        ropeLowered: this.heli.ropeLowered,
+        ropeLength: this.heli.ropeLength,
+        collective: this.heli.collective,
+        rotorRpm: this.heli.rotorRpm,
+        camPos: this.camera.position.clone(),
+        camQuat: this.camera.quaternion.clone(),
+        camUp: this.camera.up.clone(),
+        camFov: this.camera.fov,
+        dayProgress: this.dayElapsed / this.DAY_DURATION_SEC,
+        utvs: this.world.pickerTeams.map((tm) => ({
+          pos: tm.utvGroup.position.clone(),
+          rotY: tm.utvGroup.rotation.y,
+          wPos: tm.worker ? tm.worker.root.position.clone() : null,
+          wRotY: tm.worker ? tm.worker.root.rotation.y : 0,
+          wVis: tm.worker ? tm.worker.root.visible : false,
+          wLaX: tm.worker && tm.worker.leftArm ? tm.worker.leftArm.rotation.x : 0,
+          wRaX: tm.worker && tm.worker.rightArm ? tm.worker.rightArm.rotation.x : 0,
+          wLlX: tm.worker && tm.worker.leftLeg ? tm.worker.leftLeg.rotation.x : 0,
+          wRlX: tm.worker && tm.worker.rightLeg ? tm.worker.rightLeg.rotation.x : 0
+        })),
+        truckCrew: this.world.truckCrew
+          ? this.world.truckCrew.members.map((m) => ({
+              pos: m.root.position.clone(),
+              rotY: m.root.rotation.y,
+              laX: m.leftArm ? m.leftArm.rotation.x : 0,
+              raX: m.rightArm ? m.rightArm.rotation.x : 0,
+              llX: m.leftLeg ? m.leftLeg.rotation.x : 0,
+              rlX: m.rightLeg ? m.rightLeg.rotation.x : 0
+            }))
+          : [],
+        liveCrewTrees: [],
+        liveHarvestCount: this.world.harvestHistory ? this.world.harvestHistory.length : 0,
+        liveDeliveredCount: this.world.deliveredCount || 0,
+        fuelGuy: fg ? { pos: fg.position.clone(), rotY: fg.rotation.y } : null,
+        liveCarriedVis: this.heli.carriedTrees.map((c) => c.mesh.visible),
+        liveFallingVis: this.fallingTrees.map((ft) => (ft.mesh ? ft.mesh.visible : false)),
+        wasTutVisible: this.elTutBanner ? !this.elTutBanner.classList.contains('hidden') : false
+      };
+
+      // Temporarily hide ALL live loose/carried/ground/crew trees so replay owns 100% of tree visuals!
+      for (const c of this.heli.carriedTrees) c.mesh.visible = false;
+      for (const ft of this.fallingTrees) {
+        if (ft.mesh) ft.mesh.visible = false;
+      }
+      if (this.world.truckCrew) {
+        if (this.world.truckCrew.activeJob && this.world.truckCrew.activeJob.treeEntry && this.world.truckCrew.activeJob.treeEntry.mesh) {
+          const m = this.world.truckCrew.activeJob.treeEntry.mesh;
+          this._liveBackup.liveCrewTrees.push({ mesh: m, vis: m.visible });
+          m.visible = false;
+        }
+        for (const q of this.world.truckCrew.queue) {
+          if (q.mesh) {
+            this._liveBackup.liveCrewTrees.push({ mesh: q.mesh, vis: q.mesh.visible });
+            q.mesh.visible = false;
+          }
+        }
+      }
+
+      // Build lightweight reusable replay tree meshes (slung on rope + falling/grounded/hauled!)
+      if (!this.replaySlungMeshes && createDetailedSpruceMesh && TREE_TYPES) {
+        const makeSlung = (typeDef) => {
+          const m = createDetailedSpruceMesh(typeDef);
+          m.scale.setScalar(0.56);
+          m.position.set(0, -4.2, 0);
+          m.rotation.set(0.05, 0, -0.05);
+          m.visible = false;
+          this.heli.bundleGroup.add(m);
+          return m;
+        };
+        this.replaySlungMeshes = {
+          spruce: makeSlung(TREE_TYPES.spruce),
+          blueSpruce: makeSlung(TREE_TYPES.blueSpruce)
+        };
+      }
+      if (this.replayFallingPool.length === 0 && createDetailedSpruceMesh && TREE_TYPES) {
+        for (let i = 0; i < 6; i++) {
+          const m = createDetailedSpruceMesh(TREE_TYPES.spruce);
+          m.scale.setScalar(0.56);
+          m.visible = false;
+          this.scene.add(m);
+          this.replayFallingPool.push(m);
+        }
+      }
+
+      this.replayActive = true;
+      if (this.heli && this.heli.cockpit) this.heli.cockpit.forceRestore();
+      this.paused = false;
+      this.wasPointerLocked = false;
+      this.replayTime = 0;
+      this.replaySlowMo = false;
+      this.replayPaused = false;
+      this.replayCamIdx = 0;
+      this.replaySimTime = 0;
+      this.droneInitialized = false;
+      this.replayDuration = Math.max(
+        0.5,
+        this.replayFrames[this.replayFrames.length - 1].t - this.replayFrames[0].t
+      );
+
+      // Hide pause menu & cockpit HUD instruments for clean cinematic replay view
+      if (this.elPauseMenu) this.elPauseMenu.classList.add('hidden');
+      if (this.elScoreWrap) this.elScoreWrap.classList.add('hidden');
+      if (this.elMfdWrap) this.elMfdWrap.classList.add('hidden');
+      if (this.elFuelWrap) this.elFuelWrap.classList.add('hidden');
+      if (this.elTutBanner) this.elTutBanner.classList.add('hidden');
+      if (this.elReplayHud) this.elReplayHud.classList.remove('hidden');
+      this._setReplayHudHidden(false);
+      this._setReplayKeysVisible(this.keyOverlayEnabled);
+      this.elControlsMini = document.getElementById('controls-mini-box');
+      this.elGpModal = document.getElementById('gamepad-modal');
+      this.elGpBindList = document.getElementById('gp-bind-list');
+      this.elGpStatusDot = document.getElementById('gp-status-dot');
+      this.elGpModalDot = document.getElementById('gp-modal-dot');
+      this.elGpModalName = document.getElementById('gp-modal-name');
+      this.elGpListenNote = document.getElementById('gp-listen-note');
+      this.elGpTabReg = document.getElementById('gp-tab-regular');
+      this.elGpTabKid = document.getElementById('gp-tab-kid');
+
+      const btnGpBindings = document.getElementById('btn-gp-bindings');
+      if (btnGpBindings) {
+        btnGpBindings.addEventListener('click', (e) => {
+          e.stopPropagation();
+          this._openGamepadModal();
+        });
+      }
+      const btnGpClose = document.getElementById('btn-gp-close');
+      if (btnGpClose) {
+        btnGpClose.addEventListener('click', (e) => {
+          e.stopPropagation();
+          this._closeGamepadModal();
+        });
+      }
+      const btnGpReset = document.getElementById('btn-gp-reset');
+      if (btnGpReset) {
+        btnGpReset.addEventListener('click', (e) => {
+          e.stopPropagation();
+          this.gpBinds = cloneDefaultGamepadBinds();
+          this.gpListening = null;
+          localStorage.setItem(GAMEPAD_BINDS_STORAGE, JSON.stringify(this.gpBinds));
+          this._renderGamepadBindList();
+          this._syncControlsLegendUi();
+          this._syncControlsLegendUi();
+          this._syncKidModeUi();
+        });
+      }
+      if (this.elGpTabReg) {
+        this.elGpTabReg.addEventListener('click', () => {
+          this.gpModalTab = 'regular';
+          this.gpListening = null;
+          this._renderGamepadBindList();
+        });
+      }
+      if (this.elGpTabKid) {
+        this.elGpTabKid.addEventListener('click', () => {
+          this.gpModalTab = 'kid';
+          this.gpListening = null;
+          this._renderGamepadBindList();
+        });
+      }
+      window.addEventListener('gamepadconnected', () => this._syncControlsLegendUi());
+      window.addEventListener('gamepaddisconnected', () => this._syncControlsLegendUi());
+      this._syncControlsLegendUi();
+      this._syncKidModeUi();
+
+      this.audio.updateRotor(false, 0, false, false);
+      if (document.pointerLockElement === this.canvas && document.exitPointerLock) {
+        document.exitPointerLock();
+      }
+
+      const f0 = this.replayFrames[0];
+      this.npcCamLook.set(f0.px, f0.py, f0.pz);
+      this.npcCamFov = 56;
+      this.npcDropLinger = 0;
+      this._randomizeReplayTripod(new THREE.Vector3(f0.px, f0.py, f0.pz));
+      this._syncReplayHudLabels();
+      this.lastTime = performance.now();
+    }
+
+    _exitReplay() {
+      if (!this.replayActive) return;
+      this.replayActive = false;
+      this.replaySlowMo = false;
+      this.replayPaused = false;
+      this.replayScrubbing = false;
+      this.mouseDragging = false;
+
+      // Restore exact saved live world & camera state
+      const b = this._liveBackup;
+      if (b) {
+        this.heli.position.copy(b.pos);
+        this.heli.quaternion.copy(b.quat);
+        this.heli.hookPos.copy(b.hookPos);
+        this.heli.ropeLowered = b.ropeLowered;
+        this.heli.ropeLength = b.ropeLength;
+        this.heli.collective = b.collective;
+        this.heli.rotorRpm = b.rotorRpm;
+
+        this.world.pickerTeams.forEach((tm, idx) => {
+          const bu = b.utvs[idx];
+          if (bu) {
+            tm.utvGroup.position.copy(bu.pos);
+            tm.utvGroup.rotation.y = bu.rotY;
+            if (tm.worker && bu.wPos) {
+              tm.worker.root.position.copy(bu.wPos);
+              tm.worker.root.rotation.y = bu.wRotY;
+              tm.worker.root.visible = bu.wVis;
+              if (tm.worker.leftArm) tm.worker.leftArm.rotation.x = bu.wLaX;
+              if (tm.worker.rightArm) tm.worker.rightArm.rotation.x = bu.wRaX;
+              if (tm.worker.leftLeg) tm.worker.leftLeg.rotation.x = bu.wLlX;
+              if (tm.worker.rightLeg) tm.worker.rightLeg.rotation.x = bu.wRlX;
+            }
+          }
+        });
+        if (this.world.truckCrew && b.truckCrew) {
+          this.world.truckCrew.members.forEach((m, idx) => {
+            const bm = b.truckCrew[idx];
+            if (!bm) return;
+            m.root.position.copy(bm.pos);
+            m.root.rotation.y = bm.rotY;
+            if (m.leftArm) m.leftArm.rotation.x = bm.laX;
+            if (m.rightArm) m.rightArm.rotation.x = bm.raX;
+            if (m.leftLeg) m.leftLeg.rotation.x = bm.llX;
+            if (m.rightLeg) m.rightLeg.rotation.x = bm.rlX;
+          });
+        }
+        if (b.fuelGuy && this.world.fuelCrew && this.world.fuelCrew.guy) {
+          this.world.fuelCrew.guy.position.copy(b.fuelGuy.pos);
+          this.world.fuelCrew.guy.rotation.y = b.fuelGuy.rotY;
+        }
+
+        // Restore standing orchard trees/stumps & delivered stack inside the 18-wheeler
+        if (this.world.setReplayHarvestCount) {
+          this.world.setReplayHarvestCount(b.liveHarvestCount);
+        }
+        if (this.world.deliveredStackGroup) {
+          this.world.deliveredStackGroup.children.forEach((ch, idx) => {
+            ch.visible = idx < b.liveDeliveredCount;
+          });
+        }
+
+        // Hide replay tree visuals & restore exact live carried/falling/crew ground tree visibility
+        if (this.replaySlungMeshes) {
+          this.replaySlungMeshes.spruce.visible = false;
+          this.replaySlungMeshes.blueSpruce.visible = false;
+        }
+        for (const rm of this.replayFallingPool) rm.visible = false;
+        this.heli.carriedTrees.forEach((c, idx) => {
+          if (b.liveCarriedVis && b.liveCarriedVis[idx] !== undefined) c.mesh.visible = b.liveCarriedVis[idx];
+        });
+        this.fallingTrees.forEach((ft, idx) => {
+          if (ft.mesh && b.liveFallingVis && b.liveFallingVis[idx] !== undefined) {
+            ft.mesh.visible = b.liveFallingVis[idx];
+          }
+        });
+        if (b.liveCrewTrees) {
+          for (const ct of b.liveCrewTrees) {
+            if (ct.mesh) ct.mesh.visible = ct.vis;
+          }
+        }
+
+        const groundY = this._getGroundSurfaceHeight(this.heli.position.x, this.heli.position.z);
+        const hookY = this._getGroundSurfaceHeight(this.heli.hookPos.x, this.heli.hookPos.z);
+        this.world.update(0, performance.now() / 1000, this.heli.position, b.dayProgress);
+        this.heli.updateVisuals(0, performance.now() / 1000, groundY, hookY, this.world.lowLightFactor);
+
+        this.camera.fov = b.camFov;
+        this.camera.up.copy(b.camUp);
+        this.camera.position.copy(b.camPos);
+        this.camera.quaternion.copy(b.camQuat);
+        this.camera.updateProjectionMatrix();
+
+        if (b.wasTutVisible && this.elTutBanner) this.elTutBanner.classList.remove('hidden');
+      }
+      this._liveBackup = null;
+
+      // Restore cockpit HUD & return cleanly to Pause Menu
+      this.replayHudHidden = false;
+      if (this.btnReplayShowHud) this.btnReplayShowHud.classList.add('hidden');
+      if (this.elReplayHud) this.elReplayHud.classList.add('hidden');
+      if (this.elScoreWrap) this.elScoreWrap.classList.remove('hidden');
+      if (this.elMfdWrap) this.elMfdWrap.classList.remove('hidden');
+      if (this.elFuelWrap) this.elFuelWrap.classList.remove('hidden');
+      if (this.elKeyOverlay) {
+        this.elKeyOverlay.classList.toggle('hidden', !this.keyOverlayEnabled);
+      }
+      this._syncKeyOverlay();
+      this.setPaused(true);
+    }
+
+    _randomizeReplayTripod(centerPos) {
+      const c = centerPos || this.heli.position;
+      // Pick a random tripod spot within a 12m radius (4.5m .. 12.0m) of the helicopter!
+      const ang = Math.random() * Math.PI * 2;
+      const horizR = 4.5 + Math.random() * 7.2;
+      const tx = c.x + Math.cos(ang) * horizR;
+      const tz = c.z + Math.sin(ang) * horizR;
+      const groundH = this._getGroundSurfaceHeight(tx, tz);
+      // Keep tripod grounded when heli is low, or within 12m 3D sphere if heli is hovering high
+      let ty = groundH + 1.65;
+      if (c.y - ty > 9.0) {
+        ty = c.y - (2.5 + Math.random() * 5.0);
+      }
+      // Enforce strict <= 12.0m 3D radius from helicopter
+      const dx = tx - c.x;
+      const dy = ty - c.y;
+      const dz = tz - c.z;
+      const dist = Math.hypot(dx, dy, dz);
+      if (dist > 11.8) {
+        const s = 11.5 / dist;
+        this.replayTripodPos.set(c.x + dx * s, Math.max(groundH + 1.4, c.y + dy * s), c.z + dz * s);
+      } else {
+        this.replayTripodPos.set(tx, ty, tz);
+      }
+    }
+
+    _setReplayHudHidden(hidden) {
+      this.replayHudHidden = Boolean(hidden);
+      if (this.elReplayHud) {
+        this.elReplayHud.classList.toggle('hidden', !this.replayActive || this.replayHudHidden);
+      }
+      if (this.btnReplayShowHud) {
+        this.btnReplayShowHud.classList.toggle('hidden', !this.replayActive || !this.replayHudHidden);
+      }
+    }
+
+    _setReplayKeysVisible(visible) {
+      this.replayKeysVisible = Boolean(visible);
+      if (this.elKeyOverlay && this.replayActive) {
+        this.elKeyOverlay.classList.toggle('hidden', !this.replayKeysVisible);
+      }
+      if (this.btnReplayToggleKeys) {
+        this.btnReplayToggleKeys.textContent = this.replayKeysVisible
+          ? 'Hide Keys [K]'
+          : 'Show Keys [K]';
+      }
+    }
+
+    _initDroneCam(targetPos) {
+      if (this.droneInitialized) return;
+      this.droneInitialized = true;
+      const p = targetPos || this.heli.position;
+      const dx = p.x - 10;
+      const dz = p.z + 12;
+      const dy = Math.max(getTerrainHeight(dx, dz) + 2.5, p.y + 4.5);
+      this.dronePos.set(dx, dy, dz);
+      this._aimDroneAt(p);
+    }
+
+    _aimDroneAt(targetPos) {
+      const dx = targetPos.x - this.dronePos.x;
+      const dy = targetPos.y - this.dronePos.y;
+      const dz = targetPos.z - this.dronePos.z;
+      const horiz = Math.hypot(dx, dz) || 0.001;
+      this.droneYaw = Math.atan2(dx, dz);
+      this.dronePitch = THREE.MathUtils.clamp(Math.atan2(dy, horiz), -1.45, 1.45);
+    }
+
+    _syncReplayHudLabels() {
+      const names = [
+        'FUEL TRUCK NPC POV',
+        'TAIL BOOM ACTION CAM',
+        'RANDOM TRIPOD CAM (12m)',
+        'GAMEPLAY CAM',
+        'FREE DRONE CAM'
+      ];
+      if (this.elReplayCamName) this.elReplayCamName.textContent = names[this.replayCamIdx] || names[0];
+      if (this.elReplaySlowPill) this.elReplaySlowPill.classList.toggle('hidden', !this.replaySlowMo);
+      if (this.elReplayPausedPill) this.elReplayPausedPill.classList.toggle('hidden', !this.replayPaused);
+      if (this.btnReplayPlayPause) {
+        this.btnReplayPlayPause.innerHTML = this.replayPaused ? '&#9654; Play' : '&#9208; Pause';
+        this.btnReplayPlayPause.classList.toggle('paused', this.replayPaused);
+      }
+      if (this.elReplayTripodHint) {
+        this.elReplayTripodHint.classList.toggle('hidden', this.replayCamIdx !== 2);
+      }
+      if (this.elReplayDroneHint) {
+        this.elReplayDroneHint.classList.toggle('hidden', this.replayCamIdx !== 4);
+      }
+      if (this.elReplayTimeDur) {
+        this.elReplayTimeDur.textContent = `${this.replayDuration.toFixed(1)}s`;
+      }
+    }
+
+    _applyReplayKeysToOverlay(keyBits) {
+      if (!this.replayKeysVisible || !this.keyOverlayEls) return;
+      const setP = (id, bit) => {
+        const el = this.keyOverlayEls[id];
+        if (el) el.classList.toggle('pressed', (keyBits & bit) !== 0);
+      };
+      setP('q', 1);
+      setP('w', 2);
+      setP('e', 4);
+      setP('a', 8);
+      setP('s', 16);
+      setP('d', 32);
+      setP('shift', 64);
+      setP('ctrl', 128);
+      setP('space', 256);
+    }
+
+    _updateReplay(dt) {
+      const frames = this.replayFrames;
+      if (frames.length < 2) return;
+
+      const rate = this.replayPaused ? 0 : this.replaySlowMo ? 0.5 : 1.0;
+      const effDt = dt * rate;
+      this.replaySimTime += effDt;
+      if (!this.replayPaused) {
+        this.replayTime += effDt;
+        if (this.replayTime >= this.replayDuration) {
+          this.replayTime = this.replayTime % this.replayDuration;
+          this.npcDropLinger = 0;
+          this.npcCamLook.set(frames[0].px, frames[0].py, frames[0].pz);
+        }
+      }
+
+      const tStart = frames[0].t;
+      const targetT = tStart + this.replayTime;
+
+      // Locate surrounding recorded snapshots for silky-smooth interpolation
+      let idx = 0;
+      for (let i = 0; i < frames.length - 1; i++) {
+        if (frames[i + 1].t >= targetT) {
+          idx = i;
+          break;
+        }
+        idx = i;
+      }
+      const f0 = frames[idx];
+      const f1 = frames[Math.min(frames.length - 1, idx + 1)];
+      const span = Math.max(0.0001, f1.t - f0.t);
+      const a = THREE.MathUtils.clamp((targetT - f0.t) / span, 0, 1);
+
+      // Interpolate helicopter pose, long-line hook, UTVs, & Fueling Tech NPC
+      this._rPosA.set(f0.px, f0.py, f0.pz);
+      this._rPosB.set(f1.px, f1.py, f1.pz);
+      this.heli.position.lerpVectors(this._rPosA, this._rPosB, a);
+
+      this._rQuatA.set(f0.qx, f0.qy, f0.qz, f0.qw);
+      this._rQuatB.set(f1.qx, f1.qy, f1.qz, f1.qw);
+      this.heli.quaternion.copy(this._rQuatA).slerp(this._rQuatB, a);
+
+      this._rHookA.set(f0.hx, f0.hy, f0.hz);
+      this._rHookB.set(f1.hx, f1.hy, f1.hz);
+      this.heli.hookPos.lerpVectors(this._rHookA, this._rHookB, a);
+      this.heli.ropeLowered = f0.ropeLowered;
+      this.heli.ropeLength = THREE.MathUtils.lerp(f0.ropeLength, f1.ropeLength, a);
+      this.heli.collective = THREE.MathUtils.lerp(f0.collective, f1.collective, a);
+      this.heli.rotorRpm = THREE.MathUtils.lerp(f0.rotorRpm, f1.rotorRpm, a);
+
+      // Show the slung Christmas tree swinging on the rope during replay!
+      if (this.replaySlungMeshes) {
+        this.replaySlungMeshes.spruce.visible = f0.carryingKey === 'spruce';
+        this.replaySlungMeshes.blueSpruce.visible = f0.carryingKey === 'blueSpruce';
+      }
+
+      // Show & smoothly interpolate any dropped/falling Christmas trees tumbling into the trailer!
+      const fall0 = f0.falling || [];
+      const fall1 = f1.falling || [];
+      for (let i = 0; i < this.replayFallingPool.length; i++) {
+        const rm = this.replayFallingPool[i];
+        const ft0 = fall0[i];
+        if (!ft0) {
+          rm.visible = false;
+          continue;
+        }
+        const ft1 = fall1[i] || ft0;
+        rm.visible = true;
+        rm.position.set(
+          THREE.MathUtils.lerp(ft0.x, ft1.x, a),
+          THREE.MathUtils.lerp(ft0.y, ft1.y, a),
+          THREE.MathUtils.lerp(ft0.z, ft1.z, a)
+        );
+        this._rQuatA.set(ft0.qx, ft0.qy, ft0.qz, ft0.qw);
+        this._rQuatB.set(ft1.qx, ft1.qy, ft1.qz, ft1.qw);
+        rm.quaternion.copy(this._rQuatA).slerp(this._rQuatB, a);
+      }
+
+      // Sync standing orchard trees, cut stumps, & stacked trailer trees to exact replay moment!
+      if (this.world.setReplayHarvestCount && f0.harvestCount !== undefined) {
+        this.world.setReplayHarvestCount(f0.harvestCount);
+      }
+      if (this.world.deliveredStackGroup && f0.deliveredCount !== undefined) {
+        this.world.deliveredStackGroup.children.forEach((ch, idx) => {
+          ch.visible = idx < f0.deliveredCount;
+        });
+      }
+
+      // Interpolate 3 Field UTVs & all 3 Field Picker NPCs (walking, waving, boarding!)
+      this.world.pickerTeams.forEach((tm, uIdx) => {
+        const u0 = f0.utvs[uIdx];
+        const u1 = f1.utvs[uIdx];
+        if (u0 && u1) {
+          tm.utvGroup.position.set(
+            THREE.MathUtils.lerp(u0.x, u1.x, a),
+            THREE.MathUtils.lerp(u0.y, u1.y, a),
+            THREE.MathUtils.lerp(u0.z, u1.z, a)
+          );
+          tm.utvGroup.rotation.y = THREE.MathUtils.lerp(u0.yaw, u1.yaw, a);
+          if (tm.worker && u0.wx !== undefined) {
+            tm.worker.root.visible = u0.wVis;
+            tm.worker.root.position.set(
+              THREE.MathUtils.lerp(u0.wx, u1.wx, a),
+              THREE.MathUtils.lerp(u0.wy, u1.wy, a),
+              THREE.MathUtils.lerp(u0.wz, u1.wz, a)
+            );
+            tm.worker.root.rotation.y = THREE.MathUtils.lerp(u0.wRotY, u1.wRotY, a);
+            if (tm.worker.leftArm) tm.worker.leftArm.rotation.x = THREE.MathUtils.lerp(u0.wLaX, u1.wLaX, a);
+            if (tm.worker.rightArm) tm.worker.rightArm.rotation.x = THREE.MathUtils.lerp(u0.wRaX, u1.wRaX, a);
+            if (tm.worker.leftLeg) tm.worker.leftLeg.rotation.x = THREE.MathUtils.lerp(u0.wLlX, u1.wLlX, a);
+            if (tm.worker.rightLeg) tm.worker.rightLeg.rotation.x = THREE.MathUtils.lerp(u0.wRlX, u1.wRlX, a);
+          }
+        }
+      });
+
+      // Interpolate all 3 Truck Crew NPCs (cheering, walking around truck, hauling trees to tailgate!)
+      if (this.world.truckCrew && f0.truckCrew && f1.truckCrew) {
+        this.world.truckCrew.members.forEach((m, mIdx) => {
+          const m0 = f0.truckCrew[mIdx];
+          const m1 = f1.truckCrew[mIdx] || m0;
+          if (!m0) return;
+          m.root.position.set(
+            THREE.MathUtils.lerp(m0.x, m1.x, a),
+            THREE.MathUtils.lerp(m0.y, m1.y, a),
+            THREE.MathUtils.lerp(m0.z, m1.z, a)
+          );
+          m.root.rotation.y = THREE.MathUtils.lerp(m0.rotY, m1.rotY, a);
+          if (m.leftArm) m.leftArm.rotation.x = THREE.MathUtils.lerp(m0.laX, m1.laX, a);
+          if (m.rightArm) m.rightArm.rotation.x = THREE.MathUtils.lerp(m0.raX, m1.raX, a);
+          if (m.leftLeg) m.leftLeg.rotation.x = THREE.MathUtils.lerp(m0.llX, m1.llX, a);
+          if (m.rightLeg) m.rightLeg.rotation.x = THREE.MathUtils.lerp(m0.rlX, m1.rlX, a);
+        });
+      }
+
+      // Interpolate Fueling Tech NPC
+      if (f0.fuelGuy && f1.fuelGuy && this.world.fuelCrew && this.world.fuelCrew.guy) {
+        const g = this.world.fuelCrew.guy;
+        g.position.set(
+          THREE.MathUtils.lerp(f0.fuelGuy.x, f1.fuelGuy.x, a),
+          THREE.MathUtils.lerp(f0.fuelGuy.y, f1.fuelGuy.y, a),
+          THREE.MathUtils.lerp(f0.fuelGuy.z, f1.fuelGuy.z, a)
+        );
+        g.rotation.y = THREE.MathUtils.lerp(f0.fuelGuy.rotY, f1.fuelGuy.rotY, a);
+      }
+
+      const dayProg = THREE.MathUtils.lerp(f0.dayProgress, f1.dayProgress, a);
+      const groundY = this._getGroundSurfaceHeight(this.heli.position.x, this.heli.position.z);
+      const hookY = this._getGroundSurfaceHeight(this.heli.hookPos.x, this.heli.hookPos.z);
+
+      this.world.update(effDt, this.replaySimTime, this.heli.position, dayProg);
+      this.heli.updateVisuals(effDt, this.replaySimTime, groundY, hookY, this.world.lowLightFactor);
+      this._applyReplayKeysToOverlay(f0.keyBits);
+
+      // Position active Replay Camera!
+      let desiredFov = 58;
+      if (this.replayCamIdx === 0) {
+        // Camera 0: Fuel Truck NPC POV with Human Auto-Zoom & Falling-Tree Drop Tracking!
+        const fg = this.world.fuelCrew ? this.world.fuelCrew.guy : null;
+        if (fg) {
+          this._rCamPos.set(
+            FUEL_TRUCK_POS.x + fg.position.x,
+            FUEL_TRUCK_POS.y + fg.position.y + 1.72,
+            FUEL_TRUCK_POS.z + fg.position.z
+          );
+        } else {
+          this._rCamPos.set(FUEL_TRUCK_POS.x + 2.35, 3.4, FUEL_TRUCK_POS.z + 1.85);
+        }
+
+        // Check if an airborne dropped tree is currently falling -> track & zoom tightly on the tree!
+        let activeDropMesh = null;
+        for (let i = 0; i < fall0.length; i++) {
+          if (!fall0[i].landed && this.replayFallingPool[i] && this.replayFallingPool[i].visible) {
+            activeDropMesh = this.replayFallingPool[i];
+            break;
+          }
+        }
+
+        let trackingDrop = false;
+        if (activeDropMesh) {
+          trackingDrop = true;
+          this.npcLastDropPos.copy(activeDropMesh.position);
+          this.npcDropLinger = 0.48; // brief follow-through on touchdown / trailer impact before panning back
+          this._rCamLook.copy(activeDropMesh.position);
+        } else if (this.npcDropLinger > 0) {
+          trackingDrop = true;
+          this.npcDropLinger = Math.max(0, this.npcDropLinger - effDt);
+          this._rCamLook.copy(this.npcLastDropPos);
+        } else {
+          this._rCamLook.copy(this.heli.position);
+        }
+
+        // Subtle organic handheld cameraman drift + smooth pan between tree & helicopter
+        const tCam = this.replaySimTime;
+        const targetDist = this._rCamPos.distanceTo(this._rCamLook);
+        const swayScale = Math.min(0.65, targetDist * 0.0045);
+        this._rCamLook.x += Math.sin(tCam * 1.45) * swayScale;
+        this._rCamLook.y += Math.cos(tCam * 1.15 + 0.7) * swayScale * 0.7;
+
+        const panRate = trackingDrop ? 6.2 : 3.2;
+        this.npcCamLook.lerp(this._rCamLook, 1 - Math.exp(-panRate * dt));
+
+        // Distance-based telephoto auto-zoom + realistic human zoom error / hunting & damped lag!
+        const baseFov = THREE.MathUtils.clamp(60 - Math.max(0, targetDist - 12) * 0.34, 15, 60);
+        const humanZoomErr =
+          Math.sin(tCam * 0.88 + 0.4) * 3.6 + Math.sin(tCam * 2.05 + 1.7) * 1.7;
+        const rawTargetFov = trackingDrop
+          ? THREE.MathUtils.clamp(baseFov * 0.56 + humanZoomErr * 0.55, 12, 32)
+          : THREE.MathUtils.clamp(baseFov + humanZoomErr, 14, 62);
+
+        const zoomRate = trackingDrop ? 3.8 : 1.9;
+        this.npcCamFov += (rawTargetFov - this.npcCamFov) * (1 - Math.exp(-zoomRate * dt));
+        desiredFov = this.npcCamFov;
+
+        this.camera.up.set(0, 1, 0);
+        this.camera.position.copy(this._rCamPos);
+        this.camera.lookAt(this.npcCamLook);
+      } else if (this.replayCamIdx === 1) {
+        // Camera 1: Tail Boom Action Cam (Outboard GoPro mount clear of the boom — zero clipping, wide 98 deg FOV!)
+        this._rCamPos
+          .set(0.74, 0.92, -3.95)
+          .applyQuaternion(this.heli.quaternion)
+          .add(this.heli.position);
+        this._rCamLook
+          .set(0.0, -0.55, 6.2)
+          .applyQuaternion(this.heli.quaternion)
+          .add(this.heli.position);
+        this._rCamUp.set(0, 1, 0).applyQuaternion(this.heli.quaternion).normalize();
+        this.camera.up.copy(this._rCamUp);
+        this.camera.position.copy(this._rCamPos);
+        this.camera.lookAt(this._rCamLook);
+        desiredFov = 98;
+      } else if (this.replayCamIdx === 2) {
+        // Camera 2: Random Tripod Camera within 12m radius of helicopter (Up Arrow relocates!)
+        this.camera.up.set(0, 1, 0);
+        this.camera.position.copy(this.replayTripodPos);
+        this.camera.lookAt(this.heli.position);
+        desiredFov = 56;
+      } else if (this.replayCamIdx === 3) {
+        // Camera 3: Gameplay Cam (Direct 3rd-person replay with player's recorded mouse-look camera movements!)
+        const gx0 = f0.gCamX !== undefined ? f0.gCamX : this.heli.position.x - 10;
+        const gy0 = f0.gCamY !== undefined ? f0.gCamY : this.heli.position.y + 4;
+        const gz0 = f0.gCamZ !== undefined ? f0.gCamZ : this.heli.position.z - 10;
+        const gx1 = f1.gCamX !== undefined ? f1.gCamX : gx0;
+        const gy1 = f1.gCamY !== undefined ? f1.gCamY : gy0;
+        const gz1 = f1.gCamZ !== undefined ? f1.gCamZ : gz0;
+        this._rCamPos.set(
+          THREE.MathUtils.lerp(gx0, gx1, a),
+          THREE.MathUtils.lerp(gy0, gy1, a),
+          THREE.MathUtils.lerp(gz0, gz1, a)
+        );
+        this.camera.up.set(0, 1, 0);
+        this.camera.position.copy(this._rCamPos);
+        this.camera.lookAt(this.heli.position);
+        desiredFov = 64;
+      } else {
+        // Camera 4: Free Drone Cam (Fly anywhere with WASD + Shift/Ctrl, drag mouse to aim, stays parked where placed!)
+        const cosP = Math.cos(this.dronePitch);
+        const sinP = Math.sin(this.dronePitch);
+        const sinY = Math.sin(this.droneYaw);
+        const cosY = Math.cos(this.droneYaw);
+
+        const fwdX = sinY * cosP;
+        const fwdY = sinP;
+        const fwdZ = cosY * cosP;
+        const rightX = -cosY;
+        const rightZ = sinY;
+
+        const moveSpd = 18.0;
+        const k = this.keys;
+        if (k.KeyW) {
+          this.dronePos.x += fwdX * moveSpd * dt;
+          this.dronePos.y += fwdY * moveSpd * dt;
+          this.dronePos.z += fwdZ * moveSpd * dt;
+        }
+        if (k.KeyS) {
+          this.dronePos.x -= fwdX * moveSpd * dt;
+          this.dronePos.y -= fwdY * moveSpd * dt;
+          this.dronePos.z -= fwdZ * moveSpd * dt;
+        }
+        if (k.KeyD) {
+          this.dronePos.x += rightX * moveSpd * dt;
+          this.dronePos.z += rightZ * moveSpd * dt;
+        }
+        if (k.KeyA) {
+          this.dronePos.x -= rightX * moveSpd * dt;
+          this.dronePos.z -= rightZ * moveSpd * dt;
+        }
+        if (k.ShiftLeft || k.ShiftRight || k.KeyE) {
+          this.dronePos.y += moveSpd * 0.75 * dt;
+        }
+        if (k.ControlLeft || k.ControlRight || k.KeyQ) {
+          this.dronePos.y -= moveSpd * 0.75 * dt;
+        }
+
+        const minGround = getTerrainHeight(this.dronePos.x, this.dronePos.z) + 0.6;
+        if (this.dronePos.y < minGround) this.dronePos.y = minGround;
+
+        this._rCamLook.set(
+          this.dronePos.x + fwdX * 15,
+          this.dronePos.y + fwdY * 15,
+          this.dronePos.z + fwdZ * 15
+        );
+        this.camera.up.set(0, 1, 0);
+        this.camera.position.copy(this.dronePos);
+        this.camera.lookAt(this._rCamLook);
+        desiredFov = 64;
+      }
+
+      if (Math.abs(this.camera.fov - desiredFov) > 0.1) {
+        this.camera.fov = desiredFov;
+        this.camera.updateProjectionMatrix();
+      }
+
+      // Update replay timeline scrubber bar
+      if (this.elReplayFill) {
+        this.elReplayFill.style.width = `${((this.replayTime / this.replayDuration) * 100).toFixed(1)}%`;
+      }
+      if (this.elReplayTimeCur) {
+        this.elReplayTimeCur.textContent = `${this.replayTime.toFixed(1)}s`;
+      }
+    }
+
+    _attachMenuAiHeliModel(ai) {
+      const src = this.heli && this.heli.models && this.heli.models[ai.modelId];
+      if (!src || !src.group) return;
+
+      if (ai.modelClone) {
+        ai.root.remove(ai.modelClone);
+        ai.modelClone = null;
+      }
+
+      // Use unique temporary tags & restore original names immediately so fallback/old nodes can never collide!
+      const prevMainName = src.mainRotor ? src.mainRotor.name : '';
+      const prevTailName = src.tailRotor ? src.tailRotor.name : '';
+      const prevBlurName = src.rotorBlurDisc ? src.rotorBlurDisc.name : '';
+      const tagMain = `__menuMainRotor_${ai.modelId}`;
+      const tagTail = `__menuTailRotor_${ai.modelId}`;
+      const tagBlur = `__menuBlurDisc_${ai.modelId}`;
+
+      if (src.mainRotor) src.mainRotor.name = tagMain;
+      if (src.tailRotor) src.tailRotor.name = tagTail;
+      if (src.rotorBlurDisc) src.rotorBlurDisc.name = tagBlur;
+
+      const clone = src.group.clone(true);
+
+      if (src.mainRotor) src.mainRotor.name = prevMainName;
+      if (src.tailRotor) src.tailRotor.name = prevTailName;
+      if (src.rotorBlurDisc) src.rotorBlurDisc.name = prevBlurName;
+
+      clone.visible = true;
+      clone.traverse((o) => {
+        if (o.name === tagBlur) {
+          o.visible = true;
+          if (o.material) {
+            o.material = o.material.clone();
+            o.material.opacity = 0.44;
+          }
+        }
+        if (o.userData && o.userData.isCockpitInterior) o.visible = false;
+      });
+      ai.modelClone = clone;
+      ai.rotor = clone.getObjectByName(tagMain) || null;
+      ai.tailRotor = clone.getObjectByName(tagTail) || null;
+      ai.srcMainRotorRef = src.mainRotor || null;
+      ai.srcChildCount = src.group.children.length;
+      ai.root.add(clone);
+    }
+
+    _initMenuDroneShow() {
+      const grp = new THREE.Group();
+      this.menuDroneGroup = grp;
+      this.scene.add(grp);
+
+      // Clone our ACTUAL loaded cel-shaded fleet models (Robin, Sparrow, Phoenix, Raven) with spinning rotors + slung spruce trees!
+      const buildRealAiHeli = (modelId) => {
+        const h = new THREE.Group();
+
+        // Long-line cable + swinging Christmas spruce tree(s) hanging below the belly!
+        const ropePivot = new THREE.Group();
+        ropePivot.position.set(0, -0.85, 0);
+        const ropeLen = modelId === 'phoenix' || modelId === 'md500' ? 16.5 : 13.5;
+        const cable = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.035, 0.035, ropeLen, 6),
+          new THREE.MeshBasicMaterial({ color: 0xe2e8f0 })
+        );
+        cable.position.y = -ropeLen * 0.5;
+        ropePivot.add(cable);
+
+        // Real cel-shaded Christmas spruce tree(s) hanging on the cable!
+        // (Phoenix carries a 2-tree bundle; Raven carries a 3-tree bundle!)
+        const bundleCount = modelId === 'uh60' ? 3 : modelId === 'phoenix' ? 2 : 1;
+        for (let b = 0; b < bundleCount; b++) {
+          const treeMesh = this.world.createSlungTreeMesh(b === 1 ? 'blueSpruce' : 'spruce');
+          if (b === 0) {
+            treeMesh.position.set(bundleCount === 2 ? -0.42 : 0, -ropeLen - 4.2, 0);
+            treeMesh.rotation.set(0.05, 0, -0.05);
+          } else if (b === 1) {
+            treeMesh.position.set(bundleCount === 2 ? 0.42 : -0.74, -ropeLen - 4.32, bundleCount === 2 ? 0.12 : 0.42);
+            treeMesh.rotation.set(0.10, 2.1, 0.14);
+          } else {
+            treeMesh.position.set(0.74, -ropeLen - 4.32, -0.40);
+            treeMesh.rotation.set(-0.09, 4.2, -0.14);
+          }
+          ropePivot.add(treeMesh);
+        }
+
+        h.add(ropePivot);
+        grp.add(h);
+        const entry = {
+          modelId,
+          root: h,
+          modelClone: null,
+          rotor: null,
+          tailRotor: null,
+          srcMainRotorRef: null,
+          srcChildCount: -1,
+          ropePivot
+        };
+        this._attachMenuAiHeliModel(entry);
+        return entry;
+      };
+
+      this.menuAiHelis = [
+        {
+          ...buildRealAiHeli('r22'),
+          cx: 95,
+          cz: -25,
+          rx: 95,
+          rz: 68,
+          alt: 34,
+          speed: 0.19,
+          phase: 0.2,
+          dir: 1
+        },
+        {
+          ...buildRealAiHeli('md500'),
+          cx: 165,
+          cz: 18,
+          rx: 82,
+          rz: 88,
+          alt: 42,
+          speed: 0.15,
+          phase: 2.3,
+          dir: -1
+        },
+        {
+          ...buildRealAiHeli('phoenix'),
+          cx: 140,
+          cz: 42,
+          rx: 105,
+          rz: 64,
+          alt: 40,
+          speed: 0.14,
+          phase: 1.1,
+          dir: -1
+        },
+        {
+          ...buildRealAiHeli('uh60'),
+          cx: 130,
+          cz: -72,
+          rx: 118,
+          rz: 54,
+          alt: 38,
+          speed: 0.13,
+          phase: 4.4,
+          dir: 1
+        }
+      ];
+
+      if (window.applyGlobalCelShading && this.menuDroneGroup) {
+        window.applyGlobalCelShading(this.menuDroneGroup, { outlineWidth: 0.026 });
+      }
+      this.menuDroneShotIdx = -1;
+      this.menuDroneTimer = 0;
+      this.menuDroneDuration = 7.5;
+      this._pickRandomMenuDroneShot();
+    }
+
+    _pickRandomMenuDroneShot() {
+      const shots = [
+        // 0: High sweeping golden-hour aerial pan across the spruce orchard & autumn hills
+        { mode: 'pan', p0: [35, 58, -118], p1: [115, 48, -108], l0: [120, 14, -20], l1: [165, 16, 15] },
+        // 1: Dynamic gimbal drone tracking Robin hauling a spruce tree!
+        { mode: 'follow', heliIdx: 0, offset: [-26, 11, -28], orbitSpeed: 0.12 },
+        // 2: Low river-edge skim looking up the glowing orchard toward the Cascade peaks
+        { mode: 'pan', p0: [48, 22, 118], p1: [148, 28, 108], l0: [110, 14, 10], l1: [155, 18, -35] },
+        // 3: Chase-drone tracking the Raven hauling a 3-tree bundle over the orchard!
+        { mode: 'follow', heliIdx: 3, offset: [28, 13, 24], orbitSpeed: -0.14 },
+        // 4: Highway & logging truck dramatic flyby looking deep into the farm
+        { mode: 'pan', p0: [-28, 20, 48], p1: [-18, 34, -42], l0: [75, 12, -18], l1: [135, 18, -22] },
+        // 5: Orbiting drone tracking the Sparrow over the ridge
+        { mode: 'follow', heliIdx: 1, offset: [-24, 9, 26], orbitSpeed: 0.16 },
+        // 6: Dramatic chase-drone tracking the Phoenix hauling a 2-tree heavy lift bundle!
+        { mode: 'follow', heliIdx: 2, offset: [26, 11, -24], orbitSpeed: 0.13 }
+      ];
+      let next = Math.floor(Math.random() * shots.length);
+      if (next === this.menuDroneShotIdx) next = (next + 1) % shots.length;
+      this.menuDroneShotIdx = next;
+      this.menuDroneShot = shots[next];
+      this.menuDroneTimer = 0;
+      this.menuDroneDuration = 7.0 + Math.random() * 2.5;
+    }
+
+    _updateMenuDroneShow(dt, timeSec) {
+      if (!this.menuDroneGroup) return;
+      this.menuDroneGroup.visible = true;
+
+      // Keep world in rich golden-hour late afternoon sunlight
+      this.world.update(dt, timeSec, this.camera.position, 0.78);
+
+      // Keep the parked player helicopter on the landing pad gently idling so its rotors aren't frozen in flyby shots
+      if (this.heli) {
+        this.heli.rotorRpm = 0.45;
+        this.heli.collective = 0.15;
+        this.heli.updateVisuals(dt, timeSec, FUEL_PAD_CENTER.y, FUEL_PAD_CENTER.y, 0.15);
+      }
+
+      // Animate the AI fleet cruising smooth orchard loops with swaying trees on ropes
+      // Auto-refresh each AI heli clone as soon as its async .glb/.fbx finishes loading!
+      for (const ai of this.menuAiHelis) {
+        const src = this.heli && this.heli.models && this.heli.models[ai.modelId];
+        if (
+          src &&
+          src.group &&
+          (src.mainRotor !== ai.srcMainRotorRef || src.group.children.length !== ai.srcChildCount)
+        ) {
+          this._attachMenuAiHeliModel(ai);
+        }
+        const ang = timeSec * ai.speed * ai.dir + ai.phase;
+        const x = ai.cx + Math.cos(ang) * ai.rx;
+        const z = ai.cz + Math.sin(ang * 1.0) * ai.rz;
+        const vx = -Math.sin(ang) * ai.rx * ai.speed * ai.dir;
+        const vz = Math.cos(ang) * ai.rz * ai.speed * ai.dir;
+        const groundY = getTerrainHeight(x, z);
+        const y = Math.max(groundY + 24, ai.alt + Math.sin(timeSec * 0.55 + ai.phase) * 3.5);
+
+        ai.root.position.set(x, y, z);
+        const yaw = Math.atan2(vx, vz);
+        ai.root.rotation.order = 'YXZ';
+        ai.root.rotation.set(0.14, yaw, -0.18 * ai.dir);
+        if (ai.rotor) ai.rotor.rotation.y += dt * 26;
+        if (ai.tailRotor) ai.tailRotor.rotation.x += dt * 42;
+        // Natural pendulum sway of the slung spruce tree
+        ai.ropePivot.rotation.x = -0.22 + Math.sin(timeSec * 1.4 + ai.phase) * 0.08;
+        ai.ropePivot.rotation.z = 0.14 * ai.dir + Math.cos(timeSec * 1.1 + ai.phase) * 0.07;
+      }
+
+      // Advance cinematic drone camera shot & cut randomly every ~7-9s
+      this.menuDroneTimer += dt;
+      if (this.menuDroneTimer >= this.menuDroneDuration) {
+        this._pickRandomMenuDroneShot();
+      }
+      const t = THREE.MathUtils.clamp(this.menuDroneTimer / this.menuDroneDuration, 0, 1);
+      const shot = this.menuDroneShot;
+
+      this.camera.fov = 56;
+      this.camera.near = 0.3;
+      this.camera.updateProjectionMatrix();
+      this.camera.up.set(0, 1, 0);
+
+      if (shot.mode === 'follow') {
+        const ai = this.menuAiHelis[shot.heliIdx] || this.menuAiHelis[0];
+        const orb = this.menuDroneTimer * shot.orbitSpeed;
+        const ox = shot.offset[0] * Math.cos(orb) - shot.offset[2] * Math.sin(orb);
+        const oz = shot.offset[0] * Math.sin(orb) + shot.offset[2] * Math.cos(orb);
+        const camX = ai.root.position.x + ox;
+        const camZ = ai.root.position.z + oz;
+        const camY = Math.max(getTerrainHeight(camX, camZ) + 12, ai.root.position.y + shot.offset[1]);
+        this.camera.position.set(camX, camY, camZ);
+        this.camera.lookAt(ai.root.position.x, ai.root.position.y - 4.5, ai.root.position.z);
+      } else {
+        const cx = THREE.MathUtils.lerp(shot.p0[0], shot.p1[0], t);
+        const cy = THREE.MathUtils.lerp(shot.p0[1], shot.p1[1], t);
+        const cz = THREE.MathUtils.lerp(shot.p0[2], shot.p1[2], t);
+        const lx = THREE.MathUtils.lerp(shot.l0[0], shot.l1[0], t);
+        const ly = THREE.MathUtils.lerp(shot.l0[1], shot.l1[1], t);
+        const lz = THREE.MathUtils.lerp(shot.l0[2], shot.l1[2], t);
+        this.camera.position.set(cx, cy, cz);
+        this.camera.lookAt(lx, ly, lz);
+      }
+    }
+
+    _loop(now) {
+      const dt = Math.min(0.05, (now - this.lastTime) / 1000);
+      this.lastTime = now;
+      const timeSec = now / 1000;
+
+      this._pollGamepad(dt);
+
+      if (this.padOrbitActive) {
+        if (this.menuDroneGroup) this.menuDroneGroup.visible = false;
+        this._updatePadOrbitCamera(dt, timeSec);
+        this._updateTargetHudMarker();
+      this.renderer.render(this.scene, this.camera);
+        requestAnimationFrame((t) => this._loop(t));
+        return;
+      }
+
+      // Live Cinematic Random Drone Footage on Main Menu (with AI helicopters hauling trees!)
+      if (!this.started && this.readyToLaunch && !this.hangarActive) {
+        this._updateMenuDroneShow(dt, timeSec);
+        this._updateTargetHudMarker();
+      this.renderer.render(this.scene, this.camera);
+        requestAnimationFrame((t) => this._loop(t));
+        return;
+      }
+      if (this.menuDroneGroup && this.menuDroneGroup.visible) {
+        this.menuDroneGroup.visible = false;
+      }
+
+      if (this.replayActive) {
+        this._updateReplay(dt);
+        this._updateTargetHudMarker();
+      this.renderer.render(this.scene, this.camera);
+        requestAnimationFrame((t) => this._loop(t));
+        return;
+      }
+
+      if (this.introCutsceneActive && this.started && !this.paused) {
+        this._updateIntroCutscene(dt, timeSec);
+        this._updateTargetHudMarker();
+      this.renderer.render(this.scene, this.camera);
+        requestAnimationFrame((t) => this._loop(t));
+        return;
+      }
+
+      if (this.freeCamActive && this.started && !this.paused) {
+        this._updateFreeCam(dt);
+        this.world.update(dt, timeSec, this.heli.position, this.dayElapsed / this.DAY_DURATION_SEC);
+        this._updateTargetHudMarker();
+        this.renderer.render(this.scene, this.camera);
+        requestAnimationFrame((t) => this._loop(t));
+        return;
+      }
+
+      if (
+        this.started &&
+        !this.paused &&
+        !this.dayComplete &&
+        !this.tutorialModalOpen &&
+        !this.tutorialFrozen
+      ) {
+        if (this.bumpCooldown > 0) this.bumpCooldown -= dt;
+        if (this.dropCooldown > 0) this.dropCooldown -= dt;
+
+        // Advance the 12-minute full workday clock (paused during tutorial & Wildfire Mode!)
+        if (!this.tutorialActive && !this.tutorialPending && !this.wildfireMode) {
+          this.dayElapsed = Math.min(this.DAY_DURATION_SEC, this.dayElapsed + dt);
+        }
+        const dayProgress = this.wildfireMode
+          ? (this.wfDayProgress !== undefined ? this.wfDayProgress : 0.58)
+          : this.dayElapsed / this.DAY_DURATION_SEC;
+        if (!this.wildfireMode) {
+          this._updateDayClockHud();
+          if (this.dayElapsed >= this.DAY_DURATION_SEC && !this.shiftEndingRTB) {
+            this._triggerEndShiftRadio();
+          }
+        }
+
+        // Pass active target tree position for Sparrow & Peregrine's Upgraded Smart Line subtle grab magnetism
+        let magnetTargetPos = null;
+        if (this.heli.smartLineMagnet && this.heli.ropeLowered && this.heli.carriedTrees.length < this.heli.maxCapacity) {
+          let bestDist = 11.0;
+          for (const tm of this.world.pickerTeams) {
+            if (tm.state !== 'waiting' || !tm.assignedTree || tm.assignedTree.harvested) continue;
+            const tp = tm.assignedTree.position;
+            const d = Math.hypot(this.heli.hookPos.x - tp.x, this.heli.hookPos.z - tp.z);
+            if (d < bestDist) {
+              bestDist = d;
+              magnetTargetPos = new THREE.Vector3(tp.x, tp.y + 2.4, tp.z);
+            }
+          }
+        }
+        const { hookSurfaceY, ropeTensionVec } = this.heli.updateLongLinePhysics(
+          dt,
+          (x, z) => this._getGroundSurfaceHeight(x, z),
+          magnetTargetPos
+        );
+
+        if (this.runActive) {
+          this.runElapsed += dt;
+          if (this.elRunTime) {
+            this.elRunTime.textContent = `${this.runElapsed.toFixed(1)}s`;
+          }
+        }
+
+        const { groundY, totalSpeed, collInput } = this._updatePhysics(dt, ropeTensionVec);
+        this._updateFuel(dt, timeSec);
+        if (this.wildfireMode) {
+          this._updateWildfireGameplay(dt, timeSec);
+          this.world.updateWildfire(dt, timeSec);
+        } else if (this.cowRoundupMode) {
+          this._updateCowRoundupGameplay(dt, timeSec);
+        } else {
+          this._updateLongLineHarvestAndDelivery(dt, timeSec);
+          this._updateFallingTrees(dt);
+          this._updateTutorial(dt, groundY);
+          if (this.world.truckCrew) {
+            this.world.truckCrew.update(dt, timeSec, this.heli.position, () => {
+              this.treesLoaded += 1;
+              this._syncScoreHud();
+              this.audio.playHarvestPop();
+            });
+          }
+        }
+
+        this.world.update(dt, timeSec, this.heli.position, dayProgress);
+        this.heli.updateVisuals(dt, timeSec, groundY, hookSurfaceY, this.world.lowLightFactor);
+        this._recordReplayFrame(dt);
+        // Compute dramatic momentum-arrest / high-G flare load (normal gentle pitch & roll stays ~0!)
+        const hv = this.heli.velocity;
+        if (!this._prevAudioVel) this._prevAudioVel = hv.clone();
+        const safeDt = Math.max(0.008, dt);
+        const ax = (hv.x - this._prevAudioVel.x) / safeDt;
+        const ay = (hv.y - this._prevAudioVel.y) / safeDt;
+        const az = (hv.z - this._prevAudioVel.z) / safeDt;
+        this._prevAudioVel.copy(hv);
+
+        const horizSpd = Math.hypot(hv.x, hv.z);
+        // Positive decel when pulling back / flaring to arrest forward momentum
+        const decel = horizSpd > 1.0 ? -(ax * hv.x + az * hv.z) / horizSpd : 0;
+        const horizAccel = Math.hypot(ax, az);
+        // Speed gate: BVI blade slap only triggers when actually carrying speed (> 7 m/s) & arresting/whipping momentum!
+        const speedGate = THREE.MathUtils.smoothstep(horizSpd, 6.5, 14.0);
+        const arrestSignal = Math.max(0, (decel - 4.2) / 9.5);
+        const hardTurnSignal = Math.max(0, (horizAccel - 7.8) / 11.5);
+        const pullUpSignal = hv.y < -3.5 ? Math.max(0, (ay - 5.0) / 10.0) : 0;
+        const momentumLoad = THREE.MathUtils.clamp(
+          speedGate * Math.max(arrestSignal, hardTurnSignal) + pullUpSignal * 0.75,
+          0,
+          1
+        );
+
+        this.audio.updateRotor(
+          !this.heli.crashed && !this.heli.fuelEmpty,
+          Math.min(1, totalSpeed / 32 + this.heli.collective * 0.35),
+          collInput > 0,
+          false,
+          {
+            collective: this.heli.collective,
+            grounded: this.heli.position.y - groundY < 2.2,
+            loadRatio: this.heli.carriedTrees.length / Math.max(1, this.heli.maxCapacity || 1),
+            inCockpit: this.cameraMode === 1,
+            momentumLoad,
+            dt
+          }
+        );
+
+        this._updateCamera(dt);
+
+        // Throttle 2D GPS MFD & 3D Cockpit display redraws to 20 Hz for silky-smooth 60 FPS WebGL rendering
+        this.gpsHudAccum += dt;
+        if (this.gpsHudAccum >= 0.05) {
+          this.gpsHudAccum = 0;
+          this._updateGps(timeSec, groundY);
+          this._updateCockpitDisplays(timeSec, groundY);
+        }
+      }
+
+      this._updateTargetHudMarker();
+      this.renderer.render(this.scene, this.camera);
+      requestAnimationFrame((t) => this._loop(t));
+    }
+
+    _toggleFreeCam(forceState = null) {
+      const next = forceState !== null ? Boolean(forceState) : !this.freeCamActive;
+      this.freeCamActive = next;
+      const banner = document.getElementById('freecam-banner');
+      if (banner) banner.classList.toggle('hidden', !next);
+
+      if (next) {
+        // Initialize free cam from current camera pose
+        this.freeCamPos = this.camera.position.clone();
+        const dir = new THREE.Vector3();
+        this.camera.getWorldDirection(dir);
+        this.freeCamYaw = Math.atan2(-dir.x, -dir.z);
+        this.freeCamPitch = Math.asin(THREE.MathUtils.clamp(dir.y, -0.98, 0.98));
+        // Close pause menu so user flies Free Cam immediately
+        if (this.paused) {
+          this.paused = false;
+          if (this.elPauseOverlay) this.elPauseOverlay.classList.add('hidden');
+        }
+        // Wire mouse-drag look once
+        if (!this._freeCamMouseBound && this.renderer && this.renderer.domElement) {
+          this._freeCamMouseBound = true;
+          this._freeCamDragging = false;
+          let lastX = 0, lastY = 0;
+          const dom = this.renderer.domElement;
+          dom.addEventListener('mousedown', (ev) => {
+            if (!this.freeCamActive) return;
+            this._freeCamDragging = true;
+            lastX = ev.clientX;
+            lastY = ev.clientY;
+          });
+          window.addEventListener('mouseup', () => {
+            this._freeCamDragging = false;
+          });
+          window.addEventListener('mousemove', (ev) => {
+            if (!this.freeCamActive || !this._freeCamDragging) return;
+            const dx = ev.clientX - lastX;
+            const dy = ev.clientY - lastY;
+            lastX = ev.clientX;
+            lastY = ev.clientY;
+            this.freeCamYaw -= dx * 0.0045;
+            this.freeCamPitch = THREE.MathUtils.clamp(this.freeCamPitch - dy * 0.0045, -1.48, 1.48);
+          });
+        }
+      }
+    }
+
+    _updateFreeCam(dt) {
+      if (!this.freeCamPos) this.freeCamPos = this.camera.position.clone();
+      const lookSpd = 1.85;
+      if (this.keys['ArrowLeft']) this.freeCamYaw += lookSpd * dt;
+      if (this.keys['ArrowRight']) this.freeCamYaw -= lookSpd * dt;
+      if (this.keys['ArrowUp']) this.freeCamPitch = Math.min(1.48, this.freeCamPitch + lookSpd * 0.8 * dt);
+      if (this.keys['ArrowDown']) this.freeCamPitch = Math.max(-1.48, this.freeCamPitch - lookSpd * 0.8 * dt);
+
+      const euler = new THREE.Euler(this.freeCamPitch, this.freeCamYaw, 0, 'YXZ');
+      this.camera.quaternion.setFromEuler(euler);
+
+      const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(this.camera.quaternion);
+      const right = new THREE.Vector3(1, 0, 0).applyQuaternion(this.camera.quaternion);
+      const speed = (this.keys['ShiftLeft'] || this.keys['ShiftRight']) ? 220 : 65;
+
+      if (this.keys['KeyW']) this.freeCamPos.addScaledVector(forward, speed * dt);
+      if (this.keys['KeyS']) this.freeCamPos.addScaledVector(forward, -speed * dt);
+      if (this.keys['KeyD']) this.freeCamPos.addScaledVector(right, speed * dt);
+      if (this.keys['KeyA']) this.freeCamPos.addScaledVector(right, -speed * dt);
+      if (this.keys['Space'] || this.keys['KeyE']) this.freeCamPos.y += speed * 0.75 * dt;
+      if (this.keys['KeyC'] || this.keys['KeyQ'] || this.keys['ControlLeft']) this.freeCamPos.y -= speed * 0.75 * dt;
+
+      const minY = getTerrainHeight(this.freeCamPos.x, this.freeCamPos.z) + 1.6;
+      if (this.freeCamPos.y < minY) this.freeCamPos.y = minY;
+      this.camera.position.copy(this.freeCamPos);
+    }
+
+    _updateTargetHudMarker() {
+      if (!this._elTgtMarker) {
+        this._elTgtMarker = document.getElementById('hud-tgt-marker');
+        this._elTgtLabel = this._elTgtMarker ? this._elTgtMarker.querySelector('.hud-tgt-label') : null;
+      }
+      const el = this._elTgtMarker;
+      if (!el) return;
+      const lbl = this._elTgtLabel;
+      const baseOk =
+        this.started &&
+        !this.paused &&
+        !this.hangarActive &&
+        !this.replayActive &&
+        !this.introCutsceneActive &&
+        !this.dayComplete &&
+        !this.padOrbitActive;
+
+      let wx = null, wy = null, wz = null, tag = 'TGT';
+      if (baseOk && ((this.wildfireMode && this.wfAwaitingLanding) || (this.cowRoundupMode && this.cowRoundupDone))) {
+        wx = FUEL_PAD_CENTER.x;
+        wy = FUEL_PAD_CENTER.y + 4.5;
+        wz = FUEL_PAD_CENTER.z;
+        tag = 'LAND';
+      } else if (baseOk && this.cowRoundupMode && !this.cowRoundupDone) {
+        if (this.heli.carriedTrees.length > 0 && this.world.cowFarmerTarget) {
+          wx = this.world.cowFarmerTarget.centerX;
+          wy = this.world.cowFarmerTarget.centerY + 12.0;
+          wz = this.world.cowFarmerTarget.centerZ;
+          tag = 'FARM';
+        } else {
+          const nc = this._getNearestRunawayCow();
+          if (nc) {
+            wx = nc.x;
+            wy = getTerrainHeight(nc.x, nc.z) + 3.0;
+            wz = nc.z;
+            tag = 'COW';
+          }
+        }
+      } else if (
+        baseOk &&
+        !this.wildfireMode &&
+        !this.cowRoundupMode &&
+        this.selectedTree &&
+        !this.selectedTree.harvested &&
+        this.world &&
+        this.world.targetRing &&
+        this.world.targetRing.visible
+      ) {
+        const tp = this.selectedTree.position;
+        wx = tp.x;
+        wy = tp.y + 3.2;
+        wz = tp.z;
+        tag = 'TGT';
+      }
+
+      if (wx === null) {
+        el.classList.add('hidden');
+        return;
+      }
+      if (lbl && lbl.textContent !== tag) lbl.textContent = tag;
+      if (!this._tgtProjVec) this._tgtProjVec = new THREE.Vector3();
+      this._tgtProjVec.set(wx, wy, wz);
+      this.camera.updateMatrixWorld();
+      this._tgtProjVec.project(this.camera);
+      // Hide when behind the camera
+      if (this._tgtProjVec.z > 1.0) {
+        el.classList.add('hidden');
+        return;
+      }
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      const sx = (this._tgtProjVec.x * 0.5 + 0.5) * w;
+      const sy = (-this._tgtProjVec.y * 0.5 + 0.5) * h;
+      if (sx < -40 || sx > w + 40 || sy < -40 || sy > h + 40) {
+        el.classList.add('hidden');
+        return;
+      }
+      el.classList.remove('hidden');
+      el.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) translate(-50%, -50%)`;
+    }
+
+    _getNearestRunawayCow() {
+      const cows = (this.world && this.world.runawayCows) || [];
+      let best = null;
+      let bestD = Infinity;
+      const px = this.heli.position.x;
+      const pz = this.heli.position.z;
+      for (let i = 0; i < cows.length; i++) {
+        const c = cows[i];
+        if (c.collected) continue;
+        const d = Math.hypot(c.x - px, c.z - pz);
+        if (d < bestD) {
+          bestD = d;
+          best = c;
+        }
+      }
+      return best;
+    }
+
+    _startCowRoundupMode() {
+      if (this.wildfireMode) {
+        this._exitWildfireMode(false);
+      }
+      this.cowRoundupMode = true;
+      this.cowRoundupDone = false;
+      this.cowRoundupCompletedThisShift = false;
+      this.cowElapsedSec = 0;
+      this.cowTotal = 0;
+      this.cowReturned = 0;
+      this.shiftEndingRTB = false;
+      this.dayComplete = false;
+      this.endShiftFading = false;
+      this.paused = false;
+      if (this.elPauseOverlay) this.elPauseOverlay.classList.add('hidden');
+      const cowModal = document.getElementById('cow-result-modal');
+      if (cowModal) cowModal.classList.add('hidden');
+
+      this.world._setHarvestPropsVisible(false);
+      this.world.setTargetTree(null);
+      this.world.setTruckTargetVisible(false);
+      this._resetFlight();
+      this.heli.setBambiBucketMode(false);
+      this.fuel = this.MAX_FUEL;
+      this.heli.fuelEmpty = false;
+
+      const info = this.world.startCowRoundup();
+      this.cowTotal = info.cowCount;
+      this.cowReturned = 0;
+      this.cowFarmerPropertyName = info.farmer && info.farmer.type === 'ranch' ? 'Mountain Ranch' : 'Cascade Farmstead';
+      this.fallingCows = [];
+      if (this.elLoaded) this.elLoaded.textContent = `0/${this.cowTotal} COWS`;
+
+      if (this.audio.setMenuSilent) this.audio.setMenuSilent(false);
+      this._showDropToast(`COW ROUNDUP! COLLECT ${this.cowTotal} COWS & DROP IN FARMER'S PASTURE ($5,000)`, 'bullseye');
+      this._playRadioTransmission(
+        'cow_intro',
+        "Hey pilot, some of my cows done got out the pasture. You think you can round 'em up for me?",
+        null,
+        null,
+        'FARMER'
+      );
+      this._relockCameraIfEnabled();
+    }
+
+    _updateCowRoundupGameplay(dt, timeSec) {
+      if (!this.cowRoundupDone) {
+        this.cowElapsedSec = (this.cowElapsedSec || 0) + dt;
+      }
+      // 1. Update airborne launched cows with the EXACT same ballistic gravity + swing + spin physics as trees!
+      if (this.fallingCows && this.fallingCows.length > 0) {
+        for (let i = this.fallingCows.length - 1; i >= 0; i--) {
+          const fc = this.fallingCows[i];
+          fc.velocity.y -= 19.6 * dt;
+          fc.mesh.position.addScaledVector(fc.velocity, dt);
+          fc.mesh.rotation.x += dt * fc.spinX;
+          fc.mesh.rotation.z += dt * fc.spinZ;
+
+          const wx = fc.mesh.position.x;
+          const wz = fc.mesh.position.z;
+          const groundY = getTerrainHeight(wx, wz);
+          if (fc.mesh.position.y <= groundY + 0.95) {
+            this.scene.remove(fc.mesh);
+            this.fallingCows.splice(i, 1);
+
+            if (this.world.isPointInFarmerPasture(wx, wz)) {
+              this.world.returnCowToFarmerPasture(wx, wz);
+              this.cowReturned += 1;
+              if (this.elLoaded) this.elLoaded.textContent = `${this.cowReturned}/${this.cowTotal} COWS`;
+              this.audio.playChaChing();
+
+              if (this.cowReturned >= this.cowTotal && !this.cowRoundupDone) {
+                this.cowRoundupDone = true;
+                this.cowRoundupCompletedThisShift = true;
+                this._showDropToast('ALL COWS RETURNED! +$5,000 REWARD!', 'bullseye');
+                if (this.world.cowPastureBeacon) this.world.cowPastureBeacon.visible = false;
+
+                // Play Farmer's finished dialogue -> then Flight Controller ends the shift (keeping cowRoundupMode active so trees don't re-target!)
+                this._playRadioTransmission(
+                  'cow_win',
+                  "Well I'll be! Thank you kindly, pilot! Here's your reward.",
+                  () => {
+                    this.world.clearCowRoundup();
+                    this._triggerEndShiftRadio();
+                  },
+                  null,
+                  'FARMER'
+                );
+              } else {
+                this._showDropToast(`COW LANDED IN PASTURE! (${this.cowReturned}/${this.cowTotal})`, 'bullseye');
+              }
+            } else {
+              // Missed the pasture — cow lands on its hooves and starts wandering again!
+              this.audio.playBump();
+              this.world.spawnBurst(new THREE.Vector3(wx, groundY + 0.8, wz), 0xd97706, 12);
+              this.world._addRunawayCowAt(wx, wz);
+              this._showDropToast("MISSED THE FENCED PASTURE! PICK THAT COW BACK UP!", 'warn');
+            }
+          }
+        }
+      }
+
+      if (this.cowRoundupDone) return;
+      const hp = this.heli.hookPos;
+      const maxCap = this.heli.maxCapacity || 1;
+      const cows = this.world.runawayCows || [];
+
+      // 2. Hook any runaway cow when rope is lowered close enough
+      if (this.heli.ropeLowered && this.heli.carriedTrees.length < maxCap && this.dropCooldown <= 0) {
+        for (let i = 0; i < cows.length; i++) {
+          const c = cows[i];
+          if (c.collected) continue;
+          const cy = getTerrainHeight(c.x, c.z);
+          const hDist = Math.hypot(hp.x - c.x, hp.z - c.z);
+          const vDist = Math.abs(hp.y - (cy + 1.4));
+          if (hDist < 6.5 && vDist < 5.5) {
+            c.collected = true;
+            if (c.mesh && c.mesh.parent) c.mesh.parent.remove(c.mesh);
+            const slungCow = this.world.createSlungCowMesh();
+            this.heli.attachTree({ key: 'cow', label: 'Cow', weight: 1.0, value: 0 }, slungCow);
+            this.audio.playHarvestPop();
+            this.world.spawnBurst(new THREE.Vector3(c.x, cy + 1.8, c.z), 0x22ff66, 16);
+            this._showDropToast("COW HOOKED! FLY TO THE FARMER'S FENCED PASTURE!", 'good');
+            break;
+          }
+        }
+      }
+    }
+
+    _dropCarriedCow() {
+      const droppedList = this.heli.detachAllCarriedTrees();
+      if (!droppedList || droppedList.length === 0) return;
+      this.dropCooldown = 0.45;
+      if (!this.fallingCows) this.fallingCows = [];
+
+      // Launch each cow with the exact inherited helicopter + rope-swing velocity & tumble spin as trees!
+      for (let i = 0; i < droppedList.length; i++) {
+        const dropped = droppedList[i];
+        dropped.mesh.position.copy(dropped.position);
+        dropped.mesh.quaternion.copy(dropped.quaternion);
+        this.scene.add(dropped.mesh);
+
+        this.fallingCows.push({
+          mesh: dropped.mesh,
+          velocity: dropped.velocity.clone(),
+          spinX: 1.4 + (i - 0.5) * 0.35,
+          spinZ: 0.9 + i * 0.25
+        });
+      }
+    }
+
+    _startWildfireMode() {
+      if (this.cowRoundupMode) {
+        this.cowRoundupMode = false;
+        this.world.clearCowRoundup();
+      }
+      this.wildfireMode = true;
+      this.wfBucketFill = 0;
+      this.wfResultShown = false;
+      this.wfWinDialoguePlayed = false;
+      this.wfAwaitingLanding = false;
+      this.wfAlertOpen = true;
+      this.wfDayProgress = 0.08 + Math.random() * 0.80; // Any random time of day (dawn -> afternoon -> dusk!)
+      this.wfWaterDrops = [];
+      this._wfSplashSoundAccum = 0;
+      this._wfPourSoundAccum = 0;
+      this._wfDouseTickAccum = 0;
+      this._wfDropCountedThisFill = false;
+
+      if (this._wfDropGroup) {
+        this.scene.remove(this._wfDropGroup);
+      }
+      this._wfDropGroup = new THREE.Group();
+      this.scene.add(this._wfDropGroup);
+
+      this.paused = false;
+      this.started = true;
+      this.dayComplete = false;
+      this.padOrbitActive = false;
+      this.wfAlertOpen = false;
+      this.tutorialActive = false;
+      this.tutorialPending = false;
+      this.tutorialModalOpen = false;
+      this.tutorialFrozen = false;
+      this.introCutsceneActive = false;
+      this._hideRadioCaption();
+      if (this.elPauseMenu) this.elPauseMenu.classList.add('hidden');
+      if (this.elSummaryModal) this.elSummaryModal.classList.add('hidden');
+      if (this.elLoading) this.elLoading.classList.add('fade-out');
+      const wfModal = document.getElementById('wildfire-result-modal');
+      if (wfModal) wfModal.classList.add('hidden');
+      const wfAlert = document.getElementById('wildfire-alert-modal');
+      if (wfAlert) wfAlert.classList.add('hidden');
+      if (this.elScoreWrap) this.elScoreWrap.classList.add('hidden');
+      if (this.elMfdWrap) this.elMfdWrap.classList.remove('hidden');
+      if (this.elFuelWrap) this.elFuelWrap.classList.remove('hidden');
+      const wfHud = document.getElementById('wildfire-hud');
+      if (wfHud) wfHud.classList.remove('hidden');
+
+      this.world.enterWildfireMode();
+      this._buildTopoMapCanvas();
+
+      this._resetFlight();
+      this.heli.setBambiBucketMode(true);
+      this.heli.deployRope();
+      this.world.update(0.016, performance.now() / 1000, this.heli.position, this.wfDayProgress);
+      this._updateGps(performance.now() / 1000, FUEL_PAD_CENTER.y);
+      this.audio.init();
+      if (this.audio.stopTitleMusic) this.audio.stopTitleMusic(400);
+      if (this.audio.setMenuSilent) this.audio.setMenuSilent(false);
+
+      this._syncWildfireHud(false, false);
+      this._playRadioTransmission(
+        'wildfire_alert',
+        'Pilot, this is your Flight Controller. The farm is on fire. You need to proceed to the nearest water source, gather water in your bucket, and go put that fire out.',
+        null,
+        null,
+        'FLIGHT CONTROLLER'
+      );
+    }
+
+    _exitWildfireMode(forMainMenu = false) {
+      this.wildfireMode = false;
+      this.wfBucketFill = 0;
+      this.wfResultShown = false;
+      this.wfAlertOpen = false;
+      this.padOrbitActive = false;
+      if (this._wfDropGroup) {
+        this.scene.remove(this._wfDropGroup);
+        this._wfDropGroup = null;
+      }
+      this.wfWaterDrops = [];
+      if (this.heli && this.heli.setBambiBucketMode) this.heli.setBambiBucketMode(false);
+      const wfHud = document.getElementById('wildfire-hud');
+      if (wfHud) wfHud.classList.add('hidden');
+      const wfModal = document.getElementById('wildfire-result-modal');
+      if (wfModal) wfModal.classList.add('hidden');
+      const wfAlert = document.getElementById('wildfire-alert-modal');
+      if (wfAlert) wfAlert.classList.add('hidden');
+
+      if (this.world && this.world.wildfireMode) {
+        this.world.exitWildfireMode();
+        this._buildTopoMapCanvas();
+      }
+      if (!forMainMenu) {
+        if (this.elScoreWrap) this.elScoreWrap.classList.remove('hidden');
+        this._startNewDay(false);
+      }
+    }
+
+    _syncWildfireHud(isFilling, isDropping) {
+      const st = this.world && this.world.wildfireState;
+      const ww = this.world && this.world.wildfireWind;
+      const elBurn = document.getElementById('wf-burning-cnt');
+      const elSaved = document.getElementById('wf-saved-pct');
+      const elWind = document.getElementById('wf-wind-readout');
+      const elPhase = document.getElementById('wf-phase-badge');
+      const elPct = document.getElementById('wf-bucket-pct');
+      const elBar = document.getElementById('wf-bucket-bar');
+      const elHint = document.getElementById('wf-bucket-hint');
+
+      if (elBurn && st) elBurn.textContent = String(st.burningCount);
+      if (elSaved && st) {
+        const sp = st.savedPct !== undefined ? st.savedPct : 100;
+        elSaved.textContent = `${sp}%`;
+        elSaved.className = sp <= 65 ? 'wf-val danger' : sp <= 82 ? 'wf-val warn' : 'wf-val ok';
+      }
+      if (elWind && ww) elWind.textContent = `${String(ww.deg).padStart(3, '0')}° ${ww.speedKt} KT`;
+      if (elPhase && st) {
+        if (st.status === 'lost') {
+          elPhase.textContent = 'TREE FARM LOST';
+          elPhase.className = 'wf-val danger';
+        } else if (st.status === 'won') {
+          elPhase.textContent = '100% EXTINGUISHED';
+          elPhase.className = 'wf-val ok';
+        } else if (st.headContained) {
+          elPhase.textContent = 'CONTAINED · MOP UP';
+          elPhase.className = 'wf-val ok';
+        } else {
+          elPhase.textContent = 'CONTAIN SPREAD';
+          elPhase.className = 'wf-val warn';
+        }
+      }
+      const pct = Math.round((this.wfBucketFill || 0) * 100);
+      if (elPct) elPct.textContent = `${pct}%`;
+      if (elBar) {
+        elBar.style.width = `${pct}%`;
+        elBar.classList.toggle('filling', Boolean(isFilling));
+      }
+      if (elHint) {
+        if (isFilling) elHint.textContent = 'Filling Bambi Bucket from lake...';
+        else if (isDropping) elHint.textContent = 'Releasing water curtain!';
+        else if (pct >= 25) elHint.textContent = 'Fly over fire front · Hold SPACE to gradually release water';
+        else elHint.textContent = 'Dip bucket into cyan lake to auto-fill · Hold SPACE to drop';
+      }
+    }
+
+    _updateWildfireGameplay(dt, timeSec) {
+      const st = this.world && this.world.wildfireState;
+      if (!st) return;
+
+      const hp = this.heli.hookPos;
+      const lk = this.world.wildfireLake;
+      let isFilling = false;
+      let isDropping = false;
+
+      // 1. Auto-fill Bambi Bucket when dipped into the lake (~1.35s for 0 -> 100%)
+      if (
+        this.heli.ropeLowered &&
+        lk &&
+        this.wfBucketFill < 1.0 &&
+        this.world.isOverWildfireWater(hp.x, hp.z) &&
+        hp.y - 3.1 <= lk.waterY + 1.35
+      ) {
+        isFilling = true;
+        this.wfBucketFill = Math.min(1.0, this.wfBucketFill + dt / 1.35);
+        this.heli.setBambiBucketFill(this.wfBucketFill);
+        this._wfDropCountedThisFill = false;
+        this._wfSplashSoundAccum = (this._wfSplashSoundAccum || 0) + dt;
+        if (this._wfSplashSoundAccum >= 0.24) {
+          this._wfSplashSoundAccum = 0;
+          this.world.spawnBurst(new THREE.Vector3(hp.x, lk.waterY + 0.3, hp.z), 0x7dd3fc, 8);
+          if (this.audio.playWaterSplash) this.audio.playWaterSplash(0.22);
+        }
+      }
+
+      // 2. Gradual continuous water release while holding SPACE!
+      const spaceHeld = Boolean(this.keys && this.keys.Space);
+      if (!isFilling && spaceHeld && this.heli.ropeLowered && this.wfBucketFill > 0.01) {
+        isDropping = true;
+        if (!this._wfDropCountedThisFill) {
+          this._wfDropCountedThisFill = true;
+          st.bucketsDropped += 1;
+        }
+        const drainRate = 1 / 1.45; // ~1.45s full gradual curtain dump
+        this.wfBucketFill = Math.max(0, this.wfBucketFill - dt * drainRate);
+        this.heli.setBambiBucketFill(this.wfBucketFill);
+
+        this._wfPourSoundAccum = (this._wfPourSoundAccum || 0) + dt;
+        if (this._wfPourSoundAccum >= 0.14) {
+          this._wfPourSoundAccum = 0;
+          if (this.audio.playWaterPourTick) this.audio.playWaterPourTick(0.18);
+        }
+
+        // Spawn wide atomizing cel-shaded water shower (fans out in the air into a big rain cloud!)
+        this._wfDouseTickAccum = (this._wfDouseTickAccum || 0) + dt;
+        if (this._wfDouseTickAccum >= 0.045 && this._wfDropGroup) {
+          this._wfDouseTickAccum = 0;
+          const ww = this.world.wildfireWind;
+          for (let k = 0; k < 3; k++) {
+            const isMist = k > 0;
+            const dropMesh = new THREE.Mesh(
+              new THREE.DodecahedronGeometry(isMist ? 1.45 : 1.15, 0),
+              new THREE.MeshToonMaterial({
+                color: isMist ? 0xbae6fd : 0x38bdf8,
+                transparent: true,
+                opacity: isMist ? 0.58 : 0.82
+              })
+            );
+            dropMesh.position.set(
+              hp.x + (Math.random() - 0.5) * 1.6,
+              hp.y - 3.1,
+              hp.z + (Math.random() - 0.5) * 1.6
+            );
+            this._wfDropGroup.add(dropMesh);
+            const spreadAng = Math.random() * Math.PI * 2;
+            const spreadSpd = isMist ? 4.5 + Math.random() * 5.2 : 1.5 + Math.random() * 2.5;
+            this.wfWaterDrops.push({
+              mesh: dropMesh,
+              age: 0,
+              isCore: k === 0,
+              vx:
+                this.heli.velocity.x * 0.65 +
+                (ww ? ww.dirX * ww.speedKt * 0.35 : 0) +
+                Math.cos(spreadAng) * spreadSpd,
+              vy: Math.min(-4.0, this.heli.velocity.y - (isMist ? 4.2 : 6.0)),
+              vz:
+                this.heli.velocity.z * 0.65 +
+                (ww ? ww.dirZ * ww.speedKt * 0.35 : 0) +
+                Math.sin(spreadAng) * spreadSpd
+            });
+          }
+        }
+      }
+
+      // 3. Update expanding water shower clouds & douse a generous 28m area on impact!
+      for (let i = this.wfWaterDrops.length - 1; i >= 0; i--) {
+        const d = this.wfWaterDrops[i];
+        d.age += dt;
+        // Air drag slows horizontal fan-out while the water blooms into a wide shower cloud
+        const drag = Math.exp(-1.1 * dt);
+        d.vx *= drag;
+        d.vz *= drag;
+        d.vy -= 14.5 * dt;
+        d.mesh.position.x += d.vx * dt;
+        d.mesh.position.y += d.vy * dt;
+        d.mesh.position.z += d.vz * dt;
+        const bloom = 1.0 + Math.min(3.4, d.age * 2.9);
+        d.mesh.scale.set(bloom * 1.35, bloom * 0.95, bloom * 1.35);
+
+        const gY = this._getGroundSurfaceHeight(d.mesh.position.x, d.mesh.position.z);
+        if (d.mesh.position.y <= gY + 3.0) {
+          if (d.isCore) {
+            const res = this.world.douseWildfireArea(d.mesh.position.x, d.mesh.position.z, 22.0, 0.58);
+            this.world.spawnBurst(
+              new THREE.Vector3(d.mesh.position.x, gY + 2.2, d.mesh.position.z),
+              res.extinguished > 0 ? 0xf8fafc : 0x7dd3fc,
+              res.extinguished > 0 ? 15 : 8
+            );
+          } else {
+            // Outer mist puffs also wet/cool trees along the shower perimeter!
+            this.world.douseWildfireArea(d.mesh.position.x, d.mesh.position.z, 13.0, 0.25);
+          }
+          if (this._wfDropGroup) this._wfDropGroup.remove(d.mesh);
+          try { d.mesh.geometry.dispose(); d.mesh.material.dispose(); } catch (_) {}
+          this.wfWaterDrops.splice(i, 1);
+        }
+      }
+
+      // 4. Phase 1 -> Phase 2 notification when spread front is contained!
+      if (st.headContained && !st.headContainedAnnounced && st.status === 'active') {
+        st.headContainedAnnounced = true;
+        this.audio.playChaChing();
+        this._showDropToast('SPREAD CONTAINED! MOP UP REMAINING HOTSPOTS!', 'bullseye');
+      }
+
+      this._syncWildfireHud(isFilling, isDropping);
+
+      // 5. Pass / Fail check
+      if (st.status === 'won') {
+        if (!this.wfWinDialoguePlayed) {
+          this.wfWinDialoguePlayed = true;
+          this.audio.playBullseye();
+          this._playRadioTransmission(
+            'wildfire_win',
+            "Congratulations, pilot. You saved the farm. Here's your reward.",
+            () => {
+              this.wfAwaitingLanding = true;
+              this._triggerEndShiftRadio();
+            },
+            null,
+            'FLIGHT CONTROLLER'
+          );
+        } else if (this.wfAwaitingLanding && !this.wfResultShown) {
+          const distPad = Math.hypot(
+            this.heli.position.x - FUEL_PAD_CENTER.x,
+            this.heli.position.z - FUEL_PAD_CENTER.z
+          );
+          if (distPad < 12.5 && this.heli.onGround) {
+            this.wfAwaitingLanding = false;
+            this.shiftEndingRTB = false;
+            this.wfResultShown = true;
+            this._showWildfireResult(true, true);
+          }
+        }
+      } else if (!this.wfResultShown && st.status === 'lost') {
+        this.wfResultShown = true;
+        this._showWildfireResult(false, false);
+      }
+    }
+
+    _showWildfireResult(won, skipWinVoice = false) {
+      const st = this.world && this.world.wildfireState;
+      this.dayComplete = true;
+      this.wasPointerLocked = false;
+      this.keys = {};
+      if (document.pointerLockElement === this.canvas && document.exitPointerLock) {
+        document.exitPointerLock();
+      }
+      const wfHud = document.getElementById('wildfire-hud');
+      if (wfHud) wfHud.classList.add('hidden');
+
+      // FAIL: Play Flight Controller radio line, fade to black, and start a fresh normal dawn shift!
+      if (!won) {
+        if (this.audio.setMenuSilent) this.audio.setMenuSilent(false);
+        this.audio.playLowFuelAlarm();
+        this._playRadioTransmission(
+          'wildfire_fail',
+          "You're too late. The fire consumed too many trees. Go back to base.",
+          () => {
+            if (this.elFadeCurtain) this.elFadeCurtain.classList.add('active');
+            this._endShiftFadeTimer = setTimeout(() => {
+              this._endShiftFadeTimer = null;
+              this._exitWildfireMode(false);
+              if (this.elFadeCurtain) this.elFadeCurtain.classList.remove('active');
+            }, 1050);
+          },
+          null,
+          'FLIGHT CONTROLLER'
+        );
+        return;
+      }
+
+      // WIN: Park on helipad with live orbiting camera behind the $5,000 reward invoice card!
+      if (this.audio.setMenuSilent) this.audio.setMenuSilent(true);
+      this.audio.updateRotor(false, 0, false, false);
+      this._resetFlight();
+      this.heli.setBambiBucketMode(false);
+      this.padOrbitActive = true;
+      this.padOrbitAngle = 0.72;
+      if (this.elMfdWrap) this.elMfdWrap.classList.add('hidden');
+      if (this.elFuelWrap) this.elFuelWrap.classList.add('hidden');
+
+      const reward = 5000;
+      if (this.career) {
+        this.career.bank += reward;
+        this.career.totalEarnings += reward;
+        this._saveCareer();
+      }
+
+      const modal = document.getElementById('wildfire-result-modal');
+      const elTitle = document.getElementById('wf-res-title');
+      const elDesc = document.getElementById('wf-res-desc');
+      const elStamp = document.getElementById('wf-res-stamp');
+      const elSaved = document.getElementById('wf-res-saved');
+      const elBuckets = document.getElementById('wf-res-buckets');
+      const elTime = document.getElementById('wf-res-time');
+      const elReward = document.getElementById('wf-res-reward');
+      const elBank = document.getElementById('wf-res-bank');
+
+      const total = Math.max(1, st ? st.totalTrees : 1);
+      const savedPct = Math.max(0, Math.round(((st.healthyCount + st.wetCount) / total) * 100));
+      const mins = Math.floor((st ? st.elapsedSec : 0) / 60);
+      const secs = Math.floor((st ? st.elapsedSec : 0) % 60);
+
+      if (elTitle) {
+        elTitle.textContent = 'TREE FARM SAVED!';
+        elTitle.style.color = '#15803d';
+      }
+      if (elStamp) elStamp.textContent = 'PAID';
+      if (elDesc) elDesc.textContent = `100% of the fire is out — you saved ${savedPct}% of the trees!`;
+      if (elSaved) elSaved.textContent = `${savedPct}%`;
+      if (elBuckets) elBuckets.textContent = String(st ? st.bucketsDropped : 0);
+      if (elTime) elTime.textContent = `${mins}:${String(secs).padStart(2, '0')}`;
+      if (elReward) elReward.textContent = `+$${reward.toLocaleString()}`;
+      if (elBank && this.career) elBank.textContent = `$${this.career.bank.toLocaleString()}`;
+
+      if (modal) modal.classList.remove('hidden');
+      if (this.audio.setMenuSilent) this.audio.setMenuSilent(false);
+      this.audio.playBullseye();
+      if (this.audio.startTitleMusic) this.audio.startTitleMusic();
+      if (!skipWinVoice) {
+        this._playRadioTransmission(
+          'wildfire_win',
+          "Congratulations, pilot. You saved the farm. Here's your reward.",
+          null,
+          null,
+          'FLIGHT CONTROLLER'
+        );
+      }
+    }
+  }
+
+  window.addEventListener('DOMContentLoaded', () => {
+    if (typeof THREE === 'undefined') {
+      document.body.innerHTML =
+        '<div style="padding:40px;color:#fff;font-family:sans-serif"><h2>Could not load Three.js</h2><p>Please check internet connection to load Three.js from CDN.</p></div>';
+      return;
+    }
+    window.game = new Game();
+  });
+})();
