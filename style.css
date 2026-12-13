@@ -3201,3 +3201,19 @@ kbd {
 .freecam-banner.hidden {
   display: none !important;
 }
+
+/* Title Screen Lower-Right Credit */
+.title-credit-corner {
+  position: absolute;
+  right: 22px;
+  bottom: 18px;
+  z-index: 5;
+  font-family: 'Segoe UI', system-ui, sans-serif;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: rgba(248, 250, 252, 0.88);
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.78);
+  pointer-events: none;
+  user-select: none;
+}
