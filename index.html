@@ -3731,6 +3731,11 @@ kbd {
       </div>
       <div class="wf-divider"></div>
       <div class="wf-stat">
+        <span class="wf-lbl">FARM SAVED</span>
+        <strong id="wf-saved-pct" class="wf-val ok">100%</strong>
+      </div>
+      <div class="wf-divider"></div>
+      <div class="wf-stat">
         <span class="wf-lbl">WIND</span>
         <strong id="wf-wind-readout" class="wf-val">090&deg; 10 KT</strong>
       </div>
@@ -3755,9 +3760,9 @@ kbd {
   <!-- Wildfire Mission Result Modal (Pass / Fail) -->
   <div id="wildfire-result-modal" class="pause-modal hidden">
     <div class="pause-card" style="max-width:460px;">
-      <div id="wf-res-kicker" class="inv-kicker">CASCADE WILDFIRE OPS</div>
-      <h2 id="wf-res-title" class="pause-title">WILDFIRE EXTINGUISHED!</h2>
-      <p id="wf-res-desc" class="pause-sub">All active flames extinguished and surrounding structures saved.</p>
+      <div id="wf-res-kicker" class="inv-kicker">TREE FARM FIRE DEFENSE</div>
+      <h2 id="wf-res-title" class="pause-title">TREE FARM SAVED!</h2>
+      <p id="wf-res-desc" class="pause-sub">All active flames extinguished and the Christmas tree farm is safe.</p>
       <div class="inv-career-box" style="margin:14px 0;">
         <div class="inv-career-item">
           <span class="inv-c-lbl">FOREST SAVED</span>
@@ -12141,39 +12146,10 @@ window.__RADIO_CLIPS = {
       const fireX = 185 + Math.random() * 45;
       const fireZ = -lakeSide * (20 + Math.random() * 45);
 
-      // 5. Place 3 high-detail cel-shaded protected structures (one directly downwind ~155m, two on flanks!)
-      const primaryDist = 152 + Math.random() * 24;
-      const s1x = fireX + dirX * primaryDist;
-      const s1z = fireZ + dirZ * primaryDist;
-      const perpX = -dirZ;
-      const perpZ = dirX;
-      const s2x = fireX + dirX * 125 + perpX * (135 * lakeSide);
-      const s2z = fireZ + dirZ * 125 + perpZ * (135 * lakeSide);
-      const s3x = fireX + dirX * 95 - perpX * (138 * lakeSide);
-      const s3z = fireZ + dirZ * 95 - perpZ * (138 * lakeSide);
+      // 5. Lore: The Christmas Tree Farm itself is on fire — defend the trees! (No separate buildings)
+      this.wildfireStructures = [];
 
-      const types = ['cabin', 'farm', 'ranch'];
-      for (let i = types.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
-        const tmp = types[i];
-        types[i] = types[j];
-        types[j] = tmp;
-      }
-
-      const placements = [
-        { type: types[0], x: s1x, z: s1z },
-        { type: types[1], x: s2x, z: s2z },
-        { type: types[2], x: s3x, z: s3z }
-      ];
-      placements.forEach((p, idx) => {
-        const clampedX = THREE.MathUtils.clamp(p.x, 120, 480);
-        const clampedZ = THREE.MathUtils.clamp(p.z, -240, 240);
-        if (p.type === 'cabin') this._buildCelCabin(clampedX, clampedZ, Math.random() * Math.PI * 2, idx);
-        else if (p.type === 'farm') this._buildCelFarm(clampedX, clampedZ, Math.random() * Math.PI * 2, idx);
-        else this._buildCelRanch(clampedX, clampedZ, Math.random() * Math.PI * 2, idx);
-      });
-
-      // 6. Populate continuous interactive wildfire forest (no orchard!)
+      // 6. Populate continuous interactive tree-farm wildfire forest
       this._populateWildfireForest(fireX, fireZ);
 
       // 7. Build pooled cel-shaded flames & wind-drifting smoke/steam particles
@@ -12961,6 +12937,7 @@ window.__RADIO_CLIPS = {
       st.extinguishedCount = extinguished;
       st.wetCount = wet;
       st.healthyCount = healthy;
+      st.savedPct = Math.max(0, Math.round(((healthy + wet) / Math.max(1, this.fireTrees.length)) * 100));
       if (spreadFront > 0) {
         st.spreadFrontCentroid.x = sfX / spreadFront;
         st.spreadFrontCentroid.z = sfZ / spreadFront;
@@ -12970,6 +12947,8 @@ window.__RADIO_CLIPS = {
       }
       if (burning === 0 && st.status === 'active') {
         st.status = 'won';
+      } else if (st.savedPct < 50 && st.status === 'active') {
+        st.status = 'lost';
       }
     }
 
@@ -29357,7 +29336,7 @@ void main() {
       if (this.audio.setMenuSilent) this.audio.setMenuSilent(false);
 
       this._syncWildfireHud(false, false);
-      this._showDropToast('WILDFIRE OPS: DIP BUCKET IN LAKE · STOP THE SPREAD FRONT!', 'bullseye');
+      this._showDropToast('THE TREE FARM IS ON FIRE! DIP IN LAKE · STOP THE SPREAD!', 'bullseye');
     }
 
     _exitWildfireMode(forMainMenu = false) {
@@ -29389,6 +29368,7 @@ void main() {
       const st = this.world && this.world.wildfireState;
       const ww = this.world && this.world.wildfireWind;
       const elBurn = document.getElementById('wf-burning-cnt');
+      const elSaved = document.getElementById('wf-saved-pct');
       const elWind = document.getElementById('wf-wind-readout');
       const elPhase = document.getElementById('wf-phase-badge');
       const elPct = document.getElementById('wf-bucket-pct');
@@ -29396,18 +29376,19 @@ void main() {
       const elHint = document.getElementById('wf-bucket-hint');
 
       if (elBurn && st) elBurn.textContent = String(st.burningCount);
+      if (elSaved && st) {
+        const sp = st.savedPct !== undefined ? st.savedPct : 100;
+        elSaved.textContent = `${sp}%`;
+        elSaved.className = sp <= 65 ? 'wf-val danger' : sp <= 82 ? 'wf-val warn' : 'wf-val ok';
+      }
       if (elWind && ww) elWind.textContent = `${String(ww.deg).padStart(3, '0')}° ${ww.speedKt} KT`;
       if (elPhase && st) {
-        const anyThreat = this.world.wildfireStructures.some((s) => s.threatened && !s.burning);
         if (st.status === 'lost') {
-          elPhase.textContent = 'STRUCTURE LOST';
+          elPhase.textContent = 'TREE FARM LOST';
           elPhase.className = 'wf-val danger';
         } else if (st.status === 'won') {
           elPhase.textContent = '100% EXTINGUISHED';
           elPhase.className = 'wf-val ok';
-        } else if (anyThreat) {
-          elPhase.textContent = 'STRUCTURE AT RISK!';
-          elPhase.className = 'wf-val danger';
         } else if (st.headContained) {
           elPhase.textContent = 'CONTAINED · MOP UP';
           elPhase.className = 'wf-val ok';
@@ -29477,43 +29458,75 @@ void main() {
           if (this.audio.playWaterPourTick) this.audio.playWaterPourTick(0.18);
         }
 
-        // Spawn ballistic cel-shaded water curtain blob inheriting heli velocity + wind drift
+        // Spawn wide atomizing cel-shaded water shower (fans out in the air into a big rain cloud!)
         this._wfDouseTickAccum = (this._wfDouseTickAccum || 0) + dt;
-        if (this._wfDouseTickAccum >= 0.055 && this._wfDropGroup) {
+        if (this._wfDouseTickAccum >= 0.045 && this._wfDropGroup) {
           this._wfDouseTickAccum = 0;
-          const dropMesh = new THREE.Mesh(
-            new THREE.DodecahedronGeometry(1.05, 0),
-            new THREE.MeshToonMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.82 })
-          );
-          dropMesh.position.set(hp.x, hp.y - 3.1, hp.z);
-          this._wfDropGroup.add(dropMesh);
           const ww = this.world.wildfireWind;
-          this.wfWaterDrops.push({
-            mesh: dropMesh,
-            vx: this.heli.velocity.x * 0.72 + (ww ? ww.dirX * ww.speedKt * 0.25 : 0) + (Math.random() - 0.5) * 1.4,
-            vy: Math.min(-4.5, this.heli.velocity.y - 5.5),
-            vz: this.heli.velocity.z * 0.72 + (ww ? ww.dirZ * ww.speedKt * 0.25 : 0) + (Math.random() - 0.5) * 1.4
-          });
+          for (let k = 0; k < 3; k++) {
+            const isMist = k > 0;
+            const dropMesh = new THREE.Mesh(
+              new THREE.DodecahedronGeometry(isMist ? 1.45 : 1.15, 0),
+              new THREE.MeshToonMaterial({
+                color: isMist ? 0xbae6fd : 0x38bdf8,
+                transparent: true,
+                opacity: isMist ? 0.58 : 0.82
+              })
+            );
+            dropMesh.position.set(
+              hp.x + (Math.random() - 0.5) * 1.6,
+              hp.y - 3.1,
+              hp.z + (Math.random() - 0.5) * 1.6
+            );
+            this._wfDropGroup.add(dropMesh);
+            const spreadAng = Math.random() * Math.PI * 2;
+            const spreadSpd = isMist ? 4.5 + Math.random() * 5.2 : 1.5 + Math.random() * 2.5;
+            this.wfWaterDrops.push({
+              mesh: dropMesh,
+              age: 0,
+              isCore: k === 0,
+              vx:
+                this.heli.velocity.x * 0.65 +
+                (ww ? ww.dirX * ww.speedKt * 0.35 : 0) +
+                Math.cos(spreadAng) * spreadSpd,
+              vy: Math.min(-4.0, this.heli.velocity.y - (isMist ? 4.2 : 6.0)),
+              vz:
+                this.heli.velocity.z * 0.65 +
+                (ww ? ww.dirZ * ww.speedKt * 0.35 : 0) +
+                Math.sin(spreadAng) * spreadSpd
+            });
+          }
         }
       }
 
-      // 3. Update falling water curtain blobs & douse forest on impact!
+      // 3. Update expanding water shower clouds & douse a generous 28m area on impact!
       for (let i = this.wfWaterDrops.length - 1; i >= 0; i--) {
         const d = this.wfWaterDrops[i];
-        d.vy -= 18.5 * dt;
+        d.age += dt;
+        // Air drag slows horizontal fan-out while the water blooms into a wide shower cloud
+        const drag = Math.exp(-1.1 * dt);
+        d.vx *= drag;
+        d.vz *= drag;
+        d.vy -= 14.5 * dt;
         d.mesh.position.x += d.vx * dt;
         d.mesh.position.y += d.vy * dt;
         d.mesh.position.z += d.vz * dt;
-        d.mesh.scale.set(1.25, 1.8, 1.25);
+        const bloom = 1.0 + Math.min(3.4, d.age * 2.9);
+        d.mesh.scale.set(bloom * 1.35, bloom * 0.95, bloom * 1.35);
 
         const gY = this._getGroundSurfaceHeight(d.mesh.position.x, d.mesh.position.z);
-        if (d.mesh.position.y <= gY + 2.5) {
-          const res = this.world.douseWildfireArea(d.mesh.position.x, d.mesh.position.z, 15.5, 0.42);
-          this.world.spawnBurst(
-            new THREE.Vector3(d.mesh.position.x, gY + 1.8, d.mesh.position.z),
-            res.extinguished > 0 ? 0xf8fafc : 0x7dd3fc,
-            res.extinguished > 0 ? 12 : 6
-          );
+        if (d.mesh.position.y <= gY + 3.0) {
+          if (d.isCore) {
+            const res = this.world.douseWildfireArea(d.mesh.position.x, d.mesh.position.z, 28.0, 0.62);
+            this.world.spawnBurst(
+              new THREE.Vector3(d.mesh.position.x, gY + 2.2, d.mesh.position.z),
+              res.extinguished > 0 ? 0xf8fafc : 0x7dd3fc,
+              res.extinguished > 0 ? 16 : 9
+            );
+          } else {
+            // Outer mist puffs also wet/cool trees along the wide shower perimeter!
+            this.world.douseWildfireArea(d.mesh.position.x, d.mesh.position.z, 18.0, 0.28);
+          }
           if (this._wfDropGroup) this._wfDropGroup.remove(d.mesh);
           try { d.mesh.geometry.dispose(); d.mesh.material.dispose(); } catch (_) {}
           this.wfWaterDrops.splice(i, 1);
@@ -29560,13 +29573,13 @@ void main() {
       const secs = Math.floor((st ? st.elapsedSec : 0) % 60);
 
       if (elTitle) {
-        elTitle.textContent = won ? 'WILDFIRE EXTINGUISHED!' : 'MISSION FAILED — STRUCTURE LOST';
+        elTitle.textContent = won ? 'TREE FARM SAVED!' : 'MISSION FAILED — TREE FARM LOST';
         elTitle.style.color = won ? '#4ade80' : '#f87171';
       }
       if (elDesc) {
         elDesc.textContent = won
-          ? '100% of active flames extinguished — Cabin, Farmstead, and Ranch are safe!'
-          : `The wildfire reached the ${lostStructName || 'structure'}. Cut off the downwind spread front first!`;
+          ? `100% of active flames extinguished — you saved ${savedPct}% of the Christmas tree farm!`
+          : 'Over half of the Christmas tree farm burned! Cut off the downwind spread front first.';
       }
       if (elSaved) elSaved.textContent = `${savedPct}%`;
       if (elBuckets) elBuckets.textContent = String(st ? st.bucketsDropped : 0);
