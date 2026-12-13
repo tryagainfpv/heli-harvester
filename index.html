@@ -966,6 +966,136 @@ kbd {
   background: rgba(15, 23, 42, 0.58);
 }
 
+/* Wildfire Mode Tactical HUD + Bambi Bucket Fill Bar */
+.wildfire-hud {
+  position: fixed;
+  top: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 25;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  pointer-events: none;
+  user-select: none;
+}
+
+.wf-top-bar {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 8px 18px;
+  border-radius: 12px;
+  background: rgba(15, 23, 42, 0.82);
+  border: 1.5px solid rgba(251, 146, 60, 0.45);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(6px);
+}
+
+.wf-stat {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 72px;
+}
+
+.wf-lbl {
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  color: #94a3b8;
+}
+
+.wf-val {
+  font-family: Consolas, "Segoe UI", monospace;
+  font-size: 14px;
+  font-weight: 900;
+  color: #f8fafc;
+}
+
+.wf-val.fire {
+  color: #fb923c;
+}
+
+.wf-val.warn {
+  color: #facc15;
+}
+
+.wf-val.ok {
+  color: #4ade80;
+}
+
+.wf-val.danger {
+  color: #f87171;
+}
+
+.wf-divider {
+  width: 1px;
+  height: 26px;
+  background: rgba(148, 163, 184, 0.25);
+}
+
+.wf-bucket-wrap {
+  width: 280px;
+  padding: 7px 12px 8px;
+  border-radius: 10px;
+  background: rgba(15, 23, 42, 0.82);
+  border: 1.5px solid rgba(56, 189, 248, 0.42);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.42);
+}
+
+.wf-bucket-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 4px;
+}
+
+.wf-bucket-lbl {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  color: #bae6fd;
+}
+
+.wf-bucket-pct {
+  font-family: Consolas, monospace;
+  font-size: 12px;
+  font-weight: 900;
+  color: #38bdf8;
+}
+
+.wf-bucket-track {
+  width: 100%;
+  height: 10px;
+  border-radius: 999px;
+  background: rgba(30, 41, 59, 0.95);
+  border: 1px solid rgba(148, 163, 184, 0.3);
+  overflow: hidden;
+}
+
+.wf-bucket-bar {
+  height: 100%;
+  width: 0%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #0284c7, #38bdf8, #bae6fd);
+  transition: width 0.06s linear;
+}
+
+.wf-bucket-bar.filling {
+  background: linear-gradient(90deg, #0ea5e9, #7dd3fc, #e0f2fe);
+  box-shadow: 0 0 12px rgba(56, 189, 248, 0.85);
+}
+
+.wf-bucket-hint {
+  margin-top: 4px;
+  font-size: 10px;
+  font-weight: 700;
+  text-align: center;
+  color: #cbd5e1;
+}
+
 .loading-controls-center {
   position: absolute;
   top: 58%;
@@ -3070,6 +3200,7 @@ kbd {
         <h2>Developer Debug Menu</h2>
         <p class="pause-sub">Pilot: <strong id="dbg-pilot-readout">Pilot 1</strong> &middot; Bank: <strong id="dbg-bank-readout">$0</strong></p>
         <div class="debug-tools-stack">
+          <button id="btn-dbg-wildfire" class="btn-primary" style="background:linear-gradient(135deg,#ea580c,#dc2626);border-color:#fca5a5;">&#128293; Launch Wildfire Mode</button>
           <button id="btn-dbg-add-cash" class="btn-primary">Give +$10,000</button>
           <button id="btn-dbg-unlock-all" class="btn-hangar">Unlock All Aircraft</button>
           <button id="btn-dbg-reset-prog" class="btn-danger">Reset Progression to $0</button>
@@ -3587,6 +3718,64 @@ kbd {
         <button id="btn-inv-hangar" class="btn-hangar">Open Hangar</button>
         <button id="btn-new-day" class="btn-primary">Start New Dawn Shift</button>
         <button id="btn-inv-main-menu" class="btn-secondary">Quit to Main Menu</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Wildfire Mode Tactical HUD + Bambi Bucket Fill Bar -->
+  <div id="wildfire-hud" class="wildfire-hud hidden">
+    <div class="wf-top-bar">
+      <div class="wf-stat">
+        <span class="wf-lbl">ACTIVE FIRE</span>
+        <strong id="wf-burning-cnt" class="wf-val fire">0</strong>
+      </div>
+      <div class="wf-divider"></div>
+      <div class="wf-stat">
+        <span class="wf-lbl">WIND</span>
+        <strong id="wf-wind-readout" class="wf-val">090&deg; 10 KT</strong>
+      </div>
+      <div class="wf-divider"></div>
+      <div class="wf-stat">
+        <span class="wf-lbl">STATUS</span>
+        <strong id="wf-phase-badge" class="wf-val warn">CONTAIN SPREAD</strong>
+      </div>
+    </div>
+    <div class="wf-bucket-wrap">
+      <div class="wf-bucket-head">
+        <span class="wf-bucket-lbl">BAMBI BUCKET</span>
+        <span id="wf-bucket-pct" class="wf-bucket-pct">0%</span>
+      </div>
+      <div class="wf-bucket-track">
+        <div id="wf-bucket-bar" class="wf-bucket-bar"></div>
+      </div>
+      <div id="wf-bucket-hint" class="wf-bucket-hint">Dip bucket into lake to auto-fill &middot; Hold SPACE to drop water</div>
+    </div>
+  </div>
+
+  <!-- Wildfire Mission Result Modal (Pass / Fail) -->
+  <div id="wildfire-result-modal" class="pause-modal hidden">
+    <div class="pause-card" style="max-width:460px;">
+      <div id="wf-res-kicker" class="inv-kicker">CASCADE WILDFIRE OPS</div>
+      <h2 id="wf-res-title" class="pause-title">WILDFIRE EXTINGUISHED!</h2>
+      <p id="wf-res-desc" class="pause-sub">All active flames extinguished and surrounding structures saved.</p>
+      <div class="inv-career-box" style="margin:14px 0;">
+        <div class="inv-career-item">
+          <span class="inv-c-lbl">FOREST SAVED</span>
+          <strong id="wf-res-saved" class="inv-c-val accent">100%</strong>
+        </div>
+        <div class="inv-career-item">
+          <span class="inv-c-lbl">BUCKETS DROPPED</span>
+          <strong id="wf-res-buckets" class="inv-c-val">0</strong>
+        </div>
+        <div class="inv-career-item">
+          <span class="inv-c-lbl">TIME</span>
+          <strong id="wf-res-time" class="inv-c-val">0:00</strong>
+        </div>
+      </div>
+      <div class="pause-actions">
+        <button id="btn-wf-retry" class="btn-primary">New Wildfire Mission</button>
+        <button id="btn-wf-harvest" class="btn-hangar">Return to Tree Harvest</button>
+        <button id="btn-wf-main-menu" class="btn-secondary">Quit to Main Menu</button>
       </div>
     </div>
   </div>
@@ -5463,6 +5652,57 @@ window.__RADIO_CLIPS = {
 
     toggleTitleMusicMute() {
       return this.setTitleMusicMuted(!this.titleMusicMuted);
+    }
+
+    playWaterSplash(volume = 0.24) {
+      if (this.muted || this.menuSilent || !this.ctx) return;
+      const t = this.ctx.currentTime;
+      const dur = 0.42;
+      const len = Math.floor(this.ctx.sampleRate * dur);
+      const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+      const d = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) {
+        const env = Math.sin((i / len) * Math.PI) * Math.exp((-i / len) * 2.2);
+        d[i] = (Math.random() * 2 - 1) * env;
+      }
+      const src = this.ctx.createBufferSource();
+      src.buffer = buf;
+      const bp = this.ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(920, t);
+      bp.frequency.exponentialRampToValueAtTime(420, t + dur);
+      bp.Q.setValueAtTime(0.9, t);
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(volume, t);
+      src.connect(bp);
+      bp.connect(g);
+      g.connect(this.masterGain || this.ctx.destination);
+      src.start(t);
+    }
+
+    playWaterPourTick(volume = 0.16) {
+      if (this.muted || this.menuSilent || !this.ctx) return;
+      const t = this.ctx.currentTime;
+      const dur = 0.18;
+      const len = Math.floor(this.ctx.sampleRate * dur);
+      const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+      const d = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) {
+        const env = Math.sin((i / len) * Math.PI);
+        d[i] = (Math.random() * 2 - 1) * env;
+      }
+      const src = this.ctx.createBufferSource();
+      src.buffer = buf;
+      const bp = this.ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(1450, t);
+      bp.Q.setValueAtTime(0.75, t);
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(volume, t);
+      src.connect(bp);
+      bp.connect(g);
+      g.connect(this.masterGain || this.ctx.destination);
+      src.start(t);
     }
   }
 
@@ -8246,6 +8486,13 @@ window.__RADIO_CLIPS = {
 
       this.trees = [];
       this.forestGrid = new Map();
+      this.wildfireMode = false;
+      this.wildfireLake = null;
+      this.wildfireStructures = [];
+      this.fireTrees = [];
+      this.fireTreeGrid = new Map();
+      this.wildfireWind = { dirX: 1, dirZ: 0, angleRad: 0, deg: 90, speedKt: 10 };
+      this.wildfireState = null;
       this.orchardTrunkInst = null;
       this.orchardSpruceInst = null;
       this.orchardBlueInst = null;
@@ -11787,6 +12034,1110 @@ window.__RADIO_CLIPS = {
 
       this.setTargetTree(null);
       return this.mapState;
+    }
+
+    _setHarvestPropsVisible(visible) {
+      if (this.targetRing) this.targetRing.visible = visible;
+      if (this.targetDiamond) this.targetDiamond.visible = visible;
+      if (this.truckTargetGroup) this.truckTargetGroup.visible = visible;
+      if (this.deliveredStackGroup) this.deliveredStackGroup.visible = visible;
+      if (this.pickerTeams) {
+        this.pickerTeams.forEach((t) => {
+          if (t.utv) t.utv.visible = visible;
+          if (t.members) t.members.forEach((m) => { if (m.root) m.root.visible = visible; });
+        });
+      }
+      if (this.truckCrew && this.truckCrew.members) {
+        this.truckCrew.members.forEach((m) => { if (m.root) m.root.visible = visible; });
+      }
+    }
+
+    exitWildfireMode() {
+      if (!this.wildfireMode) return;
+      this.wildfireMode = false;
+      this.wildfireLake = null;
+      this.wildfireStructures = [];
+      this.fireTrees = [];
+      this.fireTreeGrid = new Map();
+      this.wildfireState = null;
+      this._wfFlameOuterInst = null;
+      this._wfFlameInnerInst = null;
+      this._wfSmokeInst = null;
+      this._wfSmokeParticles = [];
+      this._wfTreeTrunkInst = null;
+      this._wfTreeCrownInst = null;
+      this._wfWindmills = [];
+      this._setHarvestPropsVisible(true);
+      this.regenerateMap();
+    }
+
+    enterWildfireMode(opts = {}) {
+      const sharedGeos = new Set([
+        SHARED_SPRUCE_TRUNK_GEO,
+        SHARED_SPRUCE_CROWN_GEO,
+        SHARED_SPRUCE_SNOW_GEO
+      ]);
+      const sharedMats = new Set([SHARED_BARK_MAT, SHARED_SPRUCE_MAT, SHARED_BLUE_SPRUCE_MAT, SHARED_SNOW_CAP_MAT]);
+
+      this.mapGroup.traverse((obj) => {
+        if (obj.geometry && !sharedGeos.has(obj.geometry)) {
+          try { obj.geometry.dispose(); } catch (_) {}
+        }
+        if (obj.material) {
+          const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+          mats.forEach((m) => {
+            if (m && !sharedMats.has(m) && !m.userData?._sharedCelMat) {
+              try { m.dispose(); } catch (_) {}
+            }
+          });
+        }
+      });
+      while (this.mapGroup.children.length > 0) {
+        this.mapGroup.remove(this.mapGroup.children[0]);
+      }
+
+      this.wildfireMode = true;
+      this.trees = [];
+      this.forestGrid = new Map();
+      this.stumps = [];
+      this.harvestHistory = [];
+      this._replayHarvestCount = -1;
+      this.snowParticles = null;
+      this.orchardSnowInst = null;
+      this.wildfireStructures = [];
+      this.fireTrees = [];
+      this.fireTreeGrid = new Map();
+      this._wfSmokeParticles = [];
+      this._wfWindmills = [];
+
+      this._setHarvestPropsVisible(false);
+
+      // Force dry late-summer forest season with no orchard ponds
+      rollNewMapConfig({ season: 'summer', shape: 'round', forceNoPonds: true, ...opts });
+      MAP_STATE.ponds = [];
+      this.mapState = MAP_STATE;
+
+      // 1. Build terrain + dense outer Cascade forest
+      this._buildTerrain();
+      this._buildDenseAutumnForest();
+
+      // 2. Pick randomized wind direction (blowing east/NE/SE across the timber valley toward a structure)
+      const windDeg = 55 + Math.random() * 70;
+      const windRad = (windDeg * Math.PI) / 180;
+      const dirX = Math.sin(windRad);
+      const dirZ = -Math.cos(windRad);
+      const speedKt = Math.round(8 + Math.random() * 5);
+      this.wildfireWind = { dirX, dirZ, angleRad: windRad, deg: Math.round(windDeg), speedKt };
+
+      // 3. Place guaranteed Mountain Lake water source (~150-210m from Fire Base, off to one flank of the fire)
+      const lakeSide = Math.random() < 0.5 ? -1 : 1;
+      const lakeX = 145 + Math.random() * 55;
+      const lakeZ = lakeSide * (85 + Math.random() * 55);
+      const lakeRx = 42 + Math.random() * 10;
+      const lakeRz = 30 + Math.random() * 8;
+      this._buildWildfireLake(lakeX, lakeZ, lakeRx, lakeRz);
+
+      // 4. Place Fire Ignition Zone (~190-235m out, opposite flank from lake so flight loop is crisp & exciting)
+      const fireX = 185 + Math.random() * 45;
+      const fireZ = -lakeSide * (20 + Math.random() * 45);
+
+      // 5. Place 3 high-detail cel-shaded protected structures (one directly downwind ~155m, two on flanks!)
+      const primaryDist = 152 + Math.random() * 24;
+      const s1x = fireX + dirX * primaryDist;
+      const s1z = fireZ + dirZ * primaryDist;
+      const perpX = -dirZ;
+      const perpZ = dirX;
+      const s2x = fireX + dirX * 125 + perpX * (135 * lakeSide);
+      const s2z = fireZ + dirZ * 125 + perpZ * (135 * lakeSide);
+      const s3x = fireX + dirX * 95 - perpX * (138 * lakeSide);
+      const s3z = fireZ + dirZ * 95 - perpZ * (138 * lakeSide);
+
+      const types = ['cabin', 'farm', 'ranch'];
+      for (let i = types.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        const tmp = types[i];
+        types[i] = types[j];
+        types[j] = tmp;
+      }
+
+      const placements = [
+        { type: types[0], x: s1x, z: s1z },
+        { type: types[1], x: s2x, z: s2z },
+        { type: types[2], x: s3x, z: s3z }
+      ];
+      placements.forEach((p, idx) => {
+        const clampedX = THREE.MathUtils.clamp(p.x, 120, 480);
+        const clampedZ = THREE.MathUtils.clamp(p.z, -240, 240);
+        if (p.type === 'cabin') this._buildCelCabin(clampedX, clampedZ, Math.random() * Math.PI * 2, idx);
+        else if (p.type === 'farm') this._buildCelFarm(clampedX, clampedZ, Math.random() * Math.PI * 2, idx);
+        else this._buildCelRanch(clampedX, clampedZ, Math.random() * Math.PI * 2, idx);
+      });
+
+      // 6. Populate continuous interactive wildfire forest (no orchard!)
+      this._populateWildfireForest(fireX, fireZ);
+
+      // 7. Build pooled cel-shaded flames & wind-drifting smoke/steam particles
+      this._initWildfireFx();
+
+      this.wildfireState = {
+        status: 'active',
+        headContained: false,
+        headContainedAnnounced: false,
+        lostStructure: null,
+        totalTrees: this.fireTrees.length,
+        burningCount: 0,
+        spreadFrontCount: 0,
+        extinguishedCount: 0,
+        wetCount: 0,
+        healthyCount: 0,
+        bucketsDropped: 0,
+        elapsedSec: 0,
+        ignitionCenter: { x: fireX, z: fireZ },
+        spreadFrontCentroid: { x: fireX + dirX * 14, z: fireZ + dirZ * 14 }
+      };
+      this._recountWildfireStats();
+
+      if (window.applyGlobalCelShading) {
+        window.applyGlobalCelShading(this.mapGroup, {
+          outlineWidth: 0.012,
+          addCreases: false,
+          includeInstancedOutlines: true
+        });
+      }
+      this.setTargetTree(null);
+      return this.wildfireState;
+    }
+
+    isOverWildfireWater(x, z) {
+      if (!this.wildfireMode || !this.wildfireLake) return false;
+      const lk = this.wildfireLake;
+      const nx = (x - lk.x) / (lk.rx * 0.94);
+      const nz = (z - lk.z) / (lk.rz * 0.94);
+      return nx * nx + nz * nz <= 1.0;
+    }
+
+    _buildWildfireLake(cx, cz, rx, rz) {
+      const grp = new THREE.Group();
+      const baseY = getTerrainHeight(cx, cz);
+      const waterY = baseY + 0.35;
+
+      const bankGeo = new THREE.CylinderGeometry(1.06, 1.14, 0.85, 28);
+      bankGeo.scale(rx, 1, rz);
+      const bankMat = new THREE.MeshToonMaterial({ color: 0x9ca38f });
+      const bank = new THREE.Mesh(bankGeo, bankMat);
+      bank.position.set(cx, baseY - 0.12, cz);
+      bank.receiveShadow = true;
+      grp.add(bank);
+
+      const waterGeo = new THREE.CylinderGeometry(0.98, 0.98, 0.22, 28);
+      waterGeo.scale(rx, 1, rz);
+      const waterMat = new THREE.MeshToonMaterial({
+        color: 0x0ea5e9,
+        emissive: 0x0369a1,
+        emissiveIntensity: 0.18
+      });
+      const water = new THREE.Mesh(waterGeo, waterMat);
+      water.position.set(cx, waterY - 0.08, cz);
+      water.receiveShadow = true;
+      grp.add(water);
+
+      const foamGeo = new THREE.RingGeometry(0.92, 0.99, 32);
+      foamGeo.rotateX(-Math.PI / 2);
+      foamGeo.scale(rx, 1, rz);
+      const foamMat = new THREE.MeshBasicMaterial({
+        color: 0xe0f2fe,
+        transparent: true,
+        opacity: 0.72,
+        side: THREE.DoubleSide
+      });
+      const foam = new THREE.Mesh(foamGeo, foamMat);
+      foam.position.set(cx, waterY + 0.05, cz);
+      grp.add(foam);
+
+      const dockAngle = Math.PI;
+      const dockX = cx + Math.cos(dockAngle) * (rx * 0.92);
+      const dockZ = cz + Math.sin(dockAngle) * (rz * 0.92);
+      const dockWoodMat = new THREE.MeshToonMaterial({ color: 0x8b5a2b });
+      const deck = new THREE.Mesh(new THREE.BoxGeometry(8.5, 0.28, 3.2), dockWoodMat);
+      deck.position.set(dockX + 2.5, waterY + 0.52, dockZ);
+      deck.castShadow = true;
+      deck.receiveShadow = true;
+      grp.add(deck);
+      for (const px of [-1.2, 2.5, 6.2]) {
+        for (const pz of [-1.3, 1.3]) {
+          const post = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, 1.5, 6), dockWoodMat);
+          post.position.set(dockX + px, waterY - 0.1, dockZ + pz);
+          grp.add(post);
+        }
+      }
+
+      // Windsock pole showing live wind direction at the lake
+      const poleX = dockX - 2.2;
+      const poleZ = dockZ - 2.6;
+      const pole = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.08, 0.1, 6.2, 6),
+        new THREE.MeshToonMaterial({ color: 0xe2e8f0 })
+      );
+      pole.position.set(poleX, waterY + 3.0, poleZ);
+      grp.add(pole);
+      const sock = new THREE.Mesh(
+        new THREE.ConeGeometry(0.45, 2.6, 8, 1, true),
+        new THREE.MeshToonMaterial({ color: 0xf97316, side: THREE.DoubleSide })
+      );
+      sock.rotation.x = Math.PI / 2;
+      const sockPivot = new THREE.Group();
+      sockPivot.position.set(poleX, waterY + 5.85, poleZ);
+      sock.position.set(0, 0, 1.3);
+      sockPivot.add(sock);
+      sockPivot.rotation.y = Math.atan2(this.wildfireWind.dirX, this.wildfireWind.dirZ);
+      grp.add(sockPivot);
+
+      const rockMat = new THREE.MeshToonMaterial({ color: 0x64748b });
+      for (let i = 0; i < 14; i++) {
+        const a = (i / 14) * Math.PI * 2 + 0.2;
+        const bx = cx + Math.cos(a) * (rx * (0.98 + (i % 3) * 0.05));
+        const bz = cz + Math.sin(a) * (rz * (0.98 + (i % 2) * 0.06));
+        const s = 0.8 + (i % 4) * 0.45;
+        const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(s, 0), rockMat);
+        rock.position.set(bx, waterY + s * 0.2, bz);
+        rock.scale.set(1.2, 0.72, 1.0);
+        rock.castShadow = true;
+        grp.add(rock);
+      }
+
+      this.mapGroup.add(grp);
+      this.wildfireLake = { x: cx, z: cz, rx, rz, waterY, group: grp };
+    }
+
+    _buildCelCabin(x, z, rotY, idx) {
+      const grp = new THREE.Group();
+      const y = getTerrainHeight(x, z);
+      grp.position.set(x, y, z);
+      grp.rotation.y = rotY;
+
+      const matLog = new THREE.MeshToonMaterial({ color: 0x8b5a2b });
+      const matLogDark = new THREE.MeshToonMaterial({ color: 0x6b4226 });
+      const matRoof = new THREE.MeshToonMaterial({ color: 0x334155 });
+      const matStone = new THREE.MeshToonMaterial({ color: 0x64748b });
+      const matWin = new THREE.MeshToonMaterial({
+        color: 0xfef08a,
+        emissive: 0xf59e0b,
+        emissiveIntensity: 0.45
+      });
+      const matTrim = new THREE.MeshToonMaterial({ color: 0xf1f5f9 });
+
+      const pad = new THREE.Mesh(
+        new THREE.CylinderGeometry(13.5, 14.2, 0.25, 16),
+        new THREE.MeshToonMaterial({ color: 0x9ca38f })
+      );
+      pad.position.y = 0.05;
+      pad.receiveShadow = true;
+      grp.add(pad);
+
+      const found = new THREE.Mesh(new THREE.BoxGeometry(10.8, 0.9, 10.6), matStone);
+      found.position.set(0, 0.45, 0.6);
+      found.castShadow = true;
+      found.receiveShadow = true;
+      grp.add(found);
+
+      const wallCore = new THREE.Mesh(new THREE.BoxGeometry(10.0, 4.4, 7.6), matLog);
+      wallCore.position.set(0, 3.0, -0.5);
+      wallCore.castShadow = true;
+      wallCore.receiveShadow = true;
+      grp.add(wallCore);
+
+      for (let tier = 0; tier < 6; tier++) {
+        const ty = 1.15 + tier * 0.72;
+        const frontLog = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 11.1, 7), tier % 2 ? matLog : matLogDark);
+        frontLog.rotation.z = Math.PI / 2;
+        frontLog.position.set(0, ty, 3.35);
+        grp.add(frontLog);
+
+        const backLog = frontLog.clone();
+        backLog.position.set(0, ty, -4.35);
+        grp.add(backLog);
+
+        const sideLogL = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 8.7, 7), tier % 2 ? matLogDark : matLog);
+        sideLogL.rotation.x = Math.PI / 2;
+        sideLogL.position.set(-5.05, ty, -0.5);
+        grp.add(sideLogL);
+
+        const sideLogR = sideLogL.clone();
+        sideLogR.position.set(5.05, ty, -0.5);
+        grp.add(sideLogR);
+      }
+
+      const roofShape = new THREE.Shape();
+      roofShape.moveTo(-6.4, 0);
+      roofShape.lineTo(0, 3.6);
+      roofShape.lineTo(6.4, 0);
+      roofShape.closePath();
+      const roofGeo = new THREE.ExtrudeGeometry(roofShape, { depth: 12.2, bevelEnabled: false });
+      roofGeo.translate(0, 0, -5.2);
+      const roof = new THREE.Mesh(roofGeo, matRoof);
+      roof.position.set(0, 5.1, 0);
+      roof.castShadow = true;
+      roof.receiveShadow = true;
+      grp.add(roof);
+
+      const porch = new THREE.Mesh(new THREE.BoxGeometry(10.6, 0.35, 3.1), matLogDark);
+      porch.position.set(0, 0.95, 4.9);
+      porch.castShadow = true;
+      grp.add(porch);
+      for (const px of [-4.8, -1.7, 1.7, 4.8]) {
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.18, 4.1, 6), matLogDark);
+        post.position.set(px, 3.05, 6.2);
+        grp.add(post);
+      }
+      const railL = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.16, 0.16), matLogDark);
+      railL.position.set(-3.25, 2.0, 6.2);
+      grp.add(railL);
+      const railR = railL.clone();
+      railR.position.set(3.25, 2.0, 6.2);
+      grp.add(railR);
+
+      const door = new THREE.Mesh(new THREE.BoxGeometry(1.7, 2.8, 0.18), matLogDark);
+      door.position.set(0, 2.5, 3.5);
+      grp.add(door);
+      for (const wx of [-3.1, 3.1]) {
+        const frame = new THREE.Mesh(new THREE.BoxGeometry(1.85, 1.65, 0.22), matTrim);
+        frame.position.set(wx, 3.25, 3.48);
+        grp.add(frame);
+        const glass = new THREE.Mesh(new THREE.BoxGeometry(1.5, 1.3, 0.26), matWin);
+        glass.position.set(wx, 3.25, 3.48);
+        grp.add(glass);
+      }
+
+      const chimney = new THREE.Mesh(new THREE.BoxGeometry(1.75, 9.2, 1.75), matStone);
+      chimney.position.set(4.5, 4.6, -1.8);
+      chimney.castShadow = true;
+      grp.add(chimney);
+
+      for (let r = 0; r < 3; r++) {
+        for (let c = 0; c < 4; c++) {
+          const log = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 1.5, 6), matLog);
+          log.rotation.x = Math.PI / 2;
+          log.position.set(-6.6 + c * 0.36, 0.35 + r * 0.32, 0.8);
+          grp.add(log);
+        }
+      }
+
+      this.mapGroup.add(grp);
+      this.wildfireStructures.push({
+        id: `cabin_${idx}`,
+        type: 'cabin',
+        name: 'Timber Cabin',
+        x,
+        z,
+        y,
+        radius: 11.5,
+        group: grp,
+        threatened: false,
+        burning: false
+      });
+    }
+
+    _buildCelFarm(x, z, rotY, idx) {
+      const grp = new THREE.Group();
+      const y = getTerrainHeight(x, z);
+      grp.position.set(x, y, z);
+      grp.rotation.y = rotY;
+
+      const matBarnRed = new THREE.MeshToonMaterial({ color: 0xb91c1c });
+      const matWhite = new THREE.MeshToonMaterial({ color: 0xf8fafc });
+      const matRoof = new THREE.MeshToonMaterial({ color: 0x334155 });
+      const matSilo = new THREE.MeshToonMaterial({ color: 0xcbd5e1 });
+      const matSiloCap = new THREE.MeshToonMaterial({ color: 0x94a3b8 });
+      const matHay = new THREE.MeshToonMaterial({ color: 0xeab308 });
+      const matFence = new THREE.MeshToonMaterial({ color: 0x92400e });
+
+      const pad = new THREE.Mesh(
+        new THREE.CylinderGeometry(18.5, 19.5, 0.25, 20),
+        new THREE.MeshToonMaterial({ color: 0xa18f6c })
+      );
+      pad.position.y = 0.05;
+      pad.receiveShadow = true;
+      grp.add(pad);
+
+      const barnBody = new THREE.Mesh(new THREE.BoxGeometry(11.5, 5.4, 15.0), matBarnRed);
+      barnBody.position.set(-2.5, 2.8, 0);
+      barnBody.castShadow = true;
+      barnBody.receiveShadow = true;
+      grp.add(barnBody);
+
+      const gShape = new THREE.Shape();
+      gShape.moveTo(-6.3, 0);
+      gShape.lineTo(-4.3, 3.1);
+      gShape.lineTo(0, 4.6);
+      gShape.lineTo(4.3, 3.1);
+      gShape.lineTo(6.3, 0);
+      gShape.closePath();
+      const gRoofGeo = new THREE.ExtrudeGeometry(gShape, { depth: 16.0, bevelEnabled: false });
+      gRoofGeo.translate(0, 0, -8.0);
+      const gRoof = new THREE.Mesh(gRoofGeo, matRoof);
+      gRoof.position.set(-2.5, 5.35, 0);
+      gRoof.castShadow = true;
+      grp.add(gRoof);
+
+      const cupola = new THREE.Mesh(new THREE.BoxGeometry(2.1, 1.8, 2.1), matWhite);
+      cupola.position.set(-2.5, 10.4, 0);
+      grp.add(cupola);
+      const cupRoof = new THREE.Mesh(new THREE.ConeGeometry(1.75, 1.2, 4), matRoof);
+      cupRoof.rotation.y = Math.PI / 4;
+      cupRoof.position.set(-2.5, 11.85, 0);
+      grp.add(cupRoof);
+
+      const doorFrame = new THREE.Mesh(new THREE.BoxGeometry(4.4, 4.0, 0.22), matWhite);
+      doorFrame.position.set(-2.5, 2.15, 7.52);
+      grp.add(doorFrame);
+      const doorInner = new THREE.Mesh(new THREE.BoxGeometry(3.8, 3.5, 0.28), matBarnRed);
+      doorInner.position.set(-2.5, 2.15, 7.54);
+      grp.add(doorInner);
+      const diagA = new THREE.Mesh(new THREE.BoxGeometry(0.24, 4.4, 0.34), matWhite);
+      diagA.position.set(-2.5, 2.15, 7.56);
+      diagA.rotation.z = 0.72;
+      grp.add(diagA);
+      const diagB = diagA.clone();
+      diagB.rotation.z = -0.72;
+      grp.add(diagB);
+
+      const silo = new THREE.Mesh(new THREE.CylinderGeometry(2.8, 2.8, 12.2, 14), matSilo);
+      silo.position.set(6.4, 6.1, -3.5);
+      silo.castShadow = true;
+      grp.add(silo);
+      const siloDome = new THREE.Mesh(
+        new THREE.SphereGeometry(2.82, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2),
+        matSiloCap
+      );
+      siloDome.position.set(6.4, 12.2, -3.5);
+      grp.add(siloDome);
+
+      for (const [hx, hz, ry] of [[6.2, 4.2, 0.2], [8.5, 5.2, -0.4], [7.2, 6.4, 0.8]]) {
+        const bale = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.95, 1.5, 10), matHay);
+        bale.rotation.z = Math.PI / 2;
+        bale.rotation.y = ry;
+        bale.position.set(hx, 0.95, hz);
+        bale.castShadow = true;
+        grp.add(bale);
+      }
+
+      for (let i = 0; i < 6; i++) {
+        const fz = -9.0 + i * 3.6;
+        const post = new THREE.Mesh(new THREE.BoxGeometry(0.22, 1.6, 0.22), matFence);
+        post.position.set(12.2, 0.8, fz);
+        grp.add(post);
+      }
+      const fRailTop = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.16, 18.2), matFence);
+      fRailTop.position.set(12.2, 1.32, 0);
+      grp.add(fRailTop);
+      const fRailMid = fRailTop.clone();
+      fRailMid.position.set(12.2, 0.78, 0);
+      grp.add(fRailMid);
+
+      this.mapGroup.add(grp);
+      this.wildfireStructures.push({
+        id: `farm_${idx}`,
+        type: 'farm',
+        name: 'Cascade Farmstead',
+        x,
+        z,
+        y,
+        radius: 15.0,
+        group: grp,
+        threatened: false,
+        burning: false
+      });
+    }
+
+    _buildCelRanch(x, z, rotY, idx) {
+      const grp = new THREE.Group();
+      const y = getTerrainHeight(x, z);
+      grp.position.set(x, y, z);
+      grp.rotation.y = rotY;
+
+      const matWall = new THREE.MeshToonMaterial({ color: 0xd6c7a9 });
+      const matWood = new THREE.MeshToonMaterial({ color: 0x78350f });
+      const matRoof = new THREE.MeshToonMaterial({ color: 0x7c2d12 });
+      const matWhite = new THREE.MeshToonMaterial({ color: 0xf8fafc });
+      const matWin = new THREE.MeshToonMaterial({
+        color: 0xfef08a,
+        emissive: 0xf59e0b,
+        emissiveIntensity: 0.4
+      });
+      const matSteel = new THREE.MeshToonMaterial({ color: 0x94a3b8 });
+
+      const pad = new THREE.Mesh(
+        new THREE.CylinderGeometry(19.5, 20.5, 0.25, 20),
+        new THREE.MeshToonMaterial({ color: 0x9ea389 })
+      );
+      pad.position.y = 0.05;
+      pad.receiveShadow = true;
+      grp.add(pad);
+
+      const wingA = new THREE.Mesh(new THREE.BoxGeometry(15.0, 3.8, 7.2), matWall);
+      wingA.position.set(-2.5, 2.1, -3.5);
+      wingA.castShadow = true;
+      wingA.receiveShadow = true;
+      grp.add(wingA);
+
+      const wingB = new THREE.Mesh(new THREE.BoxGeometry(6.8, 3.8, 9.2), matWall);
+      wingB.position.set(-6.6, 2.1, 3.0);
+      wingB.castShadow = true;
+      grp.add(wingB);
+
+      const rA = new THREE.Mesh(new THREE.ConeGeometry(11.6, 2.9, 4), matRoof);
+      rA.rotation.y = Math.PI / 4;
+      rA.scale.set(1.08, 1, 0.62);
+      rA.position.set(-2.5, 5.4, -3.5);
+      rA.castShadow = true;
+      grp.add(rA);
+
+      const rB = new THREE.Mesh(new THREE.ConeGeometry(7.2, 2.5, 4), matRoof);
+      rB.rotation.y = Math.PI / 4;
+      rB.scale.set(0.75, 1, 1.05);
+      rB.position.set(-6.6, 5.2, 3.0);
+      rB.castShadow = true;
+      grp.add(rB);
+
+      const porch = new THREE.Mesh(new THREE.BoxGeometry(9.6, 0.28, 2.6), matWood);
+      porch.position.set(0.5, 0.35, 1.35);
+      grp.add(porch);
+      for (const wx of [-4.5, -1.0, 2.5]) {
+        const w = new THREE.Mesh(new THREE.BoxGeometry(1.7, 1.4, 0.18), matWin);
+        w.position.set(wx, 2.2, 0.14);
+        grp.add(w);
+      }
+
+      const corralX = 7.5;
+      const corralZ = 3.5;
+      const cSize = 11.0;
+      const cHalf = cSize * 0.5;
+      for (const side of [
+        { x: corralX, z: corralZ - cHalf, sx: cSize, sz: 0.18 },
+        { x: corralX, z: corralZ + cHalf, sx: cSize, sz: 0.18 },
+        { x: corralX - cHalf, z: corralZ, sx: 0.18, sz: cSize },
+        { x: corralX + cHalf, z: corralZ, sx: 0.18, sz: cSize }
+      ]) {
+        const topR = new THREE.Mesh(new THREE.BoxGeometry(side.sx, 0.18, side.sz), matWhite);
+        topR.position.set(side.x, 1.4, side.z);
+        grp.add(topR);
+        const midR = topR.clone();
+        midR.position.set(side.x, 0.85, side.z);
+        grp.add(midR);
+      }
+      const trough = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.75, 1.0), matSteel);
+      trough.position.set(corralX - 2.2, 0.4, corralZ + 2.2);
+      grp.add(trough);
+
+      const wmX = 9.0;
+      const wmZ = -6.8;
+      const tower = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 1.45, 10.5, 4), matSteel);
+      tower.position.set(wmX, 5.25, wmZ);
+      tower.castShadow = true;
+      grp.add(tower);
+      const wheel = new THREE.Group();
+      wheel.position.set(wmX, 10.4, wmZ + 0.65);
+      for (let b = 0; b < 8; b++) {
+        const blade = new THREE.Mesh(new THREE.BoxGeometry(0.32, 2.1, 0.08), matWhite);
+        const a = (b / 8) * Math.PI * 2;
+        blade.position.set(Math.cos(a) * 1.15, Math.sin(a) * 1.15, 0);
+        blade.rotation.z = a - Math.PI / 2;
+        wheel.add(blade);
+      }
+      grp.add(wheel);
+      this._wfWindmills.push(wheel);
+
+      this.mapGroup.add(grp);
+      this.wildfireStructures.push({
+        id: `ranch_${idx}`,
+        type: 'ranch',
+        name: 'Mountain Ranch',
+        x,
+        z,
+        y,
+        radius: 16.0,
+        group: grp,
+        threatened: false,
+        burning: false
+      });
+    }
+
+    _populateWildfireForest(fireX, fireZ) {
+      const dummy = new THREE.Object3D();
+      const placed = [];
+      const lk = this.wildfireLake;
+
+      const isBlocked = (x, z) => {
+        if (x < 52) return true;
+        if (lk) {
+          const nx = (x - lk.x) / (lk.rx + 12);
+          const nz = (z - lk.z) / (lk.rz + 12);
+          if (nx * nx + nz * nz <= 1.0) return true;
+        }
+        for (const st of this.wildfireStructures) {
+          if (Math.hypot(x - st.x, z - st.z) < st.radius + 10) return true;
+        }
+        return false;
+      };
+
+      let seed = Math.floor(Math.random() * 99999) + 17;
+      const rand = () => {
+        seed = (seed * 1664525 + 1013904223) >>> 0;
+        return seed / 4294967296;
+      };
+
+      for (let gx = 62; gx <= 520; gx += 15.5) {
+        for (let gz = -255; gz <= 255; gz += 15.5) {
+          const x = gx + (rand() - 0.5) * 9.5;
+          const z = gz + (rand() - 0.5) * 9.5;
+          if (isBlocked(x, z)) continue;
+          const y = getTerrainHeight(x, z);
+          const scale = 1.05 + rand() * 0.58;
+          const idx = placed.length;
+          const distFire = Math.hypot(x - fireX, z - fireZ);
+          const isInitialFire = distFire < 25;
+          const tree = {
+            idx,
+            x,
+            y,
+            z,
+            scale,
+            rotY: rand() * Math.PI * 2,
+            state: isInitialFire ? 'burning' : 'healthy',
+            heat: isInitialFire ? 1.0 : 0.0,
+            fireIntensity: isInitialFire ? 0.78 + rand() * 0.22 : 0.0,
+            wetTimer: 0,
+            steamTimer: 0,
+            isSpreadFront: false,
+            baseShade: 0.85 + rand() * 0.3
+          };
+          placed.push(tree);
+
+          const fKey = `${Math.floor(x / 18)},${Math.floor(z / 18)}`;
+          let fCell = this.fireTreeGrid.get(fKey);
+          if (!fCell) {
+            fCell = [];
+            this.fireTreeGrid.set(fKey, fCell);
+          }
+          fCell.push(tree);
+
+          let cCell = this.forestGrid.get(fKey);
+          if (!cCell) {
+            cCell = [];
+            this.forestGrid.set(fKey, cCell);
+          }
+          cCell.push({ x, y, z, radius: scale * 2.1, height: scale * 11.2, trunkR: scale * 0.45 });
+        }
+      }
+
+      this.fireTrees = placed;
+      const count = placed.length;
+      if (count === 0) return;
+
+      const trunkInst = new THREE.InstancedMesh(SHARED_SPRUCE_TRUNK_GEO, SHARED_BARK_MAT, count);
+      const crownMat = new THREE.MeshToonMaterial({ color: 0xffffff });
+      const crownInst = new THREE.InstancedMesh(SHARED_SPRUCE_CROWN_GEO, crownMat, count);
+      const col = new THREE.Color();
+
+      for (let i = 0; i < count; i++) {
+        const t = placed[i];
+        dummy.position.set(t.x, t.y, t.z);
+        dummy.rotation.set(0, t.rotY, 0);
+        dummy.scale.set(t.scale * 1.18, t.scale * 1.48, t.scale * 1.18);
+        dummy.updateMatrix();
+        trunkInst.setMatrixAt(i, dummy.matrix);
+        crownInst.setMatrixAt(i, dummy.matrix);
+        this._computeFireTreeColor(t, col);
+        crownInst.setColorAt(i, col);
+      }
+      trunkInst.instanceMatrix.needsUpdate = true;
+      crownInst.instanceMatrix.needsUpdate = true;
+      if (crownInst.instanceColor) crownInst.instanceColor.needsUpdate = true;
+      trunkInst.castShadow = true;
+      crownInst.castShadow = true;
+      crownInst.receiveShadow = true;
+
+      this._wfTreeTrunkInst = trunkInst;
+      this._wfTreeCrownInst = crownInst;
+      this.mapGroup.add(trunkInst, crownInst);
+    }
+
+    _computeFireTreeColor(t, outCol) {
+      if (t.state === 'burning') {
+        outCol.setRGB(
+          0.85 + 0.15 * t.fireIntensity,
+          0.26 + 0.18 * (1 - t.fireIntensity),
+          0.06
+        );
+      } else if (t.state === 'extinguished') {
+        outCol.setHex(0x27272a);
+      } else if (t.state === 'wet') {
+        outCol.setHex(0x0f766e);
+      } else {
+        outCol.setRGB(0.14 * t.baseShade, 0.36 * t.baseShade, 0.18 * t.baseShade);
+      }
+    }
+
+    _initWildfireFx() {
+      const MAX_FLAMES = 220;
+      const outerGeo = new THREE.ConeGeometry(2.35, 8.2, 6);
+      outerGeo.translate(0, 4.1, 0);
+      const outerMat = new THREE.MeshBasicMaterial({
+        color: 0xff5a1f,
+        transparent: true,
+        opacity: 0.88
+      });
+      const innerGeo = new THREE.ConeGeometry(1.35, 5.4, 5);
+      innerGeo.translate(0, 2.7, 0);
+      const innerMat = new THREE.MeshBasicMaterial({
+        color: 0xfef08a,
+        transparent: true,
+        opacity: 0.94
+      });
+      this._wfFlameOuterInst = new THREE.InstancedMesh(outerGeo, outerMat, MAX_FLAMES);
+      this._wfFlameInnerInst = new THREE.InstancedMesh(innerGeo, innerMat, MAX_FLAMES);
+      this._wfFlameOuterInst.count = 0;
+      this._wfFlameInnerInst.count = 0;
+      this._wfFlameOuterInst.frustumCulled = false;
+      this._wfFlameInnerInst.frustumCulled = false;
+
+      const MAX_SMOKE = 180;
+      const smokeGeo = new THREE.DodecahedronGeometry(1.0, 0);
+      const smokeMat = new THREE.MeshToonMaterial({
+        color: 0xffffff,
+        transparent: true,
+        opacity: 0.62
+      });
+      this._wfSmokeInst = new THREE.InstancedMesh(smokeGeo, smokeMat, MAX_SMOKE);
+      this._wfSmokeInst.count = 0;
+      this._wfSmokeInst.frustumCulled = false;
+      this._wfSmokeParticles = [];
+      for (let i = 0; i < MAX_SMOKE; i++) {
+        this._wfSmokeParticles.push({
+          active: false,
+          x: 0,
+          y: -100,
+          z: 0,
+          vy: 0,
+          life: 0,
+          maxLife: 1,
+          size: 1,
+          isSteam: false
+        });
+      }
+
+      this.mapGroup.add(this._wfFlameOuterInst, this._wfFlameInnerInst, this._wfSmokeInst);
+    }
+
+    _spawnWildfireSmoke(x, y, z, isSteam = false) {
+      if (!this._wfSmokeParticles || this._wfSmokeParticles.length === 0) return;
+      for (let i = 0; i < this._wfSmokeParticles.length; i++) {
+        const p = this._wfSmokeParticles[i];
+        if (!p.active) {
+          p.active = true;
+          p.x = x + (Math.random() - 0.5) * 3.0;
+          p.y = y + (isSteam ? 3.5 : 7.0) + Math.random() * 2.5;
+          p.z = z + (Math.random() - 0.5) * 3.0;
+          p.vy = isSteam ? 4.2 + Math.random() * 2.5 : 6.2 + Math.random() * 3.8;
+          p.life = 0;
+          p.maxLife = isSteam ? 2.2 + Math.random() * 1.1 : 4.2 + Math.random() * 2.2;
+          p.size = isSteam ? 1.8 + Math.random() * 1.4 : 2.6 + Math.random() * 2.2;
+          p.isSteam = isSteam;
+          return;
+        }
+      }
+    }
+
+    douseWildfireArea(x, z, radius = 16, power = 1.0) {
+      if (!this.wildfireMode || !this.fireTreeGrid) return { extinguished: 0, wetted: 0, cooled: 0 };
+      const gcx = Math.floor(x / 18);
+      const gcz = Math.floor(z / 18);
+      const rSpan = Math.ceil((radius + 8) / 18);
+      let extinguished = 0;
+      let wetted = 0;
+      let cooled = 0;
+      const col = new THREE.Color();
+      let colorDirty = false;
+
+      for (let gx = gcx - rSpan; gx <= gcx + rSpan; gx++) {
+        for (let gz = gcz - rSpan; gz <= gcz + rSpan; gz++) {
+          const cell = this.fireTreeGrid.get(`${gx},${gz}`);
+          if (!cell) continue;
+          for (let i = 0; i < cell.length; i++) {
+            const t = cell[i];
+            const d = Math.hypot(t.x - x, t.z - z);
+            if (d > radius) continue;
+            const falloff = THREE.MathUtils.clamp(1 - (d / radius) * 0.55, 0.35, 1.0);
+            if (t.state === 'burning') {
+              t.fireIntensity -= power * falloff * 1.35;
+              cooled++;
+              this._spawnWildfireSmoke(t.x, t.y, t.z, true);
+              if (t.fireIntensity <= 0) {
+                t.fireIntensity = 0;
+                t.state = 'extinguished';
+                t.wetTimer = 45;
+                t.steamTimer = 5.5;
+                extinguished++;
+              }
+              this._computeFireTreeColor(t, col);
+              if (this._wfTreeCrownInst) this._wfTreeCrownInst.setColorAt(t.idx, col);
+              colorDirty = true;
+            } else if (t.state === 'healthy' || t.state === 'wet') {
+              if (t.state === 'healthy') wetted++;
+              t.state = 'wet';
+              t.wetTimer = 85;
+              t.heat = Math.max(0, t.heat - 0.8);
+              this._computeFireTreeColor(t, col);
+              if (this._wfTreeCrownInst) this._wfTreeCrownInst.setColorAt(t.idx, col);
+              colorDirty = true;
+            }
+          }
+        }
+      }
+      if (colorDirty && this._wfTreeCrownInst && this._wfTreeCrownInst.instanceColor) {
+        this._wfTreeCrownInst.instanceColor.needsUpdate = true;
+      }
+      this._recountWildfireStats();
+      return { extinguished, wetted, cooled };
+    }
+
+    _recountWildfireStats() {
+      if (!this.wildfireState) return;
+      let burning = 0;
+      let spreadFront = 0;
+      let extinguished = 0;
+      let wet = 0;
+      let healthy = 0;
+      let sfX = 0;
+      let sfZ = 0;
+      const w = this.wildfireWind;
+
+      for (let i = 0; i < this.fireTrees.length; i++) {
+        const t = this.fireTrees[i];
+        t.isSpreadFront = false;
+        if (t.state === 'burning') {
+          burning++;
+          const gcx = Math.floor(t.x / 18);
+          const gcz = Math.floor(t.z / 18);
+          let hasDownwindFuel = false;
+          for (let gx = gcx - 1; gx <= gcx + 1 && !hasDownwindFuel; gx++) {
+            for (let gz = gcz - 1; gz <= gcz + 1 && !hasDownwindFuel; gz++) {
+              const cell = this.fireTreeGrid.get(`${gx},${gz}`);
+              if (!cell) continue;
+              for (let j = 0; j < cell.length; j++) {
+                const nb = cell[j];
+                if (nb.state !== 'healthy') continue;
+                const dx = nb.x - t.x;
+                const dz = nb.z - t.z;
+                const d = Math.hypot(dx, dz);
+                if (d > 0.1 && d < 26) {
+                  const dot = (dx * w.dirX + dz * w.dirZ) / d;
+                  if (dot > 0.15) {
+                    hasDownwindFuel = true;
+                    break;
+                  }
+                }
+              }
+            }
+          }
+          if (hasDownwindFuel) {
+            t.isSpreadFront = true;
+            spreadFront++;
+            sfX += t.x;
+            sfZ += t.z;
+          }
+        } else if (t.state === 'extinguished') {
+          extinguished++;
+        } else if (t.state === 'wet') {
+          wet++;
+        } else {
+          healthy++;
+        }
+      }
+
+      const st = this.wildfireState;
+      st.burningCount = burning;
+      st.spreadFrontCount = spreadFront;
+      st.extinguishedCount = extinguished;
+      st.wetCount = wet;
+      st.healthyCount = healthy;
+      if (spreadFront > 0) {
+        st.spreadFrontCentroid.x = sfX / spreadFront;
+        st.spreadFrontCentroid.z = sfZ / spreadFront;
+        st.headContained = false;
+      } else if (burning > 0) {
+        st.headContained = true;
+      }
+      if (burning === 0 && st.status === 'active') {
+        st.status = 'won';
+      }
+    }
+
+    updateWildfire(dt, timeSec) {
+      if (!this.wildfireMode || !this.wildfireState) return;
+      const st = this.wildfireState;
+      if (st.status === 'active') st.elapsedSec += dt;
+
+      if (this._wfWindmills) {
+        for (const wm of this._wfWindmills) {
+          wm.rotation.z -= dt * (1.2 + this.wildfireWind.speedKt * 0.12);
+        }
+      }
+
+      const w = this.wildfireWind;
+      const windFactor = 0.75 + (w.speedKt / 12) * 0.55;
+      const col = new THREE.Color();
+      let colorDirty = false;
+
+      if (st.status === 'active') {
+        for (let i = 0; i < this.fireTrees.length; i++) {
+          const t = this.fireTrees[i];
+          if (t.state === 'wet') {
+            t.wetTimer -= dt;
+            if (t.wetTimer <= 0) {
+              t.state = 'healthy';
+              t.wetTimer = 0;
+              this._computeFireTreeColor(t, col);
+              if (this._wfTreeCrownInst) this._wfTreeCrownInst.setColorAt(t.idx, col);
+              colorDirty = true;
+            }
+          } else if (t.state === 'extinguished' && t.steamTimer > 0) {
+            t.steamTimer -= dt;
+            if (Math.random() < dt * 1.4) this._spawnWildfireSmoke(t.x, t.y, t.z, true);
+          } else if (t.state === 'burning') {
+            t.fireIntensity = Math.min(1.0, t.fireIntensity + dt * 0.08);
+            if (Math.random() < dt * 0.75) {
+              this._spawnWildfireSmoke(t.x, t.y, t.z, false);
+            }
+            const gcx = Math.floor(t.x / 18);
+            const gcz = Math.floor(t.z / 18);
+            for (let gx = gcx - 1; gx <= gcx + 1; gx++) {
+              for (let gz = gcz - 1; gz <= gcz + 1; gz++) {
+                const cell = this.fireTreeGrid.get(`${gx},${gz}`);
+                if (!cell) continue;
+                for (let j = 0; j < cell.length; j++) {
+                  const nb = cell[j];
+                  if (nb.state !== 'healthy' && nb.state !== 'wet') continue;
+                  const dx = nb.x - t.x;
+                  const dz = nb.z - t.z;
+                  const d = Math.hypot(dx, dz);
+                  if (d < 0.1 || d > 24.5) continue;
+                  const dot = (dx * w.dirX + dz * w.dirZ) / d;
+                  const dirMult = dot > 0.2 ? 0.8 + dot * 2.1 : dot > -0.2 ? 0.55 : 0.18;
+                  const distMult = 1 - d / 25.5;
+                  const wetShield = nb.state === 'wet' ? 0.06 : 1.0;
+                  nb.heat += dt * 0.042 * windFactor * dirMult * distMult * t.fireIntensity * wetShield;
+                  if (nb.heat >= 1.0) {
+                    nb.state = 'burning';
+                    nb.fireIntensity = 0.65;
+                    nb.wetTimer = 0;
+                    this._computeFireTreeColor(nb, col);
+                    if (this._wfTreeCrownInst) this._wfTreeCrownInst.setColorAt(nb.idx, col);
+                    colorDirty = true;
+                  }
+                }
+              }
+            }
+
+            for (const struct of this.wildfireStructures) {
+              const sd = Math.hypot(t.x - struct.x, t.z - struct.z);
+              if (sd < 72) struct.threatened = true;
+              if (sd < struct.radius + 11.5 && st.status === 'active') {
+                struct.burning = true;
+                st.status = 'lost';
+                st.lostStructure = struct.name;
+              }
+            }
+          }
+        }
+      }
+
+      if (colorDirty && this._wfTreeCrownInst && this._wfTreeCrownInst.instanceColor) {
+        this._wfTreeCrownInst.instanceColor.needsUpdate = true;
+      }
+
+      this._wfRecountAccum = (this._wfRecountAccum || 0) + dt;
+      if (this._wfRecountAccum >= 0.35 || colorDirty) {
+        this._wfRecountAccum = 0;
+        this._recountWildfireStats();
+      }
+
+      const dummy = new THREE.Object3D();
+      if (this._wfFlameOuterInst && this._wfFlameInnerInst) {
+        let fIdx = 0;
+        const maxF = 220;
+        for (let i = 0; i < this.fireTrees.length && fIdx < maxF; i++) {
+          const t = this.fireTrees[i];
+          if (t.state !== 'burning') continue;
+          const flick = 0.82 + Math.sin(timeSec * 11.5 + i * 2.1) * 0.22;
+          const s = t.scale * (0.7 + 0.55 * t.fireIntensity) * flick;
+          dummy.position.set(t.x, t.y + t.scale * 2.4, t.z);
+          dummy.rotation.set(w.dirZ * 0.28, timeSec * 1.4 + i, -w.dirX * 0.28);
+          dummy.scale.set(s, s * (1.05 + Math.cos(timeSec * 9.3 + i) * 0.16), s);
+          dummy.updateMatrix();
+          this._wfFlameOuterInst.setMatrixAt(fIdx, dummy.matrix);
+          dummy.scale.set(s * 0.68, s * 0.78, s * 0.68);
+          dummy.updateMatrix();
+          this._wfFlameInnerInst.setMatrixAt(fIdx, dummy.matrix);
+          fIdx++;
+        }
+        for (const struct of this.wildfireStructures) {
+          if (!struct.burning || fIdx >= maxF - 2) continue;
+          for (let k = 0; k < 3 && fIdx < maxF; k++) {
+            const ox = (k - 1) * 4.0;
+            const flick = 1.25 + Math.sin(timeSec * 13 + k * 2.3) * 0.28;
+            dummy.position.set(struct.x + ox, struct.y + 4.5, struct.z);
+            dummy.rotation.set(w.dirZ * 0.3, timeSec * 1.6 + k, -w.dirX * 0.3);
+            dummy.scale.set(2.2 * flick, 2.8 * flick, 2.2 * flick);
+            dummy.updateMatrix();
+            this._wfFlameOuterInst.setMatrixAt(fIdx, dummy.matrix);
+            dummy.scale.set(1.5 * flick, 2.0 * flick, 1.5 * flick);
+            dummy.updateMatrix();
+            this._wfFlameInnerInst.setMatrixAt(fIdx, dummy.matrix);
+            fIdx++;
+          }
+        }
+        this._wfFlameOuterInst.count = fIdx;
+        this._wfFlameInnerInst.count = fIdx;
+        this._wfFlameOuterInst.instanceMatrix.needsUpdate = true;
+        this._wfFlameInnerInst.instanceMatrix.needsUpdate = true;
+      }
+
+      if (this._wfSmokeInst && this._wfSmokeParticles) {
+        let sIdx = 0;
+        const windDriftSpeed = w.speedKt * 0.95;
+        const sCol = new THREE.Color();
+        for (let i = 0; i < this._wfSmokeParticles.length; i++) {
+          const p = this._wfSmokeParticles[i];
+          if (!p.active) continue;
+          p.life += dt;
+          if (p.life >= p.maxLife) {
+            p.active = false;
+            continue;
+          }
+          const frac = p.life / p.maxLife;
+          p.x += w.dirX * windDriftSpeed * dt;
+          p.z += w.dirZ * windDriftSpeed * dt;
+          p.y += p.vy * (1 - frac * 0.45) * dt;
+          const sc = p.size * (0.65 + frac * 1.85) * (1 - Math.max(0, (frac - 0.72) / 0.28));
+          dummy.position.set(p.x, p.y, p.z);
+          dummy.rotation.set(p.life * 0.4, p.life * 0.6, 0);
+          dummy.scale.setScalar(Math.max(0.05, sc));
+          dummy.updateMatrix();
+          this._wfSmokeInst.setMatrixAt(sIdx, dummy.matrix);
+          if (p.isSteam) {
+            sCol.setHex(0xe0f2fe);
+          } else {
+            const g = 0.22 + frac * 0.24;
+            sCol.setRGB(g + 0.04 * (1 - frac), g, g);
+          }
+          this._wfSmokeInst.setColorAt(sIdx, sCol);
+          sIdx++;
+        }
+        this._wfSmokeInst.count = sIdx;
+        this._wfSmokeInst.instanceMatrix.needsUpdate = true;
+        if (this._wfSmokeInst.instanceColor) this._wfSmokeInst.instanceColor.needsUpdate = true;
+      }
     }
 
     harvestTree(tree) {
@@ -17957,8 +19308,20 @@ window.__RADIO_CLIPS = {
       if (this.seatsGroup) {
         this.seatsGroup.visible = false;
       }
+      const blurDiscSet = new Set();
+      Object.values(this.models).forEach((m) => {
+        if (m && m.rotorBlurDisc) blurDiscSet.add(m.rotorBlurDisc);
+      });
+      if (this.rotorBlurDisc) blurDiscSet.add(this.rotorBlurDisc);
+
       this.bodyTiltGroup.traverse((obj) => {
-        if (obj === this.rotorBlurDisc) return;
+        if (blurDiscSet.has(obj)) {
+          if (!this._silhouetteActive && obj.userData && obj.userData._origMat) {
+            obj.material = obj.userData._origMat;
+            delete obj.userData._origMat;
+          }
+          return;
+        }
         if (obj.userData && obj.userData._isCockpitInterior) return;
         if (obj.userData && obj.userData._isCelOutline) {
           if (obj.isLineSegments) obj.visible = !this._silhouetteActive;
@@ -18012,6 +19375,57 @@ window.__RADIO_CLIPS = {
 
       this.ropeGroup.add(this.bundleGroup);
 
+      // High-visibility cel-shaded Bambi Bucket (shown on the long line in Wildfire Mode!)
+      this.bambiBucketMode = false;
+      this.bambiBucketFill = 0;
+      const bucketGrp = new THREE.Group();
+      const matOrange = new THREE.MeshToonMaterial({ color: 0xf97316, side: THREE.DoubleSide });
+      const matDark = new THREE.MeshToonMaterial({ color: 0x1e293b });
+      const matRim = new THREE.MeshToonMaterial({ color: 0xfacc15 });
+      const matWater = new THREE.MeshToonMaterial({
+        color: 0x38bdf8,
+        emissive: 0x0284c7,
+        emissiveIntensity: 0.28
+      });
+
+      // 4 suspension straps from hook swivel (0,0,0) down to bucket rim (y = -1.35)
+      for (let i = 0; i < 4; i++) {
+        const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+        const strap = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 1.55, 5), matDark);
+        strap.position.set(Math.cos(a) * 0.42, -0.68, Math.sin(a) * 0.42);
+        strap.rotation.z = Math.cos(a) * 0.52;
+        strap.rotation.x = -Math.sin(a) * 0.52;
+        bucketGrp.add(strap);
+      }
+      // Yellow upper floatation rim ring
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(0.84, 0.085, 8, 18), matRim);
+      rim.rotation.x = Math.PI / 2;
+      rim.position.y = -1.36;
+      bucketGrp.add(rim);
+
+      // Tapered orange canvas Bambi Bucket shell
+      const shell = new THREE.Mesh(new THREE.CylinderGeometry(0.84, 0.52, 1.48, 16, 1, true), matOrange);
+      shell.position.y = -2.1;
+      shell.castShadow = true;
+      bucketGrp.add(shell);
+
+      // Bottom dump valve assembly
+      const valve = new THREE.Mesh(new THREE.CylinderGeometry(0.52, 0.24, 0.42, 12), matDark);
+      valve.position.y = -3.0;
+      bucketGrp.add(valve);
+
+      // Rising turquoise water surface inside the bucket
+      const waterDisc = new THREE.Mesh(new THREE.CircleGeometry(0.76, 16), matWater);
+      waterDisc.rotation.x = -Math.PI / 2;
+      waterDisc.position.y = -2.65;
+      waterDisc.visible = false;
+      bucketGrp.add(waterDisc);
+
+      bucketGrp.visible = false;
+      this.bambiBucketGroup = bucketGrp;
+      this.bambiWaterDisc = waterDisc;
+      this.bundleGroup.add(bucketGrp);
+
       this.hookReticle = new THREE.Mesh(
         new THREE.RingGeometry(0.9, 1.25, 20),
         new THREE.MeshBasicMaterial({
@@ -18024,6 +19438,26 @@ window.__RADIO_CLIPS = {
       this.hookReticle.rotation.x = -Math.PI / 2;
       this.hookReticle.visible = false;
       this.scene.add(this.hookReticle);
+    }
+
+    setBambiBucketMode(enabled) {
+      this.bambiBucketMode = Boolean(enabled);
+      if (this.bambiBucketGroup) this.bambiBucketGroup.visible = this.bambiBucketMode;
+      if (this.hookMesh) this.hookMesh.visible = !this.bambiBucketMode;
+      if (this.bambiBucketMode) {
+        this.bambiBucketFill = 0;
+        this.setBambiBucketFill(0);
+      }
+    }
+
+    setBambiBucketFill(frac) {
+      this.bambiBucketFill = THREE.MathUtils.clamp(frac || 0, 0, 1);
+      if (this.bambiWaterDisc) {
+        this.bambiWaterDisc.visible = this.bambiBucketMode && this.bambiBucketFill > 0.03;
+        this.bambiWaterDisc.position.y = THREE.MathUtils.lerp(-2.65, -1.44, this.bambiBucketFill);
+        const rScale = THREE.MathUtils.lerp(0.66, 1.0, this.bambiBucketFill);
+        this.bambiWaterDisc.scale.setScalar(rScale);
+      }
     }
 
     _buildHoverReticle() {
@@ -20709,6 +22143,35 @@ void main() {
             if (debugToolsMsg) debugToolsMsg.textContent = `+$10,000 added to ${this._getActiveProfileName()}! (Bank: $${this.career.bank.toLocaleString()})`;
           });
         }
+        const btnDbgWildfire = document.getElementById('btn-dbg-wildfire');
+        if (btnDbgWildfire) {
+          btnDbgWildfire.addEventListener('click', (e) => {
+            e.stopPropagation();
+            if (debugModal) debugModal.classList.add('hidden');
+            this._startWildfireMode();
+          });
+        }
+        const btnWfRetry = document.getElementById('btn-wf-retry');
+        if (btnWfRetry) {
+          btnWfRetry.addEventListener('click', (e) => {
+            e.stopPropagation();
+            this._startWildfireMode();
+          });
+        }
+        const btnWfHarvest = document.getElementById('btn-wf-harvest');
+        if (btnWfHarvest) {
+          btnWfHarvest.addEventListener('click', (e) => {
+            e.stopPropagation();
+            this._exitWildfireMode(false);
+          });
+        }
+        const btnWfMainMenu = document.getElementById('btn-wf-main-menu');
+        if (btnWfMainMenu) {
+          btnWfMainMenu.addEventListener('click', (e) => {
+            e.stopPropagation();
+            this._returnToMainMenu();
+          });
+        }
         if (btnDbgUnlockAll) {
           btnDbgUnlockAll.addEventListener('click', (e) => {
             e.stopPropagation();
@@ -21949,7 +23412,13 @@ void main() {
         }
 
         if (code === 'Space' && !e.repeat) {
-          if (!this.heli.ropeLowered) {
+          if (this.wildfireMode) {
+            if (!this.heli.ropeLowered) {
+              this.heli.deployRope();
+            } else if ((this.wfBucketFill || 0) <= 0.02 && this.dropCooldown <= 0) {
+              this.heli.retractRope();
+            }
+          } else if (!this.heli.ropeLowered) {
             this.heli.deployRope();
           } else if (this.heli.carriedTrees.length > 0 && this.dropCooldown <= 0) {
             this._dropCarriedTree();
@@ -22508,6 +23977,7 @@ void main() {
       this.tutorialFrozen = false;
       // Preserve incomplete tutorial state (do NOT mark tutorialCompleted = true when returning to menu!)
       this.tutorialPending = !Boolean(this.career && this.career.tutorialCompleted);
+      if (this.wildfireMode) this._exitWildfireMode(true);
       this._clearTutorialZooms();
       this._hideRadioCaption();
       if (this.heli && this.heli.cockpit) this.heli.cockpit.forceRestore();
@@ -25141,7 +26611,7 @@ void main() {
       const maxCap = this.heli.maxCapacity || 1;
       const fullBundle = carriedCount >= maxCap;
       const carrying = fullBundle;
-      const targetPos = this.shiftEndingRTB
+      let targetPos = this.shiftEndingRTB
         ? FUEL_PAD_CENTER
         : fullBundle
           ? TRUCK_DROP_POS
@@ -25150,6 +26620,14 @@ void main() {
             : carriedCount > 0
               ? TRUCK_DROP_POS
               : null;
+      if (this.wildfireMode && this.world.wildfireMode) {
+        const wfs = this.world.wildfireState;
+        if ((this.wfBucketFill || 0) < 0.25 && this.world.wildfireLake) {
+          targetPos = { x: this.world.wildfireLake.x, z: this.world.wildfireLake.z };
+        } else if (wfs && wfs.burningCount > 0) {
+          targetPos = wfs.spreadFrontCount > 0 ? wfs.spreadFrontCentroid : wfs.ignitionCenter;
+        }
+      }
 
       const p = this.heli.position;
       const fwd = this.heli.getLocalForward();
@@ -25165,16 +26643,27 @@ void main() {
       if (targetPos) {
         const dist = Math.round(Math.hypot(targetPos.x - p.x, targetPos.z - p.z));
         if (this.elGpsMode) {
-          this.elGpsMode.textContent = this.shiftEndingRTB
-            ? 'RTB · FUEL PAD'
-            : fullBundle
-              ? maxCap > 1
-                ? `TRUCK (${carriedCount}/${maxCap})`
-                : 'TRUCK DROP'
-              : carriedCount > 0
-                ? `BUNDLE ${carriedCount}/${maxCap}`
-                : 'TGT TREE';
-          this.elGpsMode.classList.toggle('deliver', fullBundle || this.shiftEndingRTB);
+          if (this.wildfireMode && this.world.wildfireMode) {
+            const wfs = this.world.wildfireState;
+            this.elGpsMode.textContent =
+              (this.wfBucketFill || 0) < 0.25
+                ? 'WATER LAKE'
+                : wfs && wfs.spreadFrontCount > 0
+                  ? 'SPREAD FRONT'
+                  : 'FIRE MOP-UP';
+            this.elGpsMode.classList.toggle('deliver', (this.wfBucketFill || 0) >= 0.25);
+          } else {
+            this.elGpsMode.textContent = this.shiftEndingRTB
+              ? 'RTB · FUEL PAD'
+              : fullBundle
+                ? maxCap > 1
+                  ? `TRUCK (${carriedCount}/${maxCap})`
+                  : 'TRUCK DROP'
+                : carriedCount > 0
+                  ? `BUNDLE ${carriedCount}/${maxCap}`
+                  : 'TGT TREE';
+            this.elGpsMode.classList.toggle('deliver', fullBundle || this.shiftEndingRTB);
+          }
         }
         if (this.elGpsDist) {
           this.elGpsDist.textContent = `${dist}m`;
@@ -25208,16 +26697,109 @@ void main() {
         y: (wz - p.z) * pxPerMeter
       });
 
-      // 2. Draw all 3 Picker UTVs live on the rotating map
-      for (const team of this.world.pickerTeams) {
-        const uPt = relPt(team.utvPos.x, team.utvPos.z);
-        ctx.fillStyle = team.state === 'driving' ? '#fb923c' : '#e2e8f0';
-        ctx.strokeStyle = '#0f172a';
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.arc(uPt.x, uPt.y, team === this.activeTeam ? 3.4 : 2.6, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
+      // 2. Draw either Wildfire Tactical Overlay OR Tree Harvest Picker UTVs
+      if (this.wildfireMode && this.world.wildfireMode) {
+        // 2a. Mountain Lake / Water Source
+        if (this.world.wildfireLake) {
+          const lk = this.world.wildfireLake;
+          const lPt = relPt(lk.x, lk.z);
+          ctx.fillStyle = 'rgba(14, 165, 233, 0.72)';
+          ctx.strokeStyle = '#bae6fd';
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.ellipse(lPt.x, lPt.y, Math.max(4, lk.rx * pxPerMeter), Math.max(3, lk.rz * pxPerMeter), 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        }
+
+        // 2b. Forest Fire Trees (wet firebreak = cyan, extinguished = gray, burning = orange, spread front = pulsing red!)
+        const sfPulse = 0.55 + 0.45 * Math.sin(timeSec * 8.0);
+        for (let i = 0; i < this.world.fireTrees.length; i++) {
+          const ft = this.world.fireTrees[i];
+          if (ft.state === 'healthy') continue;
+          const fPt = relPt(ft.x, ft.z);
+          if (Math.abs(fPt.x) > w || Math.abs(fPt.y) > h) continue;
+          if (ft.state === 'wet') {
+            ctx.fillStyle = 'rgba(56, 189, 248, 0.72)';
+            ctx.fillRect(fPt.x - 1.6, fPt.y - 1.6, 3.2, 3.2);
+          } else if (ft.state === 'extinguished') {
+            ctx.fillStyle = 'rgba(100, 116, 139, 0.65)';
+            ctx.fillRect(fPt.x - 1.5, fPt.y - 1.5, 3.0, 3.0);
+          } else if (ft.state === 'burning') {
+            ctx.fillStyle = ft.isSpreadFront ? '#ef4444' : '#f97316';
+            ctx.beginPath();
+            ctx.arc(fPt.x, fPt.y, ft.isSpreadFront ? 2.9 : 2.1, 0, Math.PI * 2);
+            ctx.fill();
+            if (ft.isSpreadFront) {
+              ctx.strokeStyle = `rgba(254, 240, 138, ${0.45 + sfPulse * 0.5})`;
+              ctx.lineWidth = 1.2;
+              ctx.beginPath();
+              ctx.arc(fPt.x, fPt.y, 4.2 + sfPulse * 1.8, 0, Math.PI * 2);
+              ctx.stroke();
+            }
+          }
+        }
+
+        // 2c. Downwind Spread-Front Vector Chevrons on the leading edge!
+        const wfs = this.world.wildfireState;
+        const ww = this.world.wildfireWind;
+        if (wfs && wfs.spreadFrontCount > 0 && ww) {
+          const sfPt = relPt(wfs.spreadFrontCentroid.x, wfs.spreadFrontCentroid.z);
+          const sfTip = relPt(
+            wfs.spreadFrontCentroid.x + ww.dirX * 36,
+            wfs.spreadFrontCentroid.z + ww.dirZ * 36
+          );
+          ctx.strokeStyle = `rgba(251, 146, 60, ${0.65 + sfPulse * 0.35})`;
+          ctx.lineWidth = 2.2;
+          ctx.beginPath();
+          ctx.moveTo(sfPt.x, sfPt.y);
+          ctx.lineTo(sfTip.x, sfTip.y);
+          ctx.stroke();
+          // Arrowhead
+          const ang = Math.atan2(sfTip.y - sfPt.y, sfTip.x - sfPt.x);
+          ctx.fillStyle = '#fde047';
+          ctx.beginPath();
+          ctx.moveTo(sfTip.x, sfTip.y);
+          ctx.lineTo(sfTip.x - Math.cos(ang - 0.5) * 7, sfTip.y - Math.sin(ang - 0.5) * 7);
+          ctx.lineTo(sfTip.x - Math.cos(ang + 0.5) * 7, sfTip.y - Math.sin(ang + 0.5) * 7);
+          ctx.closePath();
+          ctx.fill();
+        }
+
+        // 2d. Protected Structures (Cabin, Farm, Ranch)
+        for (const struct of this.world.wildfireStructures) {
+          const sPt = relPt(struct.x, struct.z);
+          ctx.fillStyle = struct.burning ? '#ef4444' : struct.threatened ? '#facc15' : '#4ade80';
+          ctx.strokeStyle = '#0f172a';
+          ctx.lineWidth = 1.4;
+          ctx.fillRect(sPt.x - 4, sPt.y - 4, 8, 8);
+          ctx.strokeRect(sPt.x - 4, sPt.y - 4, 8, 8);
+          if (struct.threatened || struct.burning) {
+            ctx.strokeStyle = `rgba(239, 68, 68, ${0.5 + sfPulse * 0.5})`;
+            ctx.lineWidth = 1.8;
+            ctx.beginPath();
+            ctx.arc(sPt.x, sPt.y, 7.5 + sfPulse * 3.5, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+        }
+
+        // Override course guidance target: Lake when bucket empty, Spread Front / Fire when carrying water!
+        if ((this.wfBucketFill || 0) < 0.25 && this.world.wildfireLake) {
+          targetPos = { x: this.world.wildfireLake.x, z: this.world.wildfireLake.z };
+        } else if (wfs && wfs.burningCount > 0) {
+          targetPos = wfs.spreadFrontCount > 0 ? wfs.spreadFrontCentroid : wfs.ignitionCenter;
+        }
+      } else {
+        for (const team of this.world.pickerTeams) {
+          const uPt = relPt(team.utvPos.x, team.utvPos.z);
+          ctx.fillStyle = team.state === 'driving' ? '#fb923c' : '#e2e8f0';
+          ctx.strokeStyle = '#0f172a';
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.arc(uPt.x, uPt.y, team === this.activeTeam ? 3.4 : 2.6, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        }
       }
 
       // 3. Simulated curved aviation flight path from R22 nose into next objective
@@ -25280,6 +26862,34 @@ void main() {
       ctx.restore();
 
       // 5. Screen-space Aviation Compass Rose Ring & Rotating North ('N') Indicator
+      if (this.wildfireMode && this.world.wildfireWind) {
+        const ww = this.world.wildfireWind;
+        ctx.save();
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.84)';
+        ctx.fillRect(6, h - 38, 102, 22);
+        ctx.strokeStyle = 'rgba(251, 146, 60, 0.65)';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(6, h - 38, 102, 22);
+        ctx.fillStyle = '#fde68a';
+        ctx.font = 'bold 9px Consolas, monospace';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(`WIND ${String(ww.deg).padStart(3, '0')}° ${ww.speedKt}KT`, 12, h - 27);
+        // Rotating wind direction arrow relative to helicopter heading
+        const wScreenAng = Math.atan2(ww.dirZ, ww.dirX) - hdgRad;
+        ctx.translate(w - 24, h - 27);
+        ctx.rotate(wScreenAng);
+        ctx.strokeStyle = '#fb923c';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(-8, 0);
+        ctx.lineTo(8, 0);
+        ctx.lineTo(3, -4);
+        ctx.moveTo(8, 0);
+        ctx.lineTo(3, 4);
+        ctx.stroke();
+        ctx.restore();
+      }
       const roseR = 66;
       ctx.strokeStyle = 'rgba(74, 222, 128, 0.28)';
       ctx.lineWidth = 1;
@@ -27584,14 +29194,16 @@ void main() {
         if (this.bumpCooldown > 0) this.bumpCooldown -= dt;
         if (this.dropCooldown > 0) this.dropCooldown -= dt;
 
-        // Advance the 12-minute full workday clock (paused during tutorial so you never lose shift time!)
-        if (!this.tutorialActive && !this.tutorialPending) {
+        // Advance the 12-minute full workday clock (paused during tutorial & Wildfire Mode!)
+        if (!this.tutorialActive && !this.tutorialPending && !this.wildfireMode) {
           this.dayElapsed = Math.min(this.DAY_DURATION_SEC, this.dayElapsed + dt);
         }
-        const dayProgress = this.dayElapsed / this.DAY_DURATION_SEC;
-        this._updateDayClockHud();
-        if (this.dayElapsed >= this.DAY_DURATION_SEC && !this.shiftEndingRTB) {
-          this._triggerEndShiftRadio();
+        const dayProgress = this.wildfireMode ? 0.58 : this.dayElapsed / this.DAY_DURATION_SEC;
+        if (!this.wildfireMode) {
+          this._updateDayClockHud();
+          if (this.dayElapsed >= this.DAY_DURATION_SEC && !this.shiftEndingRTB) {
+            this._triggerEndShiftRadio();
+          }
         }
 
         // Pass active target tree position for Sparrow & Peregrine's Upgraded Smart Line subtle grab magnetism
@@ -27623,15 +29235,20 @@ void main() {
 
         const { groundY, totalSpeed, collInput } = this._updatePhysics(dt, ropeTensionVec);
         this._updateFuel(dt, timeSec);
-        this._updateLongLineHarvestAndDelivery(dt, timeSec);
-        this._updateFallingTrees(dt);
-        this._updateTutorial(dt, groundY);
-        if (this.world.truckCrew) {
-          this.world.truckCrew.update(dt, timeSec, this.heli.position, () => {
-            this.treesLoaded += 1;
-            this._syncScoreHud();
-            this.audio.playHarvestPop();
-          });
+        if (this.wildfireMode) {
+          this._updateWildfireGameplay(dt, timeSec);
+          this.world.updateWildfire(dt, timeSec);
+        } else {
+          this._updateLongLineHarvestAndDelivery(dt, timeSec);
+          this._updateFallingTrees(dt);
+          this._updateTutorial(dt, groundY);
+          if (this.world.truckCrew) {
+            this.world.truckCrew.update(dt, timeSec, this.heli.position, () => {
+              this.treesLoaded += 1;
+              this._syncScoreHud();
+              this.audio.playHarvestPop();
+            });
+          }
         }
 
         this.world.update(dt, timeSec, this.heli.position, dayProgress);
@@ -27689,6 +29306,281 @@ void main() {
 
       this.renderer.render(this.scene, this.camera);
       requestAnimationFrame((t) => this._loop(t));
+    }
+
+    _startWildfireMode() {
+      this.wildfireMode = true;
+      this.wfBucketFill = 0;
+      this.wfResultShown = false;
+      this.wfWaterDrops = [];
+      this._wfSplashSoundAccum = 0;
+      this._wfPourSoundAccum = 0;
+      this._wfDouseTickAccum = 0;
+      this._wfDropCountedThisFill = false;
+
+      // Clear any previous falling water droplets
+      if (this._wfDropGroup) {
+        this.scene.remove(this._wfDropGroup);
+      }
+      this._wfDropGroup = new THREE.Group();
+      this.scene.add(this._wfDropGroup);
+
+      // Cleanly dismiss menus & tutorial
+      this.paused = false;
+      this.started = true;
+      this.dayComplete = false;
+      this.tutorialActive = false;
+      this.tutorialPending = false;
+      this.tutorialModalOpen = false;
+      this.tutorialFrozen = false;
+      this.introCutsceneActive = false;
+      this._hideRadioCaption();
+      if (this.elPauseMenu) this.elPauseMenu.classList.add('hidden');
+      if (this.elSummaryModal) this.elSummaryModal.classList.add('hidden');
+      if (this.elLoading) this.elLoading.classList.add('fade-out');
+      const wfModal = document.getElementById('wildfire-result-modal');
+      if (wfModal) wfModal.classList.add('hidden');
+      if (this.elScoreWrap) this.elScoreWrap.classList.add('hidden');
+      if (this.elMfdWrap) this.elMfdWrap.classList.remove('hidden');
+      if (this.elFuelWrap) this.elFuelWrap.classList.remove('hidden');
+      const wfHud = document.getElementById('wildfire-hud');
+      if (wfHud) wfHud.classList.remove('hidden');
+
+      this.world.enterWildfireMode();
+      this._buildTopoMapCanvas();
+
+      this._resetFlight();
+      this.heli.setBambiBucketMode(true);
+      this.heli.deployRope();
+      this.audio.init();
+      if (this.audio.stopTitleMusic) this.audio.stopTitleMusic(400);
+      if (this.audio.setMenuSilent) this.audio.setMenuSilent(false);
+
+      this._syncWildfireHud(false, false);
+      this._showDropToast('WILDFIRE OPS: DIP BUCKET IN LAKE · STOP THE SPREAD FRONT!', 'bullseye');
+    }
+
+    _exitWildfireMode(forMainMenu = false) {
+      this.wildfireMode = false;
+      this.wfBucketFill = 0;
+      this.wfResultShown = false;
+      if (this._wfDropGroup) {
+        this.scene.remove(this._wfDropGroup);
+        this._wfDropGroup = null;
+      }
+      this.wfWaterDrops = [];
+      if (this.heli && this.heli.setBambiBucketMode) this.heli.setBambiBucketMode(false);
+      const wfHud = document.getElementById('wildfire-hud');
+      if (wfHud) wfHud.classList.add('hidden');
+      const wfModal = document.getElementById('wildfire-result-modal');
+      if (wfModal) wfModal.classList.add('hidden');
+
+      if (this.world && this.world.wildfireMode) {
+        this.world.exitWildfireMode();
+        this._buildTopoMapCanvas();
+      }
+      if (!forMainMenu) {
+        if (this.elScoreWrap) this.elScoreWrap.classList.remove('hidden');
+        this._startNewDay();
+      }
+    }
+
+    _syncWildfireHud(isFilling, isDropping) {
+      const st = this.world && this.world.wildfireState;
+      const ww = this.world && this.world.wildfireWind;
+      const elBurn = document.getElementById('wf-burning-cnt');
+      const elWind = document.getElementById('wf-wind-readout');
+      const elPhase = document.getElementById('wf-phase-badge');
+      const elPct = document.getElementById('wf-bucket-pct');
+      const elBar = document.getElementById('wf-bucket-bar');
+      const elHint = document.getElementById('wf-bucket-hint');
+
+      if (elBurn && st) elBurn.textContent = String(st.burningCount);
+      if (elWind && ww) elWind.textContent = `${String(ww.deg).padStart(3, '0')}° ${ww.speedKt} KT`;
+      if (elPhase && st) {
+        const anyThreat = this.world.wildfireStructures.some((s) => s.threatened && !s.burning);
+        if (st.status === 'lost') {
+          elPhase.textContent = 'STRUCTURE LOST';
+          elPhase.className = 'wf-val danger';
+        } else if (st.status === 'won') {
+          elPhase.textContent = '100% EXTINGUISHED';
+          elPhase.className = 'wf-val ok';
+        } else if (anyThreat) {
+          elPhase.textContent = 'STRUCTURE AT RISK!';
+          elPhase.className = 'wf-val danger';
+        } else if (st.headContained) {
+          elPhase.textContent = 'CONTAINED · MOP UP';
+          elPhase.className = 'wf-val ok';
+        } else {
+          elPhase.textContent = 'CONTAIN SPREAD';
+          elPhase.className = 'wf-val warn';
+        }
+      }
+      const pct = Math.round((this.wfBucketFill || 0) * 100);
+      if (elPct) elPct.textContent = `${pct}%`;
+      if (elBar) {
+        elBar.style.width = `${pct}%`;
+        elBar.classList.toggle('filling', Boolean(isFilling));
+      }
+      if (elHint) {
+        if (isFilling) elHint.textContent = 'Filling Bambi Bucket from lake...';
+        else if (isDropping) elHint.textContent = 'Releasing water curtain!';
+        else if (pct >= 25) elHint.textContent = 'Fly over fire front · Hold SPACE to gradually release water';
+        else elHint.textContent = 'Dip bucket into cyan lake to auto-fill · Hold SPACE to drop';
+      }
+    }
+
+    _updateWildfireGameplay(dt, timeSec) {
+      const st = this.world && this.world.wildfireState;
+      if (!st) return;
+
+      const hp = this.heli.hookPos;
+      const lk = this.world.wildfireLake;
+      let isFilling = false;
+      let isDropping = false;
+
+      // 1. Auto-fill Bambi Bucket when dipped into the lake (~1.35s for 0 -> 100%)
+      if (
+        this.heli.ropeLowered &&
+        lk &&
+        this.wfBucketFill < 1.0 &&
+        this.world.isOverWildfireWater(hp.x, hp.z) &&
+        hp.y - 3.1 <= lk.waterY + 1.35
+      ) {
+        isFilling = true;
+        this.wfBucketFill = Math.min(1.0, this.wfBucketFill + dt / 1.35);
+        this.heli.setBambiBucketFill(this.wfBucketFill);
+        this._wfDropCountedThisFill = false;
+        this._wfSplashSoundAccum = (this._wfSplashSoundAccum || 0) + dt;
+        if (this._wfSplashSoundAccum >= 0.24) {
+          this._wfSplashSoundAccum = 0;
+          this.world.spawnBurst(new THREE.Vector3(hp.x, lk.waterY + 0.3, hp.z), 0x7dd3fc, 8);
+          if (this.audio.playWaterSplash) this.audio.playWaterSplash(0.22);
+        }
+      }
+
+      // 2. Gradual continuous water release while holding SPACE!
+      const spaceHeld = Boolean(this.keys && this.keys.Space);
+      if (!isFilling && spaceHeld && this.heli.ropeLowered && this.wfBucketFill > 0.01) {
+        isDropping = true;
+        if (!this._wfDropCountedThisFill) {
+          this._wfDropCountedThisFill = true;
+          st.bucketsDropped += 1;
+        }
+        const drainRate = 1 / 1.45; // ~1.45s full gradual curtain dump
+        this.wfBucketFill = Math.max(0, this.wfBucketFill - dt * drainRate);
+        this.heli.setBambiBucketFill(this.wfBucketFill);
+
+        this._wfPourSoundAccum = (this._wfPourSoundAccum || 0) + dt;
+        if (this._wfPourSoundAccum >= 0.14) {
+          this._wfPourSoundAccum = 0;
+          if (this.audio.playWaterPourTick) this.audio.playWaterPourTick(0.18);
+        }
+
+        // Spawn ballistic cel-shaded water curtain blob inheriting heli velocity + wind drift
+        this._wfDouseTickAccum = (this._wfDouseTickAccum || 0) + dt;
+        if (this._wfDouseTickAccum >= 0.055 && this._wfDropGroup) {
+          this._wfDouseTickAccum = 0;
+          const dropMesh = new THREE.Mesh(
+            new THREE.DodecahedronGeometry(1.05, 0),
+            new THREE.MeshToonMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.82 })
+          );
+          dropMesh.position.set(hp.x, hp.y - 3.1, hp.z);
+          this._wfDropGroup.add(dropMesh);
+          const ww = this.world.wildfireWind;
+          this.wfWaterDrops.push({
+            mesh: dropMesh,
+            vx: this.heli.velocity.x * 0.72 + (ww ? ww.dirX * ww.speedKt * 0.25 : 0) + (Math.random() - 0.5) * 1.4,
+            vy: Math.min(-4.5, this.heli.velocity.y - 5.5),
+            vz: this.heli.velocity.z * 0.72 + (ww ? ww.dirZ * ww.speedKt * 0.25 : 0) + (Math.random() - 0.5) * 1.4
+          });
+        }
+      }
+
+      // 3. Update falling water curtain blobs & douse forest on impact!
+      for (let i = this.wfWaterDrops.length - 1; i >= 0; i--) {
+        const d = this.wfWaterDrops[i];
+        d.vy -= 18.5 * dt;
+        d.mesh.position.x += d.vx * dt;
+        d.mesh.position.y += d.vy * dt;
+        d.mesh.position.z += d.vz * dt;
+        d.mesh.scale.set(1.25, 1.8, 1.25);
+
+        const gY = this._getGroundSurfaceHeight(d.mesh.position.x, d.mesh.position.z);
+        if (d.mesh.position.y <= gY + 2.5) {
+          const res = this.world.douseWildfireArea(d.mesh.position.x, d.mesh.position.z, 15.5, 0.42);
+          this.world.spawnBurst(
+            new THREE.Vector3(d.mesh.position.x, gY + 1.8, d.mesh.position.z),
+            res.extinguished > 0 ? 0xf8fafc : 0x7dd3fc,
+            res.extinguished > 0 ? 12 : 6
+          );
+          if (this._wfDropGroup) this._wfDropGroup.remove(d.mesh);
+          try { d.mesh.geometry.dispose(); d.mesh.material.dispose(); } catch (_) {}
+          this.wfWaterDrops.splice(i, 1);
+        }
+      }
+
+      // 4. Phase 1 -> Phase 2 notification when spread front is contained!
+      if (st.headContained && !st.headContainedAnnounced && st.status === 'active') {
+        st.headContainedAnnounced = true;
+        this.audio.playChaChing();
+        this._showDropToast('SPREAD CONTAINED! MOP UP REMAINING HOTSPOTS!', 'bullseye');
+      }
+
+      this._syncWildfireHud(isFilling, isDropping);
+
+      // 5. Pass / Fail check
+      if (!this.wfResultShown && (st.status === 'won' || st.status === 'lost')) {
+        this.wfResultShown = true;
+        this._showWildfireResult(st.status === 'won', st.lostStructure);
+      }
+    }
+
+    _showWildfireResult(won, lostStructName) {
+      const st = this.world && this.world.wildfireState;
+      this.dayComplete = true;
+      this.wasPointerLocked = false;
+      this.keys = {};
+      if (document.pointerLockElement === this.canvas && document.exitPointerLock) {
+        document.exitPointerLock();
+      }
+      if (this.audio.setMenuSilent) this.audio.setMenuSilent(true);
+      this.audio.updateRotor(false, 0, false, false);
+
+      const modal = document.getElementById('wildfire-result-modal');
+      const elTitle = document.getElementById('wf-res-title');
+      const elDesc = document.getElementById('wf-res-desc');
+      const elSaved = document.getElementById('wf-res-saved');
+      const elBuckets = document.getElementById('wf-res-buckets');
+      const elTime = document.getElementById('wf-res-time');
+
+      const total = Math.max(1, st ? st.totalTrees : 1);
+      const savedPct = Math.max(0, Math.round(((st.healthyCount + st.wetCount) / total) * 100));
+      const mins = Math.floor((st ? st.elapsedSec : 0) / 60);
+      const secs = Math.floor((st ? st.elapsedSec : 0) % 60);
+
+      if (elTitle) {
+        elTitle.textContent = won ? 'WILDFIRE EXTINGUISHED!' : 'MISSION FAILED — STRUCTURE LOST';
+        elTitle.style.color = won ? '#4ade80' : '#f87171';
+      }
+      if (elDesc) {
+        elDesc.textContent = won
+          ? '100% of active flames extinguished — Cabin, Farmstead, and Ranch are safe!'
+          : `The wildfire reached the ${lostStructName || 'structure'}. Cut off the downwind spread front first!`;
+      }
+      if (elSaved) elSaved.textContent = `${savedPct}%`;
+      if (elBuckets) elBuckets.textContent = String(st ? st.bucketsDropped : 0);
+      if (elTime) elTime.textContent = `${mins}:${String(secs).padStart(2, '0')}`;
+
+      if (modal) modal.classList.remove('hidden');
+      if (won) {
+        if (this.audio.setMenuSilent) this.audio.setMenuSilent(false);
+        this.audio.playBullseye();
+        if (this.audio.startTitleMusic) this.audio.startTitleMusic();
+      } else {
+        if (this.audio.setMenuSilent) this.audio.setMenuSilent(false);
+        this.audio.playLowFuelAlarm();
+      }
     }
   }
 
