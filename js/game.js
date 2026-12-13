@@ -6660,6 +6660,72 @@
       this.camera.updateProjectionMatrix();
       this.camera.up.set(0, 1, 0);
 
+      // 1. Wildfire Mode Opening Drone Cinematic: Shot 1 = Burning Orchard Fire -> Shot 2 = Water Source Lake!
+      if (this.introCutsceneKind === 'wildfire') {
+        const wfDay = this.wfDayProgress !== undefined ? this.wfDayProgress : 0.58;
+        this.world.update(dt, timeSec, this.heli.position, wfDay);
+        this.world.updateWildfire(dt, timeSec);
+        this.heli.updateVisuals(dt * 0.45, timeSec, groundY, groundY, this.world.lowLightFactor);
+        this.audio.updateRotor(true, 0.14, false, false);
+
+        const wfs = this.world && this.world.wildfireState;
+        const fireCtr = (wfs && wfs.ignitionCenter) || { x: 205, z: 0 };
+        const lk = this.world && this.world.wildfireLake;
+        if (t < 5.2 || !lk) {
+          const p = Math.min(1, t / 5.2);
+          const ang = -0.8 + p * 0.95;
+          const dist = 64 - p * 14;
+          const cx = fireCtr.x + Math.cos(ang) * dist;
+          const cz = fireCtr.z + Math.sin(ang) * dist;
+          const fy = getTerrainHeight(fireCtr.x, fireCtr.z);
+          const cy = Math.max(getTerrainHeight(cx, cz) + 12, fy + 26 + p * 12);
+          this.camera.position.set(cx, cy, cz);
+          this.camera.lookAt(fireCtr.x, fy + 4.5, fireCtr.z);
+        } else {
+          const p = Math.min(1, (t - 5.2) / 4.8);
+          const ang = 0.6 + p * 1.1;
+          const dist = 54 - p * 10;
+          const cx = lk.x + Math.cos(ang) * dist;
+          const cz = lk.z + Math.sin(ang) * dist;
+          const cy = Math.max(getTerrainHeight(cx, cz) + 10, lk.waterY + 24 + p * 8);
+          this.camera.position.set(cx, cy, cz);
+          this.camera.lookAt(lk.x, lk.waterY + 0.5, lk.z);
+        }
+        return;
+      }
+
+      // 2. Cow Roundup Opening Drone Cinematic: Shot 1 = Runaway Cows in Orchard -> Shot 2 = Farmer's Fenced Pasture!
+      if (this.introCutsceneKind === 'cow') {
+        this.world.update(dt, timeSec, this.heli.position, dayProgress);
+        this.heli.updateVisuals(dt * 0.45, timeSec, groundY, groundY, this.world.lowLightFactor);
+        this.audio.updateRotor(true, 0.14, false, false);
+
+        const cows = (this.world && this.world.runawayCows) || [];
+        const focusCow = cows.length > 0 ? cows[0] : { x: 200, z: 0 };
+        const ft = this.world && this.world.cowFarmerTarget;
+        if (t < 3.4 || !ft) {
+          const p = Math.min(1, t / 3.4);
+          const ang = -0.5 + p * 0.9;
+          const dist = 28 - p * 6;
+          const cx = focusCow.x + Math.cos(ang) * dist;
+          const cz = focusCow.z + Math.sin(ang) * dist;
+          const fy = getTerrainHeight(focusCow.x, focusCow.z);
+          const cy = Math.max(getTerrainHeight(cx, cz) + 7, fy + 13 + p * 4);
+          this.camera.position.set(cx, cy, cz);
+          this.camera.lookAt(focusCow.x, fy + 1.5, focusCow.z);
+        } else {
+          const p = Math.min(1, (t - 3.4) / 3.4);
+          const ang = 0.4 + p * 0.85;
+          const dist = 84 - p * 14;
+          const cx = ft.centerX + Math.cos(ang) * dist;
+          const cz = ft.centerZ + Math.sin(ang) * dist;
+          const cy = Math.max(getTerrainHeight(cx, cz) + 14, ft.centerY + 38 + p * 10);
+          this.camera.position.set(cx, cy, cz);
+          this.camera.lookAt(ft.centerX, ft.centerY + 3.0, ft.centerZ);
+        }
+        return;
+      }
+
       if (t < 2.8) {
         // Shot 1 (0.0s - 2.8s): Smooth cinematic drone orbit showing player's helicopter on the landing pad
         const p = t / 2.8;
@@ -8469,13 +8535,32 @@
       this.cowElapsedSec = 0;
       this.cowTotal = 0;
       this.cowReturned = 0;
-      this.shiftEndingRTB = false;
-      this.dayComplete = false;
-      this.endShiftFading = false;
+      this.started = true;
       this.paused = false;
+      this.dayElapsed = 0;
+      this.dayComplete = false;
+      this.shiftEndingRTB = false;
+      this.endShiftFading = false;
+      this.padOrbitActive = false;
+      this.hangarActive = false;
+      this.tutorialActive = false;
+      this.tutorialPending = false;
+      this.tutorialFrozen = false;
+      this.tutorialModalOpen = false;
+      this.introCutsceneActive = false;
+      this._hideRadioCaption();
+      if (this.elFadeCurtain) this.elFadeCurtain.classList.remove('active');
+      if (this.elSummaryModal) this.elSummaryModal.classList.add('hidden');
+      if (this.elRadioBanner) this.elRadioBanner.classList.add('hidden');
+      if (this.elHangarOverlay) this.elHangarOverlay.classList.add('hidden');
+      if (this.elPauseMenu) this.elPauseMenu.classList.add('hidden');
       if (this.elPauseOverlay) this.elPauseOverlay.classList.add('hidden');
+      if (this.elLoading) this.elLoading.classList.add('fade-out');
       const cowModal = document.getElementById('cow-result-modal');
       if (cowModal) cowModal.classList.add('hidden');
+      if (this.elScoreWrap) this.elScoreWrap.classList.remove('hidden');
+      if (this.elMfdWrap) this.elMfdWrap.classList.remove('hidden');
+      if (this.elFuelWrap) this.elFuelWrap.classList.remove('hidden');
 
       this.world._setHarvestPropsVisible(false);
       this.world.setTargetTree(null);
@@ -8491,17 +8576,28 @@
       this.cowFarmerPropertyName = info.farmer && info.farmer.type === 'ranch' ? 'Mountain Ranch' : 'Cascade Farmstead';
       this.fallingCows = [];
       if (this.elLoaded) this.elLoaded.textContent = `0/${this.cowTotal} COWS`;
+      this._updateDayClockHud();
+      this._updateGps(performance.now() / 1000, FUEL_PAD_CENTER.y);
+      this._syncKidModeUi();
+      this.lastTime = performance.now();
 
-      if (this.audio.setMenuSilent) this.audio.setMenuSilent(false);
+      this.introCutsceneActive = true;
+      this.introCutsceneKind = 'cow';
+      this.introCutsceneTime = 0;
+      if (this.audio && this.audio.stopTitleMusic) this.audio.stopTitleMusic(400);
+      if (this.audio && this.audio.setMenuSilent) this.audio.setMenuSilent(false);
       this._showDropToast(`COW ROUNDUP! COLLECT ${this.cowTotal} COWS & DROP IN FARMER'S PASTURE ($5,000)`, 'bullseye');
       this._playRadioTransmission(
         'cow_intro',
         "Hey pilot, some of my cows done got out the pasture. You think you can round 'em up for me?",
-        null,
+        () => {
+          this.introCutsceneActive = false;
+          this.introCutsceneKind = null;
+          this._relockCameraIfEnabled();
+        },
         null,
         'FARMER'
       );
-      this._relockCameraIfEnabled();
     }
 
     _updateCowRoundupGameplay(dt, timeSec) {
@@ -8638,6 +8734,9 @@
       this.started = true;
       this.dayComplete = false;
       this.padOrbitActive = false;
+      this.hangarActive = false;
+      this.shiftEndingRTB = false;
+      this.endShiftFading = false;
       this.wfAlertOpen = false;
       this.tutorialActive = false;
       this.tutorialPending = false;
@@ -8645,8 +8744,11 @@
       this.tutorialFrozen = false;
       this.introCutsceneActive = false;
       this._hideRadioCaption();
+      if (this.elFadeCurtain) this.elFadeCurtain.classList.remove('active');
+      if (this.elHangarOverlay) this.elHangarOverlay.classList.add('hidden');
       if (this.elPauseMenu) this.elPauseMenu.classList.add('hidden');
       if (this.elSummaryModal) this.elSummaryModal.classList.add('hidden');
+      if (this.elRadioBanner) this.elRadioBanner.classList.add('hidden');
       if (this.elLoading) this.elLoading.classList.add('fade-out');
       const wfModal = document.getElementById('wildfire-result-modal');
       if (wfModal) wfModal.classList.add('hidden');
@@ -8671,10 +8773,17 @@
       if (this.audio.setMenuSilent) this.audio.setMenuSilent(false);
 
       this._syncWildfireHud(false, false);
+      this.introCutsceneActive = true;
+      this.introCutsceneKind = 'wildfire';
+      this.introCutsceneTime = 0;
       this._playRadioTransmission(
         'wildfire_alert',
         'Pilot, this is your Flight Controller. The farm is on fire. You need to proceed to the nearest water source, gather water in your bucket, and go put that fire out.',
-        null,
+        () => {
+          this.introCutsceneActive = false;
+          this.introCutsceneKind = null;
+          this._relockCameraIfEnabled();
+        },
         null,
         'FLIGHT CONTROLLER'
       );
