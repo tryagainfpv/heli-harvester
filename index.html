@@ -3586,6 +3586,7 @@ kbd {
       <div class="pause-actions" style="margin-top: 14px;">
         <button id="btn-inv-hangar" class="btn-hangar">Open Hangar</button>
         <button id="btn-new-day" class="btn-primary">Start New Dawn Shift</button>
+        <button id="btn-inv-main-menu" class="btn-secondary">Quit to Main Menu</button>
       </div>
     </div>
   </div>
@@ -5390,6 +5391,7 @@ window.__RADIO_CLIPS = {
       if (this.titleMusicMuted || this.muted) return;
       const el = this._ensureTitleMusicEl();
       el.volume = 0.38 * (this.masterVolume != null ? this.masterVolume : 1.0);
+      if (!el.paused) return;
       const p = el.play();
       if (p && typeof p.catch === 'function') {
         p.catch(() => {
@@ -20900,6 +20902,13 @@ void main() {
           this._openHangar('invoice');
         });
       }
+      const btnInvMainMenu = document.getElementById('btn-inv-main-menu');
+      if (btnInvMainMenu) {
+        btnInvMainMenu.addEventListener('click', (e) => {
+          e.stopPropagation();
+          this._returnToMainMenu();
+        });
+      }
       const btnHangarBack = document.getElementById('btn-hangar-back');
       if (btnHangarBack) {
         btnHangarBack.addEventListener('click', (e) => {
@@ -22505,6 +22514,7 @@ void main() {
       this.wasPointerLocked = false;
       this.keys = {};
       if (this.audio.setMenuSilent) this.audio.setMenuSilent(true);
+      if (this.audio.startTitleMusic) this.audio.startTitleMusic();
       this.audio.updateRotor(false, 0, false, false);
       if (this.elFadeCurtain) this.elFadeCurtain.classList.remove('active');
       if (this.elSummaryModal) this.elSummaryModal.classList.add('hidden');
@@ -23291,6 +23301,7 @@ void main() {
 
       if (this.elSummaryModal) this.elSummaryModal.classList.remove('hidden');
       this.audio.playChaChing();
+      if (this.audio.startTitleMusic) this.audio.startTitleMusic();
     }
 
     _openHangar(returnTo = 'pause') {
