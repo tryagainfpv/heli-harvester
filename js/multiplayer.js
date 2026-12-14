@@ -2,7 +2,7 @@
   'use strict';
 
   const PEER_PREFIX = 'heliharvest-mp-';
-  const SEND_INTERVAL_MS = 50; // 20 Hz state sync
+  const SEND_INTERVAL_MS = 28; // ~35 Hz smooth real-time state sync
 
   // True 1:1 main rotor target diameters (meters) matching js/helicopter.js
   const HELI_TARGET_ROTOR = {
@@ -74,10 +74,19 @@
       this.tailRotor = null;
       this.rotorRPM = 1.0;
 
-      // Target interpolation state
+      // Target interpolation + velocity dead-reckoning state
       this.targetPos = new THREE.Vector3(0, 3.0, 14.2);
+      this.targetVel = new THREE.Vector3();
       this.targetQuat = new THREE.Quaternion();
+      this.curHookPos = new THREE.Vector3(0, 1.0, 14.2);
       this.targetHookPos = new THREE.Vector3(0, 1.0, 14.2);
+      this.targetHookVel = new THREE.Vector3();
+      this.timeSincePacket = 0;
+      this._tmpPredPos = new THREE.Vector3();
+      this._tmpPredHook = new THREE.Vector3();
+      this._tmpTop = new THREE.Vector3();
+      this._tmpDiff = new THREE.Vector3();
+      this._tmpUp = new THREE.Vector3(0, 1, 0);
       this.hasState = false;
 
       // Floating nametag sprite
@@ -257,10 +266,21 @@
     applyNetworkState(pkt) {
       if (!pkt) return;
       this.targetPos.set(pkt.px, pkt.py, pkt.pz);
+      if (pkt.vx !== undefined) {
+        this.targetVel.set(pkt.vx, pkt.vy, pkt.vz);
+      } else {
+        this.targetVel.set(0, 0, 0);
+      }
       this.targetQuat.set(pkt.qx, pkt.qy, pkt.qz, pkt.qw);
       if (pkt.hx !== undefined) {
         this.targetHookPos.set(pkt.hx, pkt.hy, pkt.hz);
       }
+      if (pkt.hvx !== undefined) {
+        this.targetHookVel.set(pkt.hvx, pkt.hvy, pkt.hvz);
+      } else {
+        this.targetHookVel.set(0, 0, 0);
+      }
+      this.timeSincePacket = 0;
       this.rotorRPM = pkt.rpm !== undefined ? pkt.rpm : 1.0;
       this.ropeLowered = pkt.rl !== undefined ? Boolean(pkt.rl) : true;
       this.isRefueling = Boolean(pkt.rf);
@@ -270,32 +290,44 @@
       if (!this.hasState) {
         this.root.position.copy(this.targetPos);
         this.root.quaternion.copy(this.targetQuat);
+        this.curHookPos.copy(this.targetHookPos);
         this.hasState = true;
       }
     }
 
     update(dt) {
       if (!this.hasState) return;
-      const alpha = Math.min(1, dt * 14);
-      this.root.position.lerp(this.targetPos, alpha);
-      this.root.quaternion.slerp(this.targetQuat, alpha);
+      this.timeSincePacket = Math.min(0.25, this.timeSincePacket + dt);
+      const predT = Math.min(this.timeSincePacket, 0.16);
+
+      // Velocity dead-reckoning + frame-rate-independent exponential smoothing for silky 60 FPS motion!
+      this._tmpPredPos.copy(this.targetPos).addScaledVector(this.targetVel, predT);
+      this._tmpPredHook.copy(this.targetHookPos).addScaledVector(this.targetHookVel, predT);
+
+      const posK = 1 - Math.exp(-18.0 * dt);
+      const rotK = 1 - Math.exp(-16.0 * dt);
+      this.root.position.lerp(this._tmpPredPos, posK);
+      this.root.quaternion.slerp(this.targetQuat, rotK);
+      this.curHookPos.lerp(this._tmpPredHook, posK);
 
       // Spin rotors
       const spin = Math.max(0.25, this.rotorRPM) * 26.0 * dt;
       if (this.mainRotor) this.mainRotor.rotation.y += spin;
       if (this.tailRotor) this.tailRotor.rotation.x += spin * 2.4;
 
-      // Update rope visual & slung Christmas tree bundle between belly and remote hookPos
-      const topPos = this.root.position.clone().add(new THREE.Vector3(0, -0.85, 0));
-      const botPos = this.targetHookPos;
-      const diff = botPos.clone().sub(topPos);
-      const len = diff.length();
+      // Update smoothly interpolated rope visual & slung Christmas tree bundle
+      this._tmpTop.copy(this.root.position);
+      this._tmpTop.y -= 0.85;
+      const botPos = this.curHookPos;
+      this._tmpDiff.copy(botPos).sub(this._tmpTop);
+      const len = this._tmpDiff.length();
       if ((this.ropeLowered || this.carriedCount > 0) && len > 0.3 && len < 42) {
         this.ropeGroup.visible = true;
-        this.ropeMesh.position.copy(topPos).addScaledVector(diff, 0.5);
+        this.ropeMesh.position.copy(this._tmpTop).addScaledVector(this._tmpDiff, 0.5);
         this.ropeMesh.scale.set(1, len, 1);
-        this.ropeMesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), diff.clone().normalize());
-        this.floatBall.position.copy(topPos).addScaledVector(diff, 0.72);
+        this._tmpDiff.divideScalar(len);
+        this.ropeMesh.quaternion.setFromUnitVectors(this._tmpUp, this._tmpDiff);
+        this.floatBall.position.copy(this._tmpTop).addScaledVector(this._tmpDiff, len * 0.72);
         this.hookMesh.position.copy(botPos);
         this.slungTreesGroup.position.copy(botPos);
         this.slungTreesGroup.visible = this.carriedCount > 0;
@@ -341,6 +373,7 @@
       this.onStatus = null;
       this.onStartShift = null;
       this.onRemoteTreeHooked = null;
+      this.onRemoteTreeDropped = null;
       this.onRemoteTreeScored = null;
       this.onRemoteTargetClaim = null;
       this.onShiftEnded = null;
@@ -1365,6 +1398,18 @@
         return;
       }
 
+      if (msg.type === 'tree_dropped') {
+        if (this.role === 'host' && !fromBC) {
+          for (const [pid, conn] of this.clientConns.entries()) {
+            if (pid !== msg.from && conn && conn.open) {
+              try { conn.send(msg); } catch (_) {}
+            }
+          }
+        }
+        if (this.onRemoteTreeDropped) this.onRemoteTreeDropped(msg);
+        return;
+      }
+
       if (msg.type === 'tree_scored') {
         if (this.role === 'host' && !fromBC) {
           for (const [pid, conn] of this.clientConns.entries()) {
@@ -1491,23 +1536,31 @@
       if (heli && now - this._lastSendMs >= SEND_INTERVAL_MS) {
         this._lastSendMs = now;
         const p = heli.position;
+        const v = heli.velocity || { x: 0, y: 0, z: 0 };
         const q = heli.quaternion;
         const h = heli.hookPos || p;
+        const hv = heli.hookVel || v;
         const ct = heli.carriedTrees ? heli.carriedTrees.length : 0;
         const rl = (heli.ropeLowered || ct > 0) ? 1 : 0;
         const rf = (heli.onGround && heli.fuel < 99.5) ? 1 : 0;
         this._sendToAll({
           type: 'heli_state',
-          px: +p.x.toFixed(3),
-          py: +p.y.toFixed(3),
-          pz: +p.z.toFixed(3),
+          px: +p.x.toFixed(2),
+          py: +p.y.toFixed(2),
+          pz: +p.z.toFixed(2),
+          vx: +v.x.toFixed(2),
+          vy: +v.y.toFixed(2),
+          vz: +v.z.toFixed(2),
           qx: +q.x.toFixed(4),
           qy: +q.y.toFixed(4),
           qz: +q.z.toFixed(4),
           qw: +q.w.toFixed(4),
-          hx: +h.x.toFixed(3),
-          hy: +h.y.toFixed(3),
-          hz: +h.z.toFixed(3),
+          hx: +h.x.toFixed(2),
+          hy: +h.y.toFixed(2),
+          hz: +h.z.toFixed(2),
+          hvx: +hv.x.toFixed(2),
+          hvy: +hv.y.toFixed(2),
+          hvz: +hv.z.toFixed(2),
           rpm: +(heli.rotorRPM !== undefined ? heli.rotorRPM : 1.0).toFixed(2),
           ct,
           rl,
@@ -1656,6 +1709,20 @@
     notifyTreeHooked(treeIdx) {
       if (!this.active || !this.inShift) return;
       this._sendToAll({ type: 'tree_hooked', treeIdx });
+    }
+
+    notifyTreeDropped(pos, vel, count = 1) {
+      if (!this.active || !this.inShift || !pos || !vel) return;
+      this._sendToAll({
+        type: 'tree_dropped',
+        px: +pos.x.toFixed(2),
+        py: +pos.y.toFixed(2),
+        pz: +pos.z.toFixed(2),
+        vx: +vel.x.toFixed(2),
+        vy: +vel.y.toFixed(2),
+        vz: +vel.z.toFixed(2),
+        count: Math.max(1, Math.min(4, count | 0))
+      });
     }
 
     notifyTreeScored(points, isBullseye) {

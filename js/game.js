@@ -3118,6 +3118,45 @@
         }
       };
 
+      this.mp.onRemoteTreeDropped = (msg) => {
+        if (!this.started || !this.scene || !msg) return;
+        const count = Math.max(1, Math.min(4, msg.count || 1));
+        const mTrunk = new THREE.MeshLambertMaterial({ color: 0x6b4226 });
+        const mLeaf1 = new THREE.MeshLambertMaterial({ color: 0x166534 });
+        const mLeaf2 = new THREE.MeshLambertMaterial({ color: 0x15803d });
+        for (let i = 0; i < count; i++) {
+          const tree = new THREE.Group();
+          const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.20, 1.0, 6), mTrunk);
+          trunk.position.y = -1.6;
+          const c1 = new THREE.Mesh(new THREE.ConeGeometry(1.18, 2.0, 7), mLeaf1);
+          c1.position.y = -0.5;
+          const c2 = new THREE.Mesh(new THREE.ConeGeometry(0.92, 1.7, 7), mLeaf2);
+          c2.position.y = 0.55;
+          const c3 = new THREE.Mesh(new THREE.ConeGeometry(0.58, 1.35, 7), mLeaf1);
+          c3.position.y = 1.45;
+          tree.add(trunk, c1, c2, c3);
+          if (window.applyGlobalCelShading) {
+            window.applyGlobalCelShading(tree, { outlineWidth: 0.015, addCreases: false });
+          }
+          const off = (i - (count - 1) * 0.5) * 0.6;
+          tree.position.set(msg.px + off, msg.py, msg.pz);
+          this.scene.add(tree);
+          this.fallingTrees.push({
+            type: 'spruce',
+            mesh: tree,
+            velocity: new THREE.Vector3(msg.vx + off * 0.6, msg.vy, msg.vz),
+            spinX: 1.4 + (i - 0.5) * 0.35,
+            spinZ: 0.9 + i * 0.25,
+            wallHitCooldown: 0,
+            runTime: 0,
+            bundleSize: count,
+            landed: false,
+            life: 4.5,
+            isRemoteVisual: true
+          });
+        }
+      };
+
       this.mp.onRemoteTreeScored = (msg) => {
         if (this._showDropToast) {
           const tag = msg.isBullseye ? 'BULLSEYE' : 'DELIVERED';
@@ -5312,6 +5351,9 @@
           life: 5.0
         });
       }
+      if (this.mp && this.mp.active && this.mp.inShift && droppedList[0]) {
+        this.mp.notifyTreeDropped(droppedList[0].position, droppedList[0].velocity, bundleSize);
+      }
 
       this.dropCooldown = 0.45;
       this.world.setTruckTargetVisible(false);
@@ -5447,6 +5489,10 @@
               0xfbbf24,
               28
             );
+            if (ft.isRemoteVisual) {
+              this.fallingTrees.splice(i, 1);
+              continue;
+            }
             this.audio.playBullseye();
             const bullseyeVoiceDelay = Math.max(
               0.95,
@@ -5483,6 +5529,21 @@
           if (ft.mesh.position.y <= groundY + 0.35) {
             ft.mesh.position.y = groundY + 0.35;
             ft.landed = true;
+            if (ft.isRemoteVisual) {
+              if (distTruck <= DROP_RINGS.outer) {
+                this.world.spawnBurst(ft.mesh.position.clone(), 0x4ade80, 14);
+              }
+              if (this.world.truckCrew && distTruck <= 55) {
+                this.world.truckCrew.assignGroundTree({
+                  mesh: ft.mesh,
+                  type: ft.type,
+                  position: ft.mesh.position.clone()
+                });
+                this.fallingTrees.splice(i, 1);
+                continue;
+              }
+              continue;
+            }
 
             if (distTruck <= DROP_RINGS.outer) {
               this.world.spawnBurst(ft.mesh.position.clone(), 0x4ade80, 14);
