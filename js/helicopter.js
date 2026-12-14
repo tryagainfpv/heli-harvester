@@ -3538,7 +3538,24 @@
             });
           }
 
-          this._liveryVariants.service1a[liveryId] = { wrap, mainRotor: foundMain, tailRotor: foundTail, scale };
+          // Wrap MainRotor & TailRotor in clean wrap-aligned pivots so baked GLB rotations can NEVER tilt or cartwheel spinning blades!
+          const alignRotorPivot = (node) => {
+            if (!node) return null;
+            wrap.updateMatrixWorld(true);
+            const pivot = new THREE.Group();
+            pivot.name = (node.name || 'Rotor') + '_Pivot';
+            const wp = new THREE.Vector3();
+            node.getWorldPosition(wp);
+            pivot.position.copy(wrap.worldToLocal(wp));
+            wrap.add(pivot);
+            pivot.updateMatrixWorld(true);
+            pivot.attach(node);
+            return pivot;
+          };
+          const mainPivot = alignRotorPivot(foundMain);
+          const tailPivot = alignRotorPivot(foundTail);
+
+          this._liveryVariants.service1a[liveryId] = { wrap, mainRotor: mainPivot || foundMain, tailRotor: tailPivot || foundTail, scale };
           if ((this.activeLiveries && this.activeLiveries.service1a) === liveryId) {
             this._activateFleetVariant('service1a', liveryId);
           }

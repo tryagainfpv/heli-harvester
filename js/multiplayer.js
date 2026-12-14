@@ -218,8 +218,21 @@
           if (window.applyGlobalCelShading) {
             window.applyGlobalCelShading(wrap, { outlineWidth: 0.013, addCreases: true, maxCreaseVerts: 25000 });
           }
-          this.mainRotor = foundMain;
-          this.tailRotor = foundTail;
+          const alignRemoteRotor = (node) => {
+            if (!node) return null;
+            wrap.updateMatrixWorld(true);
+            const pivot = new THREE.Group();
+            pivot.name = (node.name || 'Rotor') + '_Pivot';
+            const wp = new THREE.Vector3();
+            node.getWorldPosition(wp);
+            pivot.position.copy(wrap.worldToLocal(wp));
+            wrap.add(pivot);
+            pivot.updateMatrixWorld(true);
+            pivot.attach(node);
+            return pivot;
+          };
+          this.mainRotor = alignRemoteRotor(foundMain);
+          this.tailRotor = alignRemoteRotor(foundTail);
         },
         undefined,
         (err) => console.warn('[MP] Remote heli load failed:', targetUrl, err)
