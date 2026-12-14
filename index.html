@@ -83,6 +83,7 @@
         <div class="debug-tools-stack">
           <button id="btn-dbg-freecam" class="btn-primary" style="background:linear-gradient(135deg,#0ea5e9,#2563eb);border-color:#93c5fd;">&#127909; Toggle Free Cam</button>
           <button id="btn-dbg-cow-roundup" class="btn-primary" style="background:linear-gradient(135deg,#16a34a,#15803d);border-color:#86efac;">&#128004; Launch Cow Roundup</button>
+          <button id="btn-dbg-supply-drop" class="btn-primary" style="background:linear-gradient(135deg,#0284c7,#0369a1);border-color:#7dd3fc;">&#128230; Launch Storm Supply Drop</button>
           <button id="btn-dbg-wildfire" class="btn-primary" style="background:linear-gradient(135deg,#ea580c,#dc2626);border-color:#fca5a5;">&#128293; Launch Wildfire Mode</button>
           <button id="btn-dbg-add-cash" class="btn-primary">Give +$10,000</button>
           <button id="btn-dbg-unlock-all" class="btn-hangar">Unlock All Aircraft</button>
@@ -212,7 +213,7 @@
   <!-- Crash / Airframe Down Banner -->
   <div id="crash-banner" class="crash-banner hidden">
     <div id="crash-title" class="crash-title">ROTOR STRIKE</div>
-    <div class="crash-sub">Press <kbd>R</kbd> to respawn on the Mobile Helipad</div>
+    <div id="crash-sub" class="crash-sub">SHIFT ENDED &mdash; 30% INSURANCE DEDUCTION APPLIED</div>
   </div>
 
   <!-- Aviation MFD Moving-Map GPS (Bottom-Left) -->
@@ -586,6 +587,10 @@
           <span>AVGAS 100LL Fuel Costs</span>
           <span id="inv-fuel-cost" class="inv-amt deduction">-$0</span>
         </div>
+        <div id="inv-insurance-row" class="inv-row hidden">
+          <span>Aircraft Crash Insurance (30%)</span>
+          <span id="inv-insurance-cost" class="inv-amt deduction">-$0</span>
+        </div>
       </div>
 
       <div class="inv-total-row">
@@ -741,6 +746,49 @@
         <button id="btn-cow-hangar" class="btn-hangar">Open Hangar</button>
         <button id="btn-cow-next" class="btn-primary">Start New Dawn Shift</button>
         <button id="btn-cow-main-menu" class="btn-secondary">Quit to Main Menu</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Storm Cabin Supply Drop Ending Invoice Score Card -->
+  <div id="supply-result-modal" class="invoice-overlay hidden">
+    <div class="invoice-sheet" style="max-width:460px;">
+      <div class="inv-header">
+        <div>
+          <div class="inv-company">HELI-HARVEST LLC</div>
+          <div class="inv-sub">WINTER STORM AIRLIFT &middot; EMERGENCY PAYOUT</div>
+        </div>
+        <div class="inv-stamp">PAID</div>
+      </div>
+
+      <div class="inv-divider"></div>
+
+      <h2 style="margin:6px 0 4px;font-size:20px;color:#0369a1;">&#128230; STORM SUPPLIES DELIVERED!</h2>
+      <p style="margin:0 0 12px;font-size:13px;color:#334155;font-weight:600;">Every snowed-in farm received their emergency supply crates.</p>
+
+      <div class="inv-table">
+        <div class="inv-row">
+          <span>Crates Delivered</span>
+          <strong id="sup-res-count" class="inv-amt bonus">4 / 4</strong>
+        </div>
+      </div>
+
+      <div class="inv-total-row">
+        <span>STORM DELIVERY BONUS</span>
+        <span id="sup-res-reward" class="inv-total-amt">+$5,000</span>
+      </div>
+
+      <div class="inv-career-box" style="margin-top:10px;">
+        <div class="inv-career-item">
+          <span class="inv-c-lbl">BANK BALANCE</span>
+          <strong id="sup-res-bank" class="inv-c-val accent">$0</strong>
+        </div>
+      </div>
+
+      <div class="pause-actions" style="margin-top:14px;">
+        <button id="btn-sup-hangar" class="btn-hangar">Open Hangar</button>
+        <button id="btn-sup-next" class="btn-primary">Start New Dawn Shift</button>
+        <button id="btn-sup-main-menu" class="btn-secondary">Quit to Main Menu</button>
       </div>
     </div>
   </div>

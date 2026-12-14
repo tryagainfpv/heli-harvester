@@ -3713,43 +3713,84 @@
 
       const lerpCol = (cA, cB, out) => out.setHex(cA).lerp(_TMP_COL.setHex(cB), a);
 
-      if (this.skyUniforms) {
-        lerpCol(k0.zenith, k1.zenith, this.skyUniforms.uZenithColor.value);
-        lerpCol(k0.mid, k1.mid, this.skyUniforms.uMidSkyColor.value);
-        lerpCol(k0.horizon, k1.horizon, this.skyUniforms.uHorizonColor.value);
-        lerpCol(k0.sunCol, k1.sunCol, this.skyUniforms.uSunColor.value);
-        this.skyUniforms.uSunDir.value.copy(sunDir);
-        this.skyUniforms.uStarOpacity.value = THREE.MathUtils.lerp(k0.stars, k1.stars, a);
-        this.skyUniforms.uTime.value = timeSec;
-      }
-      if (this.skyDome && heliPos) {
-        this.skyDome.position.set(heliPos.x, 0, heliPos.z);
-      }
-      if (this.scene.fog) {
-        lerpCol(k0.fog, k1.fog, this.scene.fog.color);
-        this.scene.fog.density = 0.00026 + this.lowLightFactor * 0.00016;
-      }
-      if (this.hemiLight) {
-        lerpCol(k0.hemiSky, k1.hemiSky, this.hemiLight.color);
-        lerpCol(k0.hemiGnd, k1.hemiGnd, this.hemiLight.groundColor);
-        this.hemiLight.intensity = THREE.MathUtils.lerp(k0.hemiInt, k1.hemiInt, a) * 0.68;
-      }
-      if (this.fillLight) {
-        lerpCol(k0.fillCol, k1.fillCol, this.fillLight.color);
-        this.fillLight.intensity = THREE.MathUtils.lerp(k0.fillInt, k1.fillInt, a);
-      }
-      if (this.sunLight && heliPos) {
-        lerpCol(k0.sunCol, k1.sunCol, this.sunLight.color);
-        this.sunLight.intensity = THREE.MathUtils.lerp(k0.sunInt, k1.sunInt, a) * 0.68;
-        // Keep shadow-casting sun direction smoothly following the moving solar arc
-        const sunY = Math.max(24, sunDir.y * 260);
-        this.sunLight.position.set(
-          heliPos.x + sunDir.x * 240,
-          sunY,
-          heliPos.z + sunDir.z * 240
-        );
-        this.sunLight.target.position.set(heliPos.x, 0, heliPos.z);
-        this.sunLight.target.updateMatrixWorld();
+      if (this.stormMode) {
+        // Midnight Blizzard Storm Override: pitch-dark overcast night sky, dim cold moonlight,
+        // full lowLightFactor (heli searchlight + nav lights + truck headlights ON!), and thick storm haze!
+        this.lowLightFactor = 1.0;
+        const gInt = THREE.MathUtils.clamp(this.stormGustIntensity || 0, 0, 1);
+
+        if (this.skyUniforms) {
+          this.skyUniforms.uZenithColor.value.setHex(0x03060e);
+          this.skyUniforms.uMidSkyColor.value.setHex(0x09111f);
+          this.skyUniforms.uHorizonColor.value.setHex(0x162438).lerp(_TMP_COL.setHex(0x23364f), gInt * 0.65);
+          this.skyUniforms.uSunColor.value.setHex(0x1b2b45);
+          this.skyUniforms.uSunDir.value.set(0.25, 0.35, -0.9).normalize();
+          this.skyUniforms.uStarOpacity.value = 0.0;
+          this.skyUniforms.uTime.value = timeSec;
+        }
+        if (this.skyDome && heliPos) {
+          this.skyDome.position.set(heliPos.x, 0, heliPos.z);
+        }
+        if (this.scene.fog) {
+          // Dense cold night-blizzard haze that obscures vision and thickens further during gusts
+          this.scene.fog.color.setHex(0x121e30).lerp(_TMP_COL.setHex(0x22334a), gInt * 0.72);
+          this.scene.fog.density = 0.0054 + gInt * 0.0022;
+        }
+        if (this.hemiLight) {
+          this.hemiLight.color.setHex(0x2d4366);
+          this.hemiLight.groundColor.setHex(0x080d16);
+          this.hemiLight.intensity = 0.36;
+        }
+        if (this.fillLight) {
+          this.fillLight.color.setHex(0x253a5c);
+          this.fillLight.intensity = 0.16;
+        }
+        if (this.sunLight && heliPos) {
+          this.sunLight.color.setHex(0x6e8fb8);
+          this.sunLight.intensity = 0.24;
+          this.sunLight.position.set(heliPos.x + 80, 130, heliPos.z - 160);
+          this.sunLight.target.position.set(heliPos.x, 0, heliPos.z);
+          this.sunLight.target.updateMatrixWorld();
+        }
+      } else {
+        if (this.skyUniforms) {
+          lerpCol(k0.zenith, k1.zenith, this.skyUniforms.uZenithColor.value);
+          lerpCol(k0.mid, k1.mid, this.skyUniforms.uMidSkyColor.value);
+          lerpCol(k0.horizon, k1.horizon, this.skyUniforms.uHorizonColor.value);
+          lerpCol(k0.sunCol, k1.sunCol, this.skyUniforms.uSunColor.value);
+          this.skyUniforms.uSunDir.value.copy(sunDir);
+          this.skyUniforms.uStarOpacity.value = THREE.MathUtils.lerp(k0.stars, k1.stars, a);
+          this.skyUniforms.uTime.value = timeSec;
+        }
+        if (this.skyDome && heliPos) {
+          this.skyDome.position.set(heliPos.x, 0, heliPos.z);
+        }
+        if (this.scene.fog) {
+          lerpCol(k0.fog, k1.fog, this.scene.fog.color);
+          this.scene.fog.density = 0.00026 + this.lowLightFactor * 0.00016;
+        }
+        if (this.hemiLight) {
+          lerpCol(k0.hemiSky, k1.hemiSky, this.hemiLight.color);
+          lerpCol(k0.hemiGnd, k1.hemiGnd, this.hemiLight.groundColor);
+          this.hemiLight.intensity = THREE.MathUtils.lerp(k0.hemiInt, k1.hemiInt, a) * 0.68;
+        }
+        if (this.fillLight) {
+          lerpCol(k0.fillCol, k1.fillCol, this.fillLight.color);
+          this.fillLight.intensity = THREE.MathUtils.lerp(k0.fillInt, k1.fillInt, a);
+        }
+        if (this.sunLight && heliPos) {
+          lerpCol(k0.sunCol, k1.sunCol, this.sunLight.color);
+          this.sunLight.intensity = THREE.MathUtils.lerp(k0.sunInt, k1.sunInt, a) * 0.68;
+          // Keep shadow-casting sun direction smoothly following the moving solar arc
+          const sunY = Math.max(24, sunDir.y * 260);
+          this.sunLight.position.set(
+            heliPos.x + sunDir.x * 240,
+            sunY,
+            heliPos.z + sunDir.z * 240
+          );
+          this.sunLight.target.position.set(heliPos.x, 0, heliPos.z);
+          this.sunLight.target.updateMatrixWorld();
+        }
       }
 
       // Drive Dawn/Dusk Real Illumination: Soft-Edge Truck Headlights, Nearest UTV, & Nearest Worker Headlamp!
@@ -3798,9 +3839,9 @@
         }
       }
 
-      // Snap single pooled UTV Headlight SpotLight to the closest Field UTV!
+      // Snap single pooled UTV Headlight SpotLight to the closest Field UTV (only when harvest props visible!)
       if (this.nearestUtvSpot) {
-        if (lampsVisible && heliPos && this.pickerTeams.length > 0) {
+        if (lampsVisible && this.harvestPropsVisible !== false && heliPos && this.pickerTeams.length > 0) {
           let bestTeam = null;
           let bestD2 = Infinity;
           for (const team of this.pickerTeams) {
@@ -7017,6 +7058,10 @@
     }
 
     regenerateMap(opts = {}) {
+      // Ensure any active Storm Mode VFX/wind/fog override is fully cleared on map regeneration
+      if (this.stormMode || this.supplyDropGroup) {
+        this.clearSupplyDrop();
+      }
       const sharedGeos = new Set([
         SHARED_SPRUCE_TRUNK_GEO,
         SHARED_SPRUCE_CROWN_GEO,
@@ -7084,10 +7129,17 @@
     }
 
     _setHarvestPropsVisible(visible) {
+      this.harvestPropsVisible = visible;
       if (this.targetRing) this.targetRing.visible = visible;
       if (this.targetDiamond) this.targetDiamond.visible = visible;
       if (this.truckTargetGroup) this.truckTargetGroup.visible = visible;
       if (this.deliveredStackGroup) this.deliveredStackGroup.visible = visible;
+      if (this.trees && this.trees.length > 0) {
+        for (let i = 0; i < this.trees.length; i++) {
+          const tr = this.trees[i];
+          if (tr && tr.felled && tr.group) tr.group.visible = visible;
+        }
+      }
       if (this.pickerTeams) {
         this.pickerTeams.forEach((t) => {
           if (t.utvGroup) t.utvGroup.visible = visible;
@@ -9222,6 +9274,466 @@
       });
     }
 
+    createSupplyCrateMesh() {
+      const gradTex = getCelGradientTex();
+      const g = new THREE.Group();
+      const woodMat = new THREE.MeshToonMaterial({ color: 0xb47b47, gradientMap: gradTex });
+      const trimMat = new THREE.MeshToonMaterial({ color: 0x784822, gradientMap: gradTex });
+      const strapMat = new THREE.MeshToonMaterial({ color: 0xf97316, gradientMap: gradTex });
+      const whiteMat = new THREE.MeshToonMaterial({ color: 0xf8fafc, gradientMap: gradTex });
+      const redMat = new THREE.MeshToonMaterial({ color: 0xdc2626, gradientMap: gradTex });
+
+      const box = new THREE.Mesh(new THREE.BoxGeometry(1.75, 1.45, 1.75), woodMat);
+      box.castShadow = true;
+      box.receiveShadow = true;
+      g.add(box);
+
+      // Corner frame slats & bright orange cargo lifting straps
+      const topCap = new THREE.Mesh(new THREE.BoxGeometry(1.86, 0.14, 1.86), trimMat);
+      topCap.position.y = 0.7;
+      const botCap = topCap.clone();
+      botCap.position.y = -0.7;
+      const strapA = new THREE.Mesh(new THREE.BoxGeometry(1.88, 1.54, 0.18), strapMat);
+      const strapB = new THREE.Mesh(new THREE.BoxGeometry(0.18, 1.54, 1.88), strapMat);
+      g.add(topCap, botCap, strapA, strapB);
+
+      // White badge + red emergency supply cross on top & sides
+      const badge = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.04, 0.72), whiteMat);
+      badge.position.y = 0.78;
+      const c1 = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.06, 0.16), redMat);
+      c1.position.y = 0.79;
+      const c2 = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.06, 0.46), redMat);
+      c2.position.y = 0.79;
+      g.add(badge, c1, c2);
+      return g;
+    }
+
+    clearSupplyDrop() {
+      if (this.supplyDropGroup) {
+        this.scene.remove(this.supplyDropGroup);
+        this.supplyDropGroup = null;
+      }
+      this.supplyCrates = [];
+      this.supplyCabins = [];
+      this.stormMode = false;
+      this.stormWindVec = null;
+      this.stormGustIntensity = 0;
+      this._stormFlurries = null;
+      this._stormFlurryData = null;
+      this._stormGustRibbons = null;
+      this._stormHazeSprites = null;
+      if (this.snowParticles) {
+        this.snowParticles.visible = true;
+      }
+      if (this.scene.fog) {
+        this.scene.fog.color.setHex(0xd9a477);
+        this.scene.fog.density = 0.00028;
+      }
+    }
+
+    _buildStormWeatherVfx(grp) {
+      // 1. Hide normal gentle vertical snowfall during Storm Mode!
+      if (this.snowParticles) {
+        this.snowParticles.visible = false;
+      }
+
+      // 2. Sideways Blizzard Snow Flurries (1,500 wind-driven horizontal snow streaks!)
+      const FLURRY_COUNT = 1500;
+      const positions = new Float32Array(FLURRY_COUNT * 2 * 3);
+      const colors = new Float32Array(FLURRY_COUNT * 2 * 3);
+      const data = new Array(FLURRY_COUNT);
+      for (let i = 0; i < FLURRY_COUNT; i++) {
+        const px = (Math.random() - 0.5) * 124;
+        const py = Math.random() * 52 - 8;
+        const pz = (Math.random() - 0.5) * 124;
+        const spdMul = 0.72 + Math.random() * 0.65;
+        const lenMul = 0.65 + Math.random() * 0.85;
+        const phase = Math.random() * Math.PI * 2;
+        data[i] = { x: px, y: py, z: pz, spdMul, lenMul, phase };
+        const i6 = i * 6;
+        positions[i6] = px;
+        positions[i6 + 1] = py;
+        positions[i6 + 2] = pz;
+        positions[i6 + 3] = px + 1.2;
+        positions[i6 + 4] = py - 0.12;
+        positions[i6 + 5] = pz;
+        // Bright icy-white leading head fading to cool slate tail
+        const bright = 0.62 + Math.random() * 0.38;
+        colors[i6] = 0.86 * bright;
+        colors[i6 + 1] = 0.93 * bright;
+        colors[i6 + 2] = 1.0 * bright;
+        colors[i6 + 3] = 0.38 * bright;
+        colors[i6 + 4] = 0.48 * bright;
+        colors[i6 + 5] = 0.64 * bright;
+      }
+      const flurryGeo = new THREE.BufferGeometry();
+      flurryGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+      flurryGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+      const flurryMat = new THREE.LineBasicMaterial({
+        vertexColors: true,
+        transparent: true,
+        opacity: 0.78,
+        depthWrite: false
+      });
+      const flurryLines = new THREE.LineSegments(flurryGeo, flurryMat);
+      flurryLines.frustumCulled = false;
+      flurryLines.userData._noCelOutline = true;
+      grp.add(flurryLines);
+      this._stormFlurries = flurryLines;
+      this._stormFlurryData = data;
+
+      // 3. Drifting Night-Blizzard Haze Clouds (soft radial fog sheets blowing across view)
+      const hazeCanvas = document.createElement('canvas');
+      hazeCanvas.width = 128;
+      hazeCanvas.height = 128;
+      const hCtx = hazeCanvas.getContext('2d');
+      const hGrad = hCtx.createRadialGradient(64, 64, 6, 64, 64, 62);
+      hGrad.addColorStop(0, 'rgba(176, 204, 232, 0.55)');
+      hGrad.addColorStop(0.45, 'rgba(128, 160, 198, 0.28)');
+      hGrad.addColorStop(1, 'rgba(70, 98, 134, 0.0)');
+      hCtx.fillStyle = hGrad;
+      hCtx.fillRect(0, 0, 128, 128);
+      const hazeTex = new THREE.CanvasTexture(hazeCanvas);
+
+      const hazeGroup = new THREE.Group();
+      const hazeList = [];
+      const HAZE_COUNT = 18;
+      for (let i = 0; i < HAZE_COUNT; i++) {
+        const spMat = new THREE.SpriteMaterial({
+          map: hazeTex,
+          color: 0x9ab8d9,
+          transparent: true,
+          opacity: 0.14,
+          depthWrite: false,
+          fog: false
+        });
+        const sp = new THREE.Sprite(spMat);
+        const scaleW = 34 + Math.random() * 28;
+        const scaleH = 14 + Math.random() * 12;
+        sp.scale.set(scaleW, scaleH, 1);
+        const ox = (Math.random() - 0.5) * 140;
+        const oy = Math.random() * 34 - 4;
+        const oz = (Math.random() - 0.5) * 140;
+        sp.position.set(ox, oy, oz);
+        sp.userData._noCelOutline = true;
+        hazeGroup.add(sp);
+        hazeList.push({
+          sprite: sp,
+          x: ox,
+          y: oy,
+          z: oz,
+          baseOp: 0.08 + Math.random() * 0.09,
+          spdMul: 0.55 + Math.random() * 0.55
+        });
+      }
+      grp.add(hazeGroup);
+      this._stormHazeSprites = { group: hazeGroup, list: hazeList };
+
+      // 4. Visible Wind-Gust Ribbons right around the helicopter (appear & whip past heli during gusts!)
+      const ribCanvas = document.createElement('canvas');
+      ribCanvas.width = 256;
+      ribCanvas.height = 32;
+      const rCtx = ribCanvas.getContext('2d');
+      const rGrad = rCtx.createLinearGradient(0, 0, 256, 0);
+      rGrad.addColorStop(0.0, 'rgba(220, 240, 255, 0.0)');
+      rGrad.addColorStop(0.22, 'rgba(215, 238, 255, 0.72)');
+      rGrad.addColorStop(0.55, 'rgba(240, 249, 255, 0.92)');
+      rGrad.addColorStop(0.85, 'rgba(186, 224, 255, 0.55)');
+      rGrad.addColorStop(1.0, 'rgba(186, 224, 255, 0.0)');
+      rCtx.fillStyle = rGrad;
+      rCtx.fillRect(0, 8, 256, 16);
+      // Add a crisp bright core streak
+      const cGrad = rCtx.createLinearGradient(0, 0, 256, 0);
+      cGrad.addColorStop(0.0, 'rgba(255, 255, 255, 0.0)');
+      cGrad.addColorStop(0.4, 'rgba(255, 255, 255, 0.95)');
+      cGrad.addColorStop(0.75, 'rgba(224, 242, 254, 0.65)');
+      cGrad.addColorStop(1.0, 'rgba(255, 255, 255, 0.0)');
+      rCtx.fillStyle = cGrad;
+      rCtx.fillRect(0, 13, 256, 6);
+      const ribTex = new THREE.CanvasTexture(ribCanvas);
+
+      const gustGroup = new THREE.Group();
+      const ribbons = [];
+      const RIBBON_COUNT = 28;
+      // Curved ribbon geometry stretched along +X (we'll rotate each ribbon to align with wind vector!)
+      const baseRibGeo = new THREE.PlaneGeometry(1.0, 1.0, 10, 1);
+      const rp = baseRibGeo.attributes.position;
+      for (let v = 0; v < rp.count; v++) {
+        const vx = rp.getX(v);
+        // Gentle S-curve wave along ribbon length so wind looks organic and swirling
+        rp.setZ(v, Math.sin(vx * Math.PI * 2.0) * 0.22);
+      }
+      baseRibGeo.computeVertexNormals();
+
+      for (let i = 0; i < RIBBON_COUNT; i++) {
+        const mat = new THREE.MeshBasicMaterial({
+          map: ribTex,
+          color: i % 3 === 0 ? 0xe0f2fe : 0xcbdff5,
+          transparent: true,
+          opacity: 0.0,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending,
+          fog: false
+        });
+        const mesh = new THREE.Mesh(baseRibGeo, mat);
+        mesh.userData._noCelOutline = true;
+        mesh.frustumCulled = false;
+        const len = 6.5 + Math.random() * 9.0;
+        const thick = 0.16 + Math.random() * 0.24;
+        mesh.scale.set(len, thick, 1.0);
+        // Distribute in a tight envelope right around the helicopter so you SEE the gust hit it!
+        const ox = (Math.random() - 0.5) * 34;
+        const oy = -2.2 + Math.random() * 11.5;
+        const oz = (Math.random() - 0.5) * 34;
+        mesh.position.set(ox, oy, oz);
+        gustGroup.add(mesh);
+        ribbons.push({
+          mesh,
+          mat,
+          x: ox,
+          y: oy,
+          z: oz,
+          baseLen: len,
+          baseThick: thick,
+          spdMul: 0.85 + Math.random() * 0.65,
+          phase: Math.random() * Math.PI * 2,
+          rollOff: (Math.random() - 0.5) * 0.9
+        });
+      }
+      grp.add(gustGroup);
+      this._stormGustRibbons = { group: gustGroup, list: ribbons };
+    }
+
+    _updateStormVfx(dt, timeSec, heliPos) {
+      if (!this.stormMode || !heliPos) return;
+      const wv = this.stormWindVec || { x: 8, z: 0 };
+      const gInt = THREE.MathUtils.clamp(this.stormGustIntensity || 0, 0, 1);
+      const wSpd = Math.hypot(wv.x, wv.z) || 1;
+      const dirX = wv.x / wSpd;
+      const dirZ = wv.z / wSpd;
+
+      // 1. Update fast sideways blizzard snow flurries (NO normal vertical falling snow!)
+      if (this._stormFlurries && this._stormFlurryData) {
+        const posAttr = this._stormFlurries.geometry.attributes.position;
+        const arr = posAttr.array;
+        const data = this._stormFlurryData;
+        // Sideways flurry speed surges strongly during gusts
+        const baseMoveSpd = Math.max(20, wSpd * 2.55) + gInt * 24;
+        const streakBaseLen = 1.25 + gInt * 2.65;
+        const downSlope = 0.09 + (1 - gInt) * 0.06;
+
+        for (let i = 0; i < data.length; i++) {
+          const d = data[i];
+          const spd = baseMoveSpd * d.spdMul;
+          const swirl = Math.sin(timeSec * 3.4 + d.phase) * (1.8 + gInt * 4.5);
+          // Perpendicular horizontal swirl + slight downward blizzard angle
+          d.x += (dirX * spd - dirZ * swirl) * dt;
+          d.z += (dirZ * spd + dirX * swirl) * dt;
+          d.y -= (spd * downSlope + Math.cos(timeSec * 2.6 + d.phase) * (1.2 + gInt * 2.8)) * dt;
+
+          // Wrap seamlessly in 124m x 52m x 124m box around helicopter
+          if (d.x > 62) d.x -= 124;
+          else if (d.x < -62) d.x += 124;
+          if (d.z > 62) d.z -= 124;
+          else if (d.z < -62) d.z += 124;
+          if (d.y < -8) d.y += 52;
+          else if (d.y > 44) d.y -= 52;
+
+          const sLen = streakBaseLen * d.lenMul;
+          const i6 = i * 6;
+          arr[i6] = d.x;
+          arr[i6 + 1] = d.y;
+          arr[i6 + 2] = d.z;
+          // Tail trails directly upwind so each flurry streaks cleanly sideways!
+          arr[i6 + 3] = d.x - dirX * sLen;
+          arr[i6 + 4] = d.y + sLen * downSlope;
+          arr[i6 + 5] = d.z - dirZ * sLen;
+        }
+        posAttr.needsUpdate = true;
+        this._stormFlurries.material.opacity = 0.66 + gInt * 0.30;
+        this._stormFlurries.position.set(heliPos.x, Math.max(4, heliPos.y - 6), heliPos.z);
+      }
+
+      // 2. Update rolling blizzard haze clouds drifting sideways across the night sky
+      if (this._stormHazeSprites) {
+        this._stormHazeSprites.group.position.set(heliPos.x, Math.max(6, heliPos.y), heliPos.z);
+        const list = this._stormHazeSprites.list;
+        const hazeSpd = Math.max(12, wSpd * 1.4) + gInt * 14;
+        for (let i = 0; i < list.length; i++) {
+          const h = list[i];
+          h.x += dirX * hazeSpd * h.spdMul * dt;
+          h.z += dirZ * hazeSpd * h.spdMul * dt;
+          if (h.x > 70) h.x -= 140;
+          else if (h.x < -70) h.x += 140;
+          if (h.z > 70) h.z -= 140;
+          else if (h.z < -70) h.z += 140;
+          h.sprite.position.set(h.x, h.y, h.z);
+          h.sprite.material.opacity = h.baseOp * (1.0 + gInt * 1.35);
+        }
+      }
+
+      // 3. Update visible 3D wind-gust ribbons whipping right past the helicopter!
+      if (this._stormGustRibbons) {
+        const gGrp = this._stormGustRibbons.group;
+        gGrp.position.set(heliPos.x, heliPos.y + 0.8, heliPos.z);
+        const visible = gInt > 0.04;
+        gGrp.visible = visible;
+        if (visible) {
+          // Ribbon local +X aligns with horizontal wind vector (dirX, dirZ)
+          const windYaw = Math.atan2(-dirZ, dirX);
+          const list = this._stormGustRibbons.list;
+          const ribSpd = 28 + gInt * 36;
+          for (let i = 0; i < list.length; i++) {
+            const r = list[i];
+            r.x += dirX * ribSpd * r.spdMul * dt;
+            r.z += dirZ * ribSpd * r.spdMul * dt;
+            r.y += Math.sin(timeSec * 5.2 + r.phase) * 2.2 * dt;
+            if (r.x > 18) r.x -= 36;
+            else if (r.x < -18) r.x += 36;
+            if (r.z > 18) r.z -= 36;
+            else if (r.z < -18) r.z += 36;
+            if (r.y > 9.3) r.y -= 11.5;
+            else if (r.y < -2.2) r.y += 11.5;
+
+            r.mesh.position.set(r.x, r.y, r.z);
+            r.mesh.rotation.set(
+              r.rollOff + Math.sin(timeSec * 4.0 + r.phase) * 0.25,
+              windYaw,
+              -0.06
+            );
+            r.mesh.scale.set(
+              r.baseLen * (0.75 + gInt * 0.65),
+              r.baseThick * (0.85 + gInt * 0.40),
+              1.0
+            );
+            // Smooth fade-in/out based on gust intensity and radial distance from heli
+            const distFade = THREE.MathUtils.clamp(1.0 - Math.hypot(r.x, r.z) / 21.0, 0.15, 1.0);
+            r.mat.opacity = Math.min(0.42, gInt * 0.40 * distFade);
+          }
+        }
+      }
+    }
+
+    startSupplyDrop() {
+      this.clearSupplyDrop();
+      const grp = new THREE.Group();
+      this.supplyDropGroup = grp;
+      this.scene.add(grp);
+
+      this.stormMode = true;
+      this.stormGustIntensity = 0;
+      this._buildStormWeatherVfx(grp);
+      if (this.scene.fog) {
+        this.scene.fog.color.setHex(0x121e30);
+        this.scene.fog.density = 0.0054;
+      }
+
+      // 1. Pick the snowed-in Farms & Ranches as supply drop targets (matches "Deliver them to the farms"!)
+      const clearings = (MAP_STATE && MAP_STATE.woodlandClearings) || [];
+      const farms = clearings.filter((c) => c.type === 'farm' || c.type === 'ranch');
+      const selected = farms.slice(0, Math.min(4, farms.length));
+      if (selected.length === 0) {
+        selected.push(
+          { type: 'farm', x: 960, z: 40, rotY: -Math.PI * 0.5 },
+          { type: 'farm', x: 280, z: 640, rotY: Math.PI },
+          { type: 'ranch', x: 740, z: 680, rotY: Math.PI }
+        );
+      }
+
+      this.supplyCabins = [];
+      selected.forEach((fm, idx) => {
+        // Place drop pad cleanly inside the farm/ranch yard near the barn & front gate!
+        const dx = fm.x + Math.sin(fm.rotY || 0) * 14.0;
+        const dz = fm.z + Math.cos(fm.rotY || 0) * 14.0;
+        const dy = getTerrainHeight(dx, dz);
+
+        const padG = new THREE.Group();
+        padG.position.set(dx, dy, dz);
+        const darkRing = new THREE.Mesh(
+          new THREE.RingGeometry(8.0, 10.8, 32),
+          new THREE.MeshBasicMaterial({ color: 0x052e16, side: THREE.DoubleSide, transparent: true, opacity: 0.82, depthWrite: false })
+        );
+        darkRing.rotation.x = -Math.PI / 2;
+        darkRing.position.y = 0.28;
+        const brightRing = new THREE.Mesh(
+          new THREE.RingGeometry(8.4, 10.4, 32),
+          new THREE.MeshBasicMaterial({ color: 0x22ff66, side: THREE.DoubleSide, transparent: true, opacity: 0.94, depthWrite: false })
+        );
+        brightRing.rotation.x = -Math.PI / 2;
+        brightRing.position.y = 0.34;
+        const beam = new THREE.Mesh(
+          new THREE.CylinderGeometry(5.5, 9.5, 56, 14, 1, true),
+          new THREE.MeshBasicMaterial({ color: 0x22ff66, transparent: true, opacity: 0.14, side: THREE.DoubleSide, depthWrite: false })
+        );
+        beam.position.y = 28;
+        padG.add(darkRing, brightRing, beam);
+        grp.add(padG);
+
+        const baseLbl = fm.type === 'ranch' ? 'Ranch' : 'Farm';
+        this.supplyCabins.push({
+          idx,
+          name: `${baseLbl} #${idx + 1}`,
+          x: dx,
+          z: dz,
+          y: dy,
+          delivered: false,
+          markerGroup: padG
+        });
+      });
+
+      // 2. Stage matching supply crates right NEXT TO THE TRUCK (matches "supplies next to the truck"!)
+      this.supplyCrates = [];
+      for (let i = 0; i < this.supplyCabins.length; i++) {
+        this.spawnStagingSupplyCrate(i);
+      }
+
+      return { totalCabins: this.supplyCabins.length };
+    }
+
+    spawnStagingSupplyCrate(slotIdx = 0) {
+      if (!this.supplyDropGroup) return null;
+      const sx = TRUCK_POS.x + 11.5 + (slotIdx % 2) * 4.5;
+      const sz = TRUCK_POS.z - 5.0 + Math.floor(slotIdx / 2) * 4.8;
+      const sy = getTerrainHeight(sx, sz);
+
+      const crateG = this.createSupplyCrateMesh();
+      crateG.position.set(sx, sy + 0.75, sz);
+      this.supplyDropGroup.add(crateG);
+
+      const ring = new THREE.Mesh(
+        new THREE.RingGeometry(1.8, 2.5, 24),
+        new THREE.MeshBasicMaterial({ color: 0x22ff66, side: THREE.DoubleSide, transparent: true, opacity: 0.88, depthWrite: false })
+      );
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.set(sx, sy + 0.25, sz);
+      this.supplyDropGroup.add(ring);
+
+      const entry = {
+        slotIdx,
+        x: sx,
+        z: sz,
+        y: sy,
+        mesh: crateG,
+        ring,
+        pickedUp: false
+      };
+      this.supplyCrates.push(entry);
+      return entry;
+    }
+
+    placeDeliveredSupplyCrate(cabin, wx, wz) {
+      if (!this.supplyDropGroup || !cabin) return;
+      cabin.delivered = true;
+      if (cabin.markerGroup) cabin.markerGroup.visible = false;
+      const crate = this.createSupplyCrateMesh();
+      const wy = getTerrainHeight(wx, wz);
+      crate.position.set(wx, wy + 0.75, wz);
+      crate.rotation.y = Math.random() * Math.PI * 2;
+      this.supplyDropGroup.add(crate);
+      this.spawnBurst(new THREE.Vector3(wx, wy + 1.6, wz), 0x22ff66, 22);
+    }
+
     createSlungCowMesh() {
       const tpl = this.farmAnimalTemplates && this.farmAnimalTemplates['Animal_Cow'];
       if (tpl) {
@@ -10210,12 +10722,15 @@
         this.riverWaterTex.offset.x -= dt * 0.22;
       }
 
-      // Animate gentle winter snowfall drifting around the helicopter
-      if (this.snowParticles && heliPos) {
+      // Animate gentle winter snowfall (in Storm Mode, replaced by sideways blizzard flurries + gust ribbons!)
+      if (this.stormMode && heliPos) {
+        this._updateStormVfx(dt, timeSec, heliPos);
+      } else if (this.snowParticles && heliPos) {
         const sp = this.snowParticles.geometry.attributes.position;
+        const fallSpd = 5.2;
         for (let i = 0; i < sp.count; i++) {
           let sx = sp.getX(i) + Math.sin(timeSec * 0.7 + i) * 1.4 * dt;
-          let sy = sp.getY(i) - 5.2 * dt;
+          let sy = sp.getY(i) - fallSpd * dt;
           let sz = sp.getZ(i) + Math.cos(timeSec * 0.5 + i * 0.7) * 1.1 * dt;
           if (sy < -4) sy = 60;
           if (sx > 80) sx -= 160;

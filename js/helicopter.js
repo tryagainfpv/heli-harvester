@@ -5137,7 +5137,7 @@
       return w;
     }
 
-    updateLongLinePhysics(dt, getSurfaceHeightFn, magnetTargetPos = null) {
+    updateLongLinePhysics(dt, getSurfaceHeightFn, magnetTargetPos = null, windVec = null) {
       const belly = this.getBellyWorldPos();
       const longLen = this.ropeMaxLen || 15.5;
       const targetLen = this.ropeLowered || this.carriedTrees.length > 0 ? longLen : 1.4;
@@ -5153,6 +5153,13 @@
       const airDrag = hasTrees ? 0.48 : 0.55;
       const pendulumGravity = hasTrees ? 11.5 : 16.0;
       this.hookVel.y -= pendulumGravity * dt;
+
+      // Storm wind drag on the dangling rope & slung cargo!
+      if (windVec && this.ropeLength > 2.5) {
+        const windAero = hasTrees ? 0.52 : 0.78;
+        this.hookVel.x += (windVec.x - this.hookVel.x) * windAero * dt;
+        this.hookVel.z += (windVec.z - this.hookVel.z) * windAero * dt;
+      }
 
       // Upgraded Smart Line (Sparrow & Peregrine): gentle magnetic guidance toward the target tree when close to grab radius!
       if (

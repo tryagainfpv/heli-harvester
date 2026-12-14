@@ -795,6 +795,9 @@
 
     setMuted(muted) {
       this.muted = muted;
+      if (this._titleMusic) {
+        this._titleMusic.muted = Boolean(muted || this.titleMusicMuted);
+      }
       if (muted) this.stopRadioVoice();
       if (muted && this.ctx) {
         if (this.rotorGain) this.rotorGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.05);
@@ -972,7 +975,7 @@
     }
 
     playHarvestPop() {
-      if (this.muted || this.menuSilent || !this.ctx) return;
+      if (this.muted || !this.ctx) return;
       const t = this.ctx.currentTime;
       const osc = this.ctx.createOscillator();
       const g = this.ctx.createGain();
@@ -1235,7 +1238,7 @@
     }
 
     playChaChing() {
-      if (this.muted || this.menuSilent || !this.ctx) return;
+      if (this.muted || !this.ctx) return;
       if (this.chaChingBuffer) {
         const src = this.ctx.createBufferSource();
         src.buffer = this.chaChingBuffer;
@@ -1441,7 +1444,9 @@
         wildfire_win: 'assets/radio/15_wildfire_win.m4a',
         wildfire_fail: 'assets/radio/16_wildfire_fail.m4a',
         cow_intro: 'assets/radio/17_cow_intro.m4a',
-        cow_win: 'assets/radio/18_cow_win.m4a'
+        cow_win: 'assets/radio/18_cow_win.m4a',
+        supply_intro: 'assets/radio/19_supply_intro.m4a',
+        supply_win: 'assets/radio/20_supply_win.m4a'
       };
       const FALLBACK_DUR = {
         welcome: 5.8,
@@ -1461,7 +1466,9 @@
         wildfire_win: 5.2,
         wildfire_fail: 5.0,
         cow_intro: 6.5,
-        cow_win: 4.8
+        cow_win: 4.8,
+        supply_intro: 9.2,
+        supply_win: 5.8
       };
 
       this.stopRadioVoice();
