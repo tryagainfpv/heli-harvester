@@ -226,14 +226,23 @@
       );
     }
 
-    _syncCarriedTrees(count) {
+    _syncCarriedTrees(count, isCow = false) {
       const target = Math.max(0, Math.min(4, count | 0));
-      if (target === this.carriedCount) return;
+      const cowFlag = Boolean(isCow);
+      if (target === this.carriedCount && cowFlag === Boolean(this.carriedIsCow)) return;
       this.carriedCount = target;
+      this.carriedIsCow = cowFlag;
       while (this.slungTreesGroup.children.length > 0) {
         this.slungTreesGroup.remove(this.slungTreesGroup.children[0]);
       }
       if (target === 0) return;
+
+      if (cowFlag && window.CowDartsArena && typeof window.CowDartsArena.buildCelCowMesh === 'function') {
+        const cow = window.CowDartsArena.buildCelCowMesh();
+        cow.position.set(0, -2.25, 0);
+        this.slungTreesGroup.add(cow);
+        return;
+      }
 
       const mTrunk = new THREE.MeshLambertMaterial({ color: 0x6b4226 });
       const mLeaf1 = new THREE.MeshLambertMaterial({ color: 0x166534 });
@@ -285,7 +294,7 @@
       this.ropeLowered = pkt.rl !== undefined ? Boolean(pkt.rl) : true;
       this.isRefueling = Boolean(pkt.rf);
       if (pkt.ct !== undefined) {
-        this._syncCarriedTrees(pkt.ct);
+        this._syncCarriedTrees(pkt.ct, Boolean(pkt.cow));
       }
       if (!this.hasState) {
         this.root.position.copy(this.targetPos);
@@ -381,6 +390,7 @@
       this.onReturnToLobby = null;
       this.onChatMessage = null;
       this.onCowDartsTurn = null;
+      this.onCowDartsPickup = null;
       this.onCowDartsLaunch = null;
       this.onCowDartsScore = null;
     }
@@ -1380,6 +1390,18 @@
         return;
       }
 
+      if (msg.type === 'cd_pickup') {
+        if (this.role === 'host' && !fromBC) {
+          for (const [pid, conn] of this.clientConns.entries()) {
+            if (pid !== msg.from && conn && conn.open) {
+              try { conn.send(msg); } catch (_) {}
+            }
+          }
+        }
+        if (this.onCowDartsPickup) this.onCowDartsPickup(msg);
+        return;
+      }
+
       if (msg.type === 'cd_launch') {
         if (this.role === 'host' && !fromBC) {
           for (const [pid, conn] of this.clientConns.entries()) {
@@ -1456,6 +1478,9 @@
         }
         const vis = this.remoteVisuals.get(msg.from);
         if (vis) vis.applyNetworkState(msg);
+        if (this.gameMode === 'cow_darts' && msg.ct > 0 && this.onCowDartsPickup) {
+          this.onCowDartsPickup({ pickedUp: true, from: msg.from });
+        }
         return;
       }
 
@@ -1670,6 +1695,7 @@
           hvz: +hv.z.toFixed(2),
           rpm: +(heli.rotorRPM !== undefined ? heli.rotorRPM : 1.0).toFixed(2),
           ct,
+          cow: this.gameMode === 'cow_darts' ? 1 : 0,
           rl,
           rf
         });
@@ -1894,6 +1920,12 @@
       const pkt = { type: 'cd_turn', turnIdx, round, activeId };
       this._sendToAll(pkt);
       if (this.onCowDartsTurn) this.onCowDartsTurn(pkt);
+    }
+
+    sendCowDartsPickup(pickedUp = true) {
+      if (!this.active || !this.inShift) return;
+      const pkt = { type: 'cd_pickup', pickedUp: Boolean(pickedUp) };
+      this._sendToAll(pkt);
     }
 
     sendCowDartsLaunch(pos, vel, nfzFoul = false) {

@@ -2994,6 +2994,7 @@
       this.mp.onChatMessage = (msg) => appendChatLine(msg);
 
       this.mp.onCowDartsTurn = (msg) => this._handleCowDartsTurn(msg);
+      this.mp.onCowDartsPickup = (msg) => this._handleCowDartsPickup(msg);
       this.mp.onCowDartsLaunch = (msg) => this._handleCowDartsLaunch(msg);
       this.mp.onCowDartsScore = (msg) => this._handleCowDartsScore(msg);
 
@@ -3591,7 +3592,7 @@
         } else {
           // Park & hide non-active pilot's helicopter cleanly while spectating
           const pad = window.CowDartsArena.PAD_POS;
-          this.heli.reset(new THREE.Vector3(pad.x, 1.5, 220), Math.PI);
+          this.heli.reset(new THREE.Vector3(pad.x, 1.5, pad.z + 65), Math.PI);
           if (this.heli.root) this.heli.root.visible = false;
           this.cdSpecYaw = 0.65;
           this.cdSpecPitch = 0.30;
@@ -3599,6 +3600,14 @@
         }
       }
       this._renderMpScoreboardHud();
+    }
+
+    _handleCowDartsPickup(msg) {
+      if (!this.cowDartsMode || !this.cowDarts) return;
+      const picked = Boolean(msg && msg.pickedUp);
+      this.cowDarts.cowPickedUp = picked;
+      if (this.cowDarts.pickupCow) this.cowDarts.pickupCow.visible = !picked;
+      if (this.cowDarts.pickupRing) this.cowDarts.pickupRing.visible = !picked;
     }
 
     _handleCowDartsLaunch(msg) {
@@ -4647,6 +4656,34 @@
 
     _respawnAtMpPad() {
       if (!this.mp || !this.mp.active || !this.mp.inShift || !this.heli) return;
+      if (this.cowDartsMode && this.cowDarts && window.CowDartsArena) {
+        if (this.heli.carriedTrees && this.heli.carriedTrees.length > 0) {
+          const dropped = this.heli.detachAllCarriedTrees();
+          for (const d of (dropped || [])) {
+            if (d && d.mesh && d.mesh.parent) d.mesh.parent.remove(d.mesh);
+          }
+        }
+        if (this.cdPhase === 'flying') {
+          this.cowDarts.resetForTurn();
+          this.mp.sendCowDartsPickup(false);
+        }
+        const pad = window.CowDartsArena.PAD_POS;
+        this.heli.reset(new THREE.Vector3(pad.x, pad.y + 1.24, pad.z), Math.PI);
+        this.heli.fuel = 100;
+        this.heli.fuelEmpty = false;
+        this.camWorldYaw = Math.PI;
+        this.camYawOffset = 0;
+        this.camPitchOffset = 0;
+        this.kidAirborne = false;
+        this._crashEndScheduled = false;
+        this.shiftCrashed = false;
+        if (this.elCrashBanner) this.elCrashBanner.classList.add('hidden');
+        this._syncScoreHud();
+        if (this._showDropToast) {
+          this._showDropToast('RESPAWNED AT COW DARTS PAD — CLEAR FOR TAKEOFF', 'good');
+        }
+        return;
+      }
       // Clear any carried trees cleanly
       if (this.heli.carriedTrees && this.heli.carriedTrees.length > 0) {
         this._dropCarriedTree();
@@ -4955,6 +4992,7 @@
             if (this.cowDarts.pickupRing) this.cowDarts.pickupRing.visible = false;
             const cowMesh = window.CowDartsArena.buildCelCowMesh();
             this.heli.attachTree({ key: 'cow', label: 'Cow', weight: 1.0, value: 0 }, cowMesh);
+            this.mp.sendCowDartsPickup(true);
             if (this.audio && this.audio.playHarvestPop) this.audio.playHarvestPop();
             if (this._showDropToast) {
               this._showDropToast('COW HOOKED! SWING & PRESS SPACE BEFORE THE RED LINE!', 'bullseye');

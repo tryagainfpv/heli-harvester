@@ -3,17 +3,17 @@
 
   // ============================================================================
   // COW DARTS ARENA (Dedicated Multiplayer Turn-Based Corridor & Farm Dartboard)
-  // Layout along -Z axis (Pilot flies straight North from +150 -> -68):
-  //   Helipad:       (0, 0, +150)
-  //   Cow Pen:       (0, 0, +112)   -- 38m ahead of pad
-  //   Corridor Run:  +112 -> -34    -- 146m tree-lined swing corridor
-  //   NFZ Front Wall: z = -34       -- 34.0m from Bullseye center!
-  //   Bullseye:      (0, 0, -68)    -- 5 rings: 5.5m / 12m / 19m / 26m / 32m
-  //   Farm Backdrop: (0, 0, -108)   -- Red barn, silos, farmhouse
+  // Layout along -Z axis (Pilot flies straight North from +220 -> -68):
+  //   Helipad:       (6000, 0, +220)
+  //   Cow Pen:       (6000, 0, +182)   -- 38m ahead of pad
+  //   Corridor Run:  +182 -> -34       -- 216m tree-lined swing corridor
+  //   NFZ Front Wall: z = -34          -- 34.0m from Bullseye center!
+  //   Bullseye:      (6000, 0, -68)    -- 5 rings: 5.5m / 12m / 19m / 26m / 32m
+  //   Farm Backdrop: (6000, 0, -114)   -- Red barn, silos, farmhouse
   // ============================================================================
   const ARENA_X = 6000;
-  const PAD_POS = new THREE.Vector3(ARENA_X, 0.34, 150);
-  const COW_PEN_POS = new THREE.Vector3(ARENA_X, 0, 112);
+  const PAD_POS = new THREE.Vector3(ARENA_X, 0.34, 220);
+  const COW_PEN_POS = new THREE.Vector3(ARENA_X, 0, 182);
   const NFZ_FRONT_Z = -34.0;
   const TARGET_CENTER = new THREE.Vector3(ARENA_X, 0, -68.0);
   const RINGS = [
@@ -119,9 +119,9 @@
       ground.userData._noCelOutline = true;
       g.add(ground);
 
-      const fairway = new THREE.Mesh(new THREE.PlaneGeometry(46, 300), mCorridor);
+      const fairway = new THREE.Mesh(new THREE.PlaneGeometry(46, 390), mCorridor);
       fairway.rotation.x = -Math.PI / 2;
-      fairway.position.set(0, 0.02, 42);
+      fairway.position.set(0, 0.02, 72);
       fairway.receiveShadow = true;
       fairway.userData._noCelOutline = true;
       g.add(fairway);
@@ -167,7 +167,7 @@
       g.add(pen);
 
       // Distance lane stripes along the launch corridor
-      for (const [zLine, colMat] of [[65, mYellow], [15, mYellow], [-22, mRedLine]]) {
+      for (const [zLine, colMat] of [[125, mYellow], [50, mYellow], [-22, mRedLine]]) {
         const bar = new THREE.Mesh(new THREE.PlaneGeometry(42, 0.65), colMat);
         bar.rotation.x = -Math.PI / 2;
         bar.position.set(0, 0.05, zLine);
@@ -377,8 +377,8 @@
       };
 
       const isClearZone = (x, z) => {
-        // Launch fairway corridor & helipad/cow pen run (z from +178 down to -26)
-        if (z <= 178 && z >= -26 && Math.abs(x) < 25.5) return true;
+        // Launch fairway corridor & helipad/cow pen run (z from +250 down to -26)
+        if (z <= 250 && z >= -26 && Math.abs(x) < 25.5) return true;
         // Fenced farm pasture, dartboard & barn/house backdrop (z from -26 down to -126)
         if (z < -26 && z >= -126 && Math.abs(x) < 47.5) return true;
         return false;
@@ -387,7 +387,7 @@
       const treePositions = [];
 
       // Ring A: Tight, unbroken treeline framing both sides of the corridor & pasture edges
-      for (let z = 185; z >= -135; z -= 6.0) {
+      for (let z = 258; z >= -135; z -= 6.0) {
         const edgeX = z >= -26 ? 26.5 : 48.5;
         for (const side of [-1, 1]) {
           for (let row = 0; row < 6; row++) {
@@ -403,10 +403,10 @@
 
       // Ring B: Deep continuous outer woodland blanket on both flanks & wrapping behind the farm/pad
       let tries = 0;
-      while (treePositions.length < 1150 && tries < 9500) {
+      while (treePositions.length < 1380 && tries < 11500) {
         tries++;
         const x = (rand() - 0.5) * 340;
-        const z = -225 + rand() * 445;
+        const z = -225 + rand() * 525;
         if (isClearZone(x, z)) continue;
         const distOut = Math.max(0, Math.abs(x) - 55);
         const cell = distOut > 40 ? 9.5 : 7.0;
