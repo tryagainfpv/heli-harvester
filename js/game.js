@@ -713,6 +713,12 @@
 
       const showCamHintAfterFs = () => {
         if (elFsPopup) elFsPopup.classList.add('hidden');
+        if (this.mp && this.mp.active && this.mp.inShift) {
+          if (elCamHint && document.pointerLockElement !== this.canvas && !this.gpConnected) {
+            elCamHint.classList.remove('hidden');
+          }
+          return;
+        }
         if (this.tutorialPending && !this.tutorialActive) {
           this._startTutorial();
         } else {
@@ -2494,6 +2500,11 @@
         }
 
         if (code === 'Space' && !e.repeat) {
+          // In Multiplayer, pressing Space while crashed respawns you cleanly at your own helipad!
+          if (this.mp && this.mp.active && this.mp.inShift && this.heli && this.heli.crashed) {
+            this._respawnAtMpPad();
+            return;
+          }
           if (this.wildfireMode) {
             if (!this.heli.ropeLowered) {
               this.heli.deployRope();
@@ -3107,6 +3118,9 @@
         if (resModal) resModal.classList.add('hidden');
         const sbHud = document.getElementById('mp-scoreboard-hud');
         if (sbHud) sbHud.classList.add('hidden');
+        const fsPrompt = document.getElementById('fullscreen-prompt-overlay');
+        if (fsPrompt) fsPrompt.classList.add('hidden');
+        if (this.elCamHint) this.elCamHint.classList.add('hidden');
         this.started = false;
         this.dayComplete = false;
         this.paused = false;
@@ -3159,7 +3173,11 @@
         }
         if (this.menuDroneGroup) this.menuDroneGroup.visible = false;
         const fsPrompt = document.getElementById('fullscreen-prompt-overlay');
-        if (fsPrompt) fsPrompt.classList.add('hidden');
+        if (fsPrompt && !document.fullscreenElement) {
+          fsPrompt.classList.remove('hidden');
+        } else if (this.elCamHint && document.pointerLockElement !== this.canvas && !this.gpConnected) {
+          this.elCamHint.classList.remove('hidden');
+        }
         ['score-wrap', 'mfd-wrap', 'fuel-wrap'].forEach((id) => {
           const el = document.getElementById(id);
           if (el) el.classList.remove('hidden');
@@ -4158,6 +4176,14 @@
     }
 
     _scheduleCrashShiftEnd(reason = 'AIRCRAFT CRASH') {
+      // In Multiplayer, crashing NEVER ends the shift — pilot simply presses Spacebar to respawn at their own pad!
+      if (this.mp && this.mp.active && this.mp.inShift) {
+        const elSub = document.getElementById('crash-sub');
+        if (elSub) {
+          elSub.textContent = 'PRESS SPACE TO RESPAWN AT YOUR HELIPAD';
+        }
+        return;
+      }
       if (this._crashEndScheduled || this.dayComplete || this.endShiftFading) return;
       this._crashEndScheduled = true;
       this.shiftCrashed = true;
@@ -4191,6 +4217,33 @@
           this._beginEndShiftFadeToInvoice();
         }
       }, 2200);
+    }
+
+    _respawnAtMpPad() {
+      if (!this.mp || !this.mp.active || !this.mp.inShift || !this.heli) return;
+      // Clear any carried trees cleanly
+      if (this.heli.carriedTrees && this.heli.carriedTrees.length > 0) {
+        this._dropCarriedTree();
+      }
+      const slotIdx = this.mp.getLocalSlotIndex();
+      let spawnPos = HELI_START_POS.clone();
+      if (slotIdx > 0) {
+        const pad = this.mp.getCoopPadForSlot(slotIdx);
+        if (pad) {
+          spawnPos = new THREE.Vector3(pad.x, pad.y + 1.24, pad.z);
+        }
+      }
+      this.heli.reset(spawnPos, Math.PI / 2);
+      this.heli.fuel = 100;
+      this.heli.fuelEmpty = false;
+      this.kidAirborne = false;
+      this._crashEndScheduled = false;
+      this.shiftCrashed = false;
+      if (this.elCrashBanner) this.elCrashBanner.classList.add('hidden');
+      this._syncScoreHud();
+      if (this._showDropToast) {
+        this._showDropToast('RESPAWNED AT HELIPAD — CLEAR FOR TAKEOFF', 'good');
+      }
     }
 
     _showDropToast(text, variant = '') {
@@ -9731,6 +9784,29 @@
         this.world.update(dt, timeSec, this.heli.position, dayProgress);
         this.heli.updateVisuals(dt, timeSec, groundY, hookSurfaceY, this.world.lowLightFactor);
         if (this.mp) this.mp.update(dt, this.heli);
+
+        // Multiplayer mid-air helicopter-to-helicopter collision check
+        if (
+          this.mp &&
+          this.mp.active &&
+          this.mp.inShift &&
+          this.heli &&
+          !this.heli.crashed &&
+          !this.heli.onGround &&
+          this.heli.position.y - groundY > 2.2
+        ) {
+          const hp = this.heli.position;
+          for (const vis of this.mp.remoteVisuals.values()) {
+            if (!vis || !vis.root) continue;
+            const rp = vis.root.position;
+            const hDist = Math.hypot(rp.x - hp.x, rp.z - hp.z);
+            const vDist = Math.abs(rp.y - hp.y);
+            if (hDist < 5.6 && vDist < 3.4) {
+              this._triggerExplosion('MID-AIR COLLISION!');
+              break;
+            }
+          }
+        }
         this._recordReplayFrame(dt);
         // Compute dramatic momentum-arrest / high-G flare load (normal gentle pitch & roll stays ~0!)
         const hv = this.heli.velocity;
