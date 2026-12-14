@@ -831,23 +831,23 @@
         </div>
       </div>
 
-      <!-- View 2: Waiting Room (Aircraft, Livery, Mode & Ready Up) -->
+      <!-- View 2: Waiting Room (Work Order Document: Aircraft, Livery, Mode & Ready Up) -->
       <div id="mp-waiting-view" class="hidden">
         <div class="mp-wait-top">
           <div>
-            <div class="mp-kicker">WAITING ROOM</div>
-            <h2 style="margin: 2px 0 0;">Room <span id="mp-room-code-val" class="mp-room-code">----</span></h2>
+            <div class="mp-kicker">HELI-HARVEST LLC &middot; WORK ORDER</div>
+            <h2 style="margin: 2px 0 0;">WO #<span id="mp-room-code-val" class="mp-room-code">----</span></h2>
           </div>
-          <button id="btn-mp-copy-code" class="btn-secondary mp-copy-btn" type="button">Copy Code</button>
+          <button id="btn-mp-copy-code" class="btn-secondary mp-copy-btn" type="button">Copy #</button>
         </div>
-        <div id="mp-status-msg" class="mp-status-msg">Waiting for crew...</div>
+        <div id="mp-status-msg" class="mp-status-msg">Awaiting flight crew check-in...</div>
 
-        <div class="mp-section-label">CONNECTED PILOTS</div>
+        <div class="mp-section-label">CREW MANIFEST &middot; HANGAR BAYS</div>
         <div id="mp-player-list" class="mp-player-list"></div>
 
         <div class="mp-loadout-grid">
           <div class="mp-field">
-            <label for="mp-heli-select">YOUR HELICOPTER</label>
+            <label for="mp-heli-select">ASSIGNED AIRCRAFT</label>
             <select id="mp-heli-select" class="setting-select"></select>
           </div>
           <div class="mp-field">
@@ -856,8 +856,8 @@
           </div>
         </div>
 
-        <div class="mp-field" style="margin-top: 10px;">
-          <label for="mp-mode-select">GAME MODE <span id="mp-mode-hint" class="mp-mode-hint">(Host Selects)</span></label>
+        <div class="mp-field" style="margin-top: 9px;">
+          <label for="mp-mode-select">MISSION DISPATCH <span id="mp-mode-hint" class="mp-mode-hint">(Host Selects)</span></label>
           <select id="mp-mode-select" class="setting-select">
             <option value="normal">Normal Tree Harvest</option>
             <option value="wildfire">Wildfire Firefighting</option>
@@ -866,10 +866,10 @@
           </select>
         </div>
 
-        <div class="mp-ready-note">Aircraft &amp; livery can only be changed here. Shift starts automatically once everyone clicks Ready!</div>
+        <div class="mp-ready-note">FORM HH-04 &middot; Aircraft &amp; livery locked on dispatch. Shift launches when all pilots sign Ready.</div>
 
-        <div class="pause-actions" style="margin-top: 12px;">
-          <button id="btn-mp-ready" class="btn-primary mp-ready-btn">Ready Up</button>
+        <div class="pause-actions" style="margin-top: 10px;">
+          <button id="btn-mp-ready" class="btn-primary mp-ready-btn">Sign &amp; Ready</button>
           <button id="btn-mp-leave" class="btn-secondary">Leave Room</button>
         </div>
       </div>

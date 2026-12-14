@@ -2387,61 +2387,234 @@ kbd {
 }
 
 .mp-overlay.in-waiting {
-  background: linear-gradient(90deg, rgba(7, 12, 22, 0.58) 0%, rgba(7, 12, 22, 0.14) 36%, rgba(7, 12, 22, 0.0) 56%);
+  background: linear-gradient(90deg, rgba(7, 12, 22, 0.35) 0%, rgba(7, 12, 22, 0.08) 32%, rgba(7, 12, 22, 0.0) 52%);
   backdrop-filter: none;
   justify-content: flex-start;
-  padding-left: clamp(14px, 2vw, 28px);
+  padding-left: clamp(20px, 2.4vw, 34px);
 }
 
+/* Aviation Flight Work Order Clipboard Document Styling */
 .mp-overlay.in-waiting .mp-card {
-  width: min(340px, calc(34vw));
-  padding: 15px 16px;
-  background: rgba(9, 15, 28, 0.90);
+  position: relative;
+  width: min(338px, calc(33.5vw));
+  padding: 22px 16px 14px;
+  border-radius: 3px;
+  background: linear-gradient(180deg, #faf6ea 0%, #f3ecda 100%);
+  color: #1e293b;
+  border: 2px solid #1e293b;
+  box-shadow:
+    0 0 0 8px #6b4423,
+    0 0 0 10px #2b180b,
+    0 22px 46px rgba(0, 0, 0, 0.56);
+  font-family: 'Consolas', 'Courier New', ui-monospace, monospace;
+}
+
+/* Brushed steel clipboard alligator clip at top center */
+.mp-overlay.in-waiting .mp-card::before {
+  content: '';
+  position: absolute;
+  top: -17px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 112px;
+  height: 22px;
+  border-radius: 5px 5px 3px 3px;
+  background: linear-gradient(180deg, #e2e8f0 0%, #94a3b8 55%, #64748b 100%);
+  border: 2px solid #1e293b;
+  box-shadow: 0 3px 6px rgba(0, 0, 0, 0.35);
+}
+
+.mp-overlay.in-waiting .mp-card::after {
+  content: '';
+  position: absolute;
+  top: -25px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 44px;
+  height: 12px;
+  border-radius: 8px 8px 0 0;
+  background: linear-gradient(180deg, #cbd5e1, #94a3b8);
+  border: 2px solid #1e293b;
+  border-bottom: none;
+}
+
+.mp-overlay.in-waiting .mp-wait-top {
+  padding-bottom: 8px;
+  border-bottom: 2px solid #1e293b;
+}
+
+.mp-overlay.in-waiting .mp-kicker {
+  font-size: 9.5px;
+  letter-spacing: 0.12em;
+  color: #475569;
 }
 
 .mp-overlay.in-waiting h2 {
-  font-size: 18px;
+  font-size: 19px;
+  color: #0f172a;
+  letter-spacing: 0.03em;
+}
+
+.mp-overlay.in-waiting .mp-room-code {
+  color: #b91c1c;
+  letter-spacing: 0.12em;
+}
+
+.mp-overlay.in-waiting .mp-copy-btn {
+  background: #fffdf7;
+  color: #0f172a;
+  border: 1.5px solid #1e293b;
+  border-radius: 3px;
+  padding: 5px 10px;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 800;
+  text-transform: uppercase;
+  box-shadow: 1px 1px 0 #1e293b;
+}
+
+.mp-overlay.in-waiting .mp-copy-btn:hover {
+  background: #fef3c7;
 }
 
 .mp-overlay.in-waiting .mp-status-msg {
-  font-size: 11px;
-  margin: 4px 0 9px;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #1e40af !important;
+  margin: 6px 0 9px;
+  padding: 4px 7px;
+  background: rgba(30, 64, 175, 0.06);
+  border-left: 3px solid #1e40af;
+}
+
+.mp-overlay.in-waiting .mp-section-label {
+  font-size: 9.5px;
+  font-weight: 900;
+  letter-spacing: 0.12em;
+  color: #334155;
+  margin-bottom: 5px;
 }
 
 .mp-overlay.in-waiting .mp-player-list {
-  gap: 5px;
+  gap: 0;
   margin-bottom: 10px;
+  border: 1.5px solid #1e293b;
+  border-radius: 2px;
+  background: #fffdf7;
+  overflow: hidden;
 }
 
 .mp-overlay.in-waiting .mp-player-row {
-  padding: 6px 8px;
+  padding: 5px 8px;
+  border-radius: 0;
+  background: transparent;
+  border: none;
+  border-bottom: 1px dashed #cbd5e1;
+}
+
+.mp-overlay.in-waiting .mp-player-row:last-child {
+  border-bottom: none;
+}
+
+.mp-overlay.in-waiting .mp-player-row:nth-child(even) {
+  background: rgba(241, 236, 220, 0.45);
 }
 
 .mp-overlay.in-waiting .mp-player-name {
-  font-size: 12px;
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #0f172a;
 }
 
 .mp-overlay.in-waiting .mp-player-loadout {
-  font-size: 10px;
+  font-size: 9.5px;
+  color: #475569;
+}
+
+.mp-overlay.in-waiting .mp-ready-badge {
+  font-size: 9px;
+  font-weight: 900;
+  letter-spacing: 0.09em;
+  padding: 2px 6px;
+  border-radius: 2px;
+  border: 1.5px dashed #92400e;
+  color: #92400e;
+  background: rgba(217, 119, 6, 0.08);
+}
+
+.mp-overlay.in-waiting .mp-ready-badge.ready {
+  border: 1.5px solid #15803d;
+  color: #15803d;
+  background: rgba(22, 163, 74, 0.10);
+  transform: rotate(-2deg);
 }
 
 .mp-overlay.in-waiting .mp-loadout-grid {
   gap: 7px;
 }
 
+.mp-overlay.in-waiting .mp-field label {
+  font-size: 9.5px;
+  font-weight: 900;
+  color: #334155;
+  letter-spacing: 0.09em;
+}
+
+.mp-overlay.in-waiting .mp-mode-hint {
+  color: #b45309;
+}
+
 .mp-overlay.in-waiting .setting-select {
-  padding: 4px 7px;
-  font-size: 11.5px;
+  padding: 5px 7px;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  color: #0f172a;
+  background: #fffdf7;
+  border: 1.5px solid #1e293b;
+  border-radius: 2px;
 }
 
 .mp-overlay.in-waiting .mp-ready-note {
-  font-size: 10px;
-  margin-top: 7px;
+  font-size: 9.5px;
+  line-height: 1.35;
+  color: #475569;
+  margin-top: 8px;
+  padding-top: 7px;
+  border-top: 1px dashed #64748b;
 }
 
 .mp-overlay.in-waiting .pause-actions button {
-  padding: 8px 12px;
-  font-size: 12px;
+  padding: 8px 10px;
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  border-radius: 3px;
+}
+
+.mp-overlay.in-waiting .mp-ready-btn {
+  background: #15803d;
+  color: #ffffff;
+  border: 2px solid #0f172a;
+  box-shadow: 2px 2px 0 #0f172a;
+}
+
+.mp-overlay.in-waiting .mp-ready-btn:hover {
+  background: #166534;
+}
+
+.mp-overlay.in-waiting #btn-mp-leave {
+  background: #fffdf7;
+  color: #0f172a;
+  border: 2px solid #0f172a;
+  box-shadow: 2px 2px 0 #0f172a;
+}
+
+.mp-overlay.in-waiting #btn-mp-leave:hover {
+  background: #fee2e2;
+  color: #991b1b;
 }
 
 .mp-card {
