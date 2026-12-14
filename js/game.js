@@ -2805,6 +2805,7 @@
     _initMultiplayerUI() {
       if (typeof window.MultiplayerManager === 'undefined') return;
       if (!this.mp) this.mp = new window.MultiplayerManager(this);
+      window.__hhGame = this;
 
       const btnMp = document.getElementById('btn-multiplayer');
       const overlay = document.getElementById('mp-overlay');
@@ -3118,6 +3119,29 @@
         this.dayComplete = false;
         this.dayElapsed = 0;
 
+        this.mp.onRemoteTargetClaim = (treeId, fromId) => {
+          if (!this.mp || !this.mp.active || !this.mp.inShift) return;
+          if (!this.selectedTree || this.selectedTree.id !== treeId) return;
+          // Tie-breaker: higher slotIdx yields and picks a different unclaimed tree!
+          const remoteP = this.mp.players.get(fromId);
+          const mySlot = this.mp.getLocalSlotIndex();
+          const remoteSlot = remoteP ? remoteP.slotIdx : 0;
+          if (remoteSlot < mySlot) {
+            this._pickNextSelectedTree();
+          }
+        };
+
+        this.mp.onRemoteTreeHooked = (treeId) => {
+          if (!this.world || !this.world.trees) return;
+          const t = this.world.trees.find((tr) => tr.id === treeId);
+          if (t && !t.harvested) {
+            this.world.harvestTree(t);
+          }
+          if (this.selectedTree && this.selectedTree.id === treeId) {
+            this._pickNextSelectedTree();
+          }
+        };
+
         // Build exact same deterministic map for all players!
         if (this.world && this.world.regenerateMap) {
           this.world.regenerateMap({
@@ -3128,15 +3152,19 @@
           });
           this._buildTopoMapCanvas();
         }
+
+        // Spawn dedicated ground helipads for Players 2..4 (Slot 0 uses the single Fuel Truck!)
+        this.mp.syncCoopHelipads(this.mp.players.size, getTerrainHeight);
+
         this._resetFlight();
 
-        // Offset Player 2+ safely onto an adjacent staging spot (14m forward, 10m starboard) so players see each other on pad!
+        // Position Player 2+ cleanly centered on their own dedicated helipad!
         if (slotIdx > 0 && this.heli) {
-          const sx = HELI_START_POS.x + 14.0;
-          const sz = HELI_START_POS.z + slotIdx * 10.0;
-          const gY = this._getGroundSurfaceHeight(sx, sz);
-          this.heli.position.set(sx, gY + 1.24, sz);
-          this.heli.hookPos.set(sx, gY + 0.35, sz);
+          const pad = this.mp.getCoopPadForSlot(slotIdx);
+          if (pad) {
+            this.heli.position.set(pad.x, pad.y + 1.24, pad.z);
+            this.heli.hookPos.set(pad.x, pad.y + 0.35, pad.z);
+          }
         }
 
         if (this._showDropToast) {
@@ -5216,8 +5244,12 @@
       }
 
       // Uniformly random selection across ALL mature unharvested trees ANYWHERE in the 5x orchard (near, mid, far back, wings!)
+      const otherClaimed = (this.mp && this.mp.active && this.mp.inShift)
+        ? this.mp.getOtherClaimedTreeIds()
+        : new Set();
+
       const candidates = this.world.trees.filter((t) => {
-        if (t.harvested || takenIds.has(t.id)) return false;
+        if (t.harvested || takenIds.has(t.id) || otherClaimed.has(t.id)) return false;
         for (const ot of otherTeams) {
           if (ot.assignedTree) {
             const d = Math.hypot(
@@ -5233,7 +5265,7 @@
       const pool =
         candidates.length > 0
           ? candidates
-          : this.world.trees.filter((t) => !t.harvested && !takenIds.has(t.id));
+          : this.world.trees.filter((t) => !t.harvested && !takenIds.has(t.id) && !otherClaimed.has(t.id));
       if (pool.length === 0) return null;
       return pool[Math.floor(Math.random() * pool.length)];
     }
@@ -5254,17 +5286,27 @@
         }
       }
 
-      this.activeTeam = teams[0];
-      this.selectedTree = teams[0].assignedTree;
+      const startSlot = (this.mp && this.mp.active && this.mp.inShift)
+        ? (this.mp.getLocalSlotIndex() % teams.length)
+        : 0;
+      this.activeTeam = teams[startSlot];
+      this.selectedTree = this.activeTeam ? this.activeTeam.assignedTree : null;
       this.world.setTargetTree(this.selectedTree);
       this.world.setTruckTargetVisible(false);
+      if (this.mp && this.mp.active && this.mp.inShift && this.selectedTree) {
+        this.mp.broadcastTargetClaim(this.selectedTree.id);
+      }
     }
 
     _pickNextSelectedTree() {
       const teams = this.world.pickerTeams;
       if (!teams || teams.length === 0) return;
 
-      // Cycle to the next picker team that is ALREADY parked and waiting at his tree!
+      const otherClaimed = (this.mp && this.mp.active && this.mp.inShift)
+        ? this.mp.getOtherClaimedTreeIds()
+        : new Set();
+
+      // Cycle to the next picker team that is ALREADY parked and waiting at an unclaimed tree!
       const startIdx = this.activeTeam ? (this.activeTeam.teamIndex + 1) % teams.length : 0;
       let chosen = null;
 
@@ -5273,10 +5315,20 @@
         if (
           candidate.state === 'waiting' &&
           candidate.assignedTree &&
-          !candidate.assignedTree.harvested
+          !candidate.assignedTree.harvested &&
+          !otherClaimed.has(candidate.assignedTree.id)
         ) {
           chosen = candidate;
           break;
+        }
+      }
+
+      // If all waiting teams happened to be claimed by other MP pilots, re-stage a team on a fresh unclaimed tree!
+      if (!chosen && otherClaimed.size > 0) {
+        const freshTree = this._pickFreeOrchardTree(teams[startIdx]);
+        if (freshTree) {
+          teams[startIdx].stageImmediatelyAt(freshTree);
+          chosen = teams[startIdx];
         }
       }
 
@@ -5284,7 +5336,7 @@
       if (!chosen) {
         let bestDist = Infinity;
         for (const team of teams) {
-          if (team.assignedTree && !team.assignedTree.harvested) {
+          if (team.assignedTree && !team.assignedTree.harvested && !otherClaimed.has(team.assignedTree.id)) {
             const d = Math.hypot(
               team.utvParkPos.x - team.utvPos.x,
               team.utvParkPos.z - team.utvPos.z
@@ -5301,9 +5353,17 @@
       this.selectedTree = chosen ? chosen.assignedTree : null;
       this.world.setTargetTree(this.selectedTree);
       this.world.setTruckTargetVisible(false);
+      if (this.mp && this.mp.active && this.mp.inShift) {
+        this.mp.broadcastTargetClaim(this.selectedTree ? this.selectedTree.id : null);
+      }
     }
 
     _getGroundSurfaceHeight(x, z) {
+      // Dedicated Co-op ground helipads for Players 2..4 (Slot 0 uses the single Fuel Truck pad below!)
+      if (this.mp && this.mp.active && this.mp.inShift) {
+        const coopY = this.mp.getCoopPadSurfaceY(x, z);
+        if (coopY !== null) return coopY;
+      }
       // Solid mobile helipad flatbed deck on the refueling truck (expanded for 10.6m x 15.6m Military Heavy Pad!)
       if (this.world && this.world.isMilitaryFuelTruck) {
         if (Math.abs(x - FUEL_PAD_CENTER.x) <= 5.25 && z >= FUEL_TRUCK_POS.z - 11.2 && z <= FUEL_TRUCK_POS.z + 4.4) {
@@ -6086,6 +6146,10 @@
           const tree = team.assignedTree;
           const slungMesh = this.world.harvestTree(tree);
           if (slungMesh) {
+            if (this.mp && this.mp.active && this.mp.inShift) {
+              this.mp.notifyTreeHooked(tree.id);
+              this.mp.broadcastTargetClaim(null);
+            }
             this.heli.attachTree(tree.type, slungMesh);
             this.audio.playCrewCallout('hooked', 0);
             this.heli.hookVel.y -= 2.2;

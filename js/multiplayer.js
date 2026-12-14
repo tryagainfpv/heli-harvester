@@ -279,6 +279,9 @@
 
       this.players = new Map(); // id -> { id, name, heliId, heliName, liveryId, liveryUrl, ready, isHost, slotIdx, score, trees }
       this.remoteVisuals = new Map(); // id -> RemoteHeliVisual
+      this.claimedTargets = new Map(); // playerId -> treeId (ensures every pilot gets a distinct target tree!)
+      this.coopPads = []; // Dedicated ground helipads for Slots 1..3 (Slot 0 uses the single Fuel Truck pad!)
+      this._coopPadsGroup = null;
       this._showroomActive = false;
       this._hangarGroup = null;
       this.HANGAR_ORIGIN = new THREE.Vector3(0, -180, 0);
@@ -290,6 +293,7 @@
       this.onStartShift = null;
       this.onRemoteTreeHooked = null;
       this.onRemoteTreeScored = null;
+      this.onRemoteTargetClaim = null;
     }
 
     _emitStatus(msg, isError = false) {
@@ -1252,6 +1256,23 @@
         return;
       }
 
+      if (msg.type === 'target_claim') {
+        if (this.role === 'host' && !fromBC) {
+          for (const [pid, conn] of this.clientConns.entries()) {
+            if (pid !== msg.from && conn && conn.open) {
+              try { conn.send(msg); } catch (_) {}
+            }
+          }
+        }
+        if (msg.treeId !== undefined && msg.treeId !== null) {
+          this.claimedTargets.set(msg.from, msg.treeId);
+        } else {
+          this.claimedTargets.delete(msg.from);
+        }
+        if (this.onRemoteTargetClaim) this.onRemoteTargetClaim(msg.treeId, msg.from);
+        return;
+      }
+
       if (msg.type === 'tree_hooked') {
         if (this.role === 'host' && !fromBC) {
           for (const [pid, conn] of this.clientConns.entries()) {
@@ -1351,6 +1372,18 @@
       for (const p of this.players.values()) {
         if (p.id === this.localId) continue;
         const vis = new RemoteHeliVisual(this.game.scene, p.id, p, p.liveryUrl);
+        // Place remote visual immediately on its assigned helipad so it never flashes at (0,0,0)!
+        if (p.slotIdx === 0 && window.HeliWorld && window.HeliWorld.HELI_START_POS) {
+          const sp = window.HeliWorld.HELI_START_POS;
+          vis.root.position.set(sp.x, sp.y, sp.z);
+          vis.targetPos.set(sp.x, sp.y, sp.z);
+        } else {
+          const pad = this.getCoopPadForSlot(p.slotIdx);
+          if (pad) {
+            vis.root.position.set(pad.x, pad.y + 1.24, pad.z);
+            vis.targetPos.set(pad.x, pad.y + 1.24, pad.z);
+          }
+        }
         this.remoteVisuals.set(p.id, vis);
       }
     }
@@ -1392,6 +1425,143 @@
       }
     }
 
+    broadcastTargetClaim(treeId) {
+      if (!this.active || !this.inShift) return;
+      if (treeId !== undefined && treeId !== null) {
+        this.claimedTargets.set(this.localId, treeId);
+      } else {
+        this.claimedTargets.delete(this.localId);
+      }
+      this._sendToAll({ type: 'target_claim', treeId });
+    }
+
+    getOtherClaimedTreeIds() {
+      const ids = new Set();
+      for (const [pid, tid] of this.claimedTargets.entries()) {
+        if (pid !== this.localId && tid !== undefined && tid !== null) {
+          ids.add(tid);
+        }
+      }
+      return ids;
+    }
+
+    clearCoopHelipads() {
+      if (this._coopPadsGroup && this._coopPadsGroup.parent) {
+        this._coopPadsGroup.parent.remove(this._coopPadsGroup);
+      }
+      this._coopPadsGroup = null;
+      this.coopPads = [];
+    }
+
+    /**
+     * Spawns dedicated cel-shaded ground helipads for Players 2..4 (Slots 1..3)
+     * while keeping ONLY ONE Fuel Truck on the map (at Slot 0)!
+     */
+    syncCoopHelipads(playerCount, getTerrainHeightFn) {
+      this.clearCoopHelipads();
+      if (!this.game || !this.game.scene || playerCount <= 1) return;
+
+      const padLayouts = [
+        { slotIdx: 1, label: 'PAD 2', x: 10.5, z: 16.0 },
+        { slotIdx: 2, label: 'PAD 3', x: 10.5, z: 34.0 },
+        { slotIdx: 3, label: 'PAD 4', x: -4.5, z: 34.0 }
+      ];
+      const needed = Math.min(padLayouts.length, Math.max(0, playerCount - 1));
+      if (needed <= 0) return;
+
+      const g = new THREE.Group();
+      g.name = 'mp_coop_helipads';
+
+      const mSlab = new THREE.MeshLambertMaterial({ color: 0x475569 });
+      const mCurb = new THREE.MeshLambertMaterial({ color: 0x334155 });
+      const mYellow = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
+      const mBeacon = new THREE.MeshBasicMaterial({ color: 0x4ade80 });
+
+      for (let i = 0; i < needed; i++) {
+        const cfg = padLayouts[i];
+        const baseY = typeof getTerrainHeightFn === 'function' ? getTerrainHeightFn(cfg.x, cfg.z) : 0;
+        const surfaceY = baseY + 0.32;
+
+        const pad = new THREE.Group();
+        pad.position.set(cfg.x, baseY, cfg.z);
+
+        // Raised concrete helipad slab (11m x 11m)
+        const slab = new THREE.Mesh(new THREE.BoxGeometry(11.0, 0.34, 11.0), mSlab);
+        slab.position.set(0, 0.15, 0);
+        slab.receiveShadow = true;
+        pad.add(slab);
+
+        const skirt = new THREE.Mesh(new THREE.BoxGeometry(11.6, 0.22, 11.6), mCurb);
+        skirt.position.set(0, 0.08, 0);
+        pad.add(skirt);
+
+        // Yellow perimeter border & H-circle markings
+        const borderW = 10.0, t = 0.22;
+        const nB = new THREE.Mesh(new THREE.BoxGeometry(borderW, 0.03, t), mYellow);
+        nB.position.set(0, 0.33, -borderW * 0.5);
+        const sB = new THREE.Mesh(new THREE.BoxGeometry(borderW, 0.03, t), mYellow);
+        sB.position.set(0, 0.33, borderW * 0.5);
+        const wB = new THREE.Mesh(new THREE.BoxGeometry(t, 0.03, borderW), mYellow);
+        wB.position.set(-borderW * 0.5, 0.33, 0);
+        const eB = new THREE.Mesh(new THREE.BoxGeometry(t, 0.03, borderW), mYellow);
+        eB.position.set(borderW * 0.5, 0.33, 0);
+        pad.add(nB, sB, wB, eB);
+
+        const ring = new THREE.Mesh(new THREE.RingGeometry(2.6, 2.95, 28), mYellow);
+        ring.rotation.x = -Math.PI / 2;
+        ring.position.set(0, 0.335, 0);
+        pad.add(ring);
+
+        // Crisp yellow "H" in center
+        const hL = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.03, 3.0), mYellow);
+        hL.position.set(-0.95, 0.335, 0);
+        const hR = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.03, 3.0), mYellow);
+        hR.position.set(0.95, 0.335, 0);
+        const hC = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.03, 0.42), mYellow);
+        hC.position.set(0, 0.335, 0);
+        pad.add(hL, hR, hC);
+
+        // 4 green corner helipad perimeter lights
+        for (const cx of [-5.1, 5.1]) {
+          for (const cz of [-5.1, 5.1]) {
+            const led = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, 0.16, 8), mBeacon);
+            led.position.set(cx, 0.40, cz);
+            pad.add(led);
+          }
+        }
+
+        g.add(pad);
+        this.coopPads.push({
+          slotIdx: cfg.slotIdx,
+          label: cfg.label,
+          x: cfg.x,
+          y: surfaceY,
+          z: cfg.z,
+          halfW: 5.5,
+          halfD: 5.5
+        });
+      }
+
+      if (typeof window.applyGlobalCelShading === 'function') {
+        window.applyGlobalCelShading(g, { outlineWidth: 0.015, addCreases: true, creaseAngle: 30 });
+      }
+      this.game.scene.add(g);
+      this._coopPadsGroup = g;
+    }
+
+    getCoopPadForSlot(slotIdx) {
+      return this.coopPads.find((p) => p.slotIdx === slotIdx) || null;
+    }
+
+    getCoopPadSurfaceY(x, z) {
+      for (const p of this.coopPads) {
+        if (Math.abs(x - p.x) <= p.halfW && Math.abs(z - p.z) <= p.halfD) {
+          return p.y;
+        }
+      }
+      return null;
+    }
+
     notifyTreeHooked(treeIdx) {
       if (!this.active || !this.inShift) return;
       this._sendToAll({ type: 'tree_hooked', treeIdx });
@@ -1414,6 +1584,8 @@
 
     leaveRoom() {
       this._clearRemoteVisuals();
+      this.clearCoopHelipads();
+      this.claimedTargets.clear();
       this.active = false;
       this.inShift = false;
       this.role = 'none';
