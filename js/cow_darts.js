@@ -240,8 +240,8 @@
       addBox(g, 0.14, 0.14, farmMaxZ - farmMinZ, mFence, -farmHalfW, 1.05, (farmMinZ + farmMaxZ) * 0.5);
       addBox(g, 0.14, 0.14, farmMaxZ - farmMinZ, mFence,  farmHalfW, 1.05, (farmMinZ + farmMaxZ) * 0.5);
 
-      // 5. Glowing Red "NO-FLY ZONE" Barrier Box enclosing the farm (Front Wall at z = -34!)
-      const nfzH = 44;
+      // 5. Sky-High Glowing Red "NO-FLY ZONE" Barrier Box enclosing the farm (Front Wall at z = -34!)
+      const nfzH = 220;
       const nfzDepth = 76;
       const nfzW = 86;
       const nfzCenterZ = NFZ_FRONT_Z - nfzDepth * 0.5;
@@ -269,10 +269,15 @@
       rightWall.userData._noCelOutline = true;
       g.add(rightWall);
 
-      // Tall red/white corner pylons + glowing "NO-FLY ZONE · RELEASE BEFORE LINE!" aerial banner!
+      const backWall = new THREE.Mesh(new THREE.PlaneGeometry(nfzW, nfzH), this.nfzWallMat);
+      backWall.position.set(0, nfzH * 0.5, NFZ_FRONT_Z - nfzDepth);
+      backWall.userData._noCelOutline = true;
+      g.add(backWall);
+
+      // Tall red corner pylons stretching into the sky + dual aerial "NO-FLY ZONE" banners (low & high)!
       for (const px of [-nfzW * 0.5, nfzW * 0.5]) {
         for (const pz of [NFZ_FRONT_Z, NFZ_FRONT_Z - nfzDepth]) {
-          addBox(g, 0.7, nfzH, 0.7, mRedLine, px, nfzH * 0.5, pz);
+          addBox(g, 0.75, nfzH, 0.75, mRedLine, px, nfzH * 0.5, pz);
         }
       }
       const nfzBannerCanvas = document.createElement('canvas');
@@ -289,13 +294,14 @@
       nctx.textAlign = 'center';
       nctx.textBaseline = 'middle';
       nctx.fillText('NO-FLY ZONE  ·  LAUNCH BEFORE LINE!', 512, 72);
-      const nfzBanner = new THREE.Mesh(
-        new THREE.PlaneGeometry(34, 4.6),
-        new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(nfzBannerCanvas), side: THREE.DoubleSide })
-      );
-      nfzBanner.position.set(0, 26, NFZ_FRONT_Z + 0.2);
-      nfzBanner.userData._noCelOutline = true;
-      g.add(nfzBanner);
+      const nfzBannerTex = new THREE.CanvasTexture(nfzBannerCanvas);
+      const nfzBannerMat = new THREE.MeshBasicMaterial({ map: nfzBannerTex, side: THREE.DoubleSide });
+      for (const by of [26, 72]) {
+        const nfzBanner = new THREE.Mesh(new THREE.PlaneGeometry(34, 4.6), nfzBannerMat);
+        nfzBanner.position.set(0, by, NFZ_FRONT_Z + 0.2);
+        nfzBanner.userData._noCelOutline = true;
+        g.add(nfzBanner);
+      }
 
       // 6. Scenic Classic Red Barn, Twin Silos & Farmhouse behind the dartboard (z = -114)
       const barn = new THREE.Group();
@@ -317,7 +323,72 @@
       addBox(house, 13.2, 2.0, 10.6, mRoof, 0, 7.4, 0);
       g.add(house);
 
-      // 7. Dense Cel-Shaded Forest Corridor using the exact Low-Poly Forest Pack GLB assets from normal maps!
+      // 7. Panoramic Cascade Mountain Ring, Rolling Foothills & Sunlit Cumulus Clouds (matching normal game modes!)
+      const mtnGeo = new THREE.PlaneGeometry(2800, 2800, 110, 110);
+      mtnGeo.rotateX(-Math.PI / 2);
+      const mPos = mtnGeo.attributes.position;
+      const mCols = new Float32Array(mPos.count * 3);
+      const cLow = new THREE.Color(0x3f6234);
+      const cMid = new THREE.Color(0x4a5d4e);
+      const cRock = new THREE.Color(0x64748b);
+      const cSnow = new THREE.Color(0xf1f5f9);
+      const tmpC = new THREE.Color();
+      for (let i = 0; i < mPos.count; i++) {
+        const vx = mPos.getX(i);
+        const vz = mPos.getZ(i) + 50; // center ring around corridor midpoint
+        const rx = Math.abs(vx) / 210;
+        const rz = Math.abs(vz - 40) / 310;
+        const ellDist = Math.hypot(rx, rz);
+        let h = -0.35;
+        if (ellDist > 1.0) {
+          const rise = Math.min(1.0, (ellDist - 1.0) / 2.2);
+          const ridgeA = Math.abs(Math.sin(vx * 0.0042 + vz * 0.0031));
+          const ridgeB = Math.abs(Math.cos(vx * 0.0085 - vz * 0.0064));
+          const peak = Math.pow(ridgeA * 0.65 + ridgeB * 0.35, 1.35);
+          h = rise * rise * (65 + peak * 225) + Math.sin(vx * 0.015) * Math.cos(vz * 0.014) * 14 * rise;
+        }
+        mPos.setY(i, h);
+        if (h < 22) {
+          tmpC.copy(cLow);
+        } else if (h < 78) {
+          tmpC.copy(cLow).lerp(cMid, (h - 22) / 56);
+        } else if (h < 145) {
+          tmpC.copy(cMid).lerp(cRock, (h - 78) / 67);
+        } else {
+          tmpC.copy(cRock).lerp(cSnow, Math.min(1, (h - 145) / 55));
+        }
+        mCols[i * 3] = tmpC.r;
+        mCols[i * 3 + 1] = tmpC.g;
+        mCols[i * 3 + 2] = tmpC.b;
+      }
+      mtnGeo.setAttribute('color', new THREE.BufferAttribute(mCols, 3));
+      mtnGeo.computeVertexNormals();
+      const mtnMesh = new THREE.Mesh(
+        mtnGeo,
+        new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true })
+      );
+      mtnMesh.position.set(0, 0, 50);
+      mtnMesh.userData._noCelOutline = true;
+      g.add(mtnMesh);
+
+      // Sunlit puffy cel-shaded cumulus clouds high over the valley
+      const cloudMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc, transparent: true, opacity: 0.88 });
+      for (let ci = 0; ci < 18; ci++) {
+        const ang = (ci / 18) * Math.PI * 2 + 0.3;
+        const rad = 260 + (ci % 4) * 155;
+        const cg = new THREE.Group();
+        cg.position.set(Math.cos(ang) * rad, 155 + (ci % 3) * 28, 40 + Math.sin(ang) * rad);
+        for (let p = 0; p < 4; p++) {
+          const puff = new THREE.Mesh(new THREE.DodecahedronGeometry(18 + (p % 2) * 9, 0), cloudMat);
+          puff.position.set((p - 1.5) * 16, (p % 2) * 5, ((p * 7) % 5 - 2) * 6);
+          puff.scale.set(1.4, 0.65, 1.0);
+          puff.userData._noCelOutline = true;
+          cg.add(puff);
+        }
+        g.add(cg);
+      }
+
+      // 8. Dense Cel-Shaded Forest Corridor using the exact Low-Poly Forest Pack GLB assets from normal maps!
       this.forestGroup = new THREE.Group();
       this.forestGroup.name = 'cow_darts_forest';
       g.add(this.forestGroup);

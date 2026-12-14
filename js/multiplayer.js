@@ -186,6 +186,14 @@
             }
           });
 
+          if (heliId === 'phoenix' && foundMain && foundMain.isMesh && foundMain.geometry) {
+            foundMain.geometry.translate(-0.005, 0, 0.96);
+            foundMain.geometry.computeBoundingBox();
+            foundMain.geometry.computeBoundingSphere();
+            foundMain.position.x += 0.025;
+            foundMain.position.z -= 0.35;
+          }
+
           const wrap = new THREE.Group();
           wrap.add(root);
           wrap.updateMatrixWorld(true);
@@ -1078,6 +1086,7 @@
           this.remoteVisuals.set(p.id, vis);
         }
 
+        vis.root.visible = true;
         vis.root.position.set(bay.x, bay.y, bay.z);
         vis.root.quaternion.setFromAxisAngle(new THREE.Vector3(0, 1, 0), bay.yaw);
         vis.ropeGroup.visible = false;
@@ -1481,6 +1490,8 @@
       }
 
       if (msg.type === 'heli_state') {
+        // Ignore stale in-flight packets once we've returned to the Hangar Waiting Room!
+        if (!this.inShift) return;
         // If host receives client state, relay to other clients
         if (this.role === 'host' && !fromBC) {
           for (const [pid, conn] of this.clientConns.entries()) {

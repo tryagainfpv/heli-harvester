@@ -4790,11 +4790,13 @@
             }
           });
 
-          // Fix phoenix.glb MainRotor baked geometry offset BEFORE building cel outlines & crease lines!
+          // Fix phoenix.glb MainRotor baked geometry offset & snap hub dead-center onto the fuselage mast BEFORE outlines!
           if (foundMain && foundMain.isMesh && foundMain.geometry) {
             foundMain.geometry.translate(-0.005, 0, 0.96);
             foundMain.geometry.computeBoundingBox();
             foundMain.geometry.computeBoundingSphere();
+            foundMain.position.x += 0.025;
+            foundMain.position.z -= 0.35;
           }
 
           // Add bold comic-book ink outlines:

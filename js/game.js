@@ -5023,15 +5023,14 @@
           }
         }
 
-        // 2. Touching the red No-Fly Zone box = instant crash + auto-reset pilot & cow back to start!
+        // 2. Touching the red No-Fly Zone box (extends all the way to the top of the sky!) = instant crash + auto-reset!
         const hpPos = this.heli.position;
         const tgt = window.CowDartsArena.TARGET_CENTER;
         const nfzZ = window.CowDartsArena.NFZ_FRONT_Z;
         if (
           hpPos.z <= nfzZ + 1.0 &&
           hpPos.z >= nfzZ - 78.0 &&
-          Math.abs(hpPos.x - tgt.x) <= 44.0 &&
-          hpPos.y <= 45.5
+          Math.abs(hpPos.x - tgt.x) <= 44.0
         ) {
           if (this.heli.carriedTrees && this.heli.carriedTrees.length > 0) {
             const dropped = this.heli.detachAllCarriedTrees();
