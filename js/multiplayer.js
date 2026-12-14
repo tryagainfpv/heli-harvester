@@ -404,10 +404,10 @@
       g.add(taxiLine);
 
       const bayCoords = [
-        { x: -21.0, z:  2.2 },
-        { x:  -5.8, z: -2.2 },
-        { x:   9.4, z:  2.2 },
-        { x:  24.6, z: -2.2 }
+        { x: -19.5, z:  2.2 },
+        { x:  -4.5, z: -2.2 },
+        { x:  10.5, z:  2.2 },
+        { x:  25.5, z: -2.2 }
       ];
       for (const b of bayCoords) {
         const w = 11.8, d = 11.8, t = 0.22;
@@ -902,12 +902,12 @@
     }
 
     getShowroomBayTransform(slotIdx) {
-      // Clean 4-bay side-by-side hangar lineup (15.72m spacing between adjacent bays -> zero rotor overlap, zero occlusion!)
+      // Clean 4-bay echelon front-3/4 hangar lineup (~50 deg yaw) so every fuselage livery & tailboom is prominently displayed!
       const bays = [
-        { x: -21.0, z:  2.2, yaw:  0.34 },
-        { x:  -5.8, z: -2.2, yaw:  0.14 },
-        { x:   9.4, z:  2.2, yaw: -0.14 },
-        { x:  24.6, z: -2.2, yaw: -0.34 }
+        { x: -19.5, z:  2.2, yaw: 0.88 },
+        { x:  -4.5, z: -2.2, yaw: 0.88 },
+        { x:  10.5, z:  2.2, yaw: 0.88 },
+        { x:  25.5, z: -2.2, yaw: 0.88 }
       ];
       const b = bays[slotIdx % bays.length];
       return {
