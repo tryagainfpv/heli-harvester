@@ -3118,7 +3118,7 @@
         if (resModal) resModal.classList.add('hidden');
         const sbHud = document.getElementById('mp-scoreboard-hud');
         if (sbHud) sbHud.classList.add('hidden');
-        const fsPrompt = document.getElementById('fullscreen-prompt-overlay');
+        const fsPrompt = document.getElementById('fs-prompt-popup');
         if (fsPrompt) fsPrompt.classList.add('hidden');
         if (this.elCamHint) this.elCamHint.classList.add('hidden');
         this.started = false;
@@ -3172,12 +3172,6 @@
           this.elLoading.style.display = 'none';
         }
         if (this.menuDroneGroup) this.menuDroneGroup.visible = false;
-        const fsPrompt = document.getElementById('fullscreen-prompt-overlay');
-        if (fsPrompt && !document.fullscreenElement) {
-          fsPrompt.classList.remove('hidden');
-        } else if (this.elCamHint && document.pointerLockElement !== this.canvas && !this.gpConnected) {
-          this.elCamHint.classList.remove('hidden');
-        }
         ['score-wrap', 'mfd-wrap', 'fuel-wrap'].forEach((id) => {
           const el = document.getElementById(id);
           if (el) el.classList.remove('hidden');
@@ -3185,10 +3179,24 @@
 
         this.started = true;
         this.paused = false;
+        this.padOrbitActive = false;
+        this.hangarActive = false;
         this.tutorialActive = false;
         this.tutorialPending = false;
+        this.tutorialFrozen = false;
+        this.tutorialModalOpen = false;
+        this.introCutsceneActive = false;
         this.dayComplete = false;
         this.dayElapsed = 0;
+        this.cameraEnabledOnce = false;
+
+        const fsPrompt = document.getElementById('fs-prompt-popup');
+        if (fsPrompt && !document.fullscreenElement) {
+          fsPrompt.classList.remove('hidden');
+          if (this.elCamHint) this.elCamHint.classList.add('hidden');
+        } else if (this.elCamHint && document.pointerLockElement !== this.canvas && !this.gpConnected) {
+          this.elCamHint.classList.remove('hidden');
+        }
 
         this.mp.onRemoteTargetClaim = (treeId, fromId) => {
           if (!this.mp || !this.mp.active || !this.mp.inShift) return;
