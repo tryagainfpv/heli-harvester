@@ -88,6 +88,11 @@
 
       // Simple cel-shaded rope + orange float + gold hook (in world space)
       this.ropeGroup = new THREE.Group();
+      this.ropeLowered = false;
+      this.carriedCount = 0;
+      this.isRefueling = false;
+      this.slungTreesGroup = new THREE.Group();
+      this.ropeGroup.add(this.slungTreesGroup);
       this.scene.add(this.ropeGroup);
       const ropeGeo = new THREE.CylinderGeometry(0.045, 0.045, 1, 6);
       this.ropeMesh = new THREE.Mesh(
@@ -212,6 +217,43 @@
       );
     }
 
+    _syncCarriedTrees(count) {
+      const target = Math.max(0, Math.min(4, count | 0));
+      if (target === this.carriedCount) return;
+      this.carriedCount = target;
+      while (this.slungTreesGroup.children.length > 0) {
+        this.slungTreesGroup.remove(this.slungTreesGroup.children[0]);
+      }
+      if (target === 0) return;
+
+      const mTrunk = new THREE.MeshLambertMaterial({ color: 0x6b4226 });
+      const mLeaf1 = new THREE.MeshLambertMaterial({ color: 0x166534 });
+      const mLeaf2 = new THREE.MeshLambertMaterial({ color: 0x15803d });
+      for (let i = 0; i < target; i++) {
+        const tree = new THREE.Group();
+        const ang = (i / Math.max(1, target)) * Math.PI * 2;
+        const spread = target > 1 ? 0.55 : 0;
+        tree.position.set(Math.cos(ang) * spread, -2.3, Math.sin(ang) * spread);
+        if (target > 1) {
+          tree.rotation.z = Math.cos(ang) * 0.12;
+          tree.rotation.x = Math.sin(ang) * 0.12;
+        }
+        const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.20, 1.0, 6), mTrunk);
+        trunk.position.y = -1.6;
+        const c1 = new THREE.Mesh(new THREE.ConeGeometry(1.18, 2.0, 7), mLeaf1);
+        c1.position.y = -0.5;
+        const c2 = new THREE.Mesh(new THREE.ConeGeometry(0.92, 1.7, 7), mLeaf2);
+        c2.position.y = 0.55;
+        const c3 = new THREE.Mesh(new THREE.ConeGeometry(0.58, 1.35, 7), mLeaf1);
+        c3.position.y = 1.45;
+        tree.add(trunk, c1, c2, c3);
+        this.slungTreesGroup.add(tree);
+      }
+      if (window.applyGlobalCelShading) {
+        window.applyGlobalCelShading(this.slungTreesGroup, { outlineWidth: 0.015, addCreases: false });
+      }
+    }
+
     applyNetworkState(pkt) {
       if (!pkt) return;
       this.targetPos.set(pkt.px, pkt.py, pkt.pz);
@@ -220,6 +262,11 @@
         this.targetHookPos.set(pkt.hx, pkt.hy, pkt.hz);
       }
       this.rotorRPM = pkt.rpm !== undefined ? pkt.rpm : 1.0;
+      this.ropeLowered = pkt.rl !== undefined ? Boolean(pkt.rl) : true;
+      this.isRefueling = Boolean(pkt.rf);
+      if (pkt.ct !== undefined) {
+        this._syncCarriedTrees(pkt.ct);
+      }
       if (!this.hasState) {
         this.root.position.copy(this.targetPos);
         this.root.quaternion.copy(this.targetQuat);
@@ -238,18 +285,20 @@
       if (this.mainRotor) this.mainRotor.rotation.y += spin;
       if (this.tailRotor) this.tailRotor.rotation.x += spin * 2.4;
 
-      // Update rope visual between belly and remote hookPos
+      // Update rope visual & slung Christmas tree bundle between belly and remote hookPos
       const topPos = this.root.position.clone().add(new THREE.Vector3(0, -0.85, 0));
       const botPos = this.targetHookPos;
       const diff = botPos.clone().sub(topPos);
       const len = diff.length();
-      if (len > 0.3 && len < 40) {
+      if ((this.ropeLowered || this.carriedCount > 0) && len > 0.3 && len < 42) {
         this.ropeGroup.visible = true;
         this.ropeMesh.position.copy(topPos).addScaledVector(diff, 0.5);
         this.ropeMesh.scale.set(1, len, 1);
         this.ropeMesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), diff.clone().normalize());
         this.floatBall.position.copy(topPos).addScaledVector(diff, 0.72);
         this.hookMesh.position.copy(botPos);
+        this.slungTreesGroup.position.copy(botPos);
+        this.slungTreesGroup.visible = this.carriedCount > 0;
       } else {
         this.ropeGroup.visible = false;
       }
@@ -1444,6 +1493,9 @@
         const p = heli.position;
         const q = heli.quaternion;
         const h = heli.hookPos || p;
+        const ct = heli.carriedTrees ? heli.carriedTrees.length : 0;
+        const rl = (heli.ropeLowered || ct > 0) ? 1 : 0;
+        const rf = (heli.onGround && heli.fuel < 99.5) ? 1 : 0;
         this._sendToAll({
           type: 'heli_state',
           px: +p.x.toFixed(3),
@@ -1456,7 +1508,10 @@
           hx: +h.x.toFixed(3),
           hy: +h.y.toFixed(3),
           hz: +h.z.toFixed(3),
-          rpm: +(heli.rotorRPM !== undefined ? heli.rotorRPM : 1.0).toFixed(2)
+          rpm: +(heli.rotorRPM !== undefined ? heli.rotorRPM : 1.0).toFixed(2),
+          ct,
+          rl,
+          rf
         });
       }
     }

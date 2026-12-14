@@ -6661,8 +6661,8 @@
       const basePitch = this.cameraMode === 0 ? 0.28 : 0.42;
       const orbitPitch = THREE.MathUtils.clamp(basePitch + this.camPitchOffset, -0.45, 1.35);
 
-      // Free-camera rotation is disabled when an Xbox controller is connected -> smooth chase camera behind heli!
-      if (this.gpConnected) {
+      // Only auto-chase behind heli for Xbox controller when NOT using mouse pointer-lock / drag free-cam!
+      if (this.gpConnected && document.pointerLockElement !== this.canvas && !this.mouseDragging) {
         const targetYaw = this.kidMode ? this.kidYaw : Math.atan2(fwd.x, fwd.z);
         let diff = targetYaw - this.camWorldYaw;
         while (diff > Math.PI) diff -= Math.PI * 2;
@@ -7422,13 +7422,30 @@
         );
       }
 
-      // Animate refueling NPC walking out to attach the hose & pump fuel!
+      // Animate refueling NPC walking out to attach the hose & pump fuel (supports BOTH local & remote MP helicopters on the Fuel Truck!)
+      let crewHeliPos = this.heli.position;
+      let crewHeliQuat = this.heli.quaternion;
+      let crewNeedsRefuel = needsRefuel;
+      if (!crewNeedsRefuel && this.mp && this.mp.active && this.mp.inShift && this.mp.remoteVisuals) {
+        const padRad = this.world && this.world.isMilitaryFuelTruck ? 12.0 : 7.5;
+        for (const vis of this.mp.remoteVisuals.values()) {
+          if (!vis || !vis.hasState || !vis.root) continue;
+          const rp = vis.root.position;
+          const dPad = Math.hypot(rp.x - FUEL_PAD_CENTER.x, rp.z - FUEL_PAD_CENTER.z);
+          if (dPad <= padRad && rp.y <= FUEL_PAD_CENTER.y + 3.2 && vis.isRefueling) {
+            crewHeliPos = rp;
+            crewHeliQuat = vis.root.quaternion;
+            crewNeedsRefuel = true;
+            break;
+          }
+        }
+      }
       const crewRes = this.world.updateFuelCrew(
         dt,
         timeSec,
-        this.heli.position,
-        this.heli.quaternion,
-        needsRefuel
+        crewHeliPos,
+        crewHeliQuat,
+        crewNeedsRefuel
       );
       this.refuelCrewState = crewRes.state;
       this.isRefueling = crewRes.hoseAttached && needsRefuel;
