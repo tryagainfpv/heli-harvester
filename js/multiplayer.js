@@ -280,6 +280,8 @@
       this.players = new Map(); // id -> { id, name, heliId, heliName, liveryId, liveryUrl, ready, isHost, slotIdx, score, trees }
       this.remoteVisuals = new Map(); // id -> RemoteHeliVisual
       this._showroomActive = false;
+      this._hangarGroup = null;
+      this.HANGAR_ORIGIN = new THREE.Vector3(0, -180, 0);
       this._lastSendMs = 0;
 
       // UI Callbacks wired by Game
@@ -304,19 +306,142 @@
     setShowroomActive(active) {
       this._showroomActive = Boolean(active);
       if (this._showroomActive && !this.inShift) {
+        this._ensureHangarShowroom();
+        if (this._hangarGroup) this._hangarGroup.visible = true;
         this.syncShowroomVisuals();
-      } else if (!this._showroomActive && !this.inShift) {
-        this._clearRemoteVisuals();
+      } else {
+        if (this._hangarGroup) this._hangarGroup.visible = false;
+        if (!this.inShift) this._clearRemoteVisuals();
       }
     }
 
+    _ensureHangarShowroom() {
+      if (this._hangarGroup || !this.game || !this.game.scene) return;
+      const g = new THREE.Group();
+      g.name = 'mp_hangar_showroom';
+      g.position.copy(this.HANGAR_ORIGIN);
+
+      const matFloor = new THREE.MeshToonMaterial({ color: 0x334155 });
+      const matWall = new THREE.MeshToonMaterial({ color: 0x1e293b });
+      const matTruss = new THREE.MeshToonMaterial({ color: 0x0f172a });
+      const matStripe = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
+      const matLightStrip = new THREE.MeshBasicMaterial({ color: 0xfef9c3 });
+      const matAccent = new THREE.MeshToonMaterial({ color: 0x475569 });
+
+      // Concrete hangar floor (98m wide x 76m deep so all 4 lined-up bays + camera sit cleanly inside)
+      const floor = new THREE.Mesh(new THREE.BoxGeometry(98, 0.5, 76), matFloor);
+      floor.position.set(0, -0.25, 14);
+      floor.receiveShadow = true;
+      g.add(floor);
+
+      // Back wall, Left wall, Right wall, Ceiling
+      const backWall = new THREE.Mesh(new THREE.BoxGeometry(98, 17, 0.8), matWall);
+      backWall.position.set(0, 8.5, -23.5);
+      g.add(backWall);
+
+      const leftWall = new THREE.Mesh(new THREE.BoxGeometry(0.8, 17, 76), matWall);
+      leftWall.position.set(-48.6, 8.5, 14);
+      g.add(leftWall);
+
+      const rightWall = new THREE.Mesh(new THREE.BoxGeometry(0.8, 17, 76), matWall);
+      rightWall.position.set(48.6, 8.5, 14);
+      g.add(rightWall);
+
+      const roof = new THREE.Mesh(new THREE.BoxGeometry(98, 0.6, 76), matTruss);
+      roof.position.set(0, 16.8, 14);
+      g.add(roof);
+
+      // Steel roof trusses & overhead fluorescent light strips
+      for (const tz of [-14, -2, 10, 22, 34]) {
+        const beam = new THREE.Mesh(new THREE.BoxGeometry(97, 0.75, 0.65), matTruss);
+        beam.position.set(0, 15.8, tz);
+        g.add(beam);
+
+        for (const lx of [-30, -10, 10, 30]) {
+          const lamp = new THREE.Mesh(new THREE.BoxGeometry(7.0, 0.2, 0.6), matLightStrip);
+          lamp.position.set(lx, 15.3, tz);
+          g.add(lamp);
+        }
+      }
+
+      // Clerestory hangar windows along upper back wall for cool architectural depth
+      const winMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
+      for (let wx = -40; wx <= 40; wx += 10) {
+        const win = new THREE.Mesh(new THREE.BoxGeometry(7.2, 2.6, 0.2), winMat);
+        win.position.set(wx, 12.6, -23.0);
+        g.add(win);
+      }
+
+      // Vertical wall ribs along back wall
+      for (let rx = -44; rx <= 44; rx += 8) {
+        const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.7, 16.5, 1.0), matAccent);
+        pillar.position.set(rx, 8.25, -22.9);
+        g.add(pillar);
+      }
+
+      // Yellow front taxi safety line & 4 lined-up bay outlines matching the 4 helicopter slots!
+      const taxiLine = new THREE.Mesh(new THREE.BoxGeometry(84, 0.03, 0.32), matStripe);
+      taxiLine.position.set(0, 0.02, 11.2);
+      g.add(taxiLine);
+
+      const bayCoords = [
+        { x: -21.0, z:  2.2 },
+        { x:  -5.8, z: -2.2 },
+        { x:   9.4, z:  2.2 },
+        { x:  24.6, z: -2.2 }
+      ];
+      for (const b of bayCoords) {
+        const w = 11.8, d = 11.8, t = 0.22;
+        const nBar = new THREE.Mesh(new THREE.BoxGeometry(w, 0.03, t), matStripe);
+        nBar.position.set(b.x, 0.02, b.z - d * 0.5);
+        const sBar = new THREE.Mesh(new THREE.BoxGeometry(w, 0.03, t), matStripe);
+        sBar.position.set(b.x, 0.02, b.z + d * 0.5);
+        const wBar = new THREE.Mesh(new THREE.BoxGeometry(t, 0.03, d), matStripe);
+        wBar.position.set(b.x - w * 0.5, 0.02, b.z);
+        const eBar = new THREE.Mesh(new THREE.BoxGeometry(t, 0.03, d), matStripe);
+        eBar.position.set(b.x + w * 0.5, 0.02, b.z);
+        g.add(nBar, sBar, wBar, eBar);
+      }
+
+      // Dedicated bright hangar bay lights spread evenly across all 4 bays so every livery pops!
+      const hemi = new THREE.HemisphereLight(0xe0f2fe, 0x334155, 1.12);
+      hemi.position.set(0, 16, 0);
+      g.add(hemi);
+
+      for (const lx of [-24, -6, 12, 28]) {
+        const pl = new THREE.PointLight(0xfffbeb, 1.25, 75, 1.1);
+        pl.position.set(lx, 14.2, 6);
+        g.add(pl);
+      }
+
+      this.game.scene.add(g);
+      this._hangarGroup = g;
+    }
+
+    getShowroomBayTransform(slotIdx) {
+      // Clean 4-bay side-by-side hangar lineup (15.72m spacing between adjacent bays -> zero rotor overlap, zero occlusion!)
+      const bays = [
+        { x: -21.0, z:  2.2, yaw:  0.34 },
+        { x:  -5.8, z: -2.2, yaw:  0.14 },
+        { x:   9.4, z:  2.2, yaw: -0.14 },
+        { x:  24.6, z: -2.2, yaw: -0.34 }
+      ];
+      const b = bays[slotIdx % bays.length];
+      return {
+        x: this.HANGAR_ORIGIN.x + b.x,
+        y: this.HANGAR_ORIGIN.y + 1.24,
+        z: this.HANGAR_ORIGIN.z + b.z,
+        yaw: b.yaw
+      };
+    }
+
     /**
-     * Parks every other pilot's real 3D helicopter + chosen Paint Shop livery in airshow formation
-     * right beside your helipad in the Waiting Room, updating live whenever anyone changes model or paint!
+     * Parks EVERY pilot's real 3D helicopter + chosen Paint Shop livery cleanly inside the 4-bay Aircraft Hangar,
+     * updating live whenever anyone joins, leaves, or changes helicopter/livery!
      */
     syncShowroomVisuals() {
       if (!this.game || !this.game.scene || this.inShift) return;
-      const basePos = this.game.heli ? this.game.heli.position : new THREE.Vector3(-0.8, 2.9, 14.2);
+      this._ensureHangarShowroom();
 
       // Remove visuals for players who left
       for (const [pid, vis] of Array.from(this.remoteVisuals.entries())) {
@@ -326,19 +451,20 @@
         }
       }
 
-      // Formation slots neatly side-by-side beside the main helipad (all visible in full frame!)
-      const formationOffsets = [
-        { dx: 12.5, dz: -2.5, yaw: Math.PI * 0.44 },
-        { dx: 12.5, dz:  7.5, yaw: Math.PI * 0.56 },
-        { dx: 23.0, dz:  2.5, yaw: Math.PI * 0.50 }
-      ];
-
-      let slotCounter = 0;
       const ordered = Array.from(this.players.values()).sort((a, b) => a.slotIdx - b.slotIdx);
-      for (const p of ordered) {
-        if (p.id === this.localId) continue;
-        const off = formationOffsets[slotCounter % formationOffsets.length];
-        slotCounter++;
+      ordered.forEach((p, idx) => {
+        const bay = this.getShowroomBayTransform(idx);
+        if (p.id === this.localId) {
+          // Place the local player's real helicopter cleanly in their assigned hangar bay!
+          if (this.game.heli) {
+            this.game.heli.position.set(bay.x, bay.y, bay.z);
+            this.game.heli.quaternion.setFromAxisAngle(new THREE.Vector3(0, 1, 0), bay.yaw);
+            this.game.heli.ropeGroup.visible = false;
+            if (this.game.heli.rotorBlurDisc) this.game.heli.rotorBlurDisc.visible = false;
+            if (this.game.heli.hoverReticle) this.game.heli.hoverReticle.visible = false;
+          }
+          return;
+        }
 
         let vis = this.remoteVisuals.get(p.id);
         const changed =
@@ -353,14 +479,11 @@
           this.remoteVisuals.set(p.id, vis);
         }
 
-        const sx = basePos.x + off.dx;
-        const sz = basePos.z + off.dz;
-        const gY = this.game._getGroundSurfaceHeight ? this.game._getGroundSurfaceHeight(sx, sz) : 0;
-        vis.root.position.set(sx, gY + 1.24, sz);
-        vis.root.quaternion.setFromAxisAngle(new THREE.Vector3(0, 1, 0), off.yaw);
+        vis.root.position.set(bay.x, bay.y, bay.z);
+        vis.root.quaternion.setFromAxisAngle(new THREE.Vector3(0, 1, 0), bay.yaw);
         vis.ropeGroup.visible = false;
-        vis.hasState = false; // keep parked static until shift starts
-      }
+        vis.hasState = false;
+      });
     }
 
     getLobbySnapshot() {

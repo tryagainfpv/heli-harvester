@@ -2881,14 +2881,15 @@
         this.heli.setSilhouetteMode(false);
         this.heli.setModel(p.heliId);
         this.heli.setLivery(p.heliId, p.liveryId, p.liveryUrl);
-        this._syncFuelTruckForModel(p.heliId);
-        this.heli.position.copy(HELI_START_POS);
-        this.heli.quaternion.setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2);
         this.heli.ropeGroup.visible = false;
         if (this.heli.rotorBlurDisc) this.heli.rotorBlurDisc.visible = false;
         if (this.heli.hoverReticle) this.heli.hoverReticle.visible = false;
         if (this.heli.mainRotor) this.heli.mainRotor.rotation.y = 0.42;
-        this.heli.updateVisuals(0, performance.now() / 1000, FUEL_PAD_CENTER.y, FUEL_PAD_CENTER.y, 0.15);
+        if (this.mp && this.mp._showroomActive) {
+          this.mp.syncShowroomVisuals();
+        }
+        const hy = this.mp ? this.mp.HANGAR_ORIGIN.y : FUEL_PAD_CENTER.y;
+        this.heli.updateVisuals(0, performance.now() / 1000, hy, hy, 0.05);
       };
 
       const stopWaiting3DPreview = (restoreTitle = true) => {
@@ -4822,20 +4823,34 @@
     }
 
     _updatePadOrbitCamera(dt, timeSec) {
-      this.padOrbitAngle += dt * 0.28;
-      const mpCount = (this._mpPreviewActive && this.mp && this.mp.players) ? this.mp.players.size : 1;
-      const baseDist = this.world && this.world.isMilitaryFuelTruck ? 18.6 : 10.6;
-      const dist = (this._mpPreviewActive && mpCount > 1) ? Math.max(baseDist, 22.0) : baseDist;
-      const centerOffX = (this._mpPreviewActive && mpCount > 1) ? 4.5 : 0;
-      const cx = (FUEL_PAD_CENTER.x + centerOffX) + Math.cos(this.padOrbitAngle) * dist;
-      const cz = FUEL_PAD_CENTER.z + Math.sin(this.padOrbitAngle) * dist;
-      const cy = FUEL_PAD_CENTER.y + (dist > 17 ? 6.2 : 3.4) + Math.sin(this.padOrbitAngle * 0.7) * 0.55;
+      if (this._mpPreviewActive && this.mp) {
+        // Dedicated enclosed 3D Aircraft Hangar Showroom camera (frames all 4 lined-up bays cleanly to the right of the menu!)
+        this.padOrbitAngle += dt * 0.20;
+        const ho = this.mp.HANGAR_ORIGIN;
+        const swayX = Math.sin(this.padOrbitAngle) * 1.4;
+        const swayY = Math.cos(this.padOrbitAngle * 0.7) * 0.30;
+        if (this.heli && this.heli.cockpit) this.heli.cockpit.update(false);
+        this.heli.updateVisuals(0, timeSec, ho.y, ho.y, 0.05);
+        this.camera.fov = 50;
+        this.camera.near = 0.25;
+        this.camera.updateProjectionMatrix();
+        this.camera.up.set(0, 1, 0);
+        this.camera.position.set(ho.x - 8.2 + swayX, ho.y + 11.4 + swayY, ho.z + 50.0);
+        this.camera.lookAt(ho.x - 8.2, ho.y + 1.8, ho.z - 1.5);
+        return;
+      }
 
-      const orbitDayProg = (this.hangarActive || this._mpPreviewActive) ? 0.76 : 0.94;
+      this.padOrbitAngle += dt * 0.28;
+      const dist = this.world && this.world.isMilitaryFuelTruck ? 18.6 : 10.6;
+      const cx = FUEL_PAD_CENTER.x + Math.cos(this.padOrbitAngle) * dist;
+      const cz = FUEL_PAD_CENTER.z + Math.sin(this.padOrbitAngle) * dist;
+      const cy = FUEL_PAD_CENTER.y + (this.world && this.world.isMilitaryFuelTruck ? 5.6 : 3.4) + Math.sin(this.padOrbitAngle * 0.7) * 0.55;
+
+      const orbitDayProg = this.hangarActive ? 0.76 : 0.94;
       if (this.heli && this.heli.cockpit) this.heli.cockpit.update(false);
       this.world.update(dt, timeSec, HELI_START_POS, orbitDayProg);
       this.heli.updateVisuals(
-        (this.hangarActive || this._mpPreviewActive) ? 0 : dt * 0.15,
+        this.hangarActive ? 0 : dt * 0.15,
         timeSec,
         FUEL_PAD_CENTER.y,
         FUEL_PAD_CENTER.y,
@@ -4853,23 +4868,11 @@
       this.camera.updateProjectionMatrix();
       this.camera.up.set(0, 1, 0);
       this.camera.position.set(cx, cy, cz);
-      if (this._mpPreviewActive) {
-        // Shift look target to camera-left so the live 3D helicopter sits dead-center on the RIGHT half!
-        const toHeli = new THREE.Vector3(FUEL_PAD_CENTER.x - cx, 0, FUEL_PAD_CENTER.z - cz).normalize();
-        const camRight = new THREE.Vector3().crossVectors(toHeli, new THREE.Vector3(0, 1, 0)).normalize();
-        const shift = dist * 0.25;
-        this.camera.lookAt(
-          FUEL_PAD_CENTER.x - camRight.x * shift,
-          FUEL_PAD_CENTER.y + 0.75,
-          FUEL_PAD_CENTER.z - camRight.z * shift
-        );
-      } else {
-        const lookX = this.dayComplete && !this.hangarActive ? FUEL_PAD_CENTER.x - 1.2 : FUEL_PAD_CENTER.x;
-        const lookY = this.hangarActive
-          ? FUEL_PAD_CENTER.y - (this.world && this.world.isMilitaryFuelTruck ? 0.35 : 0.45)
-          : FUEL_PAD_CENTER.y + 1.15;
-        this.camera.lookAt(lookX, lookY, FUEL_PAD_CENTER.z);
-      }
+      const lookX = this.dayComplete && !this.hangarActive ? FUEL_PAD_CENTER.x - 1.2 : FUEL_PAD_CENTER.x;
+      const lookY = this.hangarActive
+        ? FUEL_PAD_CENTER.y - (this.world && this.world.isMilitaryFuelTruck ? 0.35 : 0.45)
+        : FUEL_PAD_CENTER.y + 1.15;
+      this.camera.lookAt(lookX, lookY, FUEL_PAD_CENTER.z);
     }
 
     _resetFlight() {
