@@ -380,6 +380,9 @@
       this.onShiftRtb = null;
       this.onReturnToLobby = null;
       this.onChatMessage = null;
+      this.onCowDartsTurn = null;
+      this.onCowDartsLaunch = null;
+      this.onCowDartsScore = null;
     }
 
     _emitStatus(msg, isError = false) {
@@ -1364,6 +1367,47 @@
         return;
       }
 
+      if (msg.type === 'cd_turn') {
+        if (this.role === 'host' && !fromBC) {
+          for (const [pid, conn] of this.clientConns.entries()) {
+            if (pid !== msg.from && conn && conn.open) {
+              try { conn.send(msg); } catch (_) {}
+            }
+          }
+        }
+        if (this.onCowDartsTurn) this.onCowDartsTurn(msg);
+        return;
+      }
+
+      if (msg.type === 'cd_launch') {
+        if (this.role === 'host' && !fromBC) {
+          for (const [pid, conn] of this.clientConns.entries()) {
+            if (pid !== msg.from && conn && conn.open) {
+              try { conn.send(msg); } catch (_) {}
+            }
+          }
+        }
+        if (this.onCowDartsLaunch) this.onCowDartsLaunch(msg);
+        return;
+      }
+
+      if (msg.type === 'cd_score') {
+        if (this.role === 'host' && !fromBC) {
+          for (const [pid, conn] of this.clientConns.entries()) {
+            if (pid !== msg.from && conn && conn.open) {
+              try { conn.send(msg); } catch (_) {}
+            }
+          }
+        }
+        const p = this.players.get(msg.pilotId);
+        if (p) {
+          p.score = (p.score || 0) + (msg.points || 0);
+          p.trees = (p.trees || 0) + 1;
+        }
+        if (this.onCowDartsScore) this.onCowDartsScore(msg);
+        return;
+      }
+
       if (msg.type === 'chat_msg') {
         if (this.role === 'host' && !fromBC) {
           for (const [pid, conn] of this.clientConns.entries()) {
@@ -1831,6 +1875,50 @@
       } else {
         this._sendToAll({ type: 'restart_req' });
       }
+    }
+
+    sendCowDartsTurn(turnIdx, round, activeId) {
+      if (!this.active || !this.inShift) return;
+      const pkt = { type: 'cd_turn', turnIdx, round, activeId };
+      this._sendToAll(pkt);
+      if (this.onCowDartsTurn) this.onCowDartsTurn(pkt);
+    }
+
+    sendCowDartsLaunch(pos, vel, nfzFoul = false) {
+      if (!this.active || !this.inShift) return;
+      const pkt = {
+        type: 'cd_launch',
+        from: this.localId,
+        px: +pos.x.toFixed(2),
+        py: +pos.y.toFixed(2),
+        pz: +pos.z.toFixed(2),
+        vx: +vel.x.toFixed(2),
+        vy: +vel.y.toFixed(2),
+        vz: +vel.z.toFixed(2),
+        nfzFoul: Boolean(nfzFoul)
+      };
+      this._sendToAll(pkt);
+      if (this.onCowDartsLaunch) this.onCowDartsLaunch(pkt);
+    }
+
+    sendCowDartsScore(pilotId, pilotName, points, label, dist) {
+      if (!this.active || !this.inShift) return;
+      const p = this.players.get(pilotId);
+      if (p) {
+        p.score = (p.score || 0) + (points || 0);
+        p.trees = (p.trees || 0) + 1;
+      }
+      const pkt = {
+        type: 'cd_score',
+        pilotId,
+        pilotName,
+        points: points || 0,
+        label: label || 'MISS!',
+        dist: dist || 0,
+        totalScore: p ? p.score : (points || 0)
+      };
+      this._sendToAll(pkt);
+      if (this.onCowDartsScore) this.onCowDartsScore(pkt);
     }
 
     sendChatMessage(text) {

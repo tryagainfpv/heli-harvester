@@ -5619,7 +5619,8 @@
     getTotalCarryWeight() {
       let w = 0;
       for (const item of this.carriedTrees) {
-        w += item.type.weight;
+        const wt = item && item.type && typeof item.type.weight === 'number' ? item.type.weight : 1.0;
+        w += wt;
       }
       return w;
     }

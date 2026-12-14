@@ -871,6 +871,7 @@
           <select id="mp-mode-select" class="setting-select">
             <option value="normal">Team Harvest (Co-op)</option>
             <option value="timber_rush">Timber Rush (VS. Mode)</option>
+            <option value="cow_darts">Cow Darts (Turn-Based VS)</option>
           </select>
         </div>
 
@@ -921,11 +922,23 @@
     </div>
   </div>
 
+  <!-- Cow Darts Turn Status Pill & 3-Second Landing Score Banner -->
+  <div id="cow-darts-hud" class="cow-darts-hud hidden">
+    <span id="cd-hud-turn" class="cd-hud-turn">YOUR TURN &middot; ROUND 1/3</span>
+    <span id="cd-hud-sub" class="cd-hud-sub">Hook the cow &amp; launch into the farm before the red NO-FLY ZONE!</span>
+  </div>
+  <div id="cow-darts-score-banner" class="cow-darts-score-banner hidden">
+    <div id="cd-sb-label" class="cd-sb-label">BULLSEYE!</div>
+    <div id="cd-sb-pts" class="cd-sb-pts">+1,000 PTS</div>
+    <div id="cd-sb-meta" class="cd-sb-meta">Pilot 1 &middot; 2.1m from center</div>
+  </div>
+
   <script src="js/audio.js"></script>
   <script src="js/world.js"></script>
   <script src="js/helicopter.js"></script>
   <script src="js/cockpit.js"></script>
   <script src="js/multiplayer.js"></script>
+  <script src="js/cow_darts.js"></script>
   <script src="js/game.js"></script>
 </body>
 </html>

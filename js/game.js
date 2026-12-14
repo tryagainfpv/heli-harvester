@@ -2673,6 +2673,10 @@
           if (Math.abs(e.deltaY) < 0.01) return;
           e.preventDefault();
           const dir = Math.sign(e.deltaY);
+          if (this.cowDartsMode && this.cdPhase === 'flying' && this.mp && this.cdActivePlayerId !== this.mp.localId) {
+            this.cdSpecDist = THREE.MathUtils.clamp(this.cdSpecDist * (dir > 0 ? 1.10 : 1 / 1.10), 7.5, 48.0);
+            return;
+          }
           if (this.cameraMode === 1) {
             const curFov = this.cockpitFov !== null ? this.cockpitFov : this.camera.fov || 74;
             this.cockpitFov = THREE.MathUtils.clamp(curFov + dir * 4, 45, 120);
@@ -2688,6 +2692,13 @@
       );
 
       window.addEventListener('mousemove', (e) => {
+        if (this.cowDartsMode && this.cdPhase === 'flying' && this.mp && this.cdActivePlayerId !== this.mp.localId) {
+          if (this.mouseDragging || document.pointerLockElement === this.canvas) {
+            this.cdSpecYaw -= e.movementX * 0.0055;
+            this.cdSpecPitch = THREE.MathUtils.clamp(this.cdSpecPitch + e.movementY * 0.0045, 0.06, 1.25);
+          }
+          return;
+        }
         if (this.replayActive) {
           if (this.replayCamIdx === 4 && this.mouseDragging && !this.replayScrubbing) {
             const dSens = 0.0032;
@@ -2888,6 +2899,20 @@
     _initMultiplayerUI() {
       if (typeof window.MultiplayerManager === 'undefined') return;
       if (!this.mp) this.mp = new window.MultiplayerManager(this);
+      if (!this.cowDarts && typeof window.CowDartsArena !== 'undefined') {
+        this.cowDarts = new window.CowDartsArena(this.scene);
+      }
+      this.cowDartsMode = false;
+      this.cdActivePlayerId = null;
+      this.cdPhase = 'idle';
+      this.cdRound = 1;
+      this.cdTurnIdx = 0;
+      this.cdLaunchFoul = false;
+      this.cdLandedPos = new THREE.Vector3();
+      this.cdSpecYaw = 0.65;
+      this.cdSpecPitch = 0.32;
+      this.cdSpecDist = 18.0;
+      this._cdNextTurnTimer = null;
       window.__hhGame = this;
 
       const btnMp = document.getElementById('btn-multiplayer');
@@ -2967,6 +2992,10 @@
       }
 
       this.mp.onChatMessage = (msg) => appendChatLine(msg);
+
+      this.mp.onCowDartsTurn = (msg) => this._handleCowDartsTurn(msg);
+      this.mp.onCowDartsLaunch = (msg) => this._handleCowDartsLaunch(msg);
+      this.mp.onCowDartsScore = (msg) => this._handleCowDartsScore(msg);
 
       if (!btnMp || !overlay) return;
       btnMp.classList.remove('hidden');
@@ -3282,6 +3311,7 @@
       };
 
       this.mp.onReturnToLobby = () => {
+        this._exitCowDartsMode();
         const resModal = document.getElementById('mp-results-modal');
         if (resModal) resModal.classList.add('hidden');
         const sbHud = document.getElementById('mp-scoreboard-hud');
@@ -3407,28 +3437,46 @@
           }
         };
 
-        // Build exact same deterministic map for all players!
-        if (this.world && this.world.regenerateMap) {
-          this.world.regenerateMap({
-            seed: mapSeed,
-            season: season || 'autumn',
-            wildfireMode: mode === 'wildfire',
-            stormMode: mode === 'supply'
-          });
-          this._buildTopoMapCanvas();
-        }
+        // Build exact same deterministic map for all players (or Cow Darts Arena!)
+        if (mode === 'cow_darts' && this.cowDarts) {
+          this.cowDartsMode = true;
+          this.mp.clearCoopHelipads();
+          if (this.world && this.world.mapGroup) this.world.mapGroup.visible = false;
+          if (this.world && this.world.civilianFuelTruck) this.world.civilianFuelTruck.visible = false;
+          if (this.world && this.world.militaryFuelTruck) this.world.militaryFuelTruck.visible = false;
+          this.cowDarts.setActive(true);
+          this._resetFlight();
+          if (this.world) {
+            this.world.setTargetTree(null);
+            this.world.setTruckTargetVisible(false);
+          }
+          if (this.mp.role === 'host') {
+            this._advanceCowDartsTurn(0);
+          }
+        } else {
+          this._exitCowDartsMode();
+          if (this.world && this.world.regenerateMap) {
+            this.world.regenerateMap({
+              seed: mapSeed,
+              season: season || 'autumn',
+              wildfireMode: mode === 'wildfire',
+              stormMode: mode === 'supply'
+            });
+            this._buildTopoMapCanvas();
+          }
 
-        // Spawn dedicated ground helipads for Players 2..4 (Slot 0 uses the single Fuel Truck!)
-        this.mp.syncCoopHelipads(this.mp.players.size, getTerrainHeight);
+          // Spawn dedicated ground helipads for Players 2..4 (Slot 0 uses the single Fuel Truck!)
+          this.mp.syncCoopHelipads(this.mp.players.size, getTerrainHeight);
 
-        this._resetFlight();
+          this._resetFlight();
 
-        // Position Player 2+ cleanly centered on their own dedicated helipad!
-        if (slotIdx > 0 && this.heli) {
-          const pad = this.mp.getCoopPadForSlot(slotIdx);
-          if (pad) {
-            this.heli.position.set(pad.x, pad.y + 1.24, pad.z);
-            this.heli.hookPos.set(pad.x, pad.y + 0.35, pad.z);
+          // Position Player 2+ cleanly centered on their own dedicated helipad!
+          if (slotIdx > 0 && this.heli) {
+            const pad = this.mp.getCoopPadForSlot(slotIdx);
+            if (pad) {
+              this.heli.position.set(pad.x, pad.y + 1.24, pad.z);
+              this.heli.hookPos.set(pad.x, pad.y + 0.35, pad.z);
+            }
           }
         }
 
@@ -3440,11 +3488,154 @@
         if (this._showDropToast) {
           const modeLabels = {
             normal: 'TEAM HARVEST (CO-OP)',
-            timber_rush: 'TIMBER RUSH (VS. MODE)'
+            timber_rush: 'TIMBER RUSH (VS. MODE)',
+            cow_darts: 'COW DARTS (3 ROUNDS VS)'
           };
           this._showDropToast(`${modeLabels[mode] || 'MULTIPLAYER SHIFT'} · WO #${this.mp.roomCode}`, 'bullseye');
         }
       };
+    }
+
+    _exitCowDartsMode() {
+      this.cowDartsMode = false;
+      this.cdPhase = 'idle';
+      this.cdActivePlayerId = null;
+      if (this._cdNextTurnTimer) {
+        clearTimeout(this._cdNextTurnTimer);
+        this._cdNextTurnTimer = null;
+      }
+      if (this.cowDarts) this.cowDarts.setActive(false);
+      if (this.heli && this.heli.root) this.heli.root.visible = true;
+      if (this.world && this.world.mapGroup) this.world.mapGroup.visible = true;
+      if (this.world) {
+        if (this.world.civilianFuelTruck) this.world.civilianFuelTruck.visible = !this.world.isMilitaryFuelTruck;
+        if (this.world.militaryFuelTruck) this.world.militaryFuelTruck.visible = Boolean(this.world.isMilitaryFuelTruck);
+      }
+      const cdHud = document.getElementById('cow-darts-hud');
+      if (cdHud) cdHud.classList.add('hidden');
+      const cdBan = document.getElementById('cow-darts-score-banner');
+      if (cdBan) cdBan.classList.add('hidden');
+      if (this.world && this.world.skyDome) this.world.skyDome.position.set(0, 0, 0);
+    }
+
+    _advanceCowDartsTurn(turnIdx) {
+      if (!this.mp || this.mp.role !== 'host' || !this.cowDartsMode) return;
+      const ordered = Array.from(this.mp.players.values()).sort((a, b) => (a.slotIdx || 0) - (b.slotIdx || 0));
+      if (ordered.length === 0) return;
+      const totalTurns = ordered.length * 3;
+      if (turnIdx >= totalTurns) {
+        this._finishWorkday();
+        return;
+      }
+      const round = Math.floor(turnIdx / ordered.length) + 1;
+      const activeP = ordered[turnIdx % ordered.length];
+      this.mp.sendCowDartsTurn(turnIdx, round, activeP.id);
+    }
+
+    _handleCowDartsTurn({ turnIdx, round, activeId }) {
+      if (!this.cowDartsMode || !this.cowDarts || !this.mp) return;
+      this.cdTurnIdx = turnIdx;
+      this.cdRound = round;
+      this.cdActivePlayerId = activeId;
+      this.cdPhase = 'flying';
+      this.cdLaunchFoul = false;
+      this.cowDarts.resetForTurn();
+
+      const cdBan = document.getElementById('cow-darts-score-banner');
+      if (cdBan) cdBan.classList.add('hidden');
+
+      const isMyTurn = activeId === this.mp.localId;
+      const activeP = this.mp.players.get(activeId);
+      const activeName = activeP ? activeP.name : 'Pilot';
+
+      const cdHud = document.getElementById('cow-darts-hud');
+      const elTurn = document.getElementById('cd-hud-turn');
+      const elSub = document.getElementById('cd-hud-sub');
+      if (cdHud) cdHud.classList.remove('hidden');
+      if (elTurn) {
+        elTurn.textContent = isMyTurn
+          ? `YOUR TURN · ROUND ${round}/3`
+          : `SPECTATING: ${activeName.toUpperCase()} · ROUND ${round}/3`;
+        elTurn.classList.toggle('spectate', !isMyTurn);
+      }
+      if (elSub) {
+        elSub.textContent = isMyTurn
+          ? 'Hook the cow ahead & swing-launch into the farm before the red NO-FLY ZONE!'
+          : 'Drag mouse to orbit · Scroll wheel to zoom';
+      }
+
+      if (this.heli) {
+        if (this.heli.carriedTrees && this.heli.carriedTrees.length > 0) {
+          this.heli.detachAllCarriedTrees();
+        }
+        if (isMyTurn) {
+          const pad = window.CowDartsArena.PAD_POS;
+          this.heli.reset(new THREE.Vector3(pad.x, pad.y + 1.24, pad.z), Math.PI);
+          this.heli.fuel = 100;
+          this.heli.fuelEmpty = false;
+          if (this.heli.root) this.heli.root.visible = true;
+          this.camWorldYaw = Math.PI;
+          this.camYawOffset = 0;
+          this.camPitchOffset = 0;
+        } else {
+          // Park & hide non-active pilot's helicopter cleanly while spectating
+          const pad = window.CowDartsArena.PAD_POS;
+          this.heli.reset(new THREE.Vector3(pad.x, 1.5, 220), Math.PI);
+          if (this.heli.root) this.heli.root.visible = false;
+          this.cdSpecYaw = 0.65;
+          this.cdSpecPitch = 0.30;
+          this.cdSpecDist = 18.0;
+        }
+      }
+      this._renderMpScoreboardHud();
+    }
+
+    _handleCowDartsLaunch(msg) {
+      if (!this.cowDartsMode || !this.cowDarts) return;
+      this.cdPhase = 'cow_flight';
+      this.cdLaunchFoul = Boolean(msg.nfzFoul);
+      this.cowDarts.cowPickedUp = true;
+      if (this.cowDarts.pickupCow) this.cowDarts.pickupCow.visible = false;
+      if (this.cowDarts.pickupRing) this.cowDarts.pickupRing.visible = false;
+      this.cowDarts.spawnFlyingCow(
+        { x: msg.px, y: msg.py, z: msg.pz },
+        { x: msg.vx, y: msg.vy, z: msg.vz }
+      );
+      if (msg.nfzFoul && this._showDropToast) {
+        this._showDropToast('NO-FLY ZONE VIOLATION — 0 PTS!', 'miss');
+      }
+    }
+
+    _handleCowDartsScore(msg) {
+      if (!this.cowDartsMode) return;
+      this.cdPhase = 'score_pause';
+      const cdBan = document.getElementById('cow-darts-score-banner');
+      const elLbl = document.getElementById('cd-sb-label');
+      const elPts = document.getElementById('cd-sb-pts');
+      const elMeta = document.getElementById('cd-sb-meta');
+      if (elLbl) elLbl.textContent = msg.label || 'SCORE';
+      if (elPts) elPts.textContent = `+${(msg.points || 0).toLocaleString()} PTS`;
+      if (elMeta) {
+        const distTxt = msg.dist < 500 ? `${msg.dist}m from bullseye` : 'NFZ Foul';
+        elMeta.textContent = `${msg.pilotName || 'Pilot'} · ${distTxt} · Total: ${(msg.totalScore || 0).toLocaleString()} PTS`;
+      }
+      if (cdBan) cdBan.classList.remove('hidden');
+      if (msg.points >= 500 && this.audio && this.audio.playBullseye) {
+        this.audio.playBullseye();
+      } else if (msg.points > 0 && this.audio && this.audio.playChaChing) {
+        this.audio.playChaChing();
+      } else if (this.audio && this.audio.playThud) {
+        this.audio.playThud();
+      }
+      this._renderMpScoreboardHud();
+
+      if (this.mp && this.mp.role === 'host') {
+        if (this._cdNextTurnTimer) clearTimeout(this._cdNextTurnTimer);
+        this._cdNextTurnTimer = setTimeout(() => {
+          this._cdNextTurnTimer = null;
+          this._advanceCowDartsTurn(this.cdTurnIdx + 1);
+        }, 3000);
+      }
     }
 
     _applyGraphicsQuality(level) {
@@ -3488,13 +3679,18 @@
         return;
       }
       hud.classList.remove('hidden');
-      const isVs = this.mp.gameMode === 'timber_rush';
+      const isVs = this.mp.gameMode === 'timber_rush' || this.mp.gameMode === 'cow_darts';
+      const isCowDarts = this.mp.gameMode === 'cow_darts';
       const elMode = document.getElementById('mp-sb-mode');
       const elRoom = document.getElementById('mp-sb-room');
       const elRows = document.getElementById('mp-sb-rows');
       const elFoot = document.getElementById('mp-sb-footer');
       if (elMode) {
-        elMode.textContent = isVs ? 'TIMBER RUSH · VS' : 'TEAM HARVEST · CO-OP';
+        elMode.textContent = isCowDarts
+          ? `COW DARTS · R${this.cdRound || 1}/3`
+          : isVs
+            ? 'TIMBER RUSH · VS'
+            : 'TEAM HARVEST · CO-OP';
         elMode.classList.toggle('coop', !isVs);
       }
       if (elRoom) elRoom.textContent = `WO #${this.mp.roomCode || '----'}`;
@@ -3520,7 +3716,9 @@
 
           const pay = document.createElement('span');
           pay.className = 'mp-sb-pay';
-          pay.textContent = `$${(p.score || 0).toLocaleString()}`;
+          pay.textContent = isCowDarts
+            ? `${(p.score || 0).toLocaleString()} PTS`
+            : `$${(p.score || 0).toLocaleString()}`;
 
           row.append(left, pay);
           elRows.appendChild(row);
@@ -3545,7 +3743,8 @@
       if (sbHud) sbHud.classList.add('hidden');
       if (!modal || !this.mp) return;
 
-      const isVs = this.mp.gameMode === 'timber_rush';
+      const isVs = this.mp.gameMode === 'timber_rush' || this.mp.gameMode === 'cow_darts';
+      const isCowDarts = this.mp.gameMode === 'cow_darts';
       const ranked = this.mp.getRankedStandings();
       const elKicker = document.getElementById('mp-res-kicker');
       const elTitle = document.getElementById('mp-res-title');
@@ -3553,21 +3752,30 @@
       const elTable = document.getElementById('mp-res-table');
 
       if (elKicker) {
-        elKicker.textContent = isVs
-          ? `HELI-HARVEST LLC · TIMBER RUSH VS · WO #${this.mp.roomCode}`
-          : `HELI-HARVEST LLC · TEAM HARVEST · WO #${this.mp.roomCode}`;
+        elKicker.textContent = isCowDarts
+          ? `HELI-HARVEST LLC · COW DARTS · WO #${this.mp.roomCode}`
+          : isVs
+            ? `HELI-HARVEST LLC · TIMBER RUSH VS · WO #${this.mp.roomCode}`
+            : `HELI-HARVEST LLC · TEAM HARVEST · WO #${this.mp.roomCode}`;
       }
       if (elTitle) {
-        elTitle.textContent = isVs ? 'TIMBER RUSH RESULTS' : 'CREW SHIFT COMPLETE';
+        elTitle.textContent = isCowDarts
+          ? 'COW DARTS RESULTS'
+          : isVs
+            ? 'TIMBER RUSH RESULTS'
+            : 'CREW SHIFT COMPLETE';
       }
       if (elWinner) {
         elWinner.className = 'mp-res-winner' + (isVs ? ' vs' : '');
         if (isVs && ranked.length > 0) {
           const top = ranked[0];
           const tied = ranked.length > 1 && (ranked[1].score || 0) === (top.score || 0);
+          const valStr = isCowDarts
+            ? `${(top.score || 0).toLocaleString()} PTS`
+            : `$${(top.score || 0).toLocaleString()}`;
           elWinner.textContent = tied
-            ? `TIE GAME! TOP EARNINGS: $${(top.score || 0).toLocaleString()}`
-            : `WINNER: ${top.name || 'Pilot'} — $${(top.score || 0).toLocaleString()}!`;
+            ? `TIE GAME! TOP SCORE: ${valStr}`
+            : `WINNER: ${top.name || 'Pilot'} — ${valStr}!`;
         } else {
           const totalScore = ranked.reduce((acc, p) => acc + (p.score || 0), 0);
           const totalTrees = ranked.reduce((acc, p) => acc + (p.trees || 0), 0);
@@ -3596,9 +3804,13 @@
           const stats = document.createElement('div');
           stats.className = 'mp-res-stats';
           const sPay = document.createElement('strong');
-          sPay.textContent = `$${(p.score || 0).toLocaleString()}`;
+          sPay.textContent = isCowDarts
+            ? `${(p.score || 0).toLocaleString()} PTS`
+            : `$${(p.score || 0).toLocaleString()}`;
           const sTrees = document.createElement('span');
-          sTrees.textContent = `${p.trees || 0} tree${(p.trees || 0) === 1 ? '' : 's'}`;
+          sTrees.textContent = isCowDarts
+            ? `${p.trees || 0} throw${(p.trees || 0) === 1 ? '' : 's'}`
+            : `${p.trees || 0} tree${(p.trees || 0) === 1 ? '' : 's'}`;
           stats.append(sPay, sTrees);
 
           row.append(rk, pilot, stats);
@@ -3868,6 +4080,7 @@
     }
 
     _returnToMainMenu() {
+      this._exitCowDartsMode();
       if (this.mp) this.mp.leaveRoom();
       if (this.elMpChatWrap) this.elMpChatWrap.classList.add('hidden');
       const chatLog = document.getElementById('mp-chat-log');
@@ -4715,7 +4928,77 @@
       );
     }
 
+    _updateCowDartsGameplay(dt, timeSec) {
+      if (!this.cowDarts || !this.mp) return;
+      const isMyTurn = this.cdActivePlayerId === this.mp.localId;
+
+      if (isMyTurn && this.cdPhase === 'flying' && this.heli && !this.heli.crashed) {
+        // 1. Hook the cow from the corridor pen!
+        if (!this.cowDarts.cowPickedUp && this.heli.ropeLowered && this.heli.carriedTrees.length === 0) {
+          const hp = this.heli.hookPos;
+          const pen = window.CowDartsArena.COW_PEN_POS;
+          const dPen = Math.hypot(hp.x - pen.x, hp.z - pen.z);
+          if (dPen <= 5.4 && hp.y <= 5.0) {
+            this.cowDarts.cowPickedUp = true;
+            if (this.cowDarts.pickupCow) this.cowDarts.pickupCow.visible = false;
+            if (this.cowDarts.pickupRing) this.cowDarts.pickupRing.visible = false;
+            const cowMesh = window.CowDartsArena.buildCelCowMesh();
+            this.heli.attachTree({ key: 'cow', label: 'Cow', weight: 1.0, value: 0 }, cowMesh);
+            if (this.audio && this.audio.playHarvestPop) this.audio.playHarvestPop();
+            if (this._showDropToast) {
+              this._showDropToast('COW HOOKED! SWING & PRESS SPACE BEFORE THE RED LINE!', 'bullseye');
+            }
+          }
+        }
+
+        // 2. Enforce No-Fly Zone boundary (crossing z < -34 while still holding the cow triggers a foul!)
+        if (this.heli.carriedTrees.length > 0 && this.heli.position.z < window.CowDartsArena.NFZ_FRONT_Z) {
+          const launchPos = this.heli.hookPos.clone();
+          const launchVel = this.heli.hookVel.clone();
+          const droppedList = this.heli.detachAllCarriedTrees();
+          if (droppedList && droppedList[0]) {
+            const d = droppedList[0];
+            if (d.mesh && d.mesh.parent) d.mesh.parent.remove(d.mesh);
+            this.mp.sendCowDartsLaunch(launchPos, launchVel, true);
+          }
+        }
+      }
+
+      // 3. Step flying cow physics & evaluate score on impact!
+      const res = this.cowDarts.update(dt, timeSec);
+      if (res && res.landedNow) {
+        this.cdLandedPos.set(res.x, 0.55, res.z);
+        this.cdPhase = 'score_pause';
+        if (this.world && this.world.spawnBurst) {
+          this.world.spawnBurst(this.cdLandedPos.clone(), 0xfacc15, 22);
+        }
+        if (isMyTurn) {
+          const sc = this.cowDarts.evaluateScore(res.x, res.z, this.cdLaunchFoul);
+          const me = this.mp.players.get(this.mp.localId);
+          this.mp.sendCowDartsScore(
+            this.mp.localId,
+            me ? me.name : 'Pilot',
+            sc.points,
+            sc.label,
+            sc.dist
+          );
+        }
+      }
+    }
+
     _updateDayClockHud() {
+      if (this.cowDartsMode) {
+        const key = `DARTS|R${this.cdRound || 1}/3`;
+        if (key !== this.lastClockStr) {
+          this.lastClockStr = key;
+          if (this.elDayPhase) this.elDayPhase.textContent = 'COW DARTS';
+          if (this.elDayClock) {
+            this.elDayClock.textContent = `ROUND ${this.cdRound || 1}/3`;
+            this.elDayClock.classList.remove('sunset-warn');
+          }
+        }
+        return;
+      }
       if (this.mp && this.mp.active && this.mp.inShift) {
         let phase = 'SHIFT';
         let timeStr = '00:00';
@@ -5491,6 +5774,17 @@
     }
 
     _dropCarriedTree() {
+      if (this.cowDartsMode && this.cdPhase === 'flying' && this.mp && this.cdActivePlayerId === this.mp.localId) {
+        const launchPos = this.heli.hookPos.clone();
+        const launchVel = this.heli.hookVel.clone();
+        const droppedList = this.heli.detachAllCarriedTrees();
+        if (!droppedList || droppedList.length === 0) return;
+        const d = droppedList[0];
+        if (d.mesh && d.mesh.parent) d.mesh.parent.remove(d.mesh);
+        this.dropCooldown = 0.5;
+        this.mp.sendCowDartsLaunch(launchPos, launchVel, false);
+        return;
+      }
       if (this.cowRoundupMode) {
         this._dropCarriedCow();
         return;
@@ -5922,6 +6216,9 @@
     }
 
     _getGroundSurfaceHeight(x, z) {
+      if (this.cowDartsMode && this.cowDarts) {
+        return this.cowDarts.getGroundHeight(x, z);
+      }
       // Dedicated Co-op ground helipads for Players 2..4 (Slot 0 uses the single Fuel Truck pad below!)
       if (this.mp && this.mp.active && this.mp.inShift) {
         const coopY = this.mp.getCoopPadSurfaceY(x, z);
@@ -6211,14 +6508,16 @@
 
       this.heli.position.addScaledVector(vel, dt);
 
-      // Valley boundary soft pushback (centered on the 5x orchard valley)
-      const cx = this.heli.position.x - 120;
-      const cz = this.heli.position.z;
-      const distFromCenter = Math.hypot(cx, cz);
-      if (distFromCenter > WORLD_RADIUS - 35) {
-        const pushBack = (distFromCenter - (WORLD_RADIUS - 35)) * 2.5;
-        this.heli.position.x -= (cx / distFromCenter) * pushBack * dt;
-        this.heli.position.z -= (cz / distFromCenter) * pushBack * dt;
+      // Valley boundary soft pushback (centered on the 5x orchard valley; skipped in Cow Darts Arena!)
+      if (!this.cowDartsMode) {
+        const cx = this.heli.position.x - 120;
+        const cz = this.heli.position.z;
+        const distFromCenter = Math.hypot(cx, cz);
+        if (distFromCenter > WORLD_RADIUS - 35) {
+          const pushBack = (distFromCenter - (WORLD_RADIUS - 35)) * 2.5;
+          this.heli.position.x -= (cx / distFromCenter) * pushBack * dt;
+          this.heli.position.z -= (cz / distFromCenter) * pushBack * dt;
+        }
       }
 
       if (this.heli.position.y > 150) {
@@ -6329,6 +6628,15 @@
           this.world.spawnBurst(this.heli.position.clone(), sparkColor, 12);
         }
       };
+
+      // In Cow Darts Arena, skip normal-orchard invisible tree/truck/pole obstacle collisions!
+      if (this.cowDartsMode) {
+        return {
+          groundY: groundAfter,
+          totalSpeed: Math.hypot(vel.x, vel.y, vel.z),
+          collInput: this.heli.collective
+        };
+      }
 
       // 6a. Orchard Spruce Tree Collisions (rotor blades clip outer canopy; fuselage slams trunk!)
       for (const tree of this.world.trees) {
@@ -6663,11 +6971,13 @@
 
       // Integrate position & enforce world bounds + safe floor
       this.heli.position.addScaledVector(vel, dt);
-      const rDist = Math.hypot(this.heli.position.x, this.heli.position.z);
-      if (rDist > WORLD_RADIUS - 14) {
-        const s = (WORLD_RADIUS - 14) / rDist;
-        this.heli.position.x *= s;
-        this.heli.position.z *= s;
+      if (!this.cowDartsMode) {
+        const rDist = Math.hypot(this.heli.position.x, this.heli.position.z);
+        if (rDist > WORLD_RADIUS - 14) {
+          const s = (WORLD_RADIUS - 14) / rDist;
+          this.heli.position.x *= s;
+          this.heli.position.z *= s;
+        }
       }
       const groundAfter = this._getGroundSurfaceHeight(this.heli.position.x, this.heli.position.z);
       const minAfter = groundAfter + skidOffset;
@@ -6756,6 +7066,47 @@
     }
 
     _updateCamera(dt) {
+      if (this.cowDartsMode && this.cowDarts && this.mp) {
+        this.camera.fov = 56;
+        this.camera.near = 0.25;
+        this.camera.updateProjectionMatrix();
+        this.camera.up.set(0, 1, 0);
+
+        // 1. Cow-Follow Camera: locks onto the launched cow in mid-air until impact!
+        if (this.cdPhase === 'cow_flight' && this.cowDarts.flyingCow) {
+          const cp = this.cowDarts.flyingCow.pos;
+          const desiredPos = new THREE.Vector3(cp.x + 11.5, Math.max(4.5, cp.y + 7.5), cp.z + 15.5);
+          if (!Number.isFinite(this.camera.position.x)) this.camera.position.copy(desiredPos);
+          else this.camera.position.lerp(desiredPos, 1 - Math.exp(-8.0 * dt));
+          this.camera.lookAt(cp.x, Math.max(0.5, cp.y), cp.z);
+          return;
+        }
+
+        // 2. 3-Second Impact Hold Camera: freezes cleanly on the cow's landing spot on the dartboard!
+        if (this.cdPhase === 'score_pause') {
+          const lp = this.cdLandedPos;
+          const desiredPos = new THREE.Vector3(lp.x + 13.0, 14.0, lp.z + 17.5);
+          if (!Number.isFinite(this.camera.position.x)) this.camera.position.copy(desiredPos);
+          else this.camera.position.lerp(desiredPos, 1 - Math.exp(-5.0 * dt));
+          this.camera.lookAt(lp.x, 0.8, lp.z);
+          return;
+        }
+
+        // 3. Spectator Free-Orbit + Scroll-Zoom Camera around the active pilot's helicopter!
+        if (this.cdActivePlayerId && this.cdActivePlayerId !== this.mp.localId) {
+          const vis = this.mp.remoteVisuals.get(this.cdActivePlayerId);
+          const target = vis && vis.root ? vis.root.position : window.CowDartsArena.PAD_POS;
+          const hd = Math.cos(this.cdSpecPitch) * this.cdSpecDist;
+          const vd = Math.sin(this.cdSpecPitch) * this.cdSpecDist;
+          const cx = target.x + Math.sin(this.cdSpecYaw) * hd;
+          const cz = target.z + Math.cos(this.cdSpecYaw) * hd;
+          const cy = Math.max(2.2, target.y + vd);
+          this.camera.position.lerp(new THREE.Vector3(cx, cy, cz), 1 - Math.exp(-12.0 * dt));
+          this.camera.lookAt(target.x, target.y - 0.5, target.z);
+          return;
+        }
+      }
+
       const p = this.heli.position;
       const fwd = this.heli.getLocalForward();
       const up = this.heli.getLocalUp();
@@ -6929,7 +7280,7 @@
 
       const camX = p.x - Math.sin(orbitYaw) * horizDist;
       const camZ = p.z - Math.cos(orbitYaw) * horizDist;
-      const minCamY = getTerrainHeight(camX, camZ) + 1.8;
+      const minCamY = (this.cowDartsMode ? 0 : getTerrainHeight(camX, camZ)) + 1.8;
       const camY = Math.max(minCamY, p.y + vertDist);
 
       this.camera.position.set(camX, camY, camZ);
@@ -10060,9 +10411,21 @@
           }
         }
 
-        const { groundY, totalSpeed, collInput } = this._updatePhysics(dt, ropeTensionVec);
-        this._updateFuel(dt, timeSec);
-        if (this.wildfireMode) {
+        const isCdSpectating = Boolean(
+          this.cowDartsMode &&
+          this.mp &&
+          (this.cdActivePlayerId !== this.mp.localId || this.cdPhase !== 'flying')
+        );
+        const physRes = isCdSpectating
+          ? { groundY: 0, totalSpeed: 0, collInput: 0 }
+          : this._updatePhysics(dt, ropeTensionVec);
+        const { groundY, totalSpeed, collInput } = physRes;
+        if (!this.cowDartsMode) {
+          this._updateFuel(dt, timeSec);
+        }
+        if (this.cowDartsMode && this.cowDarts) {
+          this._updateCowDartsGameplay(dt, timeSec);
+        } else if (this.wildfireMode) {
           this._updateWildfireGameplay(dt, timeSec);
           this.world.updateWildfire(dt, timeSec);
         } else if (this.supplyDropMode) {
@@ -10082,12 +10445,23 @@
           }
         }
 
-        this.world.update(dt, timeSec, this.heli.position, dayProgress);
-        this.heli.updateVisuals(dt, timeSec, groundY, hookSurfaceY, this.world.lowLightFactor);
+        const worldLightPos = (this.cowDartsMode && this.cowDarts)
+          ? (this.cdPhase === 'cow_flight' && this.cowDarts.flyingCow
+              ? this.cowDarts.flyingCow.pos
+              : this.cdPhase === 'score_pause'
+                ? this.cdLandedPos
+                : this.heli.position)
+          : this.heli.position;
+        this.world.update(dt, timeSec, worldLightPos, this.cowDartsMode ? 0.52 : dayProgress);
+        if (this.cowDartsMode && this.world && this.world.skyDome) {
+          this.world.skyDome.position.set(worldLightPos.x, 0, worldLightPos.z);
+        }
+        this.heli.updateVisuals(dt, timeSec, groundY, hookSurfaceY, this.cowDartsMode ? 0.08 : this.world.lowLightFactor);
         if (this.mp) this.mp.update(dt, this.heli);
 
-        // Multiplayer mid-air helicopter-to-helicopter collision check
+        // Multiplayer mid-air helicopter-to-helicopter collision check (disabled in turn-based Cow Darts)
         if (
+          !this.cowDartsMode &&
           this.mp &&
           this.mp.active &&
           this.mp.inShift &&

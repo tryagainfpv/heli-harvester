@@ -4658,7 +4658,8 @@ kbd {
 .mp-chat-wrap {
   position: fixed;
   left: 18px;
-  bottom: 278px;
+  top: 66px;
+  bottom: auto;
   z-index: 98;
   width: 310px;
   display: flex;
@@ -4670,6 +4671,7 @@ kbd {
 }
 
 .mp-chat-wrap.in-hangar {
+  top: auto;
   left: auto;
   right: 22px;
   bottom: 20px;
@@ -4761,4 +4763,89 @@ kbd {
 
 .mp-chat-input::placeholder {
   color: #94a3b8;
+}
+
+/* ============================================================================
+ * COW DARTS TURN HUD & 3-SECOND SCORE POPUP BANNER
+ * ==========================================================================*/
+.cow-darts-hud {
+  position: fixed;
+  top: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 46;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 7px 16px;
+  border-radius: 3px;
+  background: linear-gradient(180deg, rgba(250, 246, 234, 0.95) 0%, rgba(243, 236, 218, 0.95) 100%);
+  border: 2px solid #1e293b;
+  box-shadow: 3px 3px 0 #1e293b, 0 10px 24px rgba(0, 0, 0, 0.38);
+  font-family: 'Consolas', 'Courier New', ui-monospace, monospace;
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+.cow-darts-hud.hidden {
+  display: none !important;
+}
+
+.cd-hud-turn {
+  font-size: 12.5px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  color: #b91c1c;
+}
+
+.cd-hud-turn.spectate {
+  color: #1d4ed8;
+}
+
+.cd-hud-sub {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #334155;
+}
+
+.cow-darts-score-banner {
+  position: fixed;
+  top: 22%;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 55;
+  min-width: 300px;
+  text-align: center;
+  padding: 14px 24px;
+  border-radius: 4px;
+  background: linear-gradient(180deg, #faf6ea 0%, #f3ecda 100%);
+  border: 3px solid #1e293b;
+  box-shadow: 0 0 0 6px #6b4423, 0 0 0 8px #2b180b, 0 20px 44px rgba(0, 0, 0, 0.55);
+  font-family: 'Consolas', 'Courier New', ui-monospace, monospace;
+  pointer-events: none;
+}
+
+.cow-darts-score-banner.hidden {
+  display: none !important;
+}
+
+.cd-sb-label {
+  font-size: 24px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  color: #b91c1c;
+}
+
+.cd-sb-pts {
+  font-size: 28px;
+  font-weight: 900;
+  color: #15803d;
+  margin: 2px 0;
+}
+
+.cd-sb-meta {
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #334155;
 }
