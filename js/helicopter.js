@@ -4890,27 +4890,96 @@
     }
 
     _buildLongLine() {
+      // Crisp 4-band cel-shading toon gradient matching the rest of the world & aircraft
+      const gradData = new Uint8Array([82, 82, 82, 255, 145, 145, 145, 255, 208, 208, 208, 255, 255, 255, 255, 255]);
+      const toonGrad = new THREE.DataTexture(gradData, 4, 1, THREE.RGBAFormat);
+      toonGrad.minFilter = THREE.NearestFilter;
+      toonGrad.magFilter = THREE.NearestFilter;
+      toonGrad.generateMipmaps = false;
+      toonGrad.needsUpdate = true;
+
+      // Pre-allocate multi-segment flexible 3D tube (14 segments x 6 radial sides) for organic rope flex!
+      this._ropeSegs = 14;
+      this._ropeRadSegs = 6;
+      const rings = this._ropeSegs + 1;
+      const radSegs = this._ropeRadSegs;
+      const vertCount = rings * radSegs;
+      const indices = [];
+      for (let i = 0; i < this._ropeSegs; i++) {
+        for (let j = 0; j < radSegs; j++) {
+          const a = i * radSegs + j;
+          const b = i * radSegs + ((j + 1) % radSegs);
+          const c = (i + 1) * radSegs + j;
+          const d = (i + 1) * radSegs + ((j + 1) % radSegs);
+          indices.push(a, c, b, b, c, d);
+        }
+      }
+
+      const makeTubeGeo = () => {
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(vertCount * 3), 3));
+        geo.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(vertCount * 3), 3));
+        geo.setIndex(indices);
+        return geo;
+      };
+
       this.cableMesh = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.045, 0.045, 1, 6),
-        new THREE.MeshBasicMaterial({ color: 0xf1f5f9 })
+        makeTubeGeo(),
+        new THREE.MeshToonMaterial({ color: 0xeaeef6, gradientMap: toonGrad })
       );
+      this.cableMesh.frustumCulled = false;
+      this.cableMesh.userData._noCelOutline = true;
       this.ropeGroup.add(this.cableMesh);
 
+      // Matching cel-shaded dark BackSide outline tube so the flexing rope pops cleanly from every angle!
+      this.cableOutlineMesh = new THREE.Mesh(
+        makeTubeGeo(),
+        new THREE.MeshBasicMaterial({ color: 0x0b111c, side: THREE.BackSide })
+      );
+      this.cableOutlineMesh.frustumCulled = false;
+      this.cableOutlineMesh.userData._noCelOutline = true;
+      this.ropeGroup.add(this.cableOutlineMesh);
+
+      // Reusable scratch vectors for zero-GC per-frame Bézier rope flex updates
+      this._ropeFlexVec = new THREE.Vector3();
+      this._ropeBowTarget = new THREE.Vector3();
+      this._ropeP1 = new THREE.Vector3();
+      this._ropePts = Array.from({ length: rings }, () => new THREE.Vector3());
+      this._ropeTan = new THREE.Vector3();
+      this._ropeSide = new THREE.Vector3();
+      this._ropeBinorm = new THREE.Vector3();
+      this._ropeUpRef = new THREE.Vector3();
+      this._lastWindVec = null;
+
+      // High-visibility cel-shaded orange marker float ball (rides along the curved rope!)
       this.swivelBall = new THREE.Mesh(
-        new THREE.SphereGeometry(0.26, 12, 12),
-        new THREE.MeshStandardMaterial({
-          color: 0xff4d1a,
-          roughness: 0.35,
+        new THREE.SphereGeometry(0.27, 12, 10),
+        new THREE.MeshToonMaterial({
+          color: 0xff551a,
           emissive: 0x7c2d12,
-          emissiveIntensity: 0.35
+          emissiveIntensity: 0.25,
+          gradientMap: toonGrad
         })
       );
+      const swivelOutline = new THREE.Mesh(
+        new THREE.SphereGeometry(0.31, 12, 10),
+        new THREE.MeshBasicMaterial({ color: 0x0b111c, side: THREE.BackSide })
+      );
+      swivelOutline.userData._noCelOutline = true;
+      this.swivelBall.add(swivelOutline);
       this.ropeGroup.add(this.swivelBall);
 
+      // Cel-shaded gold cargo hook
       this.hookMesh = new THREE.Mesh(
         new THREE.OctahedronGeometry(0.32, 0),
-        new THREE.MeshStandardMaterial({ color: 0xfbbf24, metalness: 0.78, roughness: 0.22 })
+        new THREE.MeshToonMaterial({ color: 0xfbbf24, gradientMap: toonGrad })
       );
+      const hookOutline = new THREE.Mesh(
+        new THREE.OctahedronGeometry(0.365, 0),
+        new THREE.MeshBasicMaterial({ color: 0x0b111c, side: THREE.BackSide })
+      );
+      hookOutline.userData._noCelOutline = true;
+      this.hookMesh.add(hookOutline);
       this.ropeGroup.add(this.hookMesh);
 
       this.ropeGroup.add(this.bundleGroup);
@@ -5138,6 +5207,8 @@
     }
 
     updateLongLinePhysics(dt, getSurfaceHeightFn, magnetTargetPos = null, windVec = null) {
+      // Stash wind vector purely for visual rope flex (physics unchanged!)
+      this._lastWindVec = windVec || null;
       const belly = this.getBellyWorldPos();
       const longLen = this.ropeMaxLen || 15.5;
       const targetLen = this.ropeLowered || this.carriedTrees.length > 0 ? longLen : 1.4;
@@ -5336,19 +5407,157 @@
       const len = Math.max(0.2, span.length());
       const ropeDir = this._vDir.copy(span).divideScalar(len);
 
-      this.cableMesh.position.copy(belly).addScaledVector(ropeDir, len * 0.5);
-      this.cableMesh.scale.set(1, len, 1);
-      this.cableMesh.quaternion.setFromUnitVectors(this._vDownAxis, ropeDir);
+      // Update purely visual cel-shaded flexible Bézier rope (zero impact on swing/drop physics!)
+      const hasHeavyLoad = this.carriedTrees.length > 0 || (this.bambiBucketMode && (this.bambiBucketFill || 0) > 0.25);
+      // Taut under load, more supple when unloaded or slack
+      const tensionScale = hasHeavyLoad ? 0.34 : 1.0;
+      const lenScale = THREE.MathUtils.clamp((len - 1.5) / 14.0, 0, 1.25);
+
+      // 1) Airstream bow opposite horizontal airspeed + slight whip inertia between heli and hook
+      const avgVx = (this.velocity.x + this.hookVel.x) * 0.5;
+      const avgVz = (this.velocity.z + this.hookVel.z) * 0.5;
+      const relVx = this.hookVel.x - this.velocity.x;
+      const relVz = this.hookVel.z - this.velocity.z;
+      const bow = this._ropeBowTarget;
+      bow.set(
+        (-avgVx * 0.055 + relVx * 0.032) * lenScale * tensionScale,
+        0,
+        (-avgVz * 0.055 + relVz * 0.032) * lenScale * tensionScale
+      );
+
+      // 2) Storm crosswind downwind bow when gusts hit
+      if (this._lastWindVec && len > 2.2) {
+        bow.x += this._lastWindVec.x * 0.065 * lenScale * tensionScale;
+        bow.z += this._lastWindVec.z * 0.065 * lenScale * tensionScale;
+      }
+
+      // 3) Natural slack / catenary droop when hook sits near the ground or line isn't fully taut
+      const slack = Math.max(0, (this.ropeLength || len) - len);
+      if (slack > 0.12 && len > 1.2) {
+        const sag = Math.min(2.4, Math.sqrt(slack) * 0.92);
+        bow.y -= sag;
+        // Gentle lateral drape so slack cable bows gracefully instead of kinking straight down
+        bow.x += Math.sin(timeSec * 1.4) * sag * 0.18;
+        bow.z += Math.cos(timeSec * 1.1) * sag * 0.18;
+      }
+
+      // 4) Subtle live aerodynamic ripple along the midpoint when flying fast
+      const airSpd = Math.hypot(avgVx, avgVz);
+      if (airSpd > 3.5 && len > 2.5) {
+        const flutter = Math.min(0.22, airSpd * 0.008) * lenScale * tensionScale;
+        bow.x += Math.sin(timeSec * 8.5) * flutter;
+        bow.z += Math.cos(timeSec * 7.2) * flutter;
+      }
+
+      // Clamp visual bow so it always stays natural, sleek, and never wild
+      const maxBow = Math.min(2.3, len * 0.22);
+      const bowMag = bow.length();
+      if (bowMag > maxBow && bowMag > 0.0001) {
+        bow.multiplyScalar(maxBow / bowMag);
+      }
+      const flexLerp = 1 - Math.exp(-9.5 * Math.min(0.05, Math.max(0.001, dt || 0.016)));
+      this._ropeFlexVec.lerp(bow, flexLerp);
+
+      // Control point P1 = midpoint + flex offset
+      const p1 = this._ropeP1
+        .copy(belly)
+        .add(this.hookPos)
+        .multiplyScalar(0.5)
+        .add(this._ropeFlexVec);
+
+      // Sample quadratic Bézier curve B(t) across all segments
+      const segs = this._ropeSegs || 14;
+      const radSegs = this._ropeRadSegs || 6;
+      const pts = this._ropePts;
+      for (let i = 0; i <= segs; i++) {
+        const t = i / segs;
+        const omt = 1 - t;
+        const a = omt * omt;
+        const b = 2 * omt * t;
+        const c = t * t;
+        pts[i].set(
+          a * belly.x + b * p1.x + c * this.hookPos.x,
+          a * belly.y + b * p1.y + c * this.hookPos.y,
+          a * belly.z + b * p1.z + c * this.hookPos.z
+        );
+      }
+
+      // Build inner cel-shaded rope tube + outer dark cel-outline tube in-place (zero allocations!)
+      const innerPos = this.cableMesh.geometry.attributes.position.array;
+      const innerNorm = this.cableMesh.geometry.attributes.normal.array;
+      const outPos = this.cableOutlineMesh.geometry.attributes.position.array;
+      const outNorm = this.cableOutlineMesh.geometry.attributes.normal.array;
+      const rInner = 0.056;
+      const rOuter = 0.096;
+
+      for (let i = 0; i <= segs; i++) {
+        const pCur = pts[i];
+        if (i === 0) {
+          this._ropeTan.copy(pts[1]).sub(pts[0]);
+        } else if (i === segs) {
+          this._ropeTan.copy(pts[segs]).sub(pts[segs - 1]);
+        } else {
+          this._ropeTan.copy(pts[i + 1]).sub(pts[i - 1]);
+        }
+        const tLen = this._ropeTan.length();
+        if (tLen > 0.0001) this._ropeTan.divideScalar(tLen);
+        else this._ropeTan.set(0, -1, 0);
+
+        // Stable orthonormal frame along the curve
+        if (Math.abs(this._ropeTan.x) < 0.85) this._ropeUpRef.set(1, 0, 0);
+        else this._ropeUpRef.set(0, 0, 1);
+        this._ropeSide.crossVectors(this._ropeTan, this._ropeUpRef).normalize();
+        this._ropeBinorm.crossVectors(this._ropeSide, this._ropeTan).normalize();
+
+        for (let j = 0; j < radSegs; j++) {
+          const ang = (j / radSegs) * Math.PI * 2;
+          const ca = Math.cos(ang);
+          const sa = Math.sin(ang);
+          const nx = this._ropeSide.x * ca + this._ropeBinorm.x * sa;
+          const ny = this._ropeSide.y * ca + this._ropeBinorm.y * sa;
+          const nz = this._ropeSide.z * ca + this._ropeBinorm.z * sa;
+          const idx = (i * radSegs + j) * 3;
+          innerPos[idx] = pCur.x + nx * rInner;
+          innerPos[idx + 1] = pCur.y + ny * rInner;
+          innerPos[idx + 2] = pCur.z + nz * rInner;
+          innerNorm[idx] = nx;
+          innerNorm[idx + 1] = ny;
+          innerNorm[idx + 2] = nz;
+
+          outPos[idx] = pCur.x + nx * rOuter;
+          outPos[idx + 1] = pCur.y + ny * rOuter;
+          outPos[idx + 2] = pCur.z + nz * rOuter;
+          outNorm[idx] = nx;
+          outNorm[idx + 1] = ny;
+          outNorm[idx + 2] = nz;
+        }
+      }
+      this.cableMesh.geometry.attributes.position.needsUpdate = true;
+      this.cableMesh.geometry.attributes.normal.needsUpdate = true;
+      this.cableOutlineMesh.geometry.attributes.position.needsUpdate = true;
+      this.cableOutlineMesh.geometry.attributes.normal.needsUpdate = true;
 
       const showSwivel = len > 2.6;
       this.swivelBall.visible = showSwivel;
       if (showSwivel) {
-        this.swivelBall.position.copy(belly).addScaledVector(ropeDir, len * 0.68);
+        // Ride right along the flexing Bézier curve at t = 0.68!
+        const ts = 0.68;
+        const om = 1 - ts;
+        this.swivelBall.position.set(
+          om * om * belly.x + 2 * om * ts * p1.x + ts * ts * this.hookPos.x,
+          om * om * belly.y + 2 * om * ts * p1.y + ts * ts * this.hookPos.y,
+          om * om * belly.z + 2 * om * ts * p1.z + ts * ts * this.hookPos.z
+        );
       }
+
+      // Align bundle/bucket seamlessly to the bottom tangent of the flexing line
+      const endTan = this._ropeTan.copy(pts[segs]).sub(pts[Math.max(0, segs - 2)]);
+      if (endTan.lengthSq() > 0.0001) endTan.normalize();
+      else endTan.copy(ropeDir);
 
       this.hookMesh.position.copy(this.hookPos);
       this.bundleGroup.position.copy(this.hookPos);
-      this.bundleGroup.quaternion.setFromUnitVectors(this._vDownAxis, ropeDir);
+      this.bundleGroup.quaternion.setFromUnitVectors(this._vDownAxis, endTan);
 
       this.hoverReticle.position.set(this.position.x, groundY + 0.25, this.position.z);
       const alt = Math.max(0, this.position.y - groundY);
@@ -5383,6 +5592,7 @@
       this._hangarStatic = false;
       if (this._silhouetteActive) this.setSilhouetteMode(false);
       this.bodyTiltGroup.visible = true;
+      if (this._ropeFlexVec) this._ropeFlexVec.set(0, 0, 0);
       if (this.ropeGroup) this.ropeGroup.visible = true;
       if (this.hoverReticle) this.hoverReticle.visible = true;
       if (this.hookReticle) this.hookReticle.visible = false;
