@@ -3165,6 +3165,12 @@
         this._renderMpScoreboardHud();
       };
 
+      this.mp.onShiftRtb = () => {
+        if (!this.shiftEndingRTB && !this.dayComplete) {
+          this._triggerEndShiftRadio();
+        }
+      };
+
       this.mp.onShiftEnded = () => {
         if (!this.dayComplete) {
           this._finishWorkday();
@@ -3181,14 +3187,27 @@
         if (this.elCamHint) this.elCamHint.classList.add('hidden');
         this.started = false;
         this.dayComplete = false;
+        this.shiftEndingRTB = false;
+        this.endShiftFading = false;
         this.paused = false;
         ['score-wrap', 'mfd-wrap', 'fuel-wrap'].forEach((id) => {
           const el = document.getElementById(id);
           if (el) el.classList.add('hidden');
         });
+        overlay.classList.remove('hidden');
         showWaitingView();
         syncWaiting3DPreview();
       };
+
+      const btnMpResRestart = document.getElementById('btn-mp-res-restart');
+      if (btnMpResRestart) {
+        btnMpResRestart.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const resModal = document.getElementById('mp-results-modal');
+          if (resModal) resModal.classList.add('hidden');
+          if (this.mp && this.mp.active) this.mp.requestRestartShift();
+        });
+      }
 
       const btnMpResLobby = document.getElementById('btn-mp-res-lobby');
       if (btnMpResLobby) {
@@ -3245,7 +3264,10 @@
         this.tutorialModalOpen = false;
         this.introCutsceneActive = false;
         this.dayComplete = false;
+        this.shiftEndingRTB = false;
+        this.endShiftFading = false;
         this.dayElapsed = 0;
+        this.lastClockStr = '';
         this.cameraEnabledOnce = false;
 
         const fsPrompt = document.getElementById('fs-prompt-popup');
@@ -4580,6 +4602,33 @@
     }
 
     _updateDayClockHud() {
+      if (this.mp && this.mp.active && this.mp.inShift) {
+        let phase = 'SHIFT';
+        let timeStr = '00:00';
+        let warn = false;
+        if (this.shiftEndingRTB) {
+          const st = this.mp.getLandedForEndStats();
+          phase = 'RTB';
+          timeStr = `${st.landed}/${st.total} LANDED`;
+          warn = true;
+        } else {
+          const remSec = Math.max(0, Math.ceil(this.DAY_DURATION_SEC - this.dayElapsed));
+          const mins = Math.floor(remSec / 60);
+          const secs = remSec % 60;
+          timeStr = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+          warn = remSec <= 60;
+        }
+        const key = `${phase}|${timeStr}`;
+        if (key !== this.lastClockStr) {
+          this.lastClockStr = key;
+          if (this.elDayPhase) this.elDayPhase.textContent = phase;
+          if (this.elDayClock) {
+            this.elDayClock.textContent = timeStr;
+            this.elDayClock.classList.toggle('sunset-warn', warn);
+          }
+        }
+        return;
+      }
       if (this.supplyDropMode) {
         const timeStr = '10:45 PM';
         if (timeStr !== this.lastClockStr) {
@@ -4622,10 +4671,23 @@
     _triggerEndShiftRadio() {
       if (this.shiftEndingRTB || this.dayComplete || this.endShiftFading) return;
       this.shiftEndingRTB = true;
+      if (this.mp && this.mp.active && this.mp.inShift) {
+        if (this.mp.role === 'host') this.mp.notifyShiftRtb();
+        // Let pilots finish dropping any tree already on the hook, then stop assigning new trees!
+        if (!this.heli || this.heli.carriedTrees.length === 0) {
+          this.selectedTree = null;
+          if (this.world) this.world.setTargetTree(null);
+        }
+        if (this._showDropToast) {
+          this._showDropToast('SHIFT OVER — FINISH CURRENT LOAD & LAND AT HELIPAD!', 'bullseye');
+        }
+      }
       if (this.elRadioBanner) this.elRadioBanner.classList.add('hidden');
       this._playRadioTransmission(
         'shift_end',
-        'Pilot, this is your flight controller. Your shift is over. Proceed to the fuel truck.',
+        this.mp && this.mp.active && this.mp.inShift
+          ? 'Pilots, shift timer is up! Finish your current load and return to your helipad to end the day.'
+          : 'Pilot, this is your flight controller. Your shift is over. Proceed to the fuel truck.',
         null,
         null,
         'FLIGHT CONTROLLER'
@@ -5357,7 +5419,12 @@
 
       this.dropCooldown = 0.45;
       this.world.setTruckTargetVisible(false);
-      this._pickNextSelectedTree();
+      if (this.shiftEndingRTB && this.mp && this.mp.active && this.mp.inShift) {
+        this.selectedTree = null;
+        this.world.setTargetTree(null);
+      } else {
+        this._pickNextSelectedTree();
+      }
       if (this.tutorialActive && (this.tutorialStep === 'swing_drop' || this.tutorialStep === 'fly_back')) {
         this.tutTreeDropped = true;
         this.tutDropDelay = 0;
@@ -6912,7 +6979,11 @@
       const fullBundle = carriedCount >= maxCap;
       const carrying = fullBundle;
       let targetPos = this.shiftEndingRTB
-        ? FUEL_PAD_CENTER
+        ? (this.mp && this.mp.active && this.mp.inShift && carriedCount > 0
+          ? TRUCK_DROP_POS
+          : (this.mp && this.mp.active && this.mp.inShift && this.mp.getLocalSlotIndex() > 0 && this.mp.getCoopPadForSlot(this.mp.getLocalSlotIndex()))
+            ? this.mp.getCoopPadForSlot(this.mp.getLocalSlotIndex())
+            : FUEL_PAD_CENTER)
         : fullBundle
           ? TRUCK_DROP_POS
           : this.selectedTree
@@ -7450,7 +7521,18 @@
             Math.abs(this.heli.position.z - FUEL_PAD_CENTER.z) <= 4.35;
       const fullStopAtTruck =
         onMobilePad && this.heli.onGround && speed < 0.35 && !this.heli.crashed;
-      if (this.shiftEndingRTB && !this.wildfireMode && fullStopAtTruck && !this.endShiftFading && !this.dayComplete) {
+      if (this.mp && this.mp.active && this.mp.inShift) {
+        if (this.shiftEndingRTB && !this.endShiftFading && !this.dayComplete) {
+          const onCoopPad = this.mp.getCoopPadSurfaceY(this.heli.position.x, this.heli.position.z) !== null;
+          const landedClean = (onMobilePad || onCoopPad) && this.heli.onGround && speed < 0.5 && !this.heli.crashed && this.heli.carriedTrees.length === 0;
+          this.mp.setLocalLandedForEnd(landedClean);
+          const st = this.mp.getLandedForEndStats();
+          if (st.allLanded && this.mp.role === 'host') {
+            this._beginEndShiftFadeToInvoice();
+            return;
+          }
+        }
+      } else if (this.shiftEndingRTB && !this.wildfireMode && fullStopAtTruck && !this.endShiftFading && !this.dayComplete) {
         this._beginEndShiftFadeToInvoice();
         return;
       }

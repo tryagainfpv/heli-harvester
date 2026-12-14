@@ -377,6 +377,7 @@
       this.onRemoteTreeScored = null;
       this.onRemoteTargetClaim = null;
       this.onShiftEnded = null;
+      this.onShiftRtb = null;
       this.onReturnToLobby = null;
     }
 
@@ -1318,6 +1319,7 @@
         for (const p of this.players.values()) {
           p.score = 0;
           p.trees = 0;
+          p.landedForEnd = false;
         }
         this._spawnRemoteVisuals();
         if (this.onStartShift) {
@@ -1328,6 +1330,36 @@
             slotIdx: this.getLocalSlotIndex()
           });
         }
+        return;
+      }
+
+      if (msg.type === 'shift_rtb') {
+        if (this.role === 'host' && !fromBC) {
+          for (const [pid, conn] of this.clientConns.entries()) {
+            if (pid !== msg.from && conn && conn.open) {
+              try { conn.send(msg); } catch (_) {}
+            }
+          }
+        }
+        if (this.onShiftRtb) this.onShiftRtb();
+        return;
+      }
+
+      if (msg.type === 'landed_rtb') {
+        if (this.role === 'host' && !fromBC) {
+          for (const [pid, conn] of this.clientConns.entries()) {
+            if (pid !== msg.from && conn && conn.open) {
+              try { conn.send(msg); } catch (_) {}
+            }
+          }
+        }
+        const p = this.players.get(msg.from);
+        if (p) p.landedForEnd = Boolean(msg.landed);
+        return;
+      }
+
+      if (msg.type === 'restart_req' && this.role === 'host') {
+        this._launchNewShiftFromHost();
         return;
       }
 
@@ -1465,34 +1497,40 @@
       }
     }
 
+    _launchNewShiftFromHost() {
+      if (this.role !== 'host') return;
+      const mapSeed = Math.floor(100000 + Math.random() * 899999);
+      const season = 'autumn';
+      this.inShift = true;
+      this.claimedTargets.clear();
+      for (const p of this.players.values()) {
+        p.score = 0;
+        p.trees = 0;
+        p.landedForEnd = false;
+      }
+      this._sendToAll({
+        type: 'start_shift',
+        mapSeed,
+        mode: this.gameMode,
+        season
+      });
+      this._spawnRemoteVisuals();
+      if (this.onStartShift) {
+        this.onStartShift({
+          mapSeed,
+          mode: this.gameMode,
+          season,
+          slotIdx: this.getLocalSlotIndex()
+        });
+      }
+    }
+
     _checkAllReadyAutoStart() {
       if (this.role !== 'host' || this.inShift) return;
       const list = Array.from(this.players.values());
       if (list.length < 2) return;
       if (list.every((p) => p.ready)) {
-        const mapSeed = Math.floor(100000 + Math.random() * 899999);
-        const season = 'autumn';
-        this.inShift = true;
-        this.claimedTargets.clear();
-        for (const p of this.players.values()) {
-          p.score = 0;
-          p.trees = 0;
-        }
-        this._sendToAll({
-          type: 'start_shift',
-          mapSeed,
-          mode: this.gameMode,
-          season
-        });
-        this._spawnRemoteVisuals();
-        if (this.onStartShift) {
-          this.onStartShift({
-            mapSeed,
-            mode: this.gameMode,
-            season,
-            slotIdx: this.getLocalSlotIndex()
-          });
-        }
+        this._launchNewShiftFromHost();
       }
     }
 
@@ -1748,6 +1786,38 @@
         if (td !== 0) return td;
         return (a.slotIdx || 0) - (b.slotIdx || 0);
       });
+    }
+
+    notifyShiftRtb() {
+      if (!this.active || !this.inShift) return;
+      this._sendToAll({ type: 'shift_rtb' });
+    }
+
+    setLocalLandedForEnd(landed) {
+      if (!this.active || !this.inShift) return;
+      const me = this.players.get(this.localId);
+      const val = Boolean(landed);
+      if (me && Boolean(me.landedForEnd) === val) return;
+      if (me) me.landedForEnd = val;
+      this._sendToAll({ type: 'landed_rtb', landed: val });
+    }
+
+    getLandedForEndStats() {
+      let landed = 0;
+      const total = this.players.size;
+      for (const p of this.players.values()) {
+        if (p.landedForEnd) landed++;
+      }
+      return { landed, total, allLanded: total > 0 && landed >= total };
+    }
+
+    requestRestartShift() {
+      if (!this.active) return;
+      if (this.role === 'host') {
+        this._launchNewShiftFromHost();
+      } else {
+        this._sendToAll({ type: 'restart_req' });
+      }
     }
 
     notifyShiftEnded() {

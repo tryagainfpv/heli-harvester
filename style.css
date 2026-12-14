@@ -4636,6 +4636,11 @@ kbd {
 }
 
 .mp-results-card .mp-ready-btn {
+  background: #f59e0b;
+  color: #0f172a;
+}
+
+.mp-results-card .mp-restart-btn {
   background: #15803d;
   color: #ffffff;
 }
