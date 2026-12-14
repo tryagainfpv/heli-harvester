@@ -2774,6 +2774,26 @@
       }
       if (this.elHangarBtnWrap) {
         this.elHangarBtnWrap.classList.toggle('locked', !canSwitch);
+        this.elHangarBtnWrap.dataset.tooltip = inMpShift
+          ? 'Change aircraft & livery in the Waiting Room'
+          : 'Must be landed on helipad to switch';
+      }
+      const mpBanner = document.getElementById('pause-mp-banner');
+      if (mpBanner) {
+        mpBanner.classList.toggle('hidden', !inMpShift);
+        if (inMpShift && this.mp) {
+          const codeEl = document.getElementById('pause-mp-code');
+          const cntEl = document.getElementById('pause-mp-count');
+          if (codeEl) codeEl.textContent = this.mp.roomCode || '----';
+          const n = this.mp.players ? this.mp.players.size : 1;
+          if (cntEl) cntEl.textContent = `${n} Pilot${n === 1 ? '' : 's'}`;
+        }
+      }
+      const btnReplay = document.getElementById('btn-replay');
+      if (btnReplay) btnReplay.classList.toggle('hidden', inMpShift);
+      const btnMainMenu = document.getElementById('btn-main-menu');
+      if (btnMainMenu) {
+        btnMainMenu.textContent = inMpShift ? 'Leave Multiplayer' : 'Return To Main Menu';
       }
     }
 
@@ -2985,11 +3005,15 @@
             const livList = LIVERY_CATALOG[p.heliId] || [];
             const livEntry = livList.find((l) => l.id === p.liveryId);
             const livLabel = livEntry ? livEntry.name : (p.liveryId || 'Stock');
+            const c = (livEntry && livEntry.colors) || ['#f8fafc', '#94a3b8', '#1e293b'];
+            const chipBg = `linear-gradient(135deg, ${c[0]} 0%, ${c[0]} 42%, ${c[1]} 42%, ${c[1]} 74%, ${c[2]} 74%, ${c[2]} 100%)`;
             row.innerHTML =
+              `<div class="mp-player-left">` +
+              `<span class="livery-chip" style="background:${chipBg}"></span>` +
               `<div class="mp-player-info">` +
               `<span class="mp-player-name">${p.name}${p.isHost ? ' (Host)' : ''}${p.id === snap.localId ? ' · You' : ''}</span>` +
               `<span class="mp-player-loadout">${p.heliName || p.heliId} &middot; ${livLabel}</span>` +
-              `</div>` +
+              `</div></div>` +
               `<span class="mp-ready-badge ${p.ready ? 'ready' : ''}">${p.ready ? 'READY' : 'WAITING'}</span>`;
             playerList.appendChild(row);
           }
