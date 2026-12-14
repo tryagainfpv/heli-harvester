@@ -730,10 +730,15 @@
       };
 
       if (btnFsEnable) {
-        btnFsEnable.addEventListener('click', (e) => {
+        btnFsEnable.addEventListener('click', async (e) => {
           e.stopPropagation();
-          this.toggleFullscreen();
+          await this.toggleFullscreen();
           showCamHintAfterFs();
+          // Also immediately lock mouse free-cam inside the same user gesture!
+          if (this.started && !this.paused) {
+            this.cameraEnabledOnce = true;
+            this._requestCanvasPointerLock();
+          }
         });
       }
       if (btnFsClose) {
@@ -2383,20 +2388,28 @@
 
       window.addEventListener('keydown', (e) => {
         const code = e.code;
+        const activeTag = document.activeElement && document.activeElement.tagName;
+        const typingInField = activeTag === 'INPUT' || activeTag === 'TEXTAREA' || activeTag === 'SELECT';
         if (
-          [
-            'Space',
-            'ShiftLeft',
-            'ShiftRight',
-            'ControlLeft',
-            'ControlRight',
-            'ArrowUp',
-            'ArrowDown',
-            'ArrowLeft',
-            'ArrowRight',
-            'F11'
-          ].includes(code) ||
-          (code === 'Escape' && document.fullscreenElement)
+          !typingInField &&
+          (
+            [
+              'Space',
+              'ShiftLeft',
+              'ShiftRight',
+              'ControlLeft',
+              'ControlRight',
+              'ArrowUp',
+              'ArrowDown',
+              'ArrowLeft',
+              'ArrowRight',
+              'F11'
+            ].includes(code) ||
+            (code === 'Escape' && document.fullscreenElement) ||
+            (this.started && !this.paused && (e.ctrlKey || e.metaKey || e.altKey) && [
+              'KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE', 'KeyZ', 'KeyR', 'KeyF', 'KeyP', 'KeyC', 'KeyV', 'KeyL'
+            ].includes(code))
+          )
         ) {
           e.preventDefault();
         }
@@ -2584,6 +2597,13 @@
         }
       });
 
+      this.canvas.addEventListener('click', (e) => {
+        if (!this.started || this.paused || this.tutorialModalOpen || this.tutorialFrozen || this.replayActive) return;
+        this.cameraEnabledOnce = true;
+        if (this.elCamHint) this.elCamHint.classList.add('hidden');
+        this._requestCanvasPointerLock();
+      });
+
       this.canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
       window.addEventListener('mouseup', () => {
@@ -2625,7 +2645,6 @@
       );
 
       window.addEventListener('mousemove', (e) => {
-        if (this.gpConnected && !this.replayActive) return;
         if (this.replayActive) {
           if (this.replayCamIdx === 4 && this.mouseDragging && !this.replayScrubbing) {
             const dSens = 0.0032;
@@ -2699,7 +2718,7 @@
     }
 
     _requestCanvasPointerLock() {
-      if (this.gpConnected || !this.canvas || !this.canvas.requestPointerLock) return;
+      if (!this.canvas || !this.canvas.requestPointerLock) return;
       if (document.pointerLockElement === this.canvas) return;
       try {
         const p = this.canvas.requestPointerLock();
@@ -2708,7 +2727,7 @@
     }
 
     _relockCameraIfEnabled() {
-      if (this.cameraEnabledOnce && !this.gpConnected && !this.paused && !this.tutorialFrozen && !this.tutorialModalOpen && !this.replayActive) {
+      if (this.cameraEnabledOnce && !this.paused && !this.tutorialFrozen && !this.tutorialModalOpen && !this.replayActive) {
         this._requestCanvasPointerLock();
       }
     }
