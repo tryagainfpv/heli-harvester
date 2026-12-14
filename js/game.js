@@ -6898,6 +6898,81 @@
 
       ctx.restore();
 
+      // 4b. Live Co-op Teammate Radar Blips (TCAS cyan heading chevrons + P1..P4 tags + edge-clamped indicators!)
+      if (this.mp && this.mp.active && this.mp.inShift && this.mp.remoteVisuals && this.mp.remoteVisuals.size > 0) {
+        const cosR = Math.cos(-hdgRad);
+        const sinR = Math.sin(-hdgRad);
+        const remFwd = new THREE.Vector3();
+        const padM = 14;
+        for (const [pid, vis] of this.mp.remoteVisuals.entries()) {
+          if (!vis || !vis.root) continue;
+          const rp = vis.root.position;
+          const rx = (rp.x - p.x) * pxPerMeter;
+          const ry = (rp.z - p.z) * pxPerMeter;
+          const rawX = cx + (rx * cosR - ry * sinR);
+          const rawY = cy + (rx * sinR + ry * cosR);
+
+          const pInfo = this.mp.players.get(pid);
+          const tag = `P${(pInfo && typeof pInfo.slotIdx === 'number' ? pInfo.slotIdx : 0) + 1}`;
+          const inBounds = rawX >= padM && rawX <= w - padM && rawY >= padM && rawY <= h - padM;
+
+          let drawX = rawX;
+          let drawY = rawY;
+          let iconAngle = 0;
+
+          if (inBounds) {
+            remFwd.set(0, 0, 1).applyQuaternion(vis.root.quaternion);
+            const remHdg = Math.atan2(remFwd.x, -remFwd.z);
+            iconAngle = remHdg - hdgRad;
+          } else {
+            // Clamp onto MFD border & point arrow toward off-screen teammate
+            const vx = rawX - cx;
+            const vy = rawY - cy;
+            const maxX = Math.max(1, (vx > 0 ? w - padM - cx : cx - padM));
+            const maxY = Math.max(1, (vy > 0 ? h - padM - cy : cy - padM));
+            const s = Math.min(maxX / (Math.abs(vx) || 1e-4), maxY / (Math.abs(vy) || 1e-4));
+            drawX = cx + vx * s;
+            drawY = cy + vy * s;
+            iconAngle = Math.atan2(vy, vx) + Math.PI / 2;
+          }
+
+          ctx.save();
+          ctx.translate(drawX, drawY);
+          // Subtle cyan radar halo
+          ctx.fillStyle = inBounds ? 'rgba(56, 189, 248, 0.28)' : 'rgba(56, 189, 248, 0.22)';
+          ctx.beginPath();
+          ctx.arc(0, 0, inBounds ? 7.5 : 6.5, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Directional cyan aircraft chevron
+          ctx.save();
+          ctx.rotate(iconAngle);
+          ctx.fillStyle = '#38bdf8';
+          ctx.strokeStyle = '#082f49';
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.moveTo(0, -6.2);
+          ctx.lineTo(4.8, 4.8);
+          ctx.lineTo(0, 2.2);
+          ctx.lineTo(-4.8, 4.8);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+          ctx.restore();
+
+          // Crisp P1..P4 callsign label
+          ctx.font = 'bold 9px Consolas, monospace';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'top';
+          const lblY = drawY > h - 24 ? -15 : 7;
+          ctx.fillStyle = '#082f49';
+          ctx.fillText(tag, 1, lblY + 1);
+          ctx.fillStyle = '#e0f2fe';
+          ctx.fillText(tag, 0, lblY);
+          ctx.restore();
+        }
+      }
+
       // 5. Screen-space Aviation Compass Rose Ring & Wind Indicator (Wildfire or Storm Supply Drop!)
       if ((this.wildfireMode && this.world.wildfireWind) || (this.supplyDropMode && this.stormWind)) {
         const ww = this.supplyDropMode ? this.stormWind : this.world.wildfireWind;
