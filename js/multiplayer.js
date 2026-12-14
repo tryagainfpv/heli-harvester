@@ -1331,7 +1331,8 @@
             mapSeed: msg.mapSeed,
             mode: this.gameMode,
             season: msg.season,
-            slotIdx: this.getLocalSlotIndex()
+            slotIdx: this.getLocalSlotIndex(),
+            initialTurn: msg.initialTurn || null
           });
         }
         return;
@@ -1556,6 +1557,8 @@
 
     _launchNewShiftFromHost() {
       if (this.role !== 'host') return;
+      const modeEl = document.getElementById('mp-mode-select');
+      if (modeEl && modeEl.value) this.gameMode = modeEl.value;
       const mapSeed = Math.floor(100000 + Math.random() * 899999);
       const season = 'autumn';
       this.inShift = true;
@@ -1565,11 +1568,19 @@
         p.trees = 0;
         p.landedForEnd = false;
       }
+      let initialTurn = null;
+      if (this.gameMode === 'cow_darts') {
+        const ordered = Array.from(this.players.values()).sort((a, b) => (a.slotIdx || 0) - (b.slotIdx || 0));
+        if (ordered.length > 0) {
+          initialTurn = { turnIdx: 0, round: 1, activeId: ordered[0].id };
+        }
+      }
       this._sendToAll({
         type: 'start_shift',
         mapSeed,
         mode: this.gameMode,
-        season
+        season,
+        initialTurn
       });
       this._spawnRemoteVisuals();
       if (this.onStartShift) {
@@ -1577,7 +1588,8 @@
           mapSeed,
           mode: this.gameMode,
           season,
-          slotIdx: this.getLocalSlotIndex()
+          slotIdx: this.getLocalSlotIndex(),
+          initialTurn
         });
       }
     }

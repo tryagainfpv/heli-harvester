@@ -69,9 +69,12 @@
   }
 
   class CowDartsArena {
-    constructor(scene) {
+    constructor(scene, world = null) {
       this.scene = scene;
+      this.world = world;
       this.root = null;
+      this.forestGroup = null;
+      this.forestBuiltWithPack = false;
       this.active = false;
       this.pickupCow = null;
       this.pickupRing = null;
@@ -314,52 +317,10 @@
       addBox(house, 13.2, 2.0, 10.6, mRoof, 0, 7.4, 0);
       g.add(house);
 
-      // 7. Dense Cel-Shaded Pine Tree Corridor Walls (InstancedMesh = only 2 draw calls!)
-      const treeSpecs = [];
-      for (let z = 175; z >= -130; z -= 8.5) {
-        const minX = z > -24 ? 26 : 48; // widens cleanly around the farm pasture
-        for (const side of [-1, 1]) {
-          for (let row = 0; row < 4; row++) {
-            const jitterX = Math.sin(z * 1.7 + row * 3.1 + side) * 2.8;
-            const jitterZ = Math.cos(z * 2.3 + row * 1.9) * 2.5;
-            const x = side * (minX + row * 9.5) + jitterX;
-            const sc = 0.85 + Math.abs(Math.sin(z * 0.9 + row * 2.1)) * 0.75;
-            treeSpecs.push({ x, z: z + jitterZ, sc });
-          }
-        }
-      }
-      const trunkGeo = new THREE.CylinderGeometry(0.45, 0.7, 3.6, 6);
-      const crownGeo = new THREE.ConeGeometry(3.4, 11.5, 7);
-      const mTrunk = new THREE.MeshLambertMaterial({ color: 0x5c3a21 });
-      const mCrown = new THREE.MeshLambertMaterial({ color: 0x166534 });
-      const trunkInst = new THREE.InstancedMesh(trunkGeo, mTrunk, treeSpecs.length);
-      const crownInst = new THREE.InstancedMesh(crownGeo, mCrown, treeSpecs.length);
-      const dummy = new THREE.Object3D();
-      const palette = [
-        new THREE.Color(0x166534),
-        new THREE.Color(0x15803d),
-        new THREE.Color(0x1e4620),
-        new THREE.Color(0xb45309),
-        new THREE.Color(0xd97706)
-      ];
-      for (let i = 0; i < treeSpecs.length; i++) {
-        const s = treeSpecs[i];
-        dummy.position.set(s.x, 1.8 * s.sc, s.z);
-        dummy.scale.set(s.sc, s.sc, s.sc);
-        dummy.rotation.set(0, i * 1.3, 0);
-        dummy.updateMatrix();
-        trunkInst.setMatrixAt(i, dummy.matrix);
-
-        dummy.position.set(s.x, (3.2 + 5.75) * s.sc, s.z);
-        dummy.updateMatrix();
-        crownInst.setMatrixAt(i, dummy.matrix);
-        crownInst.setColorAt(i, palette[i % palette.length]);
-      }
-      trunkInst.instanceMatrix.needsUpdate = true;
-      crownInst.instanceMatrix.needsUpdate = true;
-      if (crownInst.instanceColor) crownInst.instanceColor.needsUpdate = true;
-      trunkInst.userData._noCelOutline = true;
-      g.add(trunkInst, crownInst);
+      // 7. Dense Cel-Shaded Forest Corridor using the exact Low-Poly Forest Pack GLB assets from normal maps!
+      this.forestGroup = new THREE.Group();
+      this.forestGroup.name = 'cow_darts_forest';
+      g.add(this.forestGroup);
 
       if (window.applyGlobalCelShading) {
         window.applyGlobalCelShading(g, { outlineWidth: 0.015, addCreases: false, minOutlineRad: 0.25 });
@@ -373,12 +334,196 @@
       g.visible = false;
       this.scene.add(g);
       this.root = g;
+
+      this._populateForestCorridor();
+    }
+
+    _populateForestCorridor() {
+      if (!this.forestGroup) return;
+      const pack = this.world && Array.isArray(this.world.forestPackMeshes) ? this.world.forestPackMeshes : [];
+      if (pack.length === 0) {
+        if (this.world && typeof this.world._loadForestPack === 'function' && !this._forestPackPending) {
+          this._forestPackPending = true;
+          this.world._loadForestPack().then((loaded) => {
+            this._forestPackPending = false;
+            if (loaded && loaded.length > 0 && !this.forestBuiltWithPack) {
+              this._populateForestCorridor();
+            }
+          });
+        }
+        return;
+      }
+      if (this.forestBuiltWithPack) return;
+      this.forestBuiltWithPack = true;
+
+      // Clear any previous forest children
+      while (this.forestGroup.children.length > 0) {
+        this.forestGroup.remove(this.forestGroup.children[0]);
+      }
+
+      // Deterministic PRNG for dense, natural multi-layered forest along both corridor walls & behind farm
+      let seed = 918273;
+      const rand = () => {
+        seed = (seed * 1664525 + 1013904223) >>> 0;
+        return seed / 4294967296;
+      };
+
+      const occupied = new Set();
+      const claim = (x, z, cell = 6.2) => {
+        const key = `${Math.floor(x / cell)},${Math.floor(z / cell)}`;
+        if (occupied.has(key)) return false;
+        occupied.add(key);
+        return true;
+      };
+
+      const isClearZone = (x, z) => {
+        // Launch fairway corridor & helipad/cow pen run (z from +178 down to -26)
+        if (z <= 178 && z >= -26 && Math.abs(x) < 25.5) return true;
+        // Fenced farm pasture, dartboard & barn/house backdrop (z from -26 down to -126)
+        if (z < -26 && z >= -126 && Math.abs(x) < 47.5) return true;
+        return false;
+      };
+
+      const treePositions = [];
+
+      // Ring A: Tight, unbroken treeline framing both sides of the corridor & pasture edges
+      for (let z = 185; z >= -135; z -= 6.0) {
+        const edgeX = z >= -26 ? 26.5 : 48.5;
+        for (const side of [-1, 1]) {
+          for (let row = 0; row < 6; row++) {
+            const x = side * (edgeX + row * 7.8 + (rand() - 0.5) * 4.2);
+            const tz = z + (rand() - 0.5) * 4.4;
+            if (isClearZone(x, tz)) continue;
+            if (!claim(x, tz, 5.6)) continue;
+            const scale = 1.75 + rand() * 1.15;
+            treePositions.push({ x, z: tz, scale, kind: rand() < 0.45 ? 'con' : 'dec' });
+          }
+        }
+      }
+
+      // Ring B: Deep continuous outer woodland blanket on both flanks & wrapping behind the farm/pad
+      let tries = 0;
+      while (treePositions.length < 1150 && tries < 9500) {
+        tries++;
+        const x = (rand() - 0.5) * 340;
+        const z = -225 + rand() * 445;
+        if (isClearZone(x, z)) continue;
+        const distOut = Math.max(0, Math.abs(x) - 55);
+        const cell = distOut > 40 ? 9.5 : 7.0;
+        if (!claim(x, z, cell)) continue;
+        const scale = (distOut > 40 ? 2.4 : 1.9) + rand() * 1.45;
+        treePositions.push({ x, z, scale, kind: rand() < 0.48 ? 'con' : 'dec' });
+      }
+
+      const regularVariants = pack.filter((m) => !m.isSnow);
+      const pool = regularVariants.length > 0 ? regularVariants : pack;
+      const blendFoliagePalette = [
+        new THREE.Color(0x2d5e2e), // cascade evergreen
+        new THREE.Color(0x3a6b2c), // deep forest green
+        new THREE.Color(0x3f6a1d), // rich olive green
+        new THREE.Color(0xc2410c), // burnt autumn orange
+        new THREE.Color(0xd97706), // amber gold
+        new THREE.Color(0xeab308), // aspen gold
+        new THREE.Color(0xb91c1c), // maple crimson
+        new THREE.Color(0x245622)  // dark spruce green
+      ];
+      const zipTints = [
+        new THREE.Color(0xffffff),
+        new THREE.Color(0xecfdf5),
+        new THREE.Color(0xffdfa8),
+        new THREE.Color(0xe8cc84)
+      ];
+
+      const buckets = pool.map(() => []);
+      for (let i = 0; i < treePositions.length; i++) {
+        const p = treePositions[i];
+        const bIdx = (i * 7 + Math.floor(Math.abs(p.x + p.z))) % pool.length;
+        buckets[bIdx].push(p);
+      }
+
+      const dummy = new THREE.Object3D();
+      for (let v = 0; v < pool.length; v++) {
+        const list = buckets[v];
+        if (!list || list.length === 0) continue;
+        const proto = pool[v];
+
+        if (proto.trunkGeo || proto.canopyGeo) {
+          const trunkInst = proto.trunkGeo
+            ? new THREE.InstancedMesh(proto.trunkGeo, proto.trunkMat, list.length)
+            : null;
+          const canopyInst = proto.canopyGeo
+            ? new THREE.InstancedMesh(proto.canopyGeo, proto.canopyMat, list.length)
+            : null;
+
+          for (let j = 0; j < list.length; j++) {
+            const p = list[j];
+            const hScale = (p.scale || 1.8) * (p.kind === 'con' ? 6.4 : 5.4) * (0.88 + ((j * 37) % 100) / 360);
+            const wScale = hScale * (0.92 + ((j * 19) % 100) / 480);
+            dummy.position.set(p.x, -0.15, p.z);
+            dummy.rotation.set(
+              ((j % 7) - 3) * 0.012,
+              (j * 2.39996) % (Math.PI * 2),
+              (((j * 3) % 7) - 3) * 0.012
+            );
+            dummy.scale.set(wScale, hScale, wScale);
+            dummy.updateMatrix();
+            if (trunkInst) trunkInst.setMatrixAt(j, dummy.matrix);
+            if (canopyInst) {
+              canopyInst.setMatrixAt(j, dummy.matrix);
+              canopyInst.setColorAt(j, blendFoliagePalette[(j + v * 3) % blendFoliagePalette.length]);
+            }
+          }
+          if (trunkInst) {
+            trunkInst.instanceMatrix.needsUpdate = true;
+            trunkInst.castShadow = false;
+            trunkInst.receiveShadow = false;
+            trunkInst.userData._noCelOutline = true;
+            this.forestGroup.add(trunkInst);
+          }
+          if (canopyInst) {
+            canopyInst.instanceMatrix.needsUpdate = true;
+            if (canopyInst.instanceColor) canopyInst.instanceColor.needsUpdate = true;
+            canopyInst.castShadow = false;
+            canopyInst.receiveShadow = false;
+            canopyInst.userData._isDistantFoliage = true;
+            this.forestGroup.add(canopyInst);
+          }
+        } else if (proto.geometry && proto.material) {
+          const inst = new THREE.InstancedMesh(proto.geometry, proto.material, list.length);
+          for (let j = 0; j < list.length; j++) {
+            const p = list[j];
+            const hScale = (p.scale || 1.8) * (p.kind === 'con' ? 6.4 : 5.4) * (0.88 + ((j * 37) % 100) / 360);
+            const wScale = hScale * (0.92 + ((j * 19) % 100) / 480);
+            dummy.position.set(p.x, -0.15, p.z);
+            dummy.rotation.set(
+              ((j % 7) - 3) * 0.012,
+              (j * 2.39996) % (Math.PI * 2),
+              (((j * 3) % 7) - 3) * 0.012
+            );
+            dummy.scale.set(wScale, hScale, wScale);
+            dummy.updateMatrix();
+            inst.setMatrixAt(j, dummy.matrix);
+            inst.setColorAt(j, zipTints[(j + v) % zipTints.length]);
+          }
+          inst.instanceMatrix.needsUpdate = true;
+          if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
+          inst.castShadow = false;
+          inst.receiveShadow = false;
+          inst.userData._isDistantFoliage = true;
+          this.forestGroup.add(inst);
+        }
+      }
+
+      if (window.applyGlobalCelShading) {
+        window.applyGlobalCelShading(this.forestGroup, { outlineWidth: 0.015, addCreases: false, minOutlineRad: 0.25 });
+      }
     }
 
     setActive(active) {
       this.active = Boolean(active);
       if (this.active) {
         this.ensureBuilt();
+        if (!this.forestBuiltWithPack) this._populateForestCorridor();
         this.root.visible = true;
         this.resetForTurn();
       } else {

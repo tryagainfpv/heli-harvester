@@ -2900,7 +2900,7 @@
       if (typeof window.MultiplayerManager === 'undefined') return;
       if (!this.mp) this.mp = new window.MultiplayerManager(this);
       if (!this.cowDarts && typeof window.CowDartsArena !== 'undefined') {
-        this.cowDarts = new window.CowDartsArena(this.scene);
+        this.cowDarts = new window.CowDartsArena(this.scene, this.world);
       }
       this.cowDartsMode = false;
       this.cdActivePlayerId = null;
@@ -3365,7 +3365,7 @@
         });
       }
 
-      this.mp.onStartShift = ({ mapSeed, mode, season, slotIdx }) => {
+      this.mp.onStartShift = ({ mapSeed, mode, season, slotIdx, initialTurn }) => {
         stopWaiting3DPreview(false);
         overlay.classList.add('hidden');
         const p = getCurrentLocalPayload();
@@ -3450,7 +3450,13 @@
             this.world.setTargetTree(null);
             this.world.setTruckTargetVisible(false);
           }
-          if (this.mp.role === 'host') {
+          if (initialTurn) {
+            this._handleCowDartsTurn(initialTurn);
+          } else if (this._pendingCowDartsTurn) {
+            const pt = this._pendingCowDartsTurn;
+            this._pendingCowDartsTurn = null;
+            this._handleCowDartsTurn(pt);
+          } else if (this.mp.role === 'host') {
             this._advanceCowDartsTurn(0);
           }
         } else {
@@ -3532,8 +3538,13 @@
       this.mp.sendCowDartsTurn(turnIdx, round, activeP.id);
     }
 
-    _handleCowDartsTurn({ turnIdx, round, activeId }) {
-      if (!this.cowDartsMode || !this.cowDarts || !this.mp) return;
+    _handleCowDartsTurn(msg) {
+      if (!msg || !this.mp) return;
+      if (!this.cowDartsMode || !this.cowDarts) {
+        this._pendingCowDartsTurn = msg;
+        return;
+      }
+      const { turnIdx, round, activeId } = msg;
       this.cdTurnIdx = turnIdx;
       this.cdRound = round;
       this.cdActivePlayerId = activeId;
