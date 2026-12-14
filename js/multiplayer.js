@@ -379,6 +379,7 @@
       this.onShiftEnded = null;
       this.onShiftRtb = null;
       this.onReturnToLobby = null;
+      this.onChatMessage = null;
     }
 
     _emitStatus(msg, isError = false) {
@@ -1363,6 +1364,18 @@
         return;
       }
 
+      if (msg.type === 'chat_msg') {
+        if (this.role === 'host' && !fromBC) {
+          for (const [pid, conn] of this.clientConns.entries()) {
+            if (pid !== msg.from && conn && conn.open) {
+              try { conn.send(msg); } catch (_) {}
+            }
+          }
+        }
+        if (this.onChatMessage) this.onChatMessage(msg);
+        return;
+      }
+
       if (msg.type === 'shift_end') {
         if (this.role === 'host' && !fromBC) {
           for (const [pid, conn] of this.clientConns.entries()) {
@@ -1818,6 +1831,22 @@
       } else {
         this._sendToAll({ type: 'restart_req' });
       }
+    }
+
+    sendChatMessage(text) {
+      if (!this.active) return;
+      const clean = String(text || '').trim().slice(0, 140);
+      if (!clean) return;
+      const me = this.players.get(this.localId);
+      const pkt = {
+        type: 'chat_msg',
+        from: this.localId,
+        name: me ? me.name : 'Pilot',
+        isHost: Boolean(me && me.isHost),
+        text: clean
+      };
+      this._sendToAll(pkt);
+      if (this.onChatMessage) this.onChatMessage(pkt);
     }
 
     notifyShiftEnded() {

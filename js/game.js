@@ -2388,8 +2388,51 @@
 
       window.addEventListener('keydown', (e) => {
         const code = e.code;
+        // Complete keybind isolation while typing in Multiplayer VHF Chat!
+        if (this.elMpChatInput && document.activeElement === this.elMpChatInput) {
+          if (code === 'Enter' || code === 'NumpadEnter') {
+            e.preventDefault();
+            e.stopPropagation();
+            const txt = this.elMpChatInput.value.trim();
+            if (txt && this.mp && this.mp.active) {
+              this.mp.sendChatMessage(txt);
+            }
+            this.elMpChatInput.value = '';
+            this.elMpChatInput.blur();
+            if (this.started && !this.paused) this._relockCameraIfEnabled();
+          } else if (code === 'Escape') {
+            e.preventDefault();
+            e.stopPropagation();
+            this.elMpChatInput.value = '';
+            this.elMpChatInput.blur();
+            if (this.started && !this.paused) this._relockCameraIfEnabled();
+          }
+          return;
+        }
         const activeTag = document.activeElement && document.activeElement.tagName;
         const typingInField = activeTag === 'INPUT' || activeTag === 'TEXTAREA' || activeTag === 'SELECT';
+        // Press Enter in Multiplayer (Hangar Waiting Room or In-Flight) to start typing in VHF Chat!
+        if (
+          !typingInField &&
+          (code === 'Enter' || code === 'NumpadEnter') &&
+          !e.repeat &&
+          this.mp &&
+          this.mp.active &&
+          this.elMpChatInput &&
+          this.elMpChatWrap &&
+          !this.elMpChatWrap.classList.contains('hidden')
+        ) {
+          e.preventDefault();
+          this.keys = {};
+          this._syncKeyOverlay();
+          this.elMpChatWrap.classList.remove('idle');
+          this.elMpChatWrap.classList.add('typing');
+          if (document.pointerLockElement === this.canvas && document.exitPointerLock) {
+            document.exitPointerLock();
+          }
+          this.elMpChatInput.focus();
+          return;
+        }
         if (
           !typingInField &&
           (
@@ -2867,6 +2910,63 @@
       const modeHint = document.getElementById('mp-mode-hint');
       const btnReady = document.getElementById('btn-mp-ready');
       const btnLeave = document.getElementById('btn-mp-leave');
+      const chatWrap = document.getElementById('mp-chat-wrap');
+      const chatLog = document.getElementById('mp-chat-log');
+      const chatInput = document.getElementById('mp-chat-input');
+      this.elMpChatWrap = chatWrap;
+      this.elMpChatInput = chatInput;
+      let chatIdleTimer = null;
+
+      const bumpChatVisibility = (inHangar) => {
+        if (!chatWrap) return;
+        chatWrap.classList.remove('hidden', 'idle');
+        chatWrap.classList.toggle('in-hangar', Boolean(inHangar));
+        if (chatIdleTimer) clearTimeout(chatIdleTimer);
+        if (!inHangar) {
+          chatIdleTimer = setTimeout(() => {
+            if (chatWrap && document.activeElement !== chatInput) {
+              chatWrap.classList.add('idle');
+            }
+          }, 9000);
+        }
+      };
+
+      const appendChatLine = (msg) => {
+        if (!chatLog || !msg) return;
+        const line = document.createElement('div');
+        line.className = 'mp-chat-line';
+        const sender = document.createElement('span');
+        sender.className = 'mp-chat-sender' + (msg.isHost ? ' host' : '');
+        sender.textContent = `${msg.name || 'Pilot'}:`;
+        const body = document.createElement('span');
+        body.textContent = msg.text || '';
+        line.append(sender, body);
+        chatLog.appendChild(line);
+        while (chatLog.children.length > 30) {
+          chatLog.removeChild(chatLog.firstChild);
+        }
+        chatLog.scrollTop = chatLog.scrollHeight;
+        bumpChatVisibility(!this.mp.inShift);
+      };
+
+      if (chatInput) {
+        chatInput.addEventListener('focus', () => {
+          this.keys = {};
+          this._syncKeyOverlay();
+          if (chatWrap) {
+            chatWrap.classList.remove('idle');
+            chatWrap.classList.add('typing');
+          }
+        });
+        chatInput.addEventListener('blur', () => {
+          if (chatWrap) chatWrap.classList.remove('typing');
+          if (this.mp && this.mp.active && this.mp.inShift) {
+            bumpChatVisibility(false);
+          }
+        });
+      }
+
+      this.mp.onChatMessage = (msg) => appendChatLine(msg);
 
       if (!btnMp || !overlay) return;
       btnMp.classList.remove('hidden');
@@ -2948,15 +3048,19 @@
 
       const showLobbyView = () => {
         stopWaiting3DPreview(true);
+        if (chatWrap) chatWrap.classList.add('hidden');
+        if (chatLog) chatLog.innerHTML = '';
         if (lobbyView) lobbyView.classList.remove('hidden');
         if (waitView) waitView.classList.add('hidden');
         if (lobbyMsg) lobbyMsg.textContent = '';
       };
 
       const showWaitingView = () => {
+        overlay.classList.remove('hidden');
         if (lobbyView) lobbyView.classList.add('hidden');
         if (waitView) waitView.classList.remove('hidden');
         overlay.classList.add('in-waiting');
+        bumpChatVisibility(true);
         // Show live 3D orbiting helicopter showroom on the right side!
         if (this.elLoading) {
           this.elLoading.classList.add('fade-out', 'hidden');
@@ -3224,6 +3328,8 @@
           if (resModal) resModal.classList.add('hidden');
           const sbHud = document.getElementById('mp-scoreboard-hud');
           if (sbHud) sbHud.classList.add('hidden');
+          if (chatWrap) chatWrap.classList.add('hidden');
+          if (chatLog) chatLog.innerHTML = '';
           if (this.mp && this.mp.active) this.mp.leaveRoom();
           this._returnToMainMenu();
         });
@@ -3329,6 +3435,7 @@
         const resModal = document.getElementById('mp-results-modal');
         if (resModal) resModal.classList.add('hidden');
         this._renderMpScoreboardHud();
+        bumpChatVisibility(false);
 
         if (this._showDropToast) {
           const modeLabels = {
@@ -3762,6 +3869,13 @@
 
     _returnToMainMenu() {
       if (this.mp) this.mp.leaveRoom();
+      if (this.elMpChatWrap) this.elMpChatWrap.classList.add('hidden');
+      const chatLog = document.getElementById('mp-chat-log');
+      if (chatLog) chatLog.innerHTML = '';
+      const sbHud = document.getElementById('mp-scoreboard-hud');
+      if (sbHud) sbHud.classList.add('hidden');
+      const resModal = document.getElementById('mp-results-modal');
+      if (resModal) resModal.classList.add('hidden');
       this._teardownAllMinigames();
       if (this.freeCamActive) {
         this.freeCamActive = false;
