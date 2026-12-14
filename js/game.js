@@ -2889,6 +2889,10 @@
       if (btnEndShift) btnEndShift.classList.toggle('hidden', inMpShift);
       const btnDebug = document.getElementById('btn-pause-debug');
       if (btnDebug) btnDebug.classList.toggle('hidden', inMpShift);
+      const btnMpPauseHangar = document.getElementById('btn-mp-pause-hangar');
+      if (btnMpPauseHangar) {
+        btnMpPauseHangar.classList.toggle('hidden', !(inMpShift && this.mp && this.mp.role === 'host'));
+      }
       if (this.elHangarBtnWrap) this.elHangarBtnWrap.classList.toggle('hidden', inMpShift);
       const btnMainMenu = document.getElementById('btn-main-menu');
       if (btnMainMenu) {
@@ -3334,6 +3338,17 @@
         syncWaiting3DPreview();
       };
 
+      const btnMpPauseHangar = document.getElementById('btn-mp-pause-hangar');
+      if (btnMpPauseHangar) {
+        btnMpPauseHangar.addEventListener('click', (e) => {
+          e.stopPropagation();
+          this.setPaused(false);
+          if (this.mp && this.mp.active && this.mp.role === 'host') {
+            this.mp.requestReturnToLobby();
+          }
+        });
+      }
+
       const btnMpResRestart = document.getElementById('btn-mp-res-restart');
       if (btnMpResRestart) {
         btnMpResRestart.addEventListener('click', (e) => {
@@ -3510,6 +3525,10 @@
       if (this._cdNextTurnTimer) {
         clearTimeout(this._cdNextTurnTimer);
         this._cdNextTurnTimer = null;
+      }
+      if (this._cdNfzResetTimer) {
+        clearTimeout(this._cdNfzResetTimer);
+        this._cdNfzResetTimer = null;
       }
       if (this.cowDarts) this.cowDarts.setActive(false);
       if (this.heli && this.heli.root) this.heli.root.visible = true;
@@ -4657,6 +4676,10 @@
     _respawnAtMpPad() {
       if (!this.mp || !this.mp.active || !this.mp.inShift || !this.heli) return;
       if (this.cowDartsMode && this.cowDarts && window.CowDartsArena) {
+        if (this._cdNfzResetTimer) {
+          clearTimeout(this._cdNfzResetTimer);
+          this._cdNfzResetTimer = null;
+        }
         if (this.heli.carriedTrees && this.heli.carriedTrees.length > 0) {
           const dropped = this.heli.detachAllCarriedTrees();
           for (const d of (dropped || [])) {
@@ -5000,16 +5023,32 @@
           }
         }
 
-        // 2. Enforce No-Fly Zone boundary (crossing z < -34 while still holding the cow triggers a foul!)
-        if (this.heli.carriedTrees.length > 0 && this.heli.position.z < window.CowDartsArena.NFZ_FRONT_Z) {
-          const launchPos = this.heli.hookPos.clone();
-          const launchVel = this.heli.hookVel.clone();
-          const droppedList = this.heli.detachAllCarriedTrees();
-          if (droppedList && droppedList[0]) {
-            const d = droppedList[0];
-            if (d.mesh && d.mesh.parent) d.mesh.parent.remove(d.mesh);
-            this.mp.sendCowDartsLaunch(launchPos, launchVel, true);
+        // 2. Touching the red No-Fly Zone box = instant crash + auto-reset pilot & cow back to start!
+        const hpPos = this.heli.position;
+        const tgt = window.CowDartsArena.TARGET_CENTER;
+        const nfzZ = window.CowDartsArena.NFZ_FRONT_Z;
+        if (
+          hpPos.z <= nfzZ + 1.0 &&
+          hpPos.z >= nfzZ - 78.0 &&
+          Math.abs(hpPos.x - tgt.x) <= 44.0 &&
+          hpPos.y <= 45.5
+        ) {
+          if (this.heli.carriedTrees && this.heli.carriedTrees.length > 0) {
+            const dropped = this.heli.detachAllCarriedTrees();
+            for (const d of (dropped || [])) {
+              if (d && d.mesh && d.mesh.parent) d.mesh.parent.remove(d.mesh);
+            }
           }
+          this.cowDarts.resetForTurn();
+          this.mp.sendCowDartsPickup(false);
+          this._triggerExplosion('NO-FLY ZONE CRASH!');
+          if (this._cdNfzResetTimer) clearTimeout(this._cdNfzResetTimer);
+          this._cdNfzResetTimer = setTimeout(() => {
+            this._cdNfzResetTimer = null;
+            if (this.cowDartsMode && this.cdPhase === 'flying' && this.heli && this.heli.crashed) {
+              this._respawnAtMpPad();
+            }
+          }, 1600);
         }
       }
 
