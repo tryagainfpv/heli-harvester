@@ -824,6 +824,7 @@
             openProfileSelect();
           });
         }
+        this._initMultiplayerUI();
         if (btnProfileBack) {
           btnProfileBack.addEventListener('click', (e) => {
             e.stopPropagation();
@@ -2761,14 +2762,311 @@
     }
 
     _syncPauseHangarAvailability() {
-      const canSwitch = this.dayComplete || this._isLandedOnHelipad();
+      const inMpShift = Boolean(this.mp && this.mp.active && this.mp.inShift);
+      const canSwitch = !inMpShift && (this.dayComplete || this._isLandedOnHelipad());
       if (this.elBtnHangar) {
         this.elBtnHangar.disabled = !canSwitch;
-        this.elBtnHangar.title = canSwitch ? '' : 'Must be landed on helipad to switch';
+        this.elBtnHangar.title = inMpShift
+          ? 'Aircraft & livery can only be changed in the Multiplayer Waiting Room'
+          : canSwitch
+            ? ''
+            : 'Must be landed on helipad to switch';
       }
       if (this.elHangarBtnWrap) {
         this.elHangarBtnWrap.classList.toggle('locked', !canSwitch);
       }
+    }
+
+    _initMultiplayerUI() {
+      if (typeof window.MultiplayerManager === 'undefined') return;
+      if (!this.mp) this.mp = new window.MultiplayerManager(this);
+
+      const btnMp = document.getElementById('btn-multiplayer');
+      const overlay = document.getElementById('mp-overlay');
+      const lobbyView = document.getElementById('mp-lobby-view');
+      const waitView = document.getElementById('mp-waiting-view');
+      const btnHost = document.getElementById('btn-mp-host');
+      const btnJoin = document.getElementById('btn-mp-join');
+      const codeInput = document.getElementById('mp-code-input');
+      const lobbyMsg = document.getElementById('mp-lobby-msg');
+      const btnBack = document.getElementById('btn-mp-back');
+
+      const roomCodeVal = document.getElementById('mp-room-code-val');
+      const btnCopy = document.getElementById('btn-mp-copy-code');
+      const statusMsg = document.getElementById('mp-status-msg');
+      const playerList = document.getElementById('mp-player-list');
+      const heliSelect = document.getElementById('mp-heli-select');
+      const liverySelect = document.getElementById('mp-livery-select');
+      const modeSelect = document.getElementById('mp-mode-select');
+      const modeHint = document.getElementById('mp-mode-hint');
+      const btnReady = document.getElementById('btn-mp-ready');
+      const btnLeave = document.getElementById('btn-mp-leave');
+
+      if (!btnMp || !overlay) return;
+      btnMp.classList.remove('hidden');
+
+      const populateLiveries = (heliId, keepLivId) => {
+        if (!liverySelect) return;
+        const list = LIVERY_CATALOG[heliId] || [{ id: 'stock', name: 'Factory Stock', url: null }];
+        liverySelect.innerHTML = '';
+        for (const liv of list) {
+          const opt = document.createElement('option');
+          opt.value = liv.id;
+          opt.textContent = liv.flagship ? `★ ${liv.name}` : liv.name;
+          liverySelect.appendChild(opt);
+        }
+        const preferred = keepLivId || (this.career.selectedLiveries && this.career.selectedLiveries[heliId]) || 'stock';
+        liverySelect.value = list.some((l) => l.id === preferred) ? preferred : list[0].id;
+      };
+
+      const populateHelis = () => {
+        if (!heliSelect) return;
+        heliSelect.innerHTML = '';
+        for (const spec of HELI_CATALOG) {
+          const opt = document.createElement('option');
+          opt.value = spec.id;
+          opt.textContent = spec.name;
+          heliSelect.appendChild(opt);
+        }
+        heliSelect.value = this.career.selectedHeli || 'r22';
+        populateLiveries(heliSelect.value);
+      };
+
+      const getCurrentLocalPayload = () => {
+        const heliId = (heliSelect && heliSelect.value) || this.career.selectedHeli || 'r22';
+        const spec = HELI_CATALOG.find((h) => h.id === heliId) || HELI_CATALOG[0];
+        const livList = LIVERY_CATALOG[heliId] || [{ id: 'stock', name: 'Factory Stock', url: null }];
+        const livId = (liverySelect && liverySelect.value) || 'stock';
+        const liv = livList.find((l) => l.id === livId) || livList[0];
+        return {
+          name: this._getActiveProfileName ? this._getActiveProfileName() : 'Pilot',
+          heliId: spec.id,
+          heliName: spec.name,
+          liveryId: liv.id,
+          liveryName: liv.name,
+          liveryUrl: liv.url
+        };
+      };
+
+      const showLobbyView = () => {
+        if (lobbyView) lobbyView.classList.remove('hidden');
+        if (waitView) waitView.classList.add('hidden');
+        if (lobbyMsg) lobbyMsg.textContent = '';
+      };
+
+      const showWaitingView = () => {
+        if (lobbyView) lobbyView.classList.add('hidden');
+        if (waitView) waitView.classList.remove('hidden');
+      };
+
+      btnMp.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (!this.readyToLaunch) return;
+        populateHelis();
+        showLobbyView();
+        overlay.classList.remove('hidden');
+      });
+
+      if (btnBack) {
+        btnBack.addEventListener('click', (e) => {
+          e.stopPropagation();
+          this.mp.leaveRoom();
+          overlay.classList.add('hidden');
+        });
+      }
+
+      if (btnHost) {
+        btnHost.addEventListener('click', (e) => {
+          e.stopPropagation();
+          populateHelis();
+          const code = this.mp.hostRoom(getCurrentLocalPayload());
+          if (roomCodeVal) roomCodeVal.textContent = code;
+          showWaitingView();
+        });
+      }
+
+      if (btnJoin) {
+        btnJoin.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const code = codeInput ? codeInput.value.trim() : '';
+          if (!code) {
+            if (lobbyMsg) lobbyMsg.textContent = 'Enter a 4-digit Room Code first.';
+            return;
+          }
+          populateHelis();
+          const ok = this.mp.joinRoom(code, getCurrentLocalPayload());
+          if (ok) {
+            if (roomCodeVal) roomCodeVal.textContent = code.toUpperCase();
+            showWaitingView();
+          }
+        });
+      }
+
+      if (codeInput) {
+        codeInput.addEventListener('keydown', (e) => {
+          e.stopPropagation();
+          if (e.code === 'Enter' && btnJoin) btnJoin.click();
+        });
+      }
+
+      if (btnCopy) {
+        btnCopy.addEventListener('click', (e) => {
+          e.stopPropagation();
+          if (navigator.clipboard && this.mp.roomCode) {
+            navigator.clipboard.writeText(this.mp.roomCode).catch(() => {});
+            btnCopy.textContent = 'Copied!';
+            setTimeout(() => { btnCopy.textContent = 'Copy Code'; }, 1400);
+          }
+        });
+      }
+
+      if (heliSelect) {
+        heliSelect.addEventListener('change', (e) => {
+          e.stopPropagation();
+          populateLiveries(heliSelect.value, 'stock');
+          const p = getCurrentLocalPayload();
+          this.mp.setLocalSelection(p.heliId, p.heliName, p.liveryId, p.liveryUrl);
+        });
+      }
+
+      if (liverySelect) {
+        liverySelect.addEventListener('change', (e) => {
+          e.stopPropagation();
+          const p = getCurrentLocalPayload();
+          this.mp.setLocalSelection(p.heliId, p.heliName, p.liveryId, p.liveryUrl);
+        });
+      }
+
+      if (modeSelect) {
+        modeSelect.addEventListener('change', (e) => {
+          e.stopPropagation();
+          this.mp.setGameMode(modeSelect.value);
+        });
+      }
+
+      if (btnReady) {
+        btnReady.addEventListener('click', (e) => {
+          e.stopPropagation();
+          this.mp.toggleReady();
+        });
+      }
+
+      if (btnLeave) {
+        btnLeave.addEventListener('click', (e) => {
+          e.stopPropagation();
+          this.mp.leaveRoom();
+          showLobbyView();
+        });
+      }
+
+      this.mp.onStatus = (msg, isErr) => {
+        if (statusMsg) {
+          statusMsg.textContent = msg;
+          statusMsg.style.color = isErr ? '#fca5a5' : '#7dd3fc';
+        }
+        if (lobbyMsg && isErr) lobbyMsg.textContent = msg;
+      };
+
+      this.mp.onLobbyUpdate = (snap) => {
+        if (roomCodeVal && snap.roomCode) roomCodeVal.textContent = snap.roomCode;
+        const isHost = snap.role === 'host';
+        if (modeSelect) {
+          modeSelect.value = snap.gameMode || 'normal';
+          modeSelect.disabled = !isHost;
+        }
+        if (modeHint) {
+          modeHint.textContent = isHost ? '(You Choose)' : '(Host Selects)';
+        }
+        if (playerList) {
+          playerList.innerHTML = '';
+          for (const p of snap.players) {
+            const row = document.createElement('div');
+            row.className = 'mp-player-row';
+            const livList = LIVERY_CATALOG[p.heliId] || [];
+            const livEntry = livList.find((l) => l.id === p.liveryId);
+            const livLabel = livEntry ? livEntry.name : (p.liveryId || 'Stock');
+            row.innerHTML =
+              `<div class="mp-player-info">` +
+              `<span class="mp-player-name">${p.name}${p.isHost ? ' (Host)' : ''}${p.id === snap.localId ? ' · You' : ''}</span>` +
+              `<span class="mp-player-loadout">${p.heliName || p.heliId} &middot; ${livLabel}</span>` +
+              `</div>` +
+              `<span class="mp-ready-badge ${p.ready ? 'ready' : ''}">${p.ready ? 'READY' : 'WAITING'}</span>`;
+            playerList.appendChild(row);
+          }
+        }
+        const me = snap.players.find((p) => p.id === snap.localId);
+        if (btnReady && me) {
+          btnReady.textContent = me.ready ? 'Cancel Ready' : 'Ready Up';
+          btnReady.classList.toggle('is-ready', Boolean(me.ready));
+        }
+      };
+
+      this.mp.onRemoteTreeScored = (msg) => {
+        if (this._showDropToast) {
+          const tag = msg.isBullseye ? 'BULLSEYE' : 'DELIVERED';
+          this._showDropToast(`${msg.pilotName || 'CREW'} ${tag} +$${(msg.points || 0).toLocaleString()}!`, msg.isBullseye ? 'bullseye' : 'good');
+        }
+      };
+
+      this.mp.onStartShift = ({ mapSeed, mode, season, slotIdx }) => {
+        overlay.classList.add('hidden');
+        const p = getCurrentLocalPayload();
+
+        // Apply Waiting Room aircraft & livery choice
+        this.heliModel = p.heliId;
+        if (this.heli) {
+          this.heli.setModel(p.heliId);
+          this.heli.setLivery(p.heliId, p.liveryId, p.liveryUrl);
+        }
+        this._syncFuelTruckForModel(p.heliId);
+
+        // Hide title screen & launch cleanly into the synced seeded shift!
+        if (this.audio && this.audio.stopTitleMusic) this.audio.stopTitleMusic();
+        if (this.elLoading) {
+          this.elLoading.classList.add('fade-out', 'hidden');
+          this.elLoading.style.display = 'none';
+        }
+        if (this.menuDroneGroup) this.menuDroneGroup.visible = false;
+        const fsPrompt = document.getElementById('fullscreen-prompt-overlay');
+        if (fsPrompt) fsPrompt.classList.add('hidden');
+        ['score-wrap', 'mfd-wrap', 'fuel-wrap'].forEach((id) => {
+          const el = document.getElementById(id);
+          if (el) el.classList.remove('hidden');
+        });
+
+        this.started = true;
+        this.paused = false;
+        this.tutorialActive = false;
+        this.tutorialPending = false;
+        this.dayComplete = false;
+        this.dayElapsed = 0;
+
+        // Build exact same deterministic map for all players!
+        if (this.world && this.world.regenerateMap) {
+          this.world.regenerateMap({
+            seed: mapSeed,
+            season: season || 'autumn',
+            wildfireMode: mode === 'wildfire',
+            stormMode: mode === 'supply'
+          });
+          this._buildTopoMapCanvas();
+        }
+        this._resetFlight();
+
+        // Offset Player 2+ safely onto an adjacent staging spot (14m forward, 10m starboard) so players see each other on pad!
+        if (slotIdx > 0 && this.heli) {
+          const sx = HELI_START_POS.x + 14.0;
+          const sz = HELI_START_POS.z + slotIdx * 10.0;
+          const gY = this._getGroundSurfaceHeight(sx, sz);
+          this.heli.position.set(sx, gY + 1.24, sz);
+          this.heli.hookPos.set(sx, gY + 0.35, sz);
+        }
+
+        if (this._showDropToast) {
+          const modeLabels = { normal: 'CO-OP HARVEST', wildfire: 'CO-OP WILDFIRE', cow: 'CO-OP COW ROUNDUP', supply: 'CO-OP STORM SUPPLY' };
+          this._showDropToast(`${modeLabels[mode] || 'CO-OP SHIFT'} · ROOM ${this.mp.roomCode}`, 'bullseye');
+        }
+      };
     }
 
     setPaused(paused) {
@@ -3030,6 +3328,7 @@
     }
 
     _returnToMainMenu() {
+      if (this.mp) this.mp.leaveRoom();
       this._teardownAllMinigames();
       if (this.freeCamActive) {
         this.freeCamActive = false;
@@ -3087,7 +3386,10 @@
         const el = document.getElementById(id);
         if (el) el.classList.add('hidden');
       });
-      if (this.elLoading) this.elLoading.classList.remove('fade-out');
+      if (this.elLoading) {
+        this.elLoading.style.display = '';
+        this.elLoading.classList.remove('fade-out', 'hidden');
+      }
       this._pickRandomMenuDroneShot();
       this.lastClockStr = '';
       this._resetFlight();
@@ -4183,7 +4485,10 @@
       }
 
       if (this.hangarReturnTo === 'title') {
-        if (this.elLoading) this.elLoading.classList.remove('fade-out');
+        if (this.elLoading) {
+        this.elLoading.style.display = '';
+        this.elLoading.classList.remove('fade-out', 'hidden');
+      }
       } else if (this.hangarReturnTo === 'wildfire') {
         const wfModal = document.getElementById('wildfire-result-modal');
         if (wfModal) wfModal.classList.remove('hidden');
@@ -8951,6 +9256,7 @@
 
         this.world.update(dt, timeSec, this.heli.position, dayProgress);
         this.heli.updateVisuals(dt, timeSec, groundY, hookSurfaceY, this.world.lowLightFactor);
+        if (this.mp) this.mp.update(dt, this.heli);
         this._recordReplayFrame(dt);
         // Compute dramatic momentum-arrest / high-G flare load (normal gentle pitch & roll stays ~0!)
         const hv = this.heli.velocity;

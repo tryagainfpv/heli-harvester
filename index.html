@@ -9,6 +9,7 @@
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/libs/fflate.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/loaders/FBXLoader.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/loaders/GLTFLoader.js"></script>
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 </head>
 <body>
   <!-- Main Menu / Title Screen (Live Cinematic Orchard Drone Footage + Title + Play/Hangar) -->
@@ -24,6 +25,7 @@
           <span id="btn-play-label">Loading...</span>
         </button>
         <button id="btn-select-pilot" class="btn-title-hangar hidden">Select Pilot &middot; <span id="title-pilot-name">Pilot 1</span></button>
+        <button id="btn-multiplayer" class="btn-title-mp hidden">Multiplayer (Co-op)</button>
       </div>
       <div id="title-profile-controls" class="profile-select-panel hidden">
         <div class="profile-panel-title">SELECT PILOT PROFILE</div>
@@ -804,10 +806,80 @@
     </div>
   </div>
 
+  <!-- Multiplayer Lobby & Waiting Room Modal (Experimental Co-op) -->
+  <div id="mp-overlay" class="pause-overlay mp-overlay hidden">
+    <div class="pause-card mp-card">
+      <!-- View 1: Host or Join Lobby -->
+      <div id="mp-lobby-view">
+        <div class="mp-kicker">EXPERIMENTAL CO-OP</div>
+        <h2>Multiplayer Lobby</h2>
+        <p class="pause-sub">Fly the same orchard together with up to 4 pilots.</p>
+
+        <div class="mp-lobby-actions">
+          <button id="btn-mp-host" class="btn-primary mp-big-btn">Host Game</button>
+          <div class="mp-divider"><span>OR JOIN A CREW</span></div>
+          <div class="mp-join-row">
+            <input id="mp-code-input" class="debug-pw-input mp-code-input" type="text" maxlength="6" placeholder="4-Digit Room Code" autocomplete="off" />
+            <button id="btn-mp-join" class="btn-hangar mp-join-btn">Join</button>
+          </div>
+          <div id="mp-lobby-msg" class="debug-pw-msg"></div>
+        </div>
+
+        <div class="pause-actions" style="margin-top: 14px;">
+          <button id="btn-mp-back" class="btn-secondary">Back to Title</button>
+        </div>
+      </div>
+
+      <!-- View 2: Waiting Room (Aircraft, Livery, Mode & Ready Up) -->
+      <div id="mp-waiting-view" class="hidden">
+        <div class="mp-wait-top">
+          <div>
+            <div class="mp-kicker">WAITING ROOM</div>
+            <h2 style="margin: 2px 0 0;">Room <span id="mp-room-code-val" class="mp-room-code">----</span></h2>
+          </div>
+          <button id="btn-mp-copy-code" class="btn-secondary mp-copy-btn" type="button">Copy Code</button>
+        </div>
+        <div id="mp-status-msg" class="mp-status-msg">Waiting for crew...</div>
+
+        <div class="mp-section-label">CONNECTED PILOTS</div>
+        <div id="mp-player-list" class="mp-player-list"></div>
+
+        <div class="mp-loadout-grid">
+          <div class="mp-field">
+            <label for="mp-heli-select">YOUR HELICOPTER</label>
+            <select id="mp-heli-select" class="setting-select"></select>
+          </div>
+          <div class="mp-field">
+            <label for="mp-livery-select">PAINT LIVERY</label>
+            <select id="mp-livery-select" class="setting-select"></select>
+          </div>
+        </div>
+
+        <div class="mp-field" style="margin-top: 10px;">
+          <label for="mp-mode-select">GAME MODE <span id="mp-mode-hint" class="mp-mode-hint">(Host Selects)</span></label>
+          <select id="mp-mode-select" class="setting-select">
+            <option value="normal">Normal Tree Harvest</option>
+            <option value="wildfire">Wildfire Firefighting</option>
+            <option value="cow">Cow Roundup</option>
+            <option value="supply">Blizzard Storm Supply</option>
+          </select>
+        </div>
+
+        <div class="mp-ready-note">Aircraft &amp; livery can only be changed here. Shift starts automatically once everyone clicks Ready!</div>
+
+        <div class="pause-actions" style="margin-top: 12px;">
+          <button id="btn-mp-ready" class="btn-primary mp-ready-btn">Ready Up</button>
+          <button id="btn-mp-leave" class="btn-secondary">Leave Room</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <script src="js/audio.js"></script>
   <script src="js/world.js"></script>
   <script src="js/helicopter.js"></script>
   <script src="js/cockpit.js"></script>
+  <script src="js/multiplayer.js"></script>
   <script src="js/game.js"></script>
 </body>
 </html>
