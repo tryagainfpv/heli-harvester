@@ -1090,13 +1090,14 @@ kbd {
 
 .loading-controls-center {
   position: absolute;
-  top: 58%;
+  top: 60%;
   left: 50%;
   transform: translate(-50%, -50%);
   width: min(300px, calc(100vw - 44px));
   display: flex;
   flex-direction: column;
   align-items: center;
+  gap: 14px;
   z-index: 2;
 }
 
@@ -1589,7 +1590,8 @@ kbd {
 }
 
 .btn-title-hangar {
-  margin-top: 12px;
+  margin-top: 0;
+  width: 100%;
   border: 1.5px solid rgba(254, 243, 199, 0.55);
   border-radius: 999px;
   padding: 9px 22px;
@@ -2355,17 +2357,18 @@ kbd {
 
 /* ---------------- MULTIPLAYER LOBBY & WAITING ROOM ---------------- */
 .btn-title-mp {
-  margin-top: 2px;
-  border: 1.5px solid rgba(56, 189, 248, 0.7);
-  border-radius: 12px;
-  padding: 10px 24px;
-  font-size: 14px;
+  margin-top: 0;
+  width: 100%;
+  border: 1.5px solid rgba(56, 189, 248, 0.72);
+  border-radius: 999px;
+  padding: 10px 22px;
+  font-size: 13px;
   font-weight: 800;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   cursor: pointer;
   color: #e0f2fe;
-  background: linear-gradient(135deg, rgba(14, 116, 144, 0.85), rgba(3, 105, 161, 0.88));
+  background: linear-gradient(135deg, rgba(14, 116, 144, 0.88), rgba(3, 105, 161, 0.90));
   box-shadow: 0 8px 24px rgba(14, 165, 233, 0.35);
   transition: transform 0.12s ease, filter 0.12s ease;
 }
@@ -2381,6 +2384,18 @@ kbd {
 
 .mp-overlay {
   z-index: 95;
+}
+
+.mp-overlay.in-waiting {
+  background: linear-gradient(90deg, rgba(7, 12, 22, 0.72) 0%, rgba(7, 12, 22, 0.24) 44%, rgba(7, 12, 22, 0.0) 68%);
+  backdrop-filter: none;
+  justify-content: flex-start;
+  padding-left: clamp(18px, 3vw, 44px);
+}
+
+.mp-overlay.in-waiting .mp-card {
+  width: min(440px, calc(46vw));
+  background: rgba(9, 15, 28, 0.90);
 }
 
 .mp-card {

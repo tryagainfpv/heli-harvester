@@ -2791,9 +2791,14 @@
       }
       const btnReplay = document.getElementById('btn-replay');
       if (btnReplay) btnReplay.classList.toggle('hidden', inMpShift);
+      const btnEndShift = document.getElementById('btn-end-shift');
+      if (btnEndShift) btnEndShift.classList.toggle('hidden', inMpShift);
+      const btnDebug = document.getElementById('btn-pause-debug');
+      if (btnDebug) btnDebug.classList.toggle('hidden', inMpShift);
+      if (this.elHangarBtnWrap) this.elHangarBtnWrap.classList.toggle('hidden', inMpShift);
       const btnMainMenu = document.getElementById('btn-main-menu');
       if (btnMainMenu) {
-        btnMainMenu.textContent = inMpShift ? 'Leave Multiplayer' : 'Return To Main Menu';
+        btnMainMenu.textContent = inMpShift ? 'Quit to Main Menu' : 'Return To Main Menu';
       }
     }
 
@@ -2868,7 +2873,38 @@
         };
       };
 
+      const syncWaiting3DPreview = () => {
+        if (!this.heli) return;
+        const p = getCurrentLocalPayload();
+        this.heliModel = p.heliId;
+        this.heli._hangarStatic = true;
+        this.heli.setSilhouetteMode(false);
+        this.heli.setModel(p.heliId);
+        this.heli.setLivery(p.heliId, p.liveryId, p.liveryUrl);
+        this._syncFuelTruckForModel(p.heliId);
+        this.heli.position.copy(HELI_START_POS);
+        this.heli.quaternion.setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2);
+        this.heli.ropeGroup.visible = false;
+        if (this.heli.rotorBlurDisc) this.heli.rotorBlurDisc.visible = false;
+        if (this.heli.hoverReticle) this.heli.hoverReticle.visible = false;
+        if (this.heli.mainRotor) this.heli.mainRotor.rotation.y = 0.42;
+        this.heli.updateVisuals(0, performance.now() / 1000, FUEL_PAD_CENTER.y, FUEL_PAD_CENTER.y, 0.15);
+      };
+
+      const stopWaiting3DPreview = (restoreTitle = true) => {
+        this._mpPreviewActive = false;
+        this.padOrbitActive = false;
+        if (this.heli) this.heli._hangarStatic = false;
+        overlay.classList.remove('in-waiting');
+        if (restoreTitle && this.elLoading) {
+          this.elLoading.style.display = '';
+          this.elLoading.classList.remove('fade-out', 'hidden');
+          if (this.menuDroneGroup) this.menuDroneGroup.visible = true;
+        }
+      };
+
       const showLobbyView = () => {
+        stopWaiting3DPreview(true);
         if (lobbyView) lobbyView.classList.remove('hidden');
         if (waitView) waitView.classList.add('hidden');
         if (lobbyMsg) lobbyMsg.textContent = '';
@@ -2877,6 +2913,17 @@
       const showWaitingView = () => {
         if (lobbyView) lobbyView.classList.add('hidden');
         if (waitView) waitView.classList.remove('hidden');
+        overlay.classList.add('in-waiting');
+        // Show live 3D orbiting helicopter showroom on the right side!
+        if (this.elLoading) {
+          this.elLoading.classList.add('fade-out', 'hidden');
+          this.elLoading.style.display = 'none';
+        }
+        if (this.menuDroneGroup) this.menuDroneGroup.visible = false;
+        this._mpPreviewActive = true;
+        this.padOrbitActive = true;
+        this.padOrbitAngle = 0.85;
+        syncWaiting3DPreview();
       };
 
       btnMp.addEventListener('click', (e) => {
@@ -2946,6 +2993,7 @@
           populateLiveries(heliSelect.value, 'stock');
           const p = getCurrentLocalPayload();
           this.mp.setLocalSelection(p.heliId, p.heliName, p.liveryId, p.liveryUrl);
+          syncWaiting3DPreview();
         });
       }
 
@@ -2954,6 +3002,7 @@
           e.stopPropagation();
           const p = getCurrentLocalPayload();
           this.mp.setLocalSelection(p.heliId, p.heliName, p.liveryId, p.liveryUrl);
+          syncWaiting3DPreview();
         });
       }
 
@@ -3033,6 +3082,7 @@
       };
 
       this.mp.onStartShift = ({ mapSeed, mode, season, slotIdx }) => {
+        stopWaiting3DPreview(false);
         overlay.classList.add('hidden');
         const p = getCurrentLocalPayload();
 
@@ -4776,11 +4826,11 @@
       const cz = FUEL_PAD_CENTER.z + Math.sin(this.padOrbitAngle) * dist;
       const cy = FUEL_PAD_CENTER.y + (this.world && this.world.isMilitaryFuelTruck ? 5.6 : 3.4) + Math.sin(this.padOrbitAngle * 0.7) * 0.55;
 
-      const orbitDayProg = this.hangarActive ? 0.76 : 0.94;
+      const orbitDayProg = (this.hangarActive || this._mpPreviewActive) ? 0.76 : 0.94;
       if (this.heli && this.heli.cockpit) this.heli.cockpit.update(false);
       this.world.update(dt, timeSec, HELI_START_POS, orbitDayProg);
       this.heli.updateVisuals(
-        this.hangarActive ? 0 : dt * 0.15,
+        (this.hangarActive || this._mpPreviewActive) ? 0 : dt * 0.15,
         timeSec,
         FUEL_PAD_CENTER.y,
         FUEL_PAD_CENTER.y,
@@ -4798,11 +4848,23 @@
       this.camera.updateProjectionMatrix();
       this.camera.up.set(0, 1, 0);
       this.camera.position.set(cx, cy, cz);
-      const lookX = this.dayComplete && !this.hangarActive ? FUEL_PAD_CENTER.x - 1.2 : FUEL_PAD_CENTER.x;
-      const lookY = this.hangarActive
-        ? FUEL_PAD_CENTER.y - (this.world && this.world.isMilitaryFuelTruck ? 0.35 : 0.45)
-        : FUEL_PAD_CENTER.y + 1.15;
-      this.camera.lookAt(lookX, lookY, FUEL_PAD_CENTER.z);
+      if (this._mpPreviewActive) {
+        // Shift look target to camera-left so the live 3D helicopter sits dead-center on the RIGHT half!
+        const toHeli = new THREE.Vector3(FUEL_PAD_CENTER.x - cx, 0, FUEL_PAD_CENTER.z - cz).normalize();
+        const camRight = new THREE.Vector3().crossVectors(toHeli, new THREE.Vector3(0, 1, 0)).normalize();
+        const shift = dist * 0.25;
+        this.camera.lookAt(
+          FUEL_PAD_CENTER.x - camRight.x * shift,
+          FUEL_PAD_CENTER.y + 0.75,
+          FUEL_PAD_CENTER.z - camRight.z * shift
+        );
+      } else {
+        const lookX = this.dayComplete && !this.hangarActive ? FUEL_PAD_CENTER.x - 1.2 : FUEL_PAD_CENTER.x;
+        const lookY = this.hangarActive
+          ? FUEL_PAD_CENTER.y - (this.world && this.world.isMilitaryFuelTruck ? 0.35 : 0.45)
+          : FUEL_PAD_CENTER.y + 1.15;
+        this.camera.lookAt(lookX, lookY, FUEL_PAD_CENTER.z);
+      }
     }
 
     _resetFlight() {
