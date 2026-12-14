@@ -3083,7 +3083,50 @@
           const tag = msg.isBullseye ? 'BULLSEYE' : 'DELIVERED';
           this._showDropToast(`${msg.pilotName || 'CREW'} ${tag} +$${(msg.points || 0).toLocaleString()}!`, msg.isBullseye ? 'bullseye' : 'good');
         }
+        this._renderMpScoreboardHud();
       };
+
+      this.mp.onShiftEnded = () => {
+        if (!this.dayComplete) {
+          this._finishWorkday();
+        }
+      };
+
+      this.mp.onReturnToLobby = () => {
+        const resModal = document.getElementById('mp-results-modal');
+        if (resModal) resModal.classList.add('hidden');
+        const sbHud = document.getElementById('mp-scoreboard-hud');
+        if (sbHud) sbHud.classList.add('hidden');
+        this.started = false;
+        this.dayComplete = false;
+        this.paused = false;
+        ['score-wrap', 'mfd-wrap', 'fuel-wrap'].forEach((id) => {
+          const el = document.getElementById(id);
+          if (el) el.classList.add('hidden');
+        });
+        showWaitingView();
+        syncWaiting3DPreview();
+      };
+
+      const btnMpResLobby = document.getElementById('btn-mp-res-lobby');
+      if (btnMpResLobby) {
+        btnMpResLobby.addEventListener('click', (e) => {
+          e.stopPropagation();
+          if (this.mp && this.mp.active) this.mp.requestReturnToLobby();
+        });
+      }
+      const btnMpResQuit = document.getElementById('btn-mp-res-quit');
+      if (btnMpResQuit) {
+        btnMpResQuit.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const resModal = document.getElementById('mp-results-modal');
+          if (resModal) resModal.classList.add('hidden');
+          const sbHud = document.getElementById('mp-scoreboard-hud');
+          if (sbHud) sbHud.classList.add('hidden');
+          if (this.mp && this.mp.active) this.mp.leaveRoom();
+          this._returnToMainMenu();
+        });
+      }
 
       this.mp.onStartShift = ({ mapSeed, mode, season, slotIdx }) => {
         stopWaiting3DPreview(false);
@@ -3167,11 +3210,147 @@
           }
         }
 
+        const resModal = document.getElementById('mp-results-modal');
+        if (resModal) resModal.classList.add('hidden');
+        this._renderMpScoreboardHud();
+
         if (this._showDropToast) {
-          const modeLabels = { normal: 'CO-OP HARVEST', wildfire: 'CO-OP WILDFIRE', cow: 'CO-OP COW ROUNDUP', supply: 'CO-OP STORM SUPPLY' };
-          this._showDropToast(`${modeLabels[mode] || 'CO-OP SHIFT'} · ROOM ${this.mp.roomCode}`, 'bullseye');
+          const modeLabels = {
+            normal: 'TEAM HARVEST (CO-OP)',
+            timber_rush: 'TIMBER RUSH (VS. MODE)'
+          };
+          this._showDropToast(`${modeLabels[mode] || 'MULTIPLAYER SHIFT'} · WO #${this.mp.roomCode}`, 'bullseye');
         }
       };
+    }
+
+    _renderMpScoreboardHud() {
+      const hud = document.getElementById('mp-scoreboard-hud');
+      if (!hud) return;
+      if (!this.mp || !this.mp.active || !this.mp.inShift) {
+        hud.classList.add('hidden');
+        return;
+      }
+      hud.classList.remove('hidden');
+      const isVs = this.mp.gameMode === 'timber_rush';
+      const elMode = document.getElementById('mp-sb-mode');
+      const elRoom = document.getElementById('mp-sb-room');
+      const elRows = document.getElementById('mp-sb-rows');
+      const elFoot = document.getElementById('mp-sb-footer');
+      if (elMode) {
+        elMode.textContent = isVs ? 'TIMBER RUSH · VS' : 'TEAM HARVEST · CO-OP';
+        elMode.classList.toggle('coop', !isVs);
+      }
+      if (elRoom) elRoom.textContent = `WO #${this.mp.roomCode || '----'}`;
+
+      const ranked = this.mp.getRankedStandings();
+      if (elRows) {
+        elRows.innerHTML = '';
+        ranked.forEach((p, idx) => {
+          const row = document.createElement('div');
+          const isLeader = isVs && idx === 0 && (p.score || 0) > 0;
+          const isMe = p.id === this.mp.localId;
+          row.className = 'mp-sb-row' + (isLeader ? ' leader' : '') + (isMe ? ' me' : '');
+
+          const left = document.createElement('div');
+          left.className = 'mp-sb-left';
+          const rk = document.createElement('span');
+          rk.className = 'mp-sb-rank';
+          rk.textContent = isVs ? `#${idx + 1}` : `P${(p.slotIdx || 0) + 1}`;
+          const nm = document.createElement('span');
+          nm.className = 'mp-sb-name';
+          nm.textContent = `${p.name || 'Pilot'}${isMe ? ' (You)' : ''}`;
+          left.append(rk, nm);
+
+          const pay = document.createElement('span');
+          pay.className = 'mp-sb-pay';
+          pay.textContent = `$${(p.score || 0).toLocaleString()}`;
+
+          row.append(left, pay);
+          elRows.appendChild(row);
+        });
+      }
+
+      if (elFoot) {
+        if (!isVs) {
+          const totalScore = ranked.reduce((acc, p) => acc + (p.score || 0), 0);
+          const totalTrees = ranked.reduce((acc, p) => acc + (p.trees || 0), 0);
+          elFoot.classList.remove('hidden');
+          elFoot.innerHTML = `<span>CREW TOTAL (${totalTrees} TREES)</span><span>$${totalScore.toLocaleString()}</span>`;
+        } else {
+          elFoot.classList.add('hidden');
+        }
+      }
+    }
+
+    _showMpResultsModal() {
+      const modal = document.getElementById('mp-results-modal');
+      const sbHud = document.getElementById('mp-scoreboard-hud');
+      if (sbHud) sbHud.classList.add('hidden');
+      if (!modal || !this.mp) return;
+
+      const isVs = this.mp.gameMode === 'timber_rush';
+      const ranked = this.mp.getRankedStandings();
+      const elKicker = document.getElementById('mp-res-kicker');
+      const elTitle = document.getElementById('mp-res-title');
+      const elWinner = document.getElementById('mp-res-winner');
+      const elTable = document.getElementById('mp-res-table');
+
+      if (elKicker) {
+        elKicker.textContent = isVs
+          ? `HELI-HARVEST LLC · TIMBER RUSH VS · WO #${this.mp.roomCode}`
+          : `HELI-HARVEST LLC · TEAM HARVEST · WO #${this.mp.roomCode}`;
+      }
+      if (elTitle) {
+        elTitle.textContent = isVs ? 'TIMBER RUSH RESULTS' : 'CREW SHIFT COMPLETE';
+      }
+      if (elWinner) {
+        elWinner.className = 'mp-res-winner' + (isVs ? ' vs' : '');
+        if (isVs && ranked.length > 0) {
+          const top = ranked[0];
+          const tied = ranked.length > 1 && (ranked[1].score || 0) === (top.score || 0);
+          elWinner.textContent = tied
+            ? `TIE GAME! TOP EARNINGS: $${(top.score || 0).toLocaleString()}`
+            : `WINNER: ${top.name || 'Pilot'} — $${(top.score || 0).toLocaleString()}!`;
+        } else {
+          const totalScore = ranked.reduce((acc, p) => acc + (p.score || 0), 0);
+          const totalTrees = ranked.reduce((acc, p) => acc + (p.trees || 0), 0);
+          elWinner.textContent = `CREW PAYOUT: $${totalScore.toLocaleString()} · ${totalTrees} TREES LOADED`;
+        }
+      }
+
+      if (elTable) {
+        elTable.innerHTML = '';
+        ranked.forEach((p, idx) => {
+          const row = document.createElement('div');
+          row.className = 'mp-res-row' + (isVs && idx === 0 ? ' first' : '');
+
+          const rk = document.createElement('div');
+          rk.className = 'mp-res-rank';
+          rk.textContent = isVs ? `#${idx + 1}` : `P${(p.slotIdx || 0) + 1}`;
+
+          const pilot = document.createElement('div');
+          pilot.className = 'mp-res-pilot';
+          const pName = document.createElement('strong');
+          pName.textContent = `${p.name || 'Pilot'}${p.id === this.mp.localId ? ' (You)' : ''}`;
+          const pHeli = document.createElement('span');
+          pHeli.textContent = p.heliName || 'Robin';
+          pilot.append(pName, pHeli);
+
+          const stats = document.createElement('div');
+          stats.className = 'mp-res-stats';
+          const sPay = document.createElement('strong');
+          sPay.textContent = `$${(p.score || 0).toLocaleString()}`;
+          const sTrees = document.createElement('span');
+          sTrees.textContent = `${p.trees || 0} tree${(p.trees || 0) === 1 ? '' : 's'}`;
+          stats.append(sPay, sTrees);
+
+          row.append(rk, pilot, stats);
+          elTable.appendChild(row);
+        });
+      }
+
+      modal.classList.remove('hidden');
     }
 
     setPaused(paused) {
@@ -4330,6 +4509,13 @@
         document.exitPointerLock();
       }
 
+      // If finishing a Multiplayer shift (Team Harvest or Timber Rush VS), show the Work Order MP Results modal!
+      if (this.mp && this.mp.active && this.mp.inShift) {
+        this.mp.notifyShiftEnded();
+        this._showMpResultsModal();
+        return;
+      }
+
       // If finishing a Storm Supply Drop shift, show the dedicated Supply Drop Score Card!
       if (this.supplyDropCompletedThisShift) {
         this.supplyDropCompletedThisShift = false;
@@ -5155,6 +5341,10 @@
             this.treesLoaded += 1;
             this.dropStats.bullseye += 1;
             this._syncScoreHud();
+            if (this.mp && this.mp.active && this.mp.inShift) {
+              this.mp.notifyTreeScored(basePay + bonusPay + bundleExtra, true);
+              this._renderMpScoreboardHud();
+            }
             const bTag = bSize > 1 ? `${bSize}× BUNDLE ` : '';
             const bNote = bundleExtra > 0 ? ` + $${bundleExtra} bundle` : '';
             this._showDropToast(
@@ -5192,6 +5382,10 @@
                 this.dropStats.outer += 1;
               }
               this._syncScoreHud();
+              if (this.mp && this.mp.active && this.mp.inShift) {
+                this.mp.notifyTreeScored(basePay + bonusPay + bundleExtra, false);
+                this._renderMpScoreboardHud();
+              }
               this.audio.playChaChing();
               const deliverVoiceDelay = Math.max(
                 0.55,
@@ -5209,6 +5403,10 @@
               this.score = this.shiftBasePay + this.shiftBonusPay + this.shiftMissPay - this.shiftFuelCost;
               this.dropStats.miss += 1;
               this._syncScoreHud();
+              if (this.mp && this.mp.active && this.mp.inShift) {
+                this.mp.notifyTreeScored(10, false);
+                this._renderMpScoreboardHud();
+              }
               this.audio.playThud();
               this._showDropToast(`OUTSIDE CIRCLE — +$10 (${tStr})`, 'miss');
             }

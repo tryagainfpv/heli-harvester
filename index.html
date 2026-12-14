@@ -860,10 +860,8 @@
         <div class="mp-field" style="margin-top: 9px;">
           <label for="mp-mode-select">MISSION DISPATCH <span id="mp-mode-hint" class="mp-mode-hint">(Host Selects)</span></label>
           <select id="mp-mode-select" class="setting-select">
-            <option value="normal">Normal Tree Harvest</option>
-            <option value="wildfire">Wildfire Firefighting</option>
-            <option value="cow">Cow Roundup</option>
-            <option value="supply">Blizzard Storm Supply</option>
+            <option value="normal">Team Harvest (Co-op)</option>
+            <option value="timber_rush">Timber Rush (VS. Mode)</option>
           </select>
         </div>
 
@@ -873,6 +871,33 @@
           <button id="btn-mp-ready" class="btn-primary mp-ready-btn">Sign &amp; Ready</button>
           <button id="btn-mp-leave" class="btn-secondary">Leave Room</button>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Live In-Shift Multiplayer Scoreboard Slip (Top-Right, Hidden in Solo) -->
+  <div id="mp-scoreboard-hud" class="mp-scoreboard-hud hidden">
+    <div class="mp-sb-head">
+      <span id="mp-sb-mode" class="mp-sb-mode">TIMBER RUSH &middot; VS</span>
+      <span id="mp-sb-room" class="mp-sb-room">WO #----</span>
+    </div>
+    <div id="mp-sb-rows" class="mp-sb-rows"></div>
+    <div id="mp-sb-footer" class="mp-sb-footer hidden"></div>
+  </div>
+
+  <!-- Multiplayer End-of-Shift Work Order Results Modal (Team Harvest & Timber Rush VS) -->
+  <div id="mp-results-modal" class="pause-overlay hidden">
+    <div class="pause-card work-order-card mp-results-card">
+      <div id="mp-res-kicker" class="wo-kicker">HELI-HARVEST LLC &middot; TIMBER RUSH RESULTS</div>
+      <h2 id="mp-res-title">SHIFT COMPLETE</h2>
+      <div id="mp-res-winner" class="mp-res-winner"></div>
+
+      <div class="mp-section-label" style="margin-top: 8px;">FINAL STANDINGS</div>
+      <div id="mp-res-table" class="mp-res-table"></div>
+
+      <div class="pause-actions" style="margin-top: 14px;">
+        <button id="btn-mp-res-lobby" class="btn-primary mp-ready-btn">Back to Hangar</button>
+        <button id="btn-mp-res-quit" class="btn-secondary">Main Menu</button>
       </div>
     </div>
   </div>

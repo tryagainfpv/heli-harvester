@@ -294,6 +294,8 @@
       this.onRemoteTreeHooked = null;
       this.onRemoteTreeScored = null;
       this.onRemoteTargetClaim = null;
+      this.onShiftEnded = null;
+      this.onReturnToLobby = null;
     }
 
     _emitStatus(msg, isError = false) {
@@ -1230,6 +1232,11 @@
       if (msg.type === 'start_shift') {
         this.gameMode = msg.mode || 'normal';
         this.inShift = true;
+        this.claimedTargets.clear();
+        for (const p of this.players.values()) {
+          p.score = 0;
+          p.trees = 0;
+        }
         this._spawnRemoteVisuals();
         if (this.onStartShift) {
           this.onStartShift({
@@ -1239,6 +1246,30 @@
             slotIdx: this.getLocalSlotIndex()
           });
         }
+        return;
+      }
+
+      if (msg.type === 'shift_end') {
+        if (this.role === 'host' && !fromBC) {
+          for (const [pid, conn] of this.clientConns.entries()) {
+            if (pid !== msg.from && conn && conn.open) {
+              try { conn.send(msg); } catch (_) {}
+            }
+          }
+        }
+        if (this.onShiftEnded) this.onShiftEnded();
+        return;
+      }
+
+      if (msg.type === 'return_lobby') {
+        if (this.role === 'host' && !fromBC) {
+          for (const [pid, conn] of this.clientConns.entries()) {
+            if (pid !== msg.from && conn && conn.open) {
+              try { conn.send(msg); } catch (_) {}
+            }
+          }
+        }
+        this._resetToWaitingRoom();
         return;
       }
 
@@ -1346,8 +1377,13 @@
       if (list.length < 2) return;
       if (list.every((p) => p.ready)) {
         const mapSeed = Math.floor(100000 + Math.random() * 899999);
-        const season = this.gameMode === 'supply' ? 'winter' : 'autumn';
+        const season = 'autumn';
         this.inShift = true;
+        this.claimedTargets.clear();
+        for (const p of this.players.values()) {
+          p.score = 0;
+          p.trees = 0;
+        }
         this._sendToAll({
           type: 'start_shift',
           mapSeed,
@@ -1580,6 +1616,41 @@
         points: points || 0,
         isBullseye: Boolean(isBullseye)
       });
+    }
+
+    getRankedStandings() {
+      return Array.from(this.players.values()).sort((a, b) => {
+        const sd = (b.score || 0) - (a.score || 0);
+        if (sd !== 0) return sd;
+        const td = (b.trees || 0) - (a.trees || 0);
+        if (td !== 0) return td;
+        return (a.slotIdx || 0) - (b.slotIdx || 0);
+      });
+    }
+
+    notifyShiftEnded() {
+      if (!this.active || !this.inShift) return;
+      this._sendToAll({ type: 'shift_end' });
+    }
+
+    _resetToWaitingRoom() {
+      this.inShift = false;
+      this.clearCoopHelipads();
+      this._clearRemoteVisuals();
+      this.claimedTargets.clear();
+      for (const p of this.players.values()) {
+        p.ready = false;
+        p.score = 0;
+        p.trees = 0;
+      }
+      if (this.onReturnToLobby) this.onReturnToLobby();
+      this._emitLobby();
+    }
+
+    requestReturnToLobby() {
+      if (!this.active) return;
+      this._sendToAll({ type: 'return_lobby' });
+      this._resetToWaitingRoom();
     }
 
     leaveRoom() {

@@ -4400,3 +4400,249 @@ kbd {
 .livery-sub.owned {
   color: #15803d;
 }
+
+/* ============================================================================
+ * MULTIPLAYER LIVE SCOREBOARD HUD & TIMBER RUSH VS RESULTS WORK ORDER
+ * ==========================================================================*/
+.mp-scoreboard-hud {
+  position: fixed;
+  top: 16px;
+  right: 18px;
+  z-index: 42;
+  width: 248px;
+  background: linear-gradient(180deg, rgba(250, 246, 234, 0.94) 0%, rgba(243, 236, 218, 0.94) 100%);
+  border: 2px solid #1e293b;
+  border-radius: 3px;
+  padding: 8px 10px;
+  box-shadow: 3px 3px 0 #1e293b, 0 10px 24px rgba(0, 0, 0, 0.38);
+  font-family: 'Consolas', 'Courier New', ui-monospace, monospace;
+  color: #0f172a;
+  pointer-events: none;
+}
+
+.mp-scoreboard-hud.hidden {
+  display: none !important;
+}
+
+.mp-sb-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 5px;
+  margin-bottom: 5px;
+  border-bottom: 2px solid #1e293b;
+}
+
+.mp-sb-mode {
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  color: #b91c1c;
+}
+
+.mp-sb-mode.coop {
+  color: #15803d;
+}
+
+.mp-sb-room {
+  font-size: 9.5px;
+  font-weight: 800;
+  color: #475569;
+}
+
+.mp-sb-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.mp-sb-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 3px 5px;
+  font-size: 11px;
+  border-radius: 2px;
+  background: rgba(255, 253, 247, 0.8);
+  border: 1px solid #cbd5e1;
+}
+
+.mp-sb-row.leader {
+  background: #fef9c3;
+  border-color: #ca8a04;
+}
+
+.mp-sb-row.me {
+  border-left: 3px solid #1d4ed8;
+}
+
+.mp-sb-left {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.mp-sb-rank {
+  font-size: 10px;
+  font-weight: 900;
+  color: #64748b;
+  width: 18px;
+  flex-shrink: 0;
+}
+
+.mp-sb-row.leader .mp-sb-rank {
+  color: #b45309;
+}
+
+.mp-sb-name {
+  font-weight: 800;
+  color: #0f172a;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mp-sb-pay {
+  font-weight: 900;
+  color: #15803d;
+  flex-shrink: 0;
+}
+
+.mp-sb-footer {
+  margin-top: 6px;
+  padding-top: 5px;
+  border-top: 1.5px dashed #475569;
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  font-weight: 900;
+  color: #0f172a;
+}
+
+.mp-sb-footer.hidden {
+  display: none;
+}
+
+/* End-of-Shift Multiplayer Results Work Order Clipboard */
+.mp-results-card {
+  width: min(440px, calc(100vw - 36px));
+  text-align: left;
+  padding: 24px 20px 18px !important;
+}
+
+.mp-results-card h2 {
+  color: #0f172a;
+  font-size: 20px;
+  text-transform: uppercase;
+  margin: 0 0 8px;
+  padding-bottom: 8px;
+  border-bottom: 2px solid #1e293b;
+}
+
+.mp-res-winner {
+  padding: 9px 11px;
+  border: 2px solid #15803d;
+  background: rgba(22, 163, 74, 0.11);
+  color: #14532d;
+  border-radius: 2px;
+  font-size: 13px;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  text-align: center;
+  margin-bottom: 10px;
+}
+
+.mp-res-winner.vs {
+  border-color: #b45309;
+  background: #fef9c3;
+  color: #78350f;
+}
+
+.mp-res-table {
+  border: 1.5px solid #1e293b;
+  border-radius: 2px;
+  background: #fffdf7;
+  overflow: hidden;
+}
+
+.mp-res-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  border-bottom: 1px dashed #cbd5e1;
+  font-size: 12px;
+}
+
+.mp-res-row:last-child {
+  border-bottom: none;
+}
+
+.mp-res-row.first {
+  background: #fef9c3;
+}
+
+.mp-res-rank {
+  font-weight: 900;
+  color: #b45309;
+  width: 24px;
+}
+
+.mp-res-pilot {
+  flex: 1;
+  min-width: 0;
+}
+
+.mp-res-pilot strong {
+  display: block;
+  color: #0f172a;
+  font-size: 12.5px;
+}
+
+.mp-res-pilot span {
+  font-size: 10px;
+  color: #475569;
+}
+
+.mp-res-stats {
+  text-align: right;
+  flex-shrink: 0;
+}
+
+.mp-res-stats strong {
+  display: block;
+  color: #15803d;
+  font-size: 13px;
+}
+
+.mp-res-stats span {
+  font-size: 10px;
+  color: #475569;
+}
+
+.mp-results-card .pause-actions button {
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  border-radius: 3px;
+  padding: 9px 12px;
+  border: 2px solid #0f172a;
+  box-shadow: 2px 2px 0 #0f172a;
+}
+
+.mp-results-card .mp-ready-btn {
+  background: #15803d;
+  color: #ffffff;
+}
+
+.mp-results-card #btn-mp-res-quit {
+  background: #fffdf7;
+  color: #991b1b;
+  border-color: #991b1b;
+  box-shadow: 2px 2px 0 #991b1b;
+}
