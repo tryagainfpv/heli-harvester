@@ -3892,3 +3892,511 @@ kbd {
   pointer-events: none;
   user-select: none;
 }
+
+/* ============================================================================
+ * UNIFIED WORK ORDER CLIPBOARD THEME (Pause Menu, Hangar Menu & MP Lobby)
+ * Matches the Flight Work Order Waiting Room & End-of-Shift Invoice aesthetic!
+ * ==========================================================================*/
+.work-order-card,
+.mp-overlay .mp-card {
+  position: relative;
+  border-radius: 3px !important;
+  background: linear-gradient(180deg, #faf6ea 0%, #f3ecda 100%) !important;
+  color: #1e293b !important;
+  border: 2px solid #1e293b !important;
+  box-shadow:
+    0 0 0 8px #6b4423,
+    0 0 0 10px #2b180b,
+    0 22px 46px rgba(0, 0, 0, 0.58) !important;
+  font-family: 'Consolas', 'Courier New', ui-monospace, monospace !important;
+  padding-top: 24px !important;
+}
+
+.work-order-card::before,
+.mp-overlay .mp-card::before {
+  content: '';
+  position: absolute;
+  top: -17px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 112px;
+  height: 22px;
+  border-radius: 5px 5px 3px 3px;
+  background: linear-gradient(180deg, #e2e8f0 0%, #94a3b8 55%, #64748b 100%);
+  border: 2px solid #1e293b;
+  box-shadow: 0 3px 6px rgba(0, 0, 0, 0.35);
+}
+
+.work-order-card::after,
+.mp-overlay .mp-card::after {
+  content: '';
+  position: absolute;
+  top: -25px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 44px;
+  height: 12px;
+  border-radius: 8px 8px 0 0;
+  background: linear-gradient(180deg, #cbd5e1, #94a3b8);
+  border: 2px solid #1e293b;
+  border-bottom: none;
+}
+
+.wo-kicker {
+  font-size: 9.5px;
+  font-weight: 900;
+  letter-spacing: 0.14em;
+  color: #475569;
+  text-transform: uppercase;
+  margin-bottom: 2px;
+}
+
+/* Pause Menu Work Order Overrides */
+#pause-menu .work-order-card {
+  width: min(350px, calc(100vw - 36px));
+  text-align: left;
+  padding: 24px 18px 18px !important;
+}
+
+#pause-menu .work-order-card h2 {
+  color: #0f172a;
+  font-size: 20px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  margin: 0 0 6px;
+  padding-bottom: 8px;
+  border-bottom: 2px solid #1e293b;
+}
+
+#pause-menu .pause-sub {
+  color: #475569;
+  font-size: 11px;
+  margin: 6px 0 12px;
+}
+
+#pause-menu .pause-sub kbd {
+  background: #fffdf7;
+  color: #0f172a;
+  border: 1.5px solid #1e293b;
+  border-radius: 3px;
+  padding: 1px 5px;
+  font-weight: 800;
+  box-shadow: 1px 1px 0 #1e293b;
+}
+
+#pause-menu .pause-mp-banner {
+  background: rgba(30, 64, 175, 0.08);
+  border: 1.5px solid #1e40af;
+  border-radius: 2px;
+  color: #1e3a8a;
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  padding: 5px 8px;
+  margin: 6px 0 6px;
+}
+
+#pause-menu .pause-mp-banner strong {
+  color: #b91c1c;
+}
+
+#pause-menu .pause-menu-stack {
+  gap: 8px;
+}
+
+#pause-menu .pause-menu-stack button {
+  font-family: 'Consolas', 'Courier New', ui-monospace, monospace;
+  font-size: 12.5px;
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  border-radius: 3px;
+  padding: 9px 12px;
+  border: 2px solid #0f172a;
+  box-shadow: 2px 2px 0 #0f172a;
+}
+
+#pause-menu #btn-resume {
+  background: #15803d;
+  color: #ffffff;
+}
+
+#pause-menu #btn-resume:hover {
+  background: #166534;
+}
+
+#pause-menu #btn-hangar {
+  background: #f59e0b;
+  color: #0f172a;
+}
+
+#pause-menu #btn-hangar:hover:not(:disabled) {
+  background: #fbbf24;
+}
+
+#pause-menu #btn-hangar:disabled {
+  background: #e2e8f0 !important;
+  color: #64748b !important;
+  border-color: #94a3b8 !important;
+  box-shadow: none !important;
+}
+
+#pause-menu .btn-secondary,
+#pause-menu .btn-replay {
+  background: #fffdf7;
+  color: #0f172a;
+}
+
+#pause-menu .btn-secondary:hover,
+#pause-menu .btn-replay:hover {
+  background: #fef3c7;
+}
+
+#pause-menu .btn-pause-debug {
+  color: #334155 !important;
+  border-color: #475569 !important;
+  border-style: dashed !important;
+}
+
+#pause-menu .btn-main-menu {
+  background: #fffdf7 !important;
+  color: #991b1b !important;
+  border-color: #991b1b !important;
+  box-shadow: 2px 2px 0 #991b1b !important;
+}
+
+#pause-menu .btn-main-menu:hover {
+  background: #fee2e2 !important;
+  color: #7f1d1d !important;
+}
+
+/* Multiplayer Lobby View Work Order Overrides */
+.mp-overlay:not(.in-waiting) .mp-card {
+  width: min(410px, calc(100vw - 36px));
+  padding: 24px 20px 18px !important;
+}
+
+.mp-overlay:not(.in-waiting) .mp-kicker {
+  color: #475569;
+}
+
+.mp-overlay:not(.in-waiting) h2 {
+  color: #0f172a;
+  font-size: 20px;
+  text-transform: uppercase;
+  padding-bottom: 8px;
+  border-bottom: 2px solid #1e293b;
+  margin: 2px 0 8px;
+}
+
+.mp-overlay:not(.in-waiting) .pause-sub {
+  color: #475569;
+  font-size: 11.5px;
+}
+
+.mp-overlay:not(.in-waiting) .mp-big-btn {
+  font-family: inherit;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  border-radius: 3px;
+  background: #15803d;
+  color: #ffffff;
+  border: 2px solid #0f172a;
+  box-shadow: 2px 2px 0 #0f172a;
+}
+
+.mp-overlay:not(.in-waiting) .mp-divider {
+  color: #475569;
+}
+
+.mp-overlay:not(.in-waiting) .mp-divider::before,
+.mp-overlay:not(.in-waiting) .mp-divider::after {
+  background: #94a3b8;
+}
+
+.mp-overlay:not(.in-waiting) .mp-code-input {
+  background: #fffdf7;
+  color: #b91c1c;
+  border: 2px solid #1e293b;
+  border-radius: 3px;
+  font-family: inherit;
+}
+
+.mp-overlay:not(.in-waiting) .mp-join-btn {
+  background: #f59e0b;
+  color: #0f172a;
+  border: 2px solid #0f172a;
+  border-radius: 3px;
+  font-family: inherit;
+  font-weight: 900;
+  text-transform: uppercase;
+  box-shadow: 2px 2px 0 #0f172a;
+}
+
+.mp-overlay:not(.in-waiting) #btn-mp-back {
+  background: #fffdf7;
+  color: #0f172a;
+  border: 2px solid #0f172a;
+  border-radius: 3px;
+  font-family: inherit;
+  font-weight: 900;
+  text-transform: uppercase;
+  box-shadow: 2px 2px 0 #0f172a;
+}
+
+/* Hangar & Paint Shop Work Order Document Overrides */
+.hangar-overlay {
+  font-family: 'Consolas', 'Courier New', ui-monospace, monospace;
+}
+
+.hangar-title-pill {
+  background: linear-gradient(180deg, #faf6ea 0%, #f3ecda 100%);
+  backdrop-filter: none;
+  border: 2px solid #1e293b;
+  border-radius: 3px;
+  padding: 7px 14px;
+  box-shadow: 3px 3px 0 #1e293b, 0 8px 20px rgba(0, 0, 0, 0.35);
+}
+
+.hangar-kicker {
+  color: #b91c1c;
+  font-size: 10.5px;
+  letter-spacing: 0.14em;
+}
+
+.hangar-name {
+  color: #0f172a;
+  font-size: 15px;
+  font-weight: 900;
+  text-transform: uppercase;
+}
+
+.hangar-bank-pill {
+  background: linear-gradient(180deg, #faf6ea 0%, #f3ecda 100%);
+  border: 2px solid #1e293b;
+  border-radius: 3px;
+  padding: 6px 14px;
+  color: #475569;
+  box-shadow: 3px 3px 0 #1e293b;
+}
+
+.hangar-bank-pill strong {
+  color: #15803d;
+}
+
+#btn-hangar-back {
+  background: #fffdf7;
+  color: #0f172a;
+  border: 2px solid #1e293b;
+  border-radius: 3px;
+  padding: 7px 14px;
+  font-family: inherit;
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  box-shadow: 3px 3px 0 #1e293b;
+}
+
+#btn-hangar-back:hover {
+  background: #fee2e2;
+  color: #991b1b;
+  border-color: #1e293b;
+}
+
+.hangar-arrow {
+  border: 2px solid #1e293b;
+  background: #faf6ea;
+  color: #0f172a;
+  box-shadow: 3px 3px 0 #1e293b, 0 8px 20px rgba(0, 0, 0, 0.35);
+}
+
+.hangar-arrow:hover {
+  border-color: #1e293b;
+  background: #fef3c7;
+  color: #0f172a;
+}
+
+.hangar-bottom-card {
+  width: min(760px, calc(100vw - 44px));
+  background: linear-gradient(180deg, #faf6ea 0%, #f3ecda 100%);
+  backdrop-filter: none;
+  border: 2px solid #1e293b;
+  border-radius: 3px;
+  padding: 12px 16px 13px;
+  color: #1e293b;
+  box-shadow:
+    0 0 0 6px #6b4423,
+    0 0 0 8px #2b180b,
+    0 18px 42px rgba(0, 0, 0, 0.56);
+}
+
+.hangar-card-header {
+  padding-bottom: 8px;
+  margin-bottom: 9px;
+  border-bottom: 2px solid #1e293b;
+}
+
+.hangar-card-title {
+  color: #0f172a;
+  font-size: 19px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.hangar-card-price {
+  color: #b45309;
+  font-size: 11px;
+  letter-spacing: 0.10em;
+}
+
+.hangar-card-price.owned {
+  color: #15803d;
+}
+
+.btn-hangar-action {
+  border: 2px solid #0f172a;
+  border-radius: 3px;
+  padding: 8px 18px;
+  font-family: inherit;
+  font-size: 12.5px;
+  background: #15803d;
+  color: #ffffff;
+  box-shadow: 2px 2px 0 #0f172a;
+}
+
+.btn-hangar-action.buy {
+  border-color: #0f172a;
+  color: #0f172a;
+  background: #f59e0b;
+  box-shadow: 2px 2px 0 #0f172a;
+}
+
+.btn-hangar-action:disabled {
+  opacity: 0.72;
+  background: #e2e8f0;
+  color: #64748b;
+  border-color: #64748b;
+  box-shadow: none;
+}
+
+.h-stat-lbl {
+  color: #334155;
+  font-size: 10px;
+}
+
+.h-stat-bar {
+  height: 8px;
+  border-radius: 2px;
+  background: #fffdf7;
+  border: 1.5px solid #1e293b;
+}
+
+.h-stat-fill {
+  border-radius: 0;
+  background: linear-gradient(90deg, #1d4ed8, #15803d);
+}
+
+.hangar-ability-box {
+  background: #fffdf7;
+  border: 1.5px dashed #334155;
+  border-radius: 2px;
+  padding: 7px 10px;
+  color: #334155;
+  font-size: 11.5px;
+}
+
+.ability-tag {
+  color: #92400e;
+  background: rgba(245, 158, 11, 0.14);
+  border: 1.5px solid #92400e;
+  border-radius: 2px;
+}
+
+.hangar-ability-box strong {
+  color: #0f172a;
+  font-size: 12px;
+}
+
+.hangar-livery-section {
+  border-top: 1.5px dashed #64748b;
+  margin-top: 9px;
+  padding-top: 8px;
+}
+
+.livery-tag {
+  color: #1e40af;
+  background: rgba(30, 64, 175, 0.08);
+  border: 1.5px solid #1e40af;
+  border-radius: 2px;
+}
+
+.hangar-livery-name {
+  color: #0f172a;
+  font-size: 12.5px;
+}
+
+.btn-livery-buy {
+  border: 2px solid #0f172a;
+  border-radius: 3px;
+  font-family: inherit;
+  background: #f59e0b;
+  color: #0f172a;
+  box-shadow: 2px 2px 0 #0f172a;
+}
+
+.livery-pill {
+  border-radius: 2px;
+  border: 1.5px solid #475569;
+  background: #fffdf7;
+  color: #0f172a;
+}
+
+.livery-pill:hover {
+  border-color: #0f172a;
+  background: #fef3c7;
+}
+
+.livery-pill.previewing {
+  border-color: #1d4ed8;
+  background: #eff6ff;
+  box-shadow: 0 0 0 1px #1d4ed8;
+}
+
+.livery-pill.equipped {
+  border-color: #15803d;
+  background: #f0fdf4;
+  box-shadow: 0 0 0 1px #15803d;
+}
+
+.livery-pill.flagship {
+  border-color: #b45309;
+}
+
+.livery-pill.flagship.equipped {
+  border-color: #15803d;
+}
+
+.livery-pill.flagship.previewing:not(.equipped) {
+  border-color: #b45309;
+  background: #fffbeb;
+  box-shadow: 0 0 0 1px #b45309;
+}
+
+.livery-chip {
+  border-radius: 3px;
+  border: 1.5px solid #1e293b;
+}
+
+.livery-label {
+  color: #0f172a;
+  font-size: 10.5px;
+}
+
+.livery-sub {
+  color: #b45309;
+  font-size: 9px;
+}
+
+.livery-sub.owned {
+  color: #15803d;
+}
