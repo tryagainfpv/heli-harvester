@@ -109,6 +109,7 @@
   window.applyGlobalCelShading = function applyGlobalCelShading(rootObj, opts = {}) {
     if (!rootObj) return;
     const outlineWidth = opts.outlineWidth !== undefined ? opts.outlineWidth : 0.013;
+    const minOutlineRad = opts.minOutlineRad !== undefined ? opts.minOutlineRad : 0.05;
     const addCreases = opts.addCreases !== undefined ? Boolean(opts.addCreases) : true;
     const maxCreaseVerts = opts.maxCreaseVerts !== undefined ? opts.maxCreaseVerts : 32000;
     const creaseAngle = opts.creaseAngle !== undefined ? opts.creaseAngle : 26;
@@ -153,7 +154,7 @@
       obj.getWorldScale(wScale);
       const maxWScale = Math.max(Math.abs(wScale.x), Math.abs(wScale.y), Math.abs(wScale.z));
       const rad = (obj.geometry.boundingSphere ? obj.geometry.boundingSphere.radius : 0) * (maxWScale || 1);
-      if (rad < 0.05 || rad > 65) continue; // skip tiny bulbs/dust and giant terrain/sky/mountain backdrops
+      if (rad < minOutlineRad || rad > 65) continue; // skip tiny bolts/dust and giant terrain/sky/mountain backdrops
 
       obj.userData._celOutlined = true;
 
@@ -170,6 +171,9 @@
         outInst.receiveShadow = false;
         outInst.frustumCulled = obj.frustumCulled;
         outInst.userData._isCelOutline = true;
+        if (obj.userData && obj.userData._isDistantFoliage) {
+          outInst.userData._isDistantFoliageOutline = true;
+        }
         obj.parent.add(outInst);
       } else {
         const outMesh = new THREE.Mesh(obj.geometry, hullMat);
@@ -3195,7 +3199,7 @@
       this._initPooledEffects();
       this._initCrews();
       if (window.applyGlobalCelShading) {
-        window.applyGlobalCelShading(this.scene, { outlineWidth: 0.012 });
+        window.applyGlobalCelShading(this.scene, { outlineWidth: 0.012, addCreases: false, minOutlineRad: 0.22 });
       }
     }
 
@@ -3244,7 +3248,7 @@
       this._initPooledEffects();
       this._initCrews();
       if (window.applyGlobalCelShading) {
-        window.applyGlobalCelShading(this.scene, { outlineWidth: 0.012 });
+        window.applyGlobalCelShading(this.scene, { outlineWidth: 0.012, addCreases: false, minOutlineRad: 0.22 });
       }
     }
 
@@ -6859,8 +6863,9 @@
             if (canopyInst) {
               canopyInst.instanceMatrix.needsUpdate = true;
               if (canopyInst.instanceColor) canopyInst.instanceColor.needsUpdate = true;
-              canopyInst.castShadow = true;
+              canopyInst.castShadow = false;
               canopyInst.receiveShadow = false;
+              canopyInst.userData._isDistantFoliage = true;
               this.mapGroup.add(canopyInst);
             }
           } else {
@@ -6884,8 +6889,9 @@
             }
             inst.instanceMatrix.needsUpdate = true;
             if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
-            inst.castShadow = true;
-            inst.receiveShadow = true;
+            inst.castShadow = false;
+            inst.receiveShadow = false;
+            inst.userData._isDistantFoliage = true;
             this.mapGroup.add(inst);
           }
         }

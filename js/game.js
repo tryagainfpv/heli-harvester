@@ -415,7 +415,8 @@
     constructor() {
       this.canvas = document.getElementById('game-canvas');
       this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, powerPreference: 'high-performance' });
-      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+      this.gfxQuality = localStorage.getItem('hh_gfx_quality') || 'high';
+      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.25));
       this.renderer.setSize(window.innerWidth, window.innerHeight);
       this.renderer.shadowMap.enabled = true;
       this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -1543,6 +1544,15 @@
           this._saveProfileOptions();
         });
       }
+      const selGfxQuality = document.getElementById('sel-gfx-quality');
+      if (selGfxQuality) {
+        selGfxQuality.value = this.gfxQuality || 'high';
+        selGfxQuality.addEventListener('change', (e) => {
+          e.stopPropagation();
+          this._applyGraphicsQuality(selGfxQuality.value);
+        });
+      }
+      this._applyGraphicsQuality(this.gfxQuality || 'high');
       this.elKidDock = document.getElementById('kid-dock');
       this.btnKidTakeoff = document.getElementById('btn-kid-takeoff');
       this.btnKidRope = document.getElementById('btn-kid-rope');
@@ -3222,6 +3232,39 @@
           this._showDropToast(`${modeLabels[mode] || 'MULTIPLAYER SHIFT'} · WO #${this.mp.roomCode}`, 'bullseye');
         }
       };
+    }
+
+    _applyGraphicsQuality(level) {
+      const q = (level === 'low' || level === 'medium' || level === 'high') ? level : 'high';
+      this.gfxQuality = q;
+      try { localStorage.setItem('hh_gfx_quality', q); } catch (_) {}
+
+      const dpr = window.devicePixelRatio || 1;
+      if (this.renderer) {
+        if (q === 'low') {
+          this.renderer.setPixelRatio(Math.max(0.5, Math.min(dpr, 1.0) * 0.5));
+          this.renderer.shadowMap.enabled = false;
+        } else if (q === 'medium') {
+          this.renderer.setPixelRatio(Math.max(0.65, Math.min(dpr, 1.0) * 0.75));
+          this.renderer.shadowMap.enabled = true;
+          this.renderer.shadowMap.type = THREE.BasicShadowMap;
+        } else {
+          this.renderer.setPixelRatio(Math.min(dpr, 1.25));
+          this.renderer.shadowMap.enabled = true;
+          this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        }
+        this.renderer.shadowMap.needsUpdate = true;
+      }
+
+      // Toggle distant background forest cel-outline hulls on Medium/Low (saves ~2.5M tris while keeping orchard & hero outlines crisp!)
+      const showDistantOutlines = (q === 'high');
+      if (this.scene) {
+        this.scene.traverse((o) => {
+          if (o.userData && o.userData._isDistantFoliageOutline) {
+            o.visible = showDistantOutlines;
+          }
+        });
+      }
     }
 
     _renderMpScoreboardHud() {
