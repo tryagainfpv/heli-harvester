@@ -51,7 +51,7 @@
     tex.minFilter = THREE.LinearFilter;
     const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false });
     const spr = new THREE.Sprite(mat);
-    spr.scale.set(5.4, 1.18, 1);
+    spr.scale.set(3.4, 0.74, 1);
     spr.renderOrder = 20;
     return spr;
   }
@@ -279,6 +279,7 @@
 
       this.players = new Map(); // id -> { id, name, heliId, heliName, liveryId, liveryUrl, ready, isHost, slotIdx, score, trees }
       this.remoteVisuals = new Map(); // id -> RemoteHeliVisual
+      this._showroomActive = false;
       this._lastSendMs = 0;
 
       // UI Callbacks wired by Game
@@ -294,7 +295,72 @@
     }
 
     _emitLobby() {
+      if (this._showroomActive && !this.inShift) {
+        this.syncShowroomVisuals();
+      }
       if (this.onLobbyUpdate) this.onLobbyUpdate(this.getLobbySnapshot());
+    }
+
+    setShowroomActive(active) {
+      this._showroomActive = Boolean(active);
+      if (this._showroomActive && !this.inShift) {
+        this.syncShowroomVisuals();
+      } else if (!this._showroomActive && !this.inShift) {
+        this._clearRemoteVisuals();
+      }
+    }
+
+    /**
+     * Parks every other pilot's real 3D helicopter + chosen Paint Shop livery in airshow formation
+     * right beside your helipad in the Waiting Room, updating live whenever anyone changes model or paint!
+     */
+    syncShowroomVisuals() {
+      if (!this.game || !this.game.scene || this.inShift) return;
+      const basePos = this.game.heli ? this.game.heli.position : new THREE.Vector3(-0.8, 2.9, 14.2);
+
+      // Remove visuals for players who left
+      for (const [pid, vis] of Array.from(this.remoteVisuals.entries())) {
+        if (!this.players.has(pid) || pid === this.localId) {
+          vis.dispose();
+          this.remoteVisuals.delete(pid);
+        }
+      }
+
+      // Formation slots neatly side-by-side beside the main helipad (all visible in full frame!)
+      const formationOffsets = [
+        { dx: 12.5, dz: -2.5, yaw: Math.PI * 0.44 },
+        { dx: 12.5, dz:  7.5, yaw: Math.PI * 0.56 },
+        { dx: 23.0, dz:  2.5, yaw: Math.PI * 0.50 }
+      ];
+
+      let slotCounter = 0;
+      const ordered = Array.from(this.players.values()).sort((a, b) => a.slotIdx - b.slotIdx);
+      for (const p of ordered) {
+        if (p.id === this.localId) continue;
+        const off = formationOffsets[slotCounter % formationOffsets.length];
+        slotCounter++;
+
+        let vis = this.remoteVisuals.get(p.id);
+        const changed =
+          !vis ||
+          vis.info.heliId !== p.heliId ||
+          vis.info.liveryId !== p.liveryId ||
+          vis.info.name !== p.name;
+
+        if (changed) {
+          if (vis) vis.dispose();
+          vis = new RemoteHeliVisual(this.game.scene, p.id, p, p.liveryUrl);
+          this.remoteVisuals.set(p.id, vis);
+        }
+
+        const sx = basePos.x + off.dx;
+        const sz = basePos.z + off.dz;
+        const gY = this.game._getGroundSurfaceHeight ? this.game._getGroundSurfaceHeight(sx, sz) : 0;
+        vis.root.position.set(sx, gY + 1.24, sz);
+        vis.root.quaternion.setFromAxisAngle(new THREE.Vector3(0, 1, 0), off.yaw);
+        vis.ropeGroup.visible = false;
+        vis.hasState = false; // keep parked static until shift starts
+      }
     }
 
     getLobbySnapshot() {

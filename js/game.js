@@ -2894,6 +2894,7 @@
       const stopWaiting3DPreview = (restoreTitle = true) => {
         this._mpPreviewActive = false;
         this.padOrbitActive = false;
+        if (this.mp) this.mp.setShowroomActive(false);
         if (this.heli) this.heli._hangarStatic = false;
         overlay.classList.remove('in-waiting');
         if (restoreTitle && this.elLoading) {
@@ -2924,6 +2925,7 @@
         this.padOrbitActive = true;
         this.padOrbitAngle = 0.85;
         syncWaiting3DPreview();
+        if (this.mp) this.mp.setShowroomActive(true);
       };
 
       btnMp.addEventListener('click', (e) => {
@@ -4821,10 +4823,13 @@
 
     _updatePadOrbitCamera(dt, timeSec) {
       this.padOrbitAngle += dt * 0.28;
-      const dist = this.world && this.world.isMilitaryFuelTruck ? 18.6 : 10.6;
-      const cx = FUEL_PAD_CENTER.x + Math.cos(this.padOrbitAngle) * dist;
+      const mpCount = (this._mpPreviewActive && this.mp && this.mp.players) ? this.mp.players.size : 1;
+      const baseDist = this.world && this.world.isMilitaryFuelTruck ? 18.6 : 10.6;
+      const dist = (this._mpPreviewActive && mpCount > 1) ? Math.max(baseDist, 22.0) : baseDist;
+      const centerOffX = (this._mpPreviewActive && mpCount > 1) ? 4.5 : 0;
+      const cx = (FUEL_PAD_CENTER.x + centerOffX) + Math.cos(this.padOrbitAngle) * dist;
       const cz = FUEL_PAD_CENTER.z + Math.sin(this.padOrbitAngle) * dist;
-      const cy = FUEL_PAD_CENTER.y + (this.world && this.world.isMilitaryFuelTruck ? 5.6 : 3.4) + Math.sin(this.padOrbitAngle * 0.7) * 0.55;
+      const cy = FUEL_PAD_CENTER.y + (dist > 17 ? 6.2 : 3.4) + Math.sin(this.padOrbitAngle * 0.7) * 0.55;
 
       const orbitDayProg = (this.hangarActive || this._mpPreviewActive) ? 0.76 : 0.94;
       if (this.heli && this.heli.cockpit) this.heli.cockpit.update(false);
