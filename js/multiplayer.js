@@ -403,19 +403,339 @@
         g.add(nBar, sBar, wBar, eBar);
       }
 
-      // Dedicated bright hangar bay lights spread evenly across all 4 bays so every livery pops!
-      const hemi = new THREE.HemisphereLight(0xe0f2fe, 0x334155, 1.12);
+      // Dedicated balanced hangar bay lights so every livery & hangar prop has crisp cel-shaded contrast!
+      const hemi = new THREE.HemisphereLight(0xe0f2fe, 0x334155, 0.85);
       hemi.position.set(0, 16, 0);
       g.add(hemi);
 
       for (const lx of [-24, -6, 12, 28]) {
-        const pl = new THREE.PointLight(0xfffbeb, 1.25, 75, 1.1);
+        const pl = new THREE.PointLight(0xfffbeb, 0.78, 75, 1.1);
         pl.position.set(lx, 14.2, 6);
         g.add(pl);
       }
 
+      // Spruce up the hangar with lived-in cel-shaded props (toolboxes, parts racks, aircraft tugs, ops desk & pilot lounge!)
+      this._populateHangarProps(g);
+
       this.game.scene.add(g);
       this._hangarGroup = g;
+    }
+
+    _populateHangarProps(g) {
+      const mRed = new THREE.MeshToonMaterial({ color: 0xdc2626 });
+      const mDarkRed = new THREE.MeshToonMaterial({ color: 0x991b1b });
+      const mYellow = new THREE.MeshToonMaterial({ color: 0xfacc15 });
+      const mOrange = new THREE.MeshToonMaterial({ color: 0xf97316 });
+      const mBlue = new THREE.MeshToonMaterial({ color: 0x2563eb });
+      const mSteel = new THREE.MeshToonMaterial({ color: 0x64748b });
+      const mDarkSteel = new THREE.MeshToonMaterial({ color: 0x1e293b });
+      const mBlack = new THREE.MeshToonMaterial({ color: 0x0f172a });
+      const mSilver = new THREE.MeshToonMaterial({ color: 0xe2e8f0 });
+      const mWood = new THREE.MeshToonMaterial({ color: 0x92400e });
+      const mLightWood = new THREE.MeshToonMaterial({ color: 0xb45309 });
+      const mCrate = new THREE.MeshToonMaterial({ color: 0xd97706 });
+      const mCardboard = new THREE.MeshToonMaterial({ color: 0xc2955d });
+      const mCouch = new THREE.MeshToonMaterial({ color: 0x334155 });
+      const mCouchCushion = new THREE.MeshToonMaterial({ color: 0x475569 });
+      const mRug = new THREE.MeshToonMaterial({ color: 0x1e3a5f });
+      const mWhite = new THREE.MeshToonMaterial({ color: 0xf1f5f9 });
+      const mBeacon = new THREE.MeshBasicMaterial({ color: 0xfbbf24 });
+      const mScreenA = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
+      const mScreenB = new THREE.MeshBasicMaterial({ color: 0x34d399 });
+      const mHeadlight = new THREE.MeshBasicMaterial({ color: 0xfef9c3 });
+
+      const addBox = (parent, w, h, d, mat, x, y, z, rx = 0, ry = 0, rz = 0) => {
+        const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+        m.position.set(x, y, z);
+        if (rx || ry || rz) m.rotation.set(rx, ry, rz);
+        parent.add(m);
+        return m;
+      };
+
+      const addCyl = (parent, rt, rb, h, segs, mat, x, y, z, rx = 0, ry = 0, rz = 0) => {
+        const m = new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, h, segs), mat);
+        m.position.set(x, y, z);
+        if (rx || ry || rz) m.rotation.set(rx, ry, rz);
+        parent.add(m);
+        return m;
+      };
+
+      // 1. Rolling Mechanic Toolbox (Snap-On style red multi-drawer chest)
+      const addToolbox = (x, z, yaw = 0) => {
+        const tb = new THREE.Group();
+        tb.position.set(x, 0, z);
+        tb.rotation.y = yaw;
+        addBox(tb, 1.55, 1.05, 0.78, mRed, 0, 0.68, 0);
+        addBox(tb, 1.60, 0.06, 0.82, mBlack, 0, 1.23, 0); // rubber top mat
+        // 5 drawers with silver pulls
+        for (let i = 0; i < 5; i++) {
+          const dy = 0.30 + i * 0.18;
+          addBox(tb, 1.38, 0.13, 0.04, mDarkRed, 0, dy, 0.39);
+          addBox(tb, 0.92, 0.035, 0.05, mSilver, 0, dy + 0.02, 0.42);
+        }
+        // Side push handle
+        addBox(tb, 0.06, 0.06, 0.68, mSilver, 0.86, 1.08, 0);
+        addBox(tb, 0.12, 0.05, 0.05, mSilver, 0.81, 1.08, 0.31);
+        addBox(tb, 0.12, 0.05, 0.05, mSilver, 0.81, 1.08, -0.31);
+        // 4 caster wheels
+        for (const wx of [-0.62, 0.62]) {
+          for (const wz of [-0.28, 0.28]) {
+            addCyl(tb, 0.10, 0.10, 0.08, 10, mBlack, wx, 0.10, wz, 0, 0, Math.PI / 2);
+          }
+        }
+        // Small socket tray & oil can on top
+        addBox(tb, 0.42, 0.08, 0.26, mBlue, -0.38, 1.30, 0.05);
+        addCyl(tb, 0.09, 0.09, 0.22, 10, mYellow, 0.40, 1.37, -0.10);
+        g.add(tb);
+      };
+
+      // 2. Industrial Parts Shelving Rack loaded with spare rotor blades, crates & oil jugs
+      const addPartsShelf = (x, z, yaw = 0) => {
+        const sh = new THREE.Group();
+        sh.position.set(x, 0, z);
+        sh.rotation.y = yaw;
+        const W = 5.4, H = 4.2, D = 1.35;
+        // 4 steel uprights
+        for (const ux of [-W * 0.5, 0, W * 0.5]) {
+          for (const uz of [-D * 0.5, D * 0.5]) {
+            addBox(sh, 0.11, H, 0.11, mDarkSteel, ux, H * 0.5, uz);
+          }
+        }
+        // 4 shelf tiers
+        const tiers = [0.45, 1.60, 2.75, 3.85];
+        for (const ty of tiers) {
+          addBox(sh, W + 0.1, 0.08, D + 0.06, mSteel, 0, ty, 0);
+        }
+        // Tier 1 (bottom): heavy cardboard boxes & blue/red oil canisters
+        addBox(sh, 1.1, 0.78, 0.95, mCardboard, -1.8, 0.88, 0);
+        addBox(sh, 0.95, 0.68, 0.85, mCardboard, -0.65, 0.83, 0.05);
+        addCyl(sh, 0.28, 0.28, 0.82, 12, mBlue, 0.85, 0.90, 0);
+        addCyl(sh, 0.28, 0.28, 0.82, 12, mRed, 1.55, 0.90, 0.05);
+        addBox(sh, 0.65, 0.55, 0.65, mCrate, 2.25, 0.76, 0);
+        // Tier 2: spare turbine housing, orange parts bins & coiled yellow tow rope
+        addBox(sh, 0.82, 0.48, 0.72, mOrange, -2.0, 1.88, 0);
+        addBox(sh, 0.82, 0.48, 0.72, mOrange, -1.05, 1.88, 0);
+        addCyl(sh, 0.34, 0.34, 0.95, 12, mSilver, 0.25, 2.02, 0, 0, 0, Math.PI / 2);
+        addCyl(sh, 0.38, 0.38, 0.22, 14, mYellow, 1.65, 1.75, 0.05);
+        addCyl(sh, 0.34, 0.34, 0.22, 14, mYellow, 1.65, 1.98, 0.05);
+        // Tier 3: spare helicopter rotor blades & long parts tubes
+        addBox(sh, 4.6, 0.08, 0.34, mBlack, 0, 2.86, 0.25);
+        addBox(sh, 4.6, 0.08, 0.34, mDarkSteel, 0, 2.98, -0.18);
+        addBox(sh, 0.55, 0.09, 0.35, mYellow, -1.95, 2.87, 0.25); // blade tip stripe
+        addBox(sh, 0.55, 0.09, 0.35, mRed, 1.95, 2.99, -0.18);
+        // Tier 4 (top): bulk crates
+        addBox(sh, 1.3, 0.72, 0.95, mCardboard, -1.4, 4.25, 0);
+        addBox(sh, 1.15, 0.64, 0.90, mCrate, 0.2, 4.21, 0);
+        addBox(sh, 1.25, 0.76, 0.92, mCardboard, 1.75, 4.27, 0);
+        g.add(sh);
+      };
+
+      // 3. Low-Profile Airport Aircraft Tug with Towbar & Amber Beacon
+      const addAircraftTug = (x, z, yaw = 0, bodyMat = mYellow) => {
+        const tug = new THREE.Group();
+        tug.position.set(x, 0, z);
+        tug.rotation.y = yaw;
+        // Main heavy chassis
+        addBox(tug, 1.68, 0.68, 3.20, bodyMat, 0, 0.68, 0);
+        // Sloped front hood & rear deck
+        addBox(tug, 1.56, 0.34, 1.15, bodyMat, 0, 1.12, 0.92);
+        addBox(tug, 1.58, 0.24, 0.95, mDarkSteel, 0, 1.08, -1.02);
+        // Rubber front & rear push bumpers
+        addBox(tug, 1.78, 0.26, 0.20, mBlack, 0, 0.56, 1.66);
+        addBox(tug, 1.78, 0.26, 0.20, mBlack, 0, 0.56, -1.66);
+        // Headlights
+        addBox(tug, 0.26, 0.16, 0.06, mHeadlight, -0.54, 0.88, 1.61);
+        addBox(tug, 0.26, 0.16, 0.06, mHeadlight, 0.54, 0.88, 1.61);
+        // Open cab seat, steering column & roll-bar canopy
+        addBox(tug, 0.62, 0.16, 0.54, mBlack, 0, 1.12, -0.15);
+        addBox(tug, 0.62, 0.52, 0.14, mBlack, 0, 1.40, -0.40);
+        addCyl(tug, 0.04, 0.04, 0.55, 8, mDarkSteel, 0, 1.32, 0.34, -0.42, 0, 0);
+        addCyl(tug, 0.20, 0.20, 0.05, 12, mBlack, 0, 1.54, 0.22, 1.15, 0, 0);
+        // 4 roll-cage posts & roof + glowing amber beacon
+        for (const px of [-0.68, 0.68]) {
+          for (const pz of [-0.52, 0.42]) {
+            addBox(tug, 0.07, 1.05, 0.07, mDarkSteel, px, 1.52, pz);
+          }
+        }
+        addBox(tug, 1.48, 0.08, 1.08, mDarkSteel, 0, 2.06, -0.05);
+        addCyl(tug, 0.12, 0.14, 0.20, 10, mBeacon, 0, 2.20, -0.05);
+        // 4 chunky industrial rubber tires + silver rims
+        for (const wx of [-0.88, 0.88]) {
+          for (const wz of [-1.02, 1.02]) {
+            addCyl(tug, 0.40, 0.40, 0.30, 14, mBlack, wx, 0.40, wz, 0, 0, Math.PI / 2);
+            addCyl(tug, 0.20, 0.20, 0.32, 10, mSilver, wx, 0.40, wz, 0, 0, Math.PI / 2);
+          }
+        }
+        // Yellow towbar extending out front with hitch ring
+        addCyl(tug, 0.06, 0.06, 2.45, 8, mYellow, 0, 0.46, 2.85, Math.PI / 2, 0, 0);
+        addBox(tug, 0.38, 0.10, 0.24, mRed, 0, 0.46, 4.08);
+        g.add(tug);
+      };
+
+      // 4. Flight Ops / Dispatch Desk with Dual Glowing Computer Monitors & Office Chair
+      const addOpsDesk = (x, z, yaw = 0) => {
+        const dk = new THREE.Group();
+        dk.position.set(x, 0, z);
+        dk.rotation.y = yaw;
+        // Desk tabletop & steel legs + drawer cabinet
+        addBox(dk, 3.10, 0.10, 1.30, mLightWood, 0, 0.96, 0);
+        addBox(dk, 0.72, 0.92, 1.15, mDarkSteel, 1.12, 0.46, 0);
+        for (let i = 0; i < 3; i++) {
+          addBox(dk, 0.56, 0.03, 0.04, mSilver, 1.12, 0.24 + i * 0.26, 0.59);
+        }
+        addBox(dk, 0.10, 0.92, 1.15, mDarkSteel, -1.42, 0.46, 0);
+        addBox(dk, 2.55, 0.65, 0.08, mSteel, -0.15, 0.58, -0.56); // modesty panel
+        // Dual computer monitors angled slightly toward operator
+        for (const [mx, rot, scrMat] of [[-0.58, 0.16, mScreenA], [0.36, -0.16, mScreenB]]) {
+          const mon = new THREE.Group();
+          mon.position.set(mx, 1.01, -0.22);
+          mon.rotation.y = rot;
+          addBox(mon, 0.14, 0.24, 0.10, mBlack, 0, 0.12, 0);
+          addBox(mon, 0.32, 0.03, 0.22, mBlack, 0, 0.02, 0.02);
+          addBox(mon, 0.84, 0.50, 0.06, mBlack, 0, 0.44, 0.02);
+          addBox(mon, 0.76, 0.42, 0.02, scrMat, 0, 0.44, 0.055);
+          dk.add(mon);
+        }
+        // Keyboard, mouse, desktop PC tower & coffee mug
+        addBox(dk, 0.54, 0.03, 0.20, mBlack, -0.12, 1.03, 0.26);
+        addBox(dk, 0.10, 0.03, 0.14, mBlack, 0.30, 1.03, 0.26);
+        addBox(dk, 0.30, 0.56, 0.56, mBlack, -1.16, 1.29, -0.15);
+        addBox(dk, 0.04, 0.04, 0.04, mScreenB, -1.04, 1.48, 0.14); // power LED
+        addCyl(dk, 0.07, 0.06, 0.14, 10, mWhite, 0.98, 1.08, 0.28);
+        // Swivel Office Chair behind/in front of desk
+        const ch = new THREE.Group();
+        ch.position.set(-0.10, 0, 0.95);
+        ch.rotation.y = -0.25;
+        addCyl(ch, 0.05, 0.05, 0.45, 8, mSilver, 0, 0.28, 0);
+        addCyl(ch, 0.36, 0.38, 0.06, 5, mBlack, 0, 0.06, 0);
+        addBox(ch, 0.62, 0.10, 0.58, mDarkSteel, 0, 0.56, 0);
+        addBox(ch, 0.60, 0.68, 0.10, mDarkSteel, 0, 0.92, 0.26);
+        dk.add(ch);
+        g.add(dk);
+      };
+
+      // 5. Cozy Pilot Lounge (Area Rug, 3-Seater + 2-Seater Couches, Coffee Table, Mini-Fridge)
+      const addPilotLounge = (x, z, yaw = 0) => {
+        const lg = new THREE.Group();
+        lg.position.set(x, 0, z);
+        lg.rotation.y = yaw;
+        // Area rug
+        addBox(lg, 6.2, 0.03, 4.6, mRug, 0, 0.02, 0);
+        const makeSofa = (len, sx, sz, syaw) => {
+          const sf = new THREE.Group();
+          sf.position.set(sx, 0, sz);
+          sf.rotation.y = syaw;
+          addBox(sf, len, 0.42, 1.08, mCouch, 0, 0.28, 0); // base
+          addBox(sf, len - 0.36, 0.20, 0.92, mCouchCushion, 0, 0.56, 0.06); // seat cushions
+          addBox(sf, len, 0.72, 0.26, mCouch, 0, 0.72, -0.44); // backrest
+          addBox(sf, 0.24, 0.62, 1.10, mCouch, -len * 0.5 + 0.12, 0.48, 0); // left arm
+          addBox(sf, 0.24, 0.62, 1.10, mCouch, len * 0.5 - 0.12, 0.48, 0); // right arm
+          // Accent throw pillows
+          addBox(sf, 0.42, 0.38, 0.18, mOrange, -len * 0.34, 0.76, -0.22, -0.18, 0.24, 0.10);
+          addBox(sf, 0.42, 0.38, 0.18, mCrate, len * 0.34, 0.76, -0.22, -0.18, -0.22, -0.08);
+          lg.add(sf);
+        };
+        // 3-seater along back of rug + 2-seater on right side forming an L-lounge
+        makeSofa(3.4, -0.5, -1.55, 0);
+        makeSofa(2.3, 2.05, 0.25, -Math.PI / 2);
+        // Coffee table with flight chart & mugs
+        addBox(lg, 1.95, 0.08, 1.05, mWood, -0.35, 0.52, 0.25);
+        for (const lx of [-1.22, 0.52]) {
+          for (const lz of [-0.18, 0.68]) {
+            addBox(lg, 0.08, 0.50, 0.08, mBlack, lx, 0.25, lz);
+          }
+        }
+        addBox(lg, 0.72, 0.02, 0.52, mWhite, -0.55, 0.57, 0.22, 0, 0.18, 0); // flight map
+        addCyl(lg, 0.07, 0.06, 0.14, 10, mOrange, 0.20, 0.63, 0.34);
+        addCyl(lg, 0.07, 0.06, 0.14, 10, mWhite, 0.02, 0.63, 0.10);
+        // Mini-fridge / coffee station beside lounge
+        addBox(lg, 0.92, 1.38, 0.86, mWhite, -2.55, 0.69, -1.55);
+        addBox(lg, 0.06, 0.42, 0.06, mSteel, -2.18, 0.92, -1.10);
+        addBox(lg, 0.42, 0.36, 0.34, mBlack, -2.55, 1.56, -1.55); // coffee maker on top
+        g.add(lg);
+      };
+
+      // 6. Oil Drum Cluster & Safety Cones
+      const addDrumCluster = (x, z) => {
+        const dc = new THREE.Group();
+        dc.position.set(x, 0, z);
+        addCyl(dc, 0.42, 0.42, 1.24, 14, mBlue, 0, 0.62, 0);
+        addCyl(dc, 0.42, 0.42, 1.24, 14, mRed, 0.92, 0.62, 0.22);
+        addCyl(dc, 0.42, 0.42, 1.24, 14, mYellow, 0.36, 0.62, 0.90);
+        g.add(dc);
+      };
+
+      const addCone = (x, z) => {
+        addBox(g, 0.46, 0.06, 0.46, mBlack, x, 0.03, z);
+        addCyl(g, 0.06, 0.20, 0.68, 10, mOrange, x, 0.38, z);
+        addCyl(g, 0.11, 0.14, 0.14, 10, mWhite, x, 0.46, z);
+      };
+
+      // 7. Back Wall Hangar Sign ("HANGAR 04 · CO-OP FLIGHT OPS") & Base Hazard Stripe
+      const signCanvas = document.createElement('canvas');
+      signCanvas.width = 1024;
+      signCanvas.height = 160;
+      const sctx = signCanvas.getContext('2d');
+      sctx.fillStyle = '#0f172a';
+      sctx.fillRect(0, 0, 1024, 160);
+      sctx.strokeStyle = '#facc15';
+      sctx.lineWidth = 10;
+      sctx.strokeRect(8, 8, 1008, 144);
+      sctx.fillStyle = '#facc15';
+      sctx.font = 'bold 64px "Segoe UI", Arial, sans-serif';
+      sctx.textAlign = 'center';
+      sctx.textBaseline = 'middle';
+      sctx.fillText('HANGAR 04  ·  CO-OP FLIGHT OPS', 512, 84);
+      const signTex = new THREE.CanvasTexture(signCanvas);
+      const signMesh = new THREE.Mesh(
+        new THREE.PlaneGeometry(18.0, 2.8),
+        new THREE.MeshBasicMaterial({ map: signTex })
+      );
+      signMesh.position.set(1.8, 8.8, -22.25);
+      g.add(signMesh);
+
+      // Yellow baseboard stripe & pillar fire extinguishers along back wall
+      addBox(g, 96, 0.42, 0.12, mYellow, 0, 0.22, -23.02);
+      for (const px of [-28, -12, 4, 20, 36]) {
+        addCyl(g, 0.14, 0.14, 0.72, 10, mRed, px + 0.55, 1.55, -22.55);
+        addBox(g, 0.12, 0.12, 0.14, mBlack, px + 0.55, 1.98, -22.55);
+      }
+
+      // === PLACEMENT AROUND THE 4-BAY HANGAR ===
+      // Back wall parts shelving racks (behind bays, clearly visible between helicopters!)
+      addPartsShelf(-25.5, -21.2, 0);
+      addPartsShelf(-10.5, -21.2, 0);
+      addPartsShelf(  5.5, -21.2, 0);
+      addPartsShelf( 21.5, -21.2, 0);
+
+      // Rolling red mechanic toolboxes stationed between bays & in the foreground work zone
+      addToolbox(-13.4, -13.5,  0.22);
+      addToolbox(  1.8, -14.2, -0.15);
+      addToolbox( 17.2, -13.5,  0.18);
+      addToolbox(-16.8,  13.8,  0.48);
+      addToolbox( 19.6,  12.8, -0.52);
+
+      // Oil drum clusters near back racks
+      addDrumCluster(-18.2, -20.5);
+      addDrumCluster( -2.8, -20.5);
+      addDrumCluster( 13.5, -20.5);
+      addDrumCluster( 29.2, -20.5);
+
+      // Two Aircraft Tugs (yellow tug foreground-left ready to tow Bay 1/2, orange tug mid-right near Bay 3/4!)
+      addAircraftTug(-12.2, 16.5,  0.62, mYellow);
+      addAircraftTug( 18.0, 12.2, -0.78, mOrange);
+
+      // Dispatch / Flight Ops Desk with dual glowing computers (foreground center-left)
+      addOpsDesk(-0.8, 18.6, 0.16);
+
+      // Cozy Pilot Lounge with couches, coffee table & mini-fridge (foreground right!)
+      addPilotLounge(10.8, 18.6, -0.22);
+
+      // Safety cones framing the foreground work & tug lanes
+      addCone(-18.2, 11.8);
+      addCone( -7.8, 12.2);
+      addCone( 14.2, 11.8);
+      addCone( 22.8, 11.8);
     }
 
     getShowroomBayTransform(slotIdx) {
