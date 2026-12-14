@@ -3262,18 +3262,33 @@
           );
           this.models.service1a.hookMountY = Math.max(-0.88, bellyMinY - 0.02);
 
+          this._svcGroup = svc;
+          this._liveryVariants = this._liveryVariants || {};
+          this._liveryVariants.service1a = this._liveryVariants.service1a || {};
           while (svc.children.length > 0) {
             svc.remove(svc.children[0]);
           }
+          wrap.name = 'service1a_livery_stock';
           svc.add(wrap);
           if (window.applyGlobalCelShading) {
             window.applyGlobalCelShading(wrap, { outlineWidth: 0.013, addCreases: true, creaseAngle: 20, maxCreaseVerts: 40000 });
           }
 
-          if (foundMain) this.models.service1a.mainRotor = foundMain;
-          if (foundTail) this.models.service1a.tailRotor = foundTail;
-          if (this.modelId === 'service1a') {
-            this.setModel('service1a');
+          this._liveryVariants.service1a.stock = {
+            wrap,
+            mainRotor: foundMain,
+            tailRotor: foundTail,
+            scale
+          };
+          const activeKestrel = (this.activeLiveries && this.activeLiveries.service1a) || 'stock';
+          if (activeKestrel === 'stock') {
+            if (foundMain) this.models.service1a.mainRotor = foundMain;
+            if (foundTail) this.models.service1a.tailRotor = foundTail;
+            if (this.modelId === 'service1a') {
+              this.setModel('service1a');
+            }
+          } else {
+            wrap.visible = false;
           }
 
           console.log(
@@ -3299,16 +3314,289 @@
      * real MainRotor / TailRotor pivots, and snaps all nav/beacon/strobe/landing lights flush!
      */
     _loadR22BlenderModel(r22BlurDisc) {
-      if (typeof THREE.GLTFLoader === 'undefined') return;
-      const loader = new THREE.GLTFLoader();
+      this._r22BlurDisc = r22BlurDisc || null;
+      this._r22Variants = this._r22Variants || {};
+      this.activeLiveries = this.activeLiveries || { r22: 'stock' };
       const url = window.__R22_GLB_URL || 'assets/r22.glb';
+      this._loadR22Variant('stock', url);
+    }
 
+    /**
+     * Switches the active livery for any supported helicopter model (r22, service1a, md500, littlebird, phoenix).
+     * Caches loaded GLB variants so subsequent switches in the Hangar are instantaneous!
+     */
+    setLivery(modelId, liveryId, url) {
+      const lid = liveryId || 'stock';
+      this.activeLiveries = this.activeLiveries || {
+        r22: 'stock', service1a: 'stock', md500: 'stock', littlebird: 'stock', phoenix: 'stock'
+      };
+      this.activeLiveries[modelId] = lid;
+
+      if (modelId === 'r22') {
+        this._r22Variants = this._r22Variants || {};
+        if (this._r22Variants[lid]) {
+          this._activateR22Variant(lid);
+          return;
+        }
+        const targetUrl = url || (lid === 'stock' ? (window.__R22_GLB_URL || 'assets/r22.glb') : `assets/liveries/r22_${lid}.glb`);
+        this._loadR22Variant(lid, targetUrl);
+        return;
+      }
+
+      this._liveryVariants = this._liveryVariants || {};
+      this._liveryVariants[modelId] = this._liveryVariants[modelId] || {};
+      if (this._liveryVariants[modelId][lid]) {
+        this._activateFleetVariant(modelId, lid);
+        return;
+      }
+
+      if (modelId === 'service1a' && lid !== 'stock') {
+        this._loadKestrelLiveryGLB(lid, url || `assets/liveries/kestrel_${lid}.glb`);
+      } else if (modelId === 'md500') {
+        this._loadSparrowVariant(lid, url || 'assets/liveries/sparrow_alpine_med.glb');
+      } else if (modelId === 'littlebird') {
+        this._loadPeregrineVariant(lid, url || 'assets/liveries/peregrine_pacific_charter.glb');
+      } else if (modelId === 'phoenix') {
+        this._loadPhoenixVariant(lid, url || 'assets/liveries/phoenix_skycrane.glb');
+      } else if (modelId === 'uh60') {
+        this._loadRavenVariant(lid, url || 'assets/liveries/raven_forestry_huey.glb');
+      }
+    }
+
+    _activateFleetVariant(modelId, liveryId) {
+      const variants = this._liveryVariants && this._liveryVariants[modelId];
+      const variant = variants && variants[liveryId];
+      if (!variant) return;
+      const group = this.models[modelId] && this.models[modelId].group;
+      if (!group) return;
+
+      for (const ch of group.children) {
+        ch.visible = false;
+      }
+      variant.wrap.visible = true;
+      if (modelId === 'uh60') {
+        this.uh60ExtGroup = variant.wrap;
+      }
+
+      const blurDisc = this.models[modelId].rotorBlurDisc;
+      if (variant.mainRotor) {
+        if (blurDisc && modelId !== 'service1a') {
+          if (blurDisc.parent) blurDisc.parent.remove(blurDisc);
+          const bScale =
+            modelId === 'md500'
+              ? (4.8 / 4.2) / variant.scale
+              : modelId === 'uh60'
+                ? (7.3 / 4.2) / variant.scale
+                : 1 / variant.scale;
+          const bY = modelId === 'littlebird' ? 0.06 : modelId === 'uh60' ? 12.0 : 0.08;
+          blurDisc.scale.setScalar(bScale);
+          blurDisc.position.set(0, bY, 0);
+          variant.mainRotor.add(blurDisc);
+        }
+        this.models[modelId].mainRotor = variant.mainRotor;
+      }
+      if (variant.tailRotor) {
+        this.models[modelId].tailRotor = variant.tailRotor;
+      }
+      this.models[modelId].bladeAssemblies = [];
+
+      if (this.modelId === modelId) {
+        this.setModel(modelId);
+      }
+    }
+
+    _loadKestrelLiveryGLB(liveryId, url) {
+      if (typeof THREE.GLTFLoader === 'undefined') return;
+      this._liveryVariants = this._liveryVariants || {};
+      this._liveryVariants.service1a = this._liveryVariants.service1a || {};
+      this._liveryLoading = this._liveryLoading || {};
+      const key = `service1a:${liveryId}`;
+      if (this._liveryVariants.service1a[liveryId] || this._liveryLoading[key]) return;
+      this._liveryLoading[key] = true;
+
+      const loader = new THREE.GLTFLoader();
       loader.load(
         url,
         (gltf) => {
+          delete this._liveryLoading[key];
           const root = gltf.scene;
           let foundMain = null;
           let foundTail = null;
+          const decalMeshes = [];
+
+          const glassMat = new THREE.MeshToonMaterial({
+            color: 0x93c5fd,
+            transparent: true,
+            opacity: 0.30,
+            depthWrite: false,
+            side: THREE.DoubleSide
+          });
+
+          root.traverse((obj) => {
+            const nm = (obj.name || '').toLowerCase();
+            if (nm.includes('main_rotor') || nm === 'mainrotor') foundMain = obj;
+            if (nm.includes('tail_rotor') || nm === 'tailrotor') foundTail = obj;
+            if (obj.isMesh) {
+              const mats = obj.material ? (Array.isArray(obj.material) ? obj.material : [obj.material]) : [];
+              const isDecal =
+                (obj.name || '').startsWith('Decal_') ||
+                (obj.name || '').startsWith('Emblem_') ||
+                mats.some((m) => m && ((m.name || '').startsWith('Mat_') || (m.map && m.transparent)));
+              if (isDecal) {
+                obj.castShadow = false;
+                obj.receiveShadow = false;
+                obj.userData._noCelOutline = true;
+                obj.userData._noCelCrease = true;
+                obj.renderOrder = 2;
+                mats.forEach((m) => {
+                  m.transparent = true;
+                  m.alphaTest = 0.08;
+                  m.depthWrite = false;
+                  m.side = THREE.DoubleSide;
+                });
+                decalMeshes.push(obj);
+              } else {
+                obj.castShadow = true;
+                obj.receiveShadow = true;
+                if (mats.length === 1 && (mats[0].name || '').toLowerCase().includes('glass')) {
+                  obj.material = glassMat;
+                } else {
+                  mats.forEach((m) => {
+                    m.side = THREE.DoubleSide;
+                  });
+                }
+              }
+            }
+          });
+
+          const wrap = new THREE.Group();
+          wrap.name = `service1a_livery_${liveryId}`;
+          wrap.add(root);
+          wrap.updateMatrixWorld(true);
+
+          const rawBox = new THREE.Box3().setFromObject(wrap);
+          const rawSize = new THREE.Vector3();
+          rawBox.getSize(rawSize);
+          const scale = 9.8 / Math.max(0.001, Math.max(rawSize.x, rawSize.z));
+          wrap.scale.setScalar(scale);
+          wrap.updateMatrixWorld(true);
+
+          const tmpV = new THREE.Vector3();
+          let trueMinY = Infinity;
+          root.traverse((obj) => {
+            if (!obj.isMesh || !obj.geometry || !obj.geometry.attributes.position) return;
+            if ((obj.name || '').toLowerCase().includes('rotor')) return;
+            const pos = obj.geometry.attributes.position;
+            const mat = obj.matrixWorld;
+            for (let i = 0; i < pos.count; i++) {
+              tmpV.fromBufferAttribute(pos, i).applyMatrix4(mat);
+              if (tmpV.y < trueMinY) trueMinY = tmpV.y;
+            }
+          });
+          if (!isFinite(trueMinY)) trueMinY = new THREE.Box3().setFromObject(wrap).min.y;
+
+          let sMinX = Infinity, sMaxX = -Infinity, sMinZ = Infinity, sMaxZ = -Infinity;
+          const skidCutY = trueMinY + 0.10;
+          root.traverse((obj) => {
+            if (!obj.isMesh || !obj.geometry || !obj.geometry.attributes.position) return;
+            if ((obj.name || '').toLowerCase().includes('rotor')) return;
+            const pos = obj.geometry.attributes.position;
+            const mat = obj.matrixWorld;
+            for (let i = 0; i < pos.count; i++) {
+              tmpV.fromBufferAttribute(pos, i).applyMatrix4(mat);
+              if (tmpV.y <= skidCutY) {
+                if (tmpV.x < sMinX) sMinX = tmpV.x;
+                if (tmpV.x > sMaxX) sMaxX = tmpV.x;
+                if (tmpV.z < sMinZ) sMinZ = tmpV.z;
+                if (tmpV.z > sMaxZ) sMaxZ = tmpV.z;
+              }
+            }
+          });
+          const fb = new THREE.Box3().setFromObject(wrap);
+          const cgX = isFinite(sMinX) && isFinite(sMaxX) ? (sMinX + sMaxX) * 0.5 : (fb.min.x + fb.max.x) * 0.5;
+          const cgZ = isFinite(sMinZ) && isFinite(sMaxZ) ? (sMinZ + sMaxZ) * 0.5 : (fb.min.z + fb.max.z) * 0.5;
+          wrap.position.set(-cgX, -1.22 - trueMinY, -cgZ);
+          wrap.updateMatrixWorld(true);
+
+          wrap.visible = false;
+          const svc = this.models.service1a.group;
+          svc.add(wrap);
+          if (window.applyGlobalCelShading) {
+            window.applyGlobalCelShading(wrap, { outlineWidth: 0.013, addCreases: true, creaseAngle: 20, maxCreaseVerts: 40000 });
+          }
+          for (const dm of decalMeshes) {
+            const dMats = Array.isArray(dm.material) ? dm.material : [dm.material];
+            dMats.forEach((m) => {
+              if (!m) return;
+              m.transparent = true;
+              m.alphaTest = 0.08;
+              m.depthWrite = false;
+              m.polygonOffset = true;
+              m.polygonOffsetFactor = -2;
+              m.polygonOffsetUnits = -2;
+              m.side = THREE.DoubleSide;
+            });
+          }
+
+          this._liveryVariants.service1a[liveryId] = { wrap, mainRotor: foundMain, tailRotor: foundTail, scale };
+          if ((this.activeLiveries && this.activeLiveries.service1a) === liveryId) {
+            this._activateFleetVariant('service1a', liveryId);
+          }
+          console.log(`[GLB] Loaded Kestrel (${liveryId}): scale=${scale.toFixed(4)}`);
+        },
+        undefined,
+        (err) => {
+          delete this._liveryLoading[key];
+          console.error(`[GLB] Failed to load Kestrel (${liveryId}):`, err);
+        }
+      );
+    }
+
+    _activateR22Variant(liveryId) {
+      const variant = this._r22Variants && this._r22Variants[liveryId];
+      if (!variant) return;
+
+      // Hide procedural R22 exterior meshes and all other R22 livery variants
+      for (const ch of this.r22Group.children) {
+        ch.visible = false;
+      }
+      variant.wrap.visible = true;
+
+      if (variant.mainRotor) {
+        if (this._r22BlurDisc) {
+          if (this._r22BlurDisc.parent) this._r22BlurDisc.parent.remove(this._r22BlurDisc);
+          this._r22BlurDisc.scale.setScalar(1 / variant.scale);
+          this._r22BlurDisc.position.set(0, 0.015, 0);
+          variant.mainRotor.add(this._r22BlurDisc);
+        }
+        this.models.r22.mainRotor = variant.mainRotor;
+      }
+      if (variant.tailRotor) {
+        this.models.r22.tailRotor = variant.tailRotor;
+      }
+      this.models.r22.bladeAssemblies = [];
+
+      if (this.modelId === 'r22') {
+        this.setModel('r22');
+      }
+    }
+
+    _loadR22Variant(liveryId, url) {
+      if (typeof THREE.GLTFLoader === 'undefined') return;
+      this._r22Variants = this._r22Variants || {};
+      this._r22LoadingUrls = this._r22LoadingUrls || {};
+      if (this._r22Variants[liveryId] || this._r22LoadingUrls[liveryId]) return;
+      this._r22LoadingUrls[liveryId] = true;
+
+      const loader = new THREE.GLTFLoader();
+      loader.load(
+        url,
+        (gltf) => {
+          delete this._r22LoadingUrls[liveryId];
+          const root = gltf.scene;
+          let foundMain = null;
+          let foundTail = null;
+          const decalMeshes = [];
 
           const r22GlassMat = new THREE.MeshPhysicalMaterial({
             color: 0x10202e,
@@ -3325,11 +3613,30 @@
             if (obj.name === 'MainRotor') foundMain = obj;
             if (obj.name === 'TailRotor') foundTail = obj;
             if (obj.isMesh) {
-              obj.castShadow = true;
-              obj.receiveShadow = true;
-              if (obj.material) {
-                const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
-                if (mats.length === 1 && mats[0].name === 'Material.003') {
+              const nm = obj.name || '';
+              const mats = obj.material ? (Array.isArray(obj.material) ? obj.material : [obj.material]) : [];
+              const isDecal =
+                nm.startsWith('Decal_') ||
+                nm.startsWith('Emblem_') ||
+                mats.some((m) => m && ((m.name || '').startsWith('Mat_') || (m.map && m.transparent)));
+
+              if (isDecal) {
+                obj.castShadow = false;
+                obj.receiveShadow = false;
+                obj.userData._noCelOutline = true;
+                obj.userData._noCelCrease = true;
+                obj.renderOrder = 2;
+                mats.forEach((m) => {
+                  m.transparent = true;
+                  m.alphaTest = 0.08;
+                  m.depthWrite = false;
+                  m.side = THREE.DoubleSide;
+                });
+                decalMeshes.push(obj);
+              } else {
+                obj.castShadow = true;
+                obj.receiveShadow = true;
+                if (mats.length === 1 && (mats[0].name === 'Material.003' || mats[0].name === 'R22_Glass')) {
                   obj.material = r22GlassMat;
                 } else {
                   mats.forEach((m) => {
@@ -3341,6 +3648,7 @@
           });
 
           const wrap = new THREE.Group();
+          wrap.name = `r22_livery_${liveryId}`;
           wrap.add(root);
           wrap.updateMatrixWorld(true);
 
@@ -3377,7 +3685,7 @@
             trueMinY = new THREE.Box3().setFromObject(wrap).min.y;
           }
 
-          // Center (x = 0, z = 0) on the exact dead-level MD-902 skids midpoint (bottom 12 cm above trueMinY)
+          // Center (x = 0, z = 0) on the exact dead-level R22 skids midpoint (bottom 12 cm above trueMinY)
           let sMinX = Infinity, sMaxX = -Infinity, sMinZ = Infinity, sMaxZ = -Infinity;
           const skidCutY = trueMinY + 0.12;
           root.traverse((obj) => {
@@ -3406,122 +3714,130 @@
           );
           wrap.updateMatrixWorld(true);
 
-          // Measure exact fuselage, nose, tail-fin, and belly coordinates for flush light mounting
-          const finalBox = new THREE.Box3().setFromObject(wrap);
-          const finalSize = new THREE.Vector3();
-          finalBox.getSize(finalSize);
-          const rotorBandY = finalBox.max.y - finalSize.y * 0.14;
+          // Compute exact light/hook mount coordinates on first R22 load (shared across all R22 liveries)
+          if (!this._r22MountsComputed) {
+            this._r22MountsComputed = true;
+            const finalBox = new THREE.Box3().setFromObject(wrap);
+            const finalSize = new THREE.Vector3();
+            finalBox.getSize(finalSize);
+            const rotorBandY = finalBox.max.y - finalSize.y * 0.14;
 
-          let noseMaxZ = -Infinity;
-          let cabinMaxX = 0.56;
-          let cabinMinX = -0.56;
-          let tailMinZ = Infinity;
-          let tailRearY = 0.34;
-          let tailTopY = -Infinity;
-          let tailTopZ = finalBox.min.z;
-          let bellyMinY = -0.76;
+            let noseMaxZ = -Infinity;
+            let cabinMaxX = 0.56;
+            let cabinMinX = -0.56;
+            let tailMinZ = Infinity;
+            let tailRearY = 0.34;
+            let tailTopY = -Infinity;
+            let tailTopZ = finalBox.min.z;
+            let bellyMinY = -0.76;
 
-          root.traverse((obj) => {
-            if (!obj.isMesh || !obj.geometry || !obj.geometry.attributes.position) return;
-            const pos = obj.geometry.attributes.position;
-            const mat = obj.matrixWorld;
-            for (let i = 0; i < pos.count; i++) {
-              tmpV.fromBufferAttribute(pos, i).applyMatrix4(mat);
-              if (tmpV.y < rotorBandY) {
-                if (tmpV.y > -0.92 && Math.abs(tmpV.x) < 0.35 && tmpV.z > noseMaxZ) {
-                  noseMaxZ = tmpV.z;
-                }
-                if (tmpV.z > -0.45 && tmpV.z < 0.85 && tmpV.y > -0.75 && tmpV.y < 0.25) {
-                  if (tmpV.x > cabinMaxX) cabinMaxX = tmpV.x;
-                  if (tmpV.x < cabinMinX) cabinMinX = tmpV.x;
-                }
-                if (Math.abs(tmpV.x) < 0.30 && Math.abs(tmpV.z) < 0.45 && tmpV.y > -0.95) {
-                  if (tmpV.y < bellyMinY) bellyMinY = tmpV.y;
-                }
-                if (tmpV.z < tailMinZ && Math.abs(tmpV.x) < 0.30) {
-                  tailMinZ = tmpV.z;
-                  tailRearY = tmpV.y;
-                }
-              }
-            }
-          });
-
-          let chinLowest = Infinity;
-          let boomTopY = -Infinity;
-          const midTailZ = isFinite(tailMinZ) ? tailMinZ * 0.62 : -2.8;
-          root.traverse((obj) => {
-            if (!obj.isMesh || !obj.geometry || !obj.geometry.attributes.position) return;
-            const pos = obj.geometry.attributes.position;
-            const mat = obj.matrixWorld;
-            for (let i = 0; i < pos.count; i++) {
-              tmpV.fromBufferAttribute(pos, i).applyMatrix4(mat);
-              if (tmpV.y < rotorBandY) {
-                if (isFinite(noseMaxZ) && tmpV.z > noseMaxZ - 0.35 && tmpV.y > -0.92 && Math.abs(tmpV.x) < 0.30) {
-                  if (tmpV.y < chinLowest) chinLowest = tmpV.y;
-                }
-                if (isFinite(tailMinZ) && tmpV.z < tailMinZ + 0.75 && Math.abs(tmpV.x) < 0.25) {
-                  if (tmpV.y > tailTopY) {
-                    tailTopY = tmpV.y;
-                    tailTopZ = tmpV.z;
+            root.traverse((obj) => {
+              if (!obj.isMesh || !obj.geometry || !obj.geometry.attributes.position) return;
+              const pos = obj.geometry.attributes.position;
+              const mat = obj.matrixWorld;
+              for (let i = 0; i < pos.count; i++) {
+                tmpV.fromBufferAttribute(pos, i).applyMatrix4(mat);
+                if (tmpV.y < rotorBandY) {
+                  if (tmpV.y > -0.92 && Math.abs(tmpV.x) < 0.35 && tmpV.z > noseMaxZ) {
+                    noseMaxZ = tmpV.z;
+                  }
+                  if (tmpV.z > -0.45 && tmpV.z < 0.85 && tmpV.y > -0.75 && tmpV.y < 0.25) {
+                    if (tmpV.x > cabinMaxX) cabinMaxX = tmpV.x;
+                    if (tmpV.x < cabinMinX) cabinMinX = tmpV.x;
+                  }
+                  if (Math.abs(tmpV.x) < 0.30 && Math.abs(tmpV.z) < 0.45 && tmpV.y > -0.95) {
+                    if (tmpV.y < bellyMinY) bellyMinY = tmpV.y;
+                  }
+                  if (tmpV.z < tailMinZ && Math.abs(tmpV.x) < 0.30) {
+                    tailMinZ = tmpV.z;
+                    tailRearY = tmpV.y;
                   }
                 }
-                if (Math.abs(tmpV.z - midTailZ) < 0.35 && Math.abs(tmpV.x) < 0.22) {
-                  if (tmpV.y > boomTopY) boomTopY = tmpV.y;
+              }
+            });
+
+            let chinLowest = Infinity;
+            let boomTopY = -Infinity;
+            const midTailZ = isFinite(tailMinZ) ? tailMinZ * 0.62 : -2.8;
+            root.traverse((obj) => {
+              if (!obj.isMesh || !obj.geometry || !obj.geometry.attributes.position) return;
+              const pos = obj.geometry.attributes.position;
+              const mat = obj.matrixWorld;
+              for (let i = 0; i < pos.count; i++) {
+                tmpV.fromBufferAttribute(pos, i).applyMatrix4(mat);
+                if (tmpV.y < rotorBandY) {
+                  if (isFinite(noseMaxZ) && tmpV.z > noseMaxZ - 0.35 && tmpV.y > -0.92 && Math.abs(tmpV.x) < 0.30) {
+                    if (tmpV.y < chinLowest) chinLowest = tmpV.y;
+                  }
+                  if (isFinite(tailMinZ) && tmpV.z < tailMinZ + 0.75 && Math.abs(tmpV.x) < 0.25) {
+                    if (tmpV.y > tailTopY) {
+                      tailTopY = tmpV.y;
+                      tailTopZ = tmpV.z;
+                    }
+                  }
+                  if (Math.abs(tmpV.z - midTailZ) < 0.35 && Math.abs(tmpV.x) < 0.22) {
+                    if (tmpV.y > boomTopY) boomTopY = tmpV.y;
+                  }
                 }
               }
-            }
-          });
+            });
 
-          const noseChinY = isFinite(chinLowest) ? chinLowest + 0.14 : -0.45;
-          this.models.r22.searchPos.set(0, noseChinY, isFinite(noseMaxZ) ? noseMaxZ - 0.02 : 1.55);
-          this.models.r22.portNavPos = new THREE.Vector3(cabinMaxX + 0.02, -0.22, 0.15);
-          this.models.r22.stbdNavPos = new THREE.Vector3(cabinMinX - 0.02, -0.22, 0.15);
-          this.models.r22.aftNavPos = new THREE.Vector3(
-            0,
-            Math.max(-0.2, Math.min(0.9, tailRearY)),
-            isFinite(tailMinZ) ? tailMinZ - 0.02 : -4.4
-          );
-          this.models.r22.beaconPos.set(
-            0,
-            isFinite(tailTopY) ? tailTopY + 0.04 : 1.05,
-            isFinite(tailTopZ) ? tailTopZ : -4.2
-          );
-          this.models.r22.strobePos.set(
-            0,
-            isFinite(boomTopY) ? boomTopY + 0.04 : 0.42,
-            midTailZ
-          );
-          this.models.r22.hookMountY = Math.max(-0.92, bellyMinY - 0.02);
-
-          // Hide procedural R22 exterior meshes and mount the Blender R22 cleanly
-          for (const ch of this.r22Group.children) {
-            ch.visible = false;
+            const noseChinY = isFinite(chinLowest) ? chinLowest + 0.14 : -0.45;
+            this.models.r22.searchPos.set(0, noseChinY, isFinite(noseMaxZ) ? noseMaxZ - 0.02 : 1.55);
+            this.models.r22.portNavPos = new THREE.Vector3(cabinMaxX + 0.02, -0.22, 0.15);
+            this.models.r22.stbdNavPos = new THREE.Vector3(cabinMinX - 0.02, -0.22, 0.15);
+            this.models.r22.aftNavPos = new THREE.Vector3(
+              0,
+              Math.max(-0.2, Math.min(0.9, tailRearY)),
+              isFinite(tailMinZ) ? tailMinZ - 0.02 : -4.4
+            );
+            this.models.r22.beaconPos.set(
+              0,
+              isFinite(tailTopY) ? tailTopY + 0.04 : 1.05,
+              isFinite(tailTopZ) ? tailTopZ : -4.2
+            );
+            this.models.r22.strobePos.set(
+              0,
+              isFinite(boomTopY) ? boomTopY + 0.04 : 0.42,
+              midTailZ
+            );
+            this.models.r22.hookMountY = Math.max(-0.92, bellyMinY - 0.02);
           }
+
+          wrap.visible = false;
           this.r22Group.add(wrap);
           if (window.applyGlobalCelShading) {
             window.applyGlobalCelShading(wrap, { outlineWidth: 0.012, addCreases: true });
           }
 
-          if (foundMain) {
-            if (r22BlurDisc) {
-              if (r22BlurDisc.parent) r22BlurDisc.parent.remove(r22BlurDisc);
-              r22BlurDisc.scale.setScalar(1 / scale);
-              r22BlurDisc.position.set(0, 0.015, 0);
-              foundMain.add(r22BlurDisc);
-            }
-            this.models.r22.mainRotor = foundMain;
+          // Keep flush shrinkwrapped decals crisp and free of z-fighting after toon conversion
+          for (const dm of decalMeshes) {
+            const dMats = Array.isArray(dm.material) ? dm.material : [dm.material];
+            dMats.forEach((m) => {
+              if (!m) return;
+              m.transparent = true;
+              m.alphaTest = 0.08;
+              m.depthWrite = false;
+              m.polygonOffset = true;
+              m.polygonOffsetFactor = -2;
+              m.polygonOffsetUnits = -2;
+              m.side = THREE.DoubleSide;
+            });
           }
-          if (foundTail) {
-            this.models.r22.tailRotor = foundTail;
-          }
-          this.models.r22.bladeAssemblies = [];
 
-          if (this.modelId === 'r22') {
-            this.setModel('r22');
+          this._r22Variants[liveryId] = {
+            wrap,
+            mainRotor: foundMain,
+            tailRotor: foundTail,
+            scale
+          };
+
+          if ((this.activeLiveries && this.activeLiveries.r22) === liveryId) {
+            this._activateR22Variant(liveryId);
           }
 
           console.log(
-            '[GLB] Loaded Blender Robinson R22:',
+            `[GLB] Loaded Robinson R22 (${liveryId}):`,
             'scale=', +scale.toFixed(4),
             'mainRotor=', Boolean(foundMain),
             'tailRotor=', Boolean(foundTail)
@@ -3529,7 +3845,8 @@
         },
         undefined,
         (err) => {
-          console.error('[GLB] Failed to load r22.glb:', err);
+          delete this._r22LoadingUrls[liveryId];
+          console.error(`[GLB] Failed to load R22 (${liveryId}) from ${url}:`, err);
         }
       );
     }
@@ -3541,13 +3858,34 @@
      * and snaps all nav/beacon/strobe/landing lights directly onto the airframe!
      */
     _loadPeregrineModel(lbGroup, lbBlurDisc) {
+      this._lbGroup = lbGroup;
+      this._lbBlurDisc = lbBlurDisc;
+      this._liveryVariants = this._liveryVariants || {};
+      this._liveryVariants.littlebird = this._liveryVariants.littlebird || {};
+      this.activeLiveries = this.activeLiveries || {};
+      if (!this.activeLiveries.littlebird) this.activeLiveries.littlebird = 'stock';
+      const url = window.__PEREGRINE_GLB_URL || 'assets/liveries/peregrine_pacific_charter.glb';
+      this._loadPeregrineVariant('stock', url);
+    }
+
+    _loadPeregrineVariant(liveryId, url) {
       if (typeof THREE.GLTFLoader === 'undefined') return;
+      const lbGroup = this._lbGroup || (this.models.littlebird && this.models.littlebird.group);
+      const lbBlurDisc = this._lbBlurDisc || (this.models.littlebird && this.models.littlebird.rotorBlurDisc);
+      if (!lbGroup) return;
+      this._liveryVariants = this._liveryVariants || {};
+      this._liveryVariants.littlebird = this._liveryVariants.littlebird || {};
+      this._liveryLoading = this._liveryLoading || {};
+      const key = `littlebird:${liveryId}`;
+      if (this._liveryVariants.littlebird[liveryId] || this._liveryLoading[key]) return;
+      this._liveryLoading[key] = true;
+
       const loader = new THREE.GLTFLoader();
-      const url = window.__PEREGRINE_GLB_URL || 'assets/peregrine.glb';
 
       loader.load(
         url,
         (gltf) => {
+          delete this._liveryLoading[key];
           const root = gltf.scene;
           let foundMain = null;
           let foundTail = null;
@@ -3735,36 +4073,33 @@
           // (including old lbExtWindshield / lbIntWindshield so zero remnants ever protrude!), and mount Peregrine GLB
           lbGroup.scale.setScalar(1.0);
           lbGroup.position.set(0, 0, 0);
-          while (lbGroup.children.length > 0) {
-            lbGroup.remove(lbGroup.children[0]);
+          if (!this._peregrineStripped) {
+            this._peregrineStripped = true;
+            while (lbGroup.children.length > 0) {
+              lbGroup.remove(lbGroup.children[0]);
+            }
+            this.lbExtWindshield = null;
+            this.lbIntWindshield = null;
           }
-          this.lbExtWindshield = null;
-          this.lbIntWindshield = null;
+          wrap.name = `littlebird_livery_${liveryId}`;
+          wrap.visible = false;
           lbGroup.add(wrap);
           if (window.applyGlobalCelShading) {
             window.applyGlobalCelShading(wrap, { outlineWidth: 0.013, addCreases: true, creaseAngle: 24, maxCreaseVerts: 20000 });
           }
 
-          if (foundMain) {
-            if (lbBlurDisc) {
-              if (lbBlurDisc.parent) lbBlurDisc.parent.remove(lbBlurDisc);
-              lbBlurDisc.scale.setScalar(1 / scale);
-              lbBlurDisc.position.set(0, 0.06, 0);
-              foundMain.add(lbBlurDisc);
-            }
-            this.models.littlebird.mainRotor = foundMain;
-          }
-          if (foundTail) {
-            this.models.littlebird.tailRotor = foundTail;
-          }
-          this.models.littlebird.bladeAssemblies = [];
-
-          if (this.modelId === 'littlebird') {
-            this.setModel('littlebird');
+          this._liveryVariants.littlebird[liveryId] = {
+            wrap,
+            mainRotor: foundMain,
+            tailRotor: foundTail,
+            scale
+          };
+          if ((this.activeLiveries && this.activeLiveries.littlebird) === liveryId) {
+            this._activateFleetVariant('littlebird', liveryId);
           }
 
           console.log(
-            '[GLB] Loaded Peregrine (MH-6):',
+            `[GLB] Loaded Peregrine (${liveryId}):`,
             'scale=', +scale.toFixed(4),
             'mainRotor=', Boolean(foundMain),
             'tailRotor=', Boolean(foundTail)
@@ -3772,7 +4107,8 @@
         },
         undefined,
         (err) => {
-          console.error('[GLB] Failed to load peregrine.glb:', err);
+          delete this._liveryLoading[key];
+          console.error(`[GLB] Failed to load Peregrine (${liveryId}):`, err);
         }
       );
     }
@@ -3784,13 +4120,34 @@
      * wires MainRotor & Fenestron TailRotor, applies clear windows & full comic-book cel-shading!
      */
     _loadSparrowModel(mdGroup, mdBlurDisc) {
+      this._mdGroup = mdGroup;
+      this._mdBlurDisc = mdBlurDisc;
+      this._liveryVariants = this._liveryVariants || {};
+      this._liveryVariants.md500 = this._liveryVariants.md500 || {};
+      this.activeLiveries = this.activeLiveries || {};
+      if (!this.activeLiveries.md500) this.activeLiveries.md500 = 'stock';
+      const url = window.__SPARROW_GLB_URL || 'assets/liveries/sparrow_alpine_med.glb';
+      this._loadSparrowVariant('stock', url);
+    }
+
+    _loadSparrowVariant(liveryId, url) {
       if (typeof THREE.GLTFLoader === 'undefined') return;
+      const mdGroup = this._mdGroup || (this.models.md500 && this.models.md500.group);
+      const mdBlurDisc = this._mdBlurDisc || (this.models.md500 && this.models.md500.rotorBlurDisc);
+      if (!mdGroup) return;
+      this._liveryVariants = this._liveryVariants || {};
+      this._liveryVariants.md500 = this._liveryVariants.md500 || {};
+      this._liveryLoading = this._liveryLoading || {};
+      const key = `md500:${liveryId}`;
+      if (this._liveryVariants.md500[liveryId] || this._liveryLoading[key]) return;
+      this._liveryLoading[key] = true;
+
       const loader = new THREE.GLTFLoader();
-      const url = window.__SPARROW_GLB_URL || 'assets/sparrow.glb';
 
       loader.load(
         url,
         (gltf) => {
+          delete this._liveryLoading[key];
           const root = gltf.scene;
           let foundMain = null;
           let foundTail = null;
@@ -3967,40 +4324,37 @@
           );
           this.models.md500.hookMountY = Math.max(-0.92, bellyMinY - 0.02);
 
-          // Remove all old procedural MD500 meshes & null old windshield refs
+          // Remove all old procedural MD500 meshes & null old windshield refs (once)
           mdGroup.scale.setScalar(1.0);
           mdGroup.position.set(0, 0, 0);
-          while (mdGroup.children.length > 0) {
-            mdGroup.remove(mdGroup.children[0]);
+          if (!this._sparrowStripped) {
+            this._sparrowStripped = true;
+            while (mdGroup.children.length > 0) {
+              mdGroup.remove(mdGroup.children[0]);
+            }
+            this.md500ExtWindshield = null;
+            this.md500IntWindshield = null;
           }
-          this.md500ExtWindshield = null;
-          this.md500IntWindshield = null;
+          wrap.name = `md500_livery_${liveryId}`;
+          wrap.visible = false;
           mdGroup.add(wrap);
 
           if (window.applyGlobalCelShading) {
             window.applyGlobalCelShading(wrap, { outlineWidth: 0.013, addCreases: true, creaseAngle: 24, maxCreaseVerts: 20000 });
           }
 
-          if (foundMain) {
-            if (mdBlurDisc) {
-              if (mdBlurDisc.parent) mdBlurDisc.parent.remove(mdBlurDisc);
-              mdBlurDisc.scale.setScalar((4.8 / 4.2) / scale);
-              mdBlurDisc.position.set(0, 0.08, 0);
-              foundMain.add(mdBlurDisc);
-            }
-            this.models.md500.mainRotor = foundMain;
-          }
-          if (foundTail) {
-            this.models.md500.tailRotor = foundTail;
-          }
-          this.models.md500.bladeAssemblies = [];
-
-          if (this.modelId === 'md500') {
-            this.setModel('md500');
+          this._liveryVariants.md500[liveryId] = {
+            wrap,
+            mainRotor: foundMain,
+            tailRotor: foundTail,
+            scale
+          };
+          if ((this.activeLiveries && this.activeLiveries.md500) === liveryId) {
+            this._activateFleetVariant('md500', liveryId);
           }
 
           console.log(
-            '[GLB] Loaded Sparrow (Eurocopter EC135):',
+            `[GLB] Loaded Sparrow (${liveryId}):`,
             'scale=', +scale.toFixed(4),
             'mainRotor=', Boolean(foundMain),
             'tailRotor=', Boolean(foundTail)
@@ -4008,7 +4362,8 @@
         },
         undefined,
         (err) => {
-          console.error('[GLB] Failed to load sparrow.glb:', err);
+          delete this._liveryLoading[key];
+          console.error(`[GLB] Failed to load Sparrow (${liveryId}):`, err);
         }
       );
     }
@@ -4020,13 +4375,48 @@
      * and snaps all nav/beacon/strobe/landing lights directly onto the airframe!
      */
     _loadRavenModel(uhGroup, uhBlurDisc) {
+      this._uhGroup = uhGroup;
+      this._uhBlurDisc = uhBlurDisc;
+      this._liveryVariants = this._liveryVariants || {};
+      this._liveryVariants.uh60 = this._liveryVariants.uh60 || {};
+      this.activeLiveries = this.activeLiveries || {};
+      if (!this.activeLiveries.uh60) this.activeLiveries.uh60 = 'stock';
+      const url = window.__RAVEN_GLB_URL || 'assets/liveries/raven_forestry_huey.glb';
+      this._loadRavenVariant('stock', url);
+    }
+
+    _loadRavenVariant(liveryId, url) {
       if (typeof THREE.GLTFLoader === 'undefined') return;
+      const uhGroup = this._uhGroup || (this.models.uh60 && this.models.uh60.group);
+      if (!uhGroup) return;
+      this._liveryVariants = this._liveryVariants || {};
+      this._liveryVariants.uh60 = this._liveryVariants.uh60 || {};
+      this._liveryLoading = this._liveryLoading || {};
+      const key = `uh60:${liveryId}`;
+      if (this._liveryVariants.uh60[liveryId] || this._liveryLoading[key]) return;
+      this._liveryLoading[key] = true;
+
       const loader = new THREE.GLTFLoader();
-      const url = window.__RAVEN_GLB_URL || 'assets/raven.glb';
+
+      const clearGlassMat = new THREE.MeshToonMaterial({
+        color: 0x93c5fd,
+        transparent: true,
+        opacity: 0.28,
+        depthWrite: false,
+        side: THREE.DoubleSide
+      });
+      const greenRoofGlassMat = new THREE.MeshToonMaterial({
+        color: 0x10b981,
+        transparent: true,
+        opacity: 0.48,
+        depthWrite: false,
+        side: THREE.DoubleSide
+      });
 
       loader.load(
         url,
         (gltf) => {
+          delete this._liveryLoading[key];
           const root = gltf.scene;
           let foundMain = null;
           let foundTail = null;
@@ -4035,13 +4425,26 @@
             if (obj.name === 'MainRotor') foundMain = obj;
             if (obj.name === 'TailRotor') foundTail = obj;
             if (obj.isMesh) {
+              const nm = (obj.name || '').toLowerCase();
+              if (nm === 'grass') {
+                obj.material = clearGlassMat;
+                obj.castShadow = false;
+                obj.receiveShadow = false;
+                obj.userData._noCelOutline = true;
+                return;
+              }
               obj.castShadow = true;
               obj.receiveShadow = true;
               if (obj.material) {
-                const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
-                mats.forEach((m) => {
+                const mapMat = (m) => {
+                  if (!m) return m;
+                  const mn = (m.name || '').toLowerCase();
+                  if (mn.includes('greenglass')) return greenRoofGlassMat;
+                  if (mn.includes('uh1n_glass') || mn === 'clear') return clearGlassMat;
                   m.side = THREE.DoubleSide;
-                });
+                  return m;
+                };
+                obj.material = Array.isArray(obj.material) ? obj.material.map(mapMat) : mapMat(obj.material);
               }
             }
           });
@@ -4050,9 +4453,8 @@
           wrap.add(root);
           wrap.updateMatrixWorld(true);
 
-          // Heavy-lift Huey scale: 12.8m main rotor diameter (sits cleanly on the Military Heavy LZ Pad!)
-          // Exact 1:1 Bell UH-1H Huey scale vs R22 (7.67m): 14.63m (48 ft) main rotor diameter
-          let scale = 0.01245;
+          // Exact 1:1 Bell UH-1N Twin Huey scale vs R22 (7.67m): 14.63m (48 ft) main rotor diameter
+          let scale = 0.00939;
           if (foundMain) {
             const mBox = new THREE.Box3().setFromObject(foundMain);
             const mSize = new THREE.Vector3();
@@ -4063,10 +4465,24 @@
           wrap.scale.setScalar(scale);
           wrap.updateMatrixWorld(true);
 
-          // Center (x = 0, z = 0) directly on the exact MainRotor shaft / fuselage centerline
-          // and ground the dead-level skids flush at y = -1.22!
-          const scaledBox = new THREE.Box3().setFromObject(wrap);
+          // Ground exact lowest skid vertex (excluding rotors) flush on y = -1.22,
+          // and center (x = 0, z = 0) on the MainRotor mast shaft!
           const tmpV = new THREE.Vector3();
+          let trueMinY = Infinity;
+          root.traverse((obj) => {
+            if (!obj.isMesh || !obj.geometry || !obj.geometry.attributes.position) return;
+            const pName = obj.parent ? obj.parent.name : '';
+            if (pName === 'MainRotor' || pName === 'TailRotor') return;
+            const pos = obj.geometry.attributes.position;
+            const mat = obj.matrixWorld;
+            for (let i = 0; i < pos.count; i++) {
+              tmpV.fromBufferAttribute(pos, i).applyMatrix4(mat);
+              if (tmpV.y < trueMinY) trueMinY = tmpV.y;
+            }
+          });
+          const scaledBox = new THREE.Box3().setFromObject(wrap);
+          if (!isFinite(trueMinY)) trueMinY = scaledBox.min.y;
+
           let cgX = (scaledBox.min.x + scaledBox.max.x) * 0.5;
           let cgZ = (scaledBox.min.z + scaledBox.max.z) * 0.5;
           if (foundMain) {
@@ -4078,7 +4494,7 @@
 
           wrap.position.set(
             -cgX,
-            -1.22 - scaledBox.min.y,
+            -1.22 - trueMinY,
             -cgZ
           );
           wrap.updateMatrixWorld(true);
@@ -4170,38 +4586,34 @@
           );
           this.models.uh60.hookMountY = Math.max(-0.92, bellyMinY - 0.02);
 
-          // Reset uhGroup to 1:1 meters, completely REMOVE all old procedural UH-60 meshes, and mount Raven GLB
+          // Reset uhGroup to 1:1 meters, completely REMOVE all old procedural UH-60 meshes (once), and mount Raven GLB
           uhGroup.scale.setScalar(1.0);
           uhGroup.position.set(0, 0, 0);
-          while (uhGroup.children.length > 0) {
-            uhGroup.remove(uhGroup.children[0]);
+          if (!this._ravenStripped) {
+            this._ravenStripped = true;
+            while (uhGroup.children.length > 0) {
+              uhGroup.remove(uhGroup.children[0]);
+            }
           }
+          wrap.name = `uh60_livery_${liveryId}`;
+          wrap.visible = false;
           uhGroup.add(wrap);
-          this.uh60ExtGroup = wrap;
           if (window.applyGlobalCelShading) {
             window.applyGlobalCelShading(wrap, { outlineWidth: 0.015, addCreases: true, creaseAngle: 22, maxCreaseVerts: 40000 });
           }
 
-          if (foundMain) {
-            if (uhBlurDisc) {
-              if (uhBlurDisc.parent) uhBlurDisc.parent.remove(uhBlurDisc);
-              uhBlurDisc.scale.setScalar((6.4 / 4.2) / scale);
-              uhBlurDisc.position.set(0, 4.0, 0);
-              foundMain.add(uhBlurDisc);
-            }
-            this.models.uh60.mainRotor = foundMain;
-          }
-          if (foundTail) {
-            this.models.uh60.tailRotor = foundTail;
-          }
-          this.models.uh60.bladeAssemblies = [];
-
-          if (this.modelId === 'uh60') {
-            this.setModel('uh60');
+          this._liveryVariants.uh60[liveryId] = {
+            wrap,
+            mainRotor: foundMain,
+            tailRotor: foundTail,
+            scale
+          };
+          if ((this.activeLiveries && this.activeLiveries.uh60) === liveryId) {
+            this._activateFleetVariant('uh60', liveryId);
           }
 
           console.log(
-            '[GLB] Loaded Raven (Huey):',
+            `[GLB] Loaded Raven UH-1N (${liveryId}):`,
             'scale=', +scale.toFixed(5),
             'mainRotor=', Boolean(foundMain),
             'tailRotor=', Boolean(foundTail)
@@ -4209,7 +4621,8 @@
         },
         undefined,
         (err) => {
-          console.error('[GLB] Failed to load raven.glb:', err);
+          delete this._liveryLoading[key];
+          console.error(`[GLB] Failed to load Raven (${liveryId}):`, err);
         }
       );
     }
@@ -4255,9 +4668,29 @@
         searchPos: new THREE.Vector3(0, -0.45, 3.2)
       };
 
+      this._phxGroup = phx;
+      this._phxBlurDisc = phxBlurDisc;
+      this._liveryVariants = this._liveryVariants || {};
+      this._liveryVariants.phoenix = this._liveryVariants.phoenix || {};
+      this.activeLiveries = this.activeLiveries || {};
+      if (!this.activeLiveries.phoenix) this.activeLiveries.phoenix = 'stock';
+      const defaultPhxUrl = window.__PHOENIX_GLB_URL || 'assets/liveries/phoenix_skycrane.glb';
+      this._loadPhoenixVariant('stock', defaultPhxUrl);
+    }
+
+    _loadPhoenixVariant(liveryId, url) {
       if (typeof THREE.GLTFLoader === 'undefined') return;
+      const phx = this._phxGroup || (this.models.phoenix && this.models.phoenix.group);
+      const phxBlurDisc = this._phxBlurDisc || (this.models.phoenix && this.models.phoenix.rotorBlurDisc);
+      if (!phx) return;
+      this._liveryVariants = this._liveryVariants || {};
+      this._liveryVariants.phoenix = this._liveryVariants.phoenix || {};
+      this._liveryLoading = this._liveryLoading || {};
+      const key = `phoenix:${liveryId}`;
+      if (this._liveryVariants.phoenix[liveryId] || this._liveryLoading[key]) return;
+      this._liveryLoading[key] = true;
+
       const loader = new THREE.GLTFLoader();
-      const url = window.__PHOENIX_GLB_URL || 'assets/phoenix.glb';
 
       // Build a crisp 4-band stepped cel-shading gradient map (NearestFilter -> hard anime/toon bands!)
       const gradData = new Uint8Array([
@@ -4284,14 +4717,8 @@
           )
         );
 
-      const matBody = makeToon(0xea4c1d);          // Blazing Phoenix Vermilion-Orange
-      const matDoor = makeToon(0xf97316);          // Warm Sunset Orange doors
-      const matCrimson = makeToon(0xdc2626);       // Deep Flame Crimson trim
-      const matCream = makeToon(0xfef3c7);         // Crisp Comic Warm Cream stripe
-      const matGold = makeToon(0xfacc15);          // Solar Gold accent
-      const matCharcoal = makeToon(0x263140);      // Matte Ink Charcoal skids & vents
-      const matRotor = makeToon(0x334155);         // Crisp cel-shaded slate-gunmetal blades & mast (pops against dark ink outlines!)
-      const matGlass = makeToon(0xbae6fd, {        // Crystal-Clear Light-Cyan Cel-Shaded Windows
+      const matRotor = makeToon(0x334155);
+      const matGlass = makeToon(0xbae6fd, {
         transparent: true,
         opacity: 0.22,
         depthWrite: false
@@ -4309,6 +4736,7 @@
       loader.load(
         url,
         (gltf) => {
+          delete this._liveryLoading[key];
           const root = gltf.scene;
           let foundMain = null;
           let foundTail = null;
@@ -4323,32 +4751,23 @@
               const nm = (obj.name || '').toLowerCase();
               if (nm.includes('window')) {
                 obj.material = matGlass;
-              } else if (nm.includes('door')) {
-                obj.material = matDoor;
-                outlineMeshes.push(obj);
-              } else if (nm === 'object001') {
-                obj.material = matCharcoal;
-                outlineMeshes.push(obj);
               } else if (nm === 'mainrotor' || nm === 'tailrotor' || nm === 'static_prop') {
                 obj.material = matRotor;
                 outlineMeshes.push(obj);
-              } else if (Array.isArray(obj.material)) {
-                obj.material = obj.material.map((m) => {
-                  const mn = (m && m.name ? m.name : '').toLowerCase();
-                  if (mn === 'gta_mtl') return matCrimson;
-                  if (mn === 'gta_mtl.001' || mn === 'gta_mtl.002') return matCream;
-                  if (mn === 'gta_mtl.003') return matGold;
-                  if (mn === 'gta_mtl.004') return matCharcoal;
-                  return matBody;
-                });
-                outlineMeshes.push(obj);
               } else {
-                const mn = (obj.material && obj.material.name ? obj.material.name : '').toLowerCase();
-                if (mn === 'gta_mtl') obj.material = matCrimson;
-                else if (mn === 'gta_mtl.001' || mn === 'gta_mtl.002') obj.material = matCream;
-                else if (mn === 'gta_mtl.003') obj.material = matGold;
-                else if (mn === 'gta_mtl.004') obj.material = matCharcoal;
-                else obj.material = matBody;
+                const toToon = (m) => {
+                  if (!m) return makeToon(0xffffff);
+                  if (m.map) {
+                    return new THREE.MeshToonMaterial({
+                      color: 0xffffff,
+                      map: m.map,
+                      gradientMap: toonGrad,
+                      side: THREE.DoubleSide
+                    });
+                  }
+                  return makeToon(m.color ? m.color.getHex() : 0x263140);
+                };
+                obj.material = Array.isArray(obj.material) ? obj.material.map(toToon) : toToon(obj.material);
                 outlineMeshes.push(obj);
               }
             }
@@ -4541,30 +4960,28 @@
           );
           this.models.phoenix.hookMountY = Math.max(-0.92, bellyMinY - 0.02);
 
-          while (phx.children.length > 0) {
-            phx.remove(phx.children[0]);
+          if (!this._phoenixStripped) {
+            this._phoenixStripped = true;
+            while (phx.children.length > 0) {
+              phx.remove(phx.children[0]);
+            }
           }
+          wrap.name = `phoenix_livery_${liveryId}`;
+          wrap.visible = false;
           phx.add(wrap);
 
-          if (mainPivot) {
-            if (phxBlurDisc) {
-              if (phxBlurDisc.parent) phxBlurDisc.parent.remove(phxBlurDisc);
-              phxBlurDisc.scale.setScalar(1 / scale);
-              phxBlurDisc.position.set(0, 0.08, 0);
-              mainPivot.add(phxBlurDisc);
-            }
-            this.models.phoenix.mainRotor = mainPivot;
-          }
-          if (foundTail) {
-            this.models.phoenix.tailRotor = foundTail;
-          }
-
-          if (this.modelId === 'phoenix') {
-            this.setModel('phoenix');
+          this._liveryVariants.phoenix[liveryId] = {
+            wrap,
+            mainRotor: mainPivot,
+            tailRotor: foundTail,
+            scale
+          };
+          if ((this.activeLiveries && this.activeLiveries.phoenix) === liveryId) {
+            this._activateFleetVariant('phoenix', liveryId);
           }
 
           console.log(
-            '[GLB] Loaded Phoenix (Cel-Shaded):',
+            `[GLB] Loaded Phoenix (${liveryId}):`,
             'scale=', +scale.toFixed(4),
             'mainRotor=', Boolean(foundMain),
             'tailRotor=', Boolean(foundTail)
@@ -4572,7 +4989,8 @@
         },
         undefined,
         (err) => {
-          console.error('[GLB] Failed to load phoenix.glb:', err);
+          delete this._liveryLoading[key];
+          console.error(`[GLB] Failed to load Phoenix (${liveryId}):`, err);
         }
       );
     }

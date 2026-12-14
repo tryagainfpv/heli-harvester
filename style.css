@@ -2058,12 +2058,12 @@ kbd {
 .hangar-bottom-card {
   pointer-events: auto;
   align-self: center;
-  width: min(560px, calc(100vw - 36px));
-  background: rgba(9, 15, 28, 0.88);
+  width: min(760px, calc(100vw - 36px));
+  background: rgba(9, 15, 28, 0.86);
   backdrop-filter: blur(10px);
   border: 1.5px solid rgba(255, 255, 255, 0.2);
-  border-radius: 18px;
-  padding: 16px 20px;
+  border-radius: 16px;
+  padding: 11px 16px;
   box-shadow: 0 18px 48px rgba(0, 0, 0, 0.65);
 }
 
@@ -2072,7 +2072,7 @@ kbd {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  margin-bottom: 12px;
+  margin-bottom: 8px;
 }
 
 .hangar-card-title {
@@ -2128,7 +2128,7 @@ kbd {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 12px;
-  margin-bottom: 12px;
+  margin-bottom: 8px;
 }
 
 .h-stat-lbl {
@@ -2182,6 +2182,175 @@ kbd {
 .hangar-ability-box strong {
   color: #ffffff;
   font-size: 13px;
+}
+
+.hangar-livery-section {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(148, 163, 184, 0.22);
+}
+
+.hangar-livery-section.hidden {
+  display: none;
+}
+
+.hangar-livery-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 6px;
+}
+
+.hangar-livery-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.livery-tag {
+  font-size: 9.5px;
+  font-weight: 900;
+  letter-spacing: 0.12em;
+  color: #38bdf8;
+  background: rgba(56, 189, 248, 0.14);
+  border: 1px solid rgba(56, 189, 248, 0.38);
+  border-radius: 4px;
+  padding: 2px 6px;
+  flex-shrink: 0;
+}
+
+.hangar-livery-name {
+  font-size: 13px;
+  font-weight: 800;
+  color: #f8fafc;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.btn-livery-buy {
+  border: 1.5px solid #fde047;
+  border-radius: 8px;
+  padding: 5px 12px;
+  font-size: 11.5px;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  cursor: pointer;
+  color: #0f172a;
+  background: linear-gradient(135deg, #fde047, #f59e0b);
+  box-shadow: 0 4px 14px rgba(245, 158, 11, 0.35);
+  transition: filter 0.12s ease, transform 0.1s ease;
+  flex-shrink: 0;
+}
+
+.btn-livery-buy:hover:not(:disabled) {
+  filter: brightness(1.08);
+  transform: translateY(-1px);
+}
+
+.btn-livery-buy:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  border-color: rgba(148, 163, 184, 0.35);
+  background: rgba(30, 41, 59, 0.85);
+  color: #94a3b8;
+  box-shadow: none;
+}
+
+.btn-livery-buy.hidden {
+  display: none;
+}
+
+.hangar-livery-swatches {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(84px, 1fr));
+  gap: 5px;
+}
+
+.livery-pill {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 6px;
+  border-radius: 9px;
+  border: 1.5px solid rgba(148, 163, 184, 0.25);
+  background: rgba(15, 23, 42, 0.72);
+  color: #e2e8f0;
+  cursor: pointer;
+  text-align: left;
+  transition: border-color 0.12s ease, background 0.12s ease, transform 0.1s ease;
+  font-family: inherit;
+  min-width: 0;
+}
+
+.livery-pill:hover {
+  border-color: rgba(255, 255, 255, 0.55);
+  background: rgba(30, 41, 59, 0.9);
+  transform: translateY(-1px);
+}
+
+.livery-pill.previewing {
+  border-color: #38bdf8;
+  background: rgba(14, 116, 144, 0.28);
+  box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.45);
+}
+
+.livery-pill.equipped {
+  border-color: #4ade80;
+  background: rgba(22, 101, 52, 0.34);
+  box-shadow: 0 0 0 1px rgba(74, 222, 128, 0.4);
+}
+
+.livery-pill.flagship {
+  border-color: rgba(250, 204, 21, 0.48);
+}
+
+.livery-pill.flagship.equipped {
+  border-color: #4ade80;
+}
+
+.livery-pill.flagship.previewing:not(.equipped) {
+  border-color: #fde047;
+  box-shadow: 0 0 0 1px rgba(250, 204, 21, 0.55);
+}
+
+.livery-chip {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  border: 1.5px solid rgba(255, 255, 255, 0.35);
+  flex-shrink: 0;
+  box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.25);
+}
+
+.livery-meta {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.15;
+}
+
+.livery-label {
+  font-size: 11px;
+  font-weight: 800;
+  color: #f8fafc;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.livery-sub {
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: #fbbf24;
+}
+
+.livery-sub.owned {
+  color: #4ade80;
 }
 
 .setting-select {

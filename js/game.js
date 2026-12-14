@@ -122,6 +122,108 @@
     }
   ];
 
+  const LIVERY_CATALOG = {
+    r22: [
+      {
+        id: 'stock',
+        name: 'Factory Stock',
+        price: 0,
+        colors: ['#f8fafc', '#dc2626', '#1e293b'],
+        url: 'assets/r22.glb'
+      },
+      {
+        id: 'alpine_tour',
+        name: 'Cascade Alpine',
+        price: 1500,
+        colors: ['#1e3a5f', '#f8fafc', '#f97316'],
+        url: 'assets/liveries/r22_alpine_tour.glb'
+      },
+      {
+        id: 'outback_mustering',
+        name: 'Outback Mustering',
+        price: 1500,
+        colors: ['#facc15', '#1f2937', '#f8fafc'],
+        url: 'assets/liveries/r22_outback_mustering.glb'
+      },
+      {
+        id: 'county_sar',
+        name: 'County Air Rescue',
+        price: 2000,
+        colors: ['#f8fafc', '#1d4ed8', '#ea580c'],
+        url: 'assets/liveries/r22_county_sar.glb'
+      },
+      {
+        id: 'pacific_forestry',
+        name: 'Pacific Forestry',
+        price: 2000,
+        colors: ['#14532d', '#f5f0dc', '#c2843a'],
+        url: 'assets/liveries/r22_pacific_forestry.glb'
+      },
+      {
+        id: 'glacier_apex',
+        name: 'Glacier Apex',
+        price: 4500,
+        flagship: true,
+        colors: ['#e2e8f0', '#334155', '#06b6d4'],
+        url: 'assets/liveries/r22_glacier_apex.glb'
+      },
+      {
+        id: 'obsidian_sovereign',
+        name: 'Obsidian Sovereign',
+        price: 5000,
+        flagship: true,
+        colors: ['#0f172a', '#eab308', '#dc2626'],
+        url: 'assets/liveries/r22_obsidian_sovereign.glb'
+      }
+    ],
+    service1a: [
+      { id: 'stock',          name: 'Factory Stock',     price: 0,    colors: ['#f8fafc', '#2563eb', '#dc2626'], url: null },
+      { id: 'timberline',     name: 'Timberline',        price: 1800, colors: ['#14532d', '#f5f0dc', '#eab308'], url: 'assets/liveries/kestrel_timberline.glb' },
+      { id: 'coast_guard',    name: 'Coast Guard',       price: 2000, colors: ['#f8fafc', '#ea580c', '#1e3a8a'], url: 'assets/liveries/kestrel_coast_guard.glb' },
+      { id: 'aero_chrono',    name: 'Aero Chrono',       price: 3500, flagship: true, colors: ['#facc15', '#dc2626', '#0b1e3d'], url: 'assets/liveries/kestrel_aero_chrono.glb' },
+      { id: 'cascade_summit', name: 'Cascade Summit',    price: 4000, flagship: true, colors: ['#ea580c', '#1d4e89', '#f8fafc'], url: 'assets/liveries/kestrel_cascade_summit.glb' },
+      { id: 'cyber_topo',     name: 'Cyber Topo',        price: 4500, flagship: true, colors: ['#0c1018', '#22f2ff', '#ff1e8e'], url: 'assets/liveries/kestrel_cyber_topo.glb' },
+      { id: 'stealth_viper',  name: 'Stealth Viper',     price: 5000, flagship: true, colors: ['#14181f', '#424c5c', '#a3f70a'], url: 'assets/liveries/kestrel_stealth_viper.glb' },
+      { id: 'magma_phoenix',  name: 'Magma Wave',        price: 5500, flagship: true, colors: ['#0c0c10', '#ff5500', '#facc15'], url: 'assets/liveries/kestrel_magma_phoenix.glb' }
+    ],
+    md500: [
+      { id: 'stock',            name: 'Alpine MedEvac',    price: 0,    colors: ['#f8fafc', '#d91e2a', '#1d4ed8'], url: 'assets/liveries/sparrow_alpine_med.glb' },
+      { id: 'emerald_exec',     name: 'Emerald Exec',      price: 2200, colors: ['#0a3b23', '#d5dce4', '#d4a024'], url: 'assets/liveries/sparrow_emerald_exec.glb' },
+      { id: 'sakura_drift',     name: 'Sakura Drift',      price: 3800, flagship: true, colors: ['#faf5ec', '#141418', '#f43f5e'], url: 'assets/liveries/sparrow_sakura_drift.glb' },
+      { id: 'arctic_aurora',    name: 'Arctic Aurora',     price: 4200, flagship: true, colors: ['#070b1a', '#10b981', '#6d28d9'], url: 'assets/liveries/sparrow_arctic_aurora.glb' },
+      { id: 'blueprint',        name: 'Blueprint',         price: 4600, flagship: true, colors: ['#0a366e', '#7dd3fc', '#facc15'], url: 'assets/liveries/sparrow_blueprint.glb' },
+      { id: 'honeycomb_carbon', name: 'Honeycomb',         price: 5200, flagship: true, colors: ['#0f1116', '#f59e0b', '#fde047'], url: 'assets/liveries/sparrow_honeycomb_carbon.glb' },
+      { id: 'synthwave',        name: 'Synthwave',         price: 6000, flagship: true, colors: ['#110724', '#ec4899', '#fde047'], url: 'assets/liveries/sparrow_synthwave.glb' }
+    ],
+    littlebird: [
+      { id: 'stock',            name: 'Pacific Charter',   price: 0,    colors: ['#f8fafc', '#0c2447', '#38bdf8'], url: 'assets/liveries/peregrine_pacific_charter.glb' },
+      { id: 'highland_ranger',  name: 'Highland Ranger',   price: 2500, colors: ['#ddd0b4', '#344b26', '#ea580c'], url: 'assets/liveries/peregrine_highland_ranger.glb' },
+      { id: 'falcon_wings',     name: 'Peregrine Falcon',  price: 4200, flagship: true, colors: ['#182234', '#e2e8f0', '#f59e0b'], url: 'assets/liveries/peregrine_falcon_wings.glb' },
+      { id: 'dazzle_maritime',  name: 'Maritime Dazzle',   price: 4800, flagship: true, colors: ['#f8fafc', '#0f172a', '#ef4444'], url: 'assets/liveries/peregrine_dazzle_maritime.glb' },
+      { id: 'circuit_board',    name: 'Matrix Circuit',    price: 5400, flagship: true, colors: ['#070b0e', '#10b981', '#a3e635'], url: 'assets/liveries/peregrine_circuit_board.glb' },
+      { id: 'canyon_sunset',    name: 'Canyon Turquoise',  price: 5800, flagship: true, colors: ['#fb923c', '#9a3412', '#14b8a6'], url: 'assets/liveries/peregrine_canyon_sunset.glb' },
+      { id: 'crimson_samurai',  name: 'Crimson Samurai',   price: 6500, flagship: true, colors: ['#101218', '#dc2626', '#f8fafc'], url: 'assets/liveries/peregrine_crimson_samurai.glb' }
+    ],
+    phoenix: [
+      { id: 'stock',            name: 'Timber Skycrane',   price: 0,    colors: ['#f8fafc', '#f97316', '#181c24'], url: 'assets/liveries/phoenix_skycrane.glb' },
+      { id: 'northern_cargo',   name: 'Northern Cargo',    price: 3000, colors: ['#faf3e0', '#881337', '#d4a024'], url: 'assets/liveries/phoenix_northern_cargo.glb' },
+      { id: 'firebird_plume',   name: 'Firebird Plume',    price: 5000, flagship: true, colors: ['#141317', '#dc2626', '#facc15'], url: 'assets/liveries/phoenix_firebird_plume.glb' },
+      { id: 'tiger_meet',       name: 'NATO Tiger Meet',   price: 5500, flagship: true, colors: ['#f97316', '#0c0c0f', '#fef3c7'], url: 'assets/liveries/phoenix_tiger_meet.glb' },
+      { id: 'glacier_fracture', name: 'Glacier Fracture',  price: 6000, flagship: true, colors: ['#091e38', '#0284c7', '#ffffff'], url: 'assets/liveries/phoenix_glacier_fracture.glb' },
+      { id: 'acid_hazard',      name: 'Acid Hazard',       price: 6500, flagship: true, colors: ['#0f1115', '#eab308', '#fde047'], url: 'assets/liveries/phoenix_acid_hazard.glb' },
+      { id: 'royal_emerald',    name: 'Royal Art Deco',    price: 7500, flagship: true, colors: ['#054635', '#f5c29b', '#eab308'], url: 'assets/liveries/phoenix_royal_emerald.glb' }
+    ],
+    uh60: [
+      { id: 'stock',          name: 'Cascade Forestry', price: 0,    colors: ['#f8fafc', '#dc2626', '#d4a024'], url: 'assets/liveries/raven_forestry_huey.glb' },
+      { id: 'heritage_olive', name: 'Heritage Olive',   price: 3500, colors: ['#3e4c2b', '#facc15', '#0f2347'], url: 'assets/liveries/raven_heritage_olive.glb' },
+      { id: 'midnight_raven', name: 'Midnight Raven',   price: 5500, flagship: true, colors: ['#0a0a12', '#4338ca', '#38bdf8'], url: 'assets/liveries/raven_midnight_raven.glb' },
+      { id: 'shark_digital',  name: 'Shark Digital',    price: 6500, flagship: true, colors: ['#d8c69e', '#b91c1c', '#262422'], url: 'assets/liveries/raven_shark_digital.glb' },
+      { id: 'retro_rally',    name: 'Retro Rally',      price: 7000, flagship: true, colors: ['#f8fafc', '#1d4ed8', '#dc2626'], url: 'assets/liveries/raven_retro_rally.glb' },
+      { id: 'lava_cracks',    name: 'Volcanic Magma',   price: 7500, flagship: true, colors: ['#141317', '#ff5500', '#fef08a'], url: 'assets/liveries/raven_lava_cracks.glb' },
+      { id: 'timber_ridge',   name: 'Timber Ridge',     price: 8500, flagship: true, colors: ['#14532d', '#f59e0b', '#1e3a5f'], url: 'assets/liveries/raven_timber_ridge.glb' }
+    ]
+  };
+
   function makeDefaultCareer() {
     return {
       bank: 0,
@@ -129,6 +231,8 @@
       totalTrees: 0,
       ownedHelis: ['r22'],
       selectedHeli: 'r22',
+      ownedLiveries: { r22: ['stock'], service1a: ['stock'], md500: ['stock'], littlebird: ['stock'], phoenix: ['stock'], uh60: ['stock'] },
+      selectedLiveries: { r22: 'stock', service1a: 'stock', md500: 'stock', littlebird: 'stock', phoenix: 'stock', uh60: 'stock' },
       debugUnlockAll: false,
       tutorialCompleted: false,
       options: {
@@ -150,9 +254,28 @@
       if (Array.isArray(saved.ownedHelis) && saved.ownedHelis.length > 0) {
         def.ownedHelis = Array.from(new Set(['r22', ...saved.ownedHelis]));
       }
+      if (saved.ownedLiveries && typeof saved.ownedLiveries === 'object') {
+        for (const heliId of Object.keys(LIVERY_CATALOG)) {
+          const validIds = new Set(LIVERY_CATALOG[heliId].map((l) => l.id));
+          const arr = Array.isArray(saved.ownedLiveries[heliId]) ? saved.ownedLiveries[heliId] : [];
+          def.ownedLiveries[heliId] = Array.from(new Set(['stock', ...arr.filter((id) => validIds.has(id))]));
+        }
+      }
       if (saved.debugUnlockAll === true) {
         def.debugUnlockAll = true;
         def.ownedHelis = Array.from(new Set([...def.ownedHelis, ...HELI_CATALOG.map((h) => h.id)]));
+        for (const heliId of Object.keys(LIVERY_CATALOG)) {
+          def.ownedLiveries[heliId] = LIVERY_CATALOG[heliId].map((l) => l.id);
+        }
+      }
+      if (saved.selectedLiveries && typeof saved.selectedLiveries === 'object') {
+        for (const heliId of Object.keys(LIVERY_CATALOG)) {
+          const sel = saved.selectedLiveries[heliId];
+          const ownedList = def.ownedLiveries[heliId] || ['stock'];
+          if (typeof sel === 'string' && ownedList.includes(sel)) {
+            def.selectedLiveries[heliId] = sel;
+          }
+        }
       }
       if (typeof saved.selectedHeli === 'string' && def.ownedHelis.includes(saved.selectedHeli)) {
         def.selectedHeli = saved.selectedHeli;
@@ -478,6 +601,7 @@
       await tick();
       this.heli = new window.Helicopter(this.scene);
       this.heli.setModel(this.heliModel);
+      this._applyEquippedLivery(this.heliModel);
       this._syncFuelTruckForModel(this.heliModel);
 
       setProg(91, 'Charting aerial topographic MFD map...');
@@ -1012,13 +1136,17 @@
             this.career.ownedHelis = Array.from(
               new Set([...this.career.ownedHelis, ...HELI_CATALOG.map((h) => h.id)])
             );
+            this.career.ownedLiveries = this.career.ownedLiveries || {};
+            for (const heliId of Object.keys(LIVERY_CATALOG)) {
+              this.career.ownedLiveries[heliId] = LIVERY_CATALOG[heliId].map((l) => l.id);
+            }
             window.__DEBUG_UNLOCK_ALL = true;
             this._saveCareer();
             this._syncBankLabels();
             syncDebugUi();
             this.audio.init();
             this.audio.playChaChing();
-            if (debugToolsMsg) debugToolsMsg.textContent = `All aircraft unlocked for ${this._getActiveProfileName()}!`;
+            if (debugToolsMsg) debugToolsMsg.textContent = `All aircraft & liveries unlocked for ${this._getActiveProfileName()}!`;
           });
         }
         if (btnDbgResetProg) {
@@ -1027,7 +1155,10 @@
             this.career = makeDefaultCareer();
             window.__DEBUG_UNLOCK_ALL = false;
             this.heliModel = 'r22';
-            if (this.heli) this.heli.setModel('r22');
+            if (this.heli) {
+              this.heli.setModel('r22');
+              this._applyEquippedLivery('r22');
+            }
             this._syncFuelTruckForModel('r22');
             this._saveCareer();
             this._syncBankLabels();
@@ -1379,6 +1510,13 @@
         btnHangarAction.addEventListener('click', (e) => {
           e.stopPropagation();
           this._onHangarAction();
+        });
+      }
+      const btnLiveryBuy = document.getElementById('btn-livery-buy');
+      if (btnLiveryBuy) {
+        btnLiveryBuy.addEventListener('click', (e) => {
+          e.stopPropagation();
+          this._buyPreviewedLivery();
         });
       }
       this._syncBankLabels();
@@ -3490,7 +3628,10 @@
       this.tutorialPending = !Boolean(this.career.tutorialCompleted);
       this.debugAuthed = false;
       this.heliModel = this.career.selectedHeli || 'r22';
-      if (this.heli) this.heli.setModel(this.heliModel);
+      if (this.heli) {
+        this.heli.setModel(this.heliModel);
+        this._applyEquippedLivery(this.heliModel);
+      }
       this._syncFuelTruckForModel(this.heliModel);
       this._applyProfileOptions();
       this._saveProfileStore();
@@ -3991,16 +4132,29 @@
       this._syncKidModeUi();
 
       this.hangarIdx = Math.max(0, HELI_CATALOG.findIndex((h) => h.id === this.career.selectedHeli));
+      this._hangarPreviewLivery = null;
       this._renderHangarPreview();
+    }
+
+    _applyEquippedLivery(modelId) {
+      if (!this.heli || typeof this.heli.setLivery !== 'function') return;
+      const list = LIVERY_CATALOG[modelId];
+      if (!list || list.length === 0) return;
+      const selMap = this.career && this.career.selectedLiveries ? this.career.selectedLiveries : {};
+      const livId = selMap[modelId] || 'stock';
+      const entry = list.find((l) => l.id === livId) || list[0];
+      this.heli.setLivery(modelId, entry.id, entry.url);
     }
 
     _closeHangar() {
       if (!this.hangarActive) return;
       this.hangarActive = false;
+      this._hangarPreviewLivery = null;
       this.heli._hangarStatic = false;
       this.heli.setSilhouetteMode(false);
       this.heliModel = this.career.selectedHeli;
       this.heli.setModel(this.heliModel);
+      this._applyEquippedLivery(this.heliModel);
       this._syncFuelTruckForModel(this.heliModel);
 
       if (this.elHangarOverlay) this.elHangarOverlay.classList.add('hidden');
@@ -4054,6 +4208,7 @@
 
     _stepHangar(dir) {
       this.hangarIdx = (this.hangarIdx + dir + HELI_CATALOG.length) % HELI_CATALOG.length;
+      this._hangarPreviewLivery = null;
       this._renderHangarPreview();
     }
 
@@ -4117,7 +4272,149 @@
           btnAct.disabled = true;
         }
       }
+      this._renderHangarLiveries(spec, owned);
       this._syncBankLabels();
+    }
+
+    _renderHangarLiveries(spec, heliOwned) {
+      const section = document.getElementById('hangar-livery-section');
+      const swatchesEl = document.getElementById('hangar-livery-swatches');
+      const nameEl = document.getElementById('hangar-livery-name');
+      const buyBtn = document.getElementById('btn-livery-buy');
+      if (!section || !swatchesEl) return;
+
+      const list = LIVERY_CATALOG[spec.id];
+      if (!list || list.length === 0 || !heliOwned) {
+        section.classList.add('hidden');
+        return;
+      }
+
+      section.classList.remove('hidden');
+      this.career.ownedLiveries = this.career.ownedLiveries || { r22: ['stock'] };
+      this.career.selectedLiveries = this.career.selectedLiveries || { r22: 'stock' };
+      const ownedList = this.career.ownedLiveries[spec.id] || ['stock'];
+      const equippedId = this.career.selectedLiveries[spec.id] || 'stock';
+      const activeId = this._hangarPreviewLivery || equippedId;
+      const activeEntry = list.find((l) => l.id === activeId) || list[0];
+
+      // Show the currently previewed / equipped livery live on the 3D helicopter!
+      if (this.heli && typeof this.heli.setLivery === 'function') {
+        this.heli.setLivery(spec.id, activeEntry.id, activeEntry.url);
+      }
+
+      if (nameEl) {
+        nameEl.textContent = activeEntry.flagship ? `★ ${activeEntry.name} (Flagship)` : activeEntry.name;
+      }
+
+      const activeOwned = ownedList.includes(activeEntry.id);
+      if (buyBtn) {
+        if (activeOwned) {
+          buyBtn.classList.add('hidden');
+        } else {
+          buyBtn.classList.remove('hidden');
+          if (this.career.bank >= activeEntry.price) {
+            buyBtn.textContent = `Buy Paint ($${activeEntry.price.toLocaleString()})`;
+            buyBtn.disabled = false;
+          } else {
+            const need = activeEntry.price - this.career.bank;
+            buyBtn.textContent = `Need $${need.toLocaleString()} More`;
+            buyBtn.disabled = true;
+          }
+        }
+      }
+
+      swatchesEl.innerHTML = '';
+      for (const liv of list) {
+        const isOwned = ownedList.includes(liv.id);
+        const isEquipped = equippedId === liv.id;
+        const isPreview = activeEntry.id === liv.id;
+
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'livery-pill'
+          + (liv.flagship ? ' flagship' : '')
+          + (isEquipped ? ' equipped' : '')
+          + (isPreview ? ' previewing' : '');
+
+        const c = liv.colors || ['#ffffff', '#94a3b8', '#1e293b'];
+        const chip = document.createElement('span');
+        chip.className = 'livery-chip';
+        chip.style.background = `linear-gradient(135deg, ${c[0]} 0%, ${c[0]} 42%, ${c[1]} 42%, ${c[1]} 74%, ${c[2]} 74%, ${c[2]} 100%)`;
+
+        const meta = document.createElement('span');
+        meta.className = 'livery-meta';
+
+        const lbl = document.createElement('span');
+        lbl.className = 'livery-label';
+        lbl.textContent = liv.flagship ? `★ ${liv.name}` : liv.name;
+
+        const sub = document.createElement('span');
+        sub.className = 'livery-sub' + (isOwned ? ' owned' : '');
+        sub.textContent = isEquipped
+          ? 'EQUIPPED'
+          : isOwned
+            ? 'OWNED'
+            : `$${liv.price.toLocaleString()}`;
+
+        meta.appendChild(lbl);
+        meta.appendChild(sub);
+        btn.appendChild(chip);
+        btn.appendChild(meta);
+
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          this._selectHangarLivery(spec.id, liv.id);
+        });
+        swatchesEl.appendChild(btn);
+      }
+    }
+
+    _selectHangarLivery(heliId, liveryId) {
+      const list = LIVERY_CATALOG[heliId];
+      if (!list) return;
+      const liv = list.find((l) => l.id === liveryId);
+      if (!liv) return;
+
+      this.career.ownedLiveries = this.career.ownedLiveries || { r22: ['stock'] };
+      this.career.selectedLiveries = this.career.selectedLiveries || { r22: 'stock' };
+      const ownedList = this.career.ownedLiveries[heliId] || ['stock'];
+
+      this._hangarPreviewLivery = liveryId;
+      if (ownedList.includes(liveryId)) {
+        this.career.selectedLiveries[heliId] = liveryId;
+        this._saveCareer();
+        if (this.audio && this.audio.playHarvestPop) this.audio.playHarvestPop();
+      }
+      this._renderHangarPreview();
+    }
+
+    _buyPreviewedLivery() {
+      const spec = HELI_CATALOG[this.hangarIdx];
+      if (!spec) return;
+      const list = LIVERY_CATALOG[spec.id];
+      if (!list) return;
+      const livId = this._hangarPreviewLivery;
+      const liv = list.find((l) => l.id === livId);
+      if (!liv) return;
+
+      this.career.ownedLiveries = this.career.ownedLiveries || { r22: ['stock'] };
+      this.career.selectedLiveries = this.career.selectedLiveries || { r22: 'stock' };
+      const ownedList = this.career.ownedLiveries[spec.id] || ['stock'];
+      if (ownedList.includes(liv.id)) return;
+      if (this.career.bank < liv.price) return;
+
+      this.career.bank -= liv.price;
+      ownedList.push(liv.id);
+      this.career.ownedLiveries[spec.id] = ownedList;
+      this.career.selectedLiveries[spec.id] = liv.id;
+      this._saveCareer();
+
+      if (this.audio && this.audio.playChaChing) this.audio.playChaChing();
+      if (this.world && this.world.spawnBurst) {
+        this.world.spawnBurst(HELI_START_POS.clone().add(new THREE.Vector3(0, 0.8, 0)), 0xfacc15, 28);
+      }
+      this._showDropToast(`UNLOCKED ${liv.name.toUpperCase()}!`, 'bullseye');
+      this._renderHangarPreview();
     }
 
     _onHangarAction() {
@@ -4173,7 +4470,10 @@
       this.camera.up.set(0, 1, 0);
       this.camera.position.set(cx, cy, cz);
       const lookX = this.dayComplete && !this.hangarActive ? FUEL_PAD_CENTER.x - 1.2 : FUEL_PAD_CENTER.x;
-      this.camera.lookAt(lookX, FUEL_PAD_CENTER.y + 1.15, FUEL_PAD_CENTER.z);
+      const lookY = this.hangarActive
+        ? FUEL_PAD_CENTER.y - (this.world && this.world.isMilitaryFuelTruck ? 0.35 : 0.45)
+        : FUEL_PAD_CENTER.y + 1.15;
+      this.camera.lookAt(lookX, lookY, FUEL_PAD_CENTER.z);
     }
 
     _resetFlight() {
