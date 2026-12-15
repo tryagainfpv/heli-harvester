@@ -3215,38 +3215,64 @@
       if (!btnMp || !overlay) return;
       btnMp.classList.remove('hidden');
 
+      const getOwnedHelis = () => {
+        const arr = this.career && Array.isArray(this.career.ownedHelis) && this.career.ownedHelis.length
+          ? this.career.ownedHelis
+          : ['r22'];
+        return arr.includes('r22') ? arr : ['r22', ...arr];
+      };
+
+      const getOwnedLiveries = (heliId) => {
+        const map = (this.career && this.career.ownedLiveries) || {};
+        const arr = Array.isArray(map[heliId]) && map[heliId].length ? map[heliId] : ['stock'];
+        return arr.includes('stock') ? arr : ['stock', ...arr];
+      };
+
       const populateLiveries = (heliId, keepLivId) => {
         if (!liverySelect) return;
         const list = LIVERY_CATALOG[heliId] || [{ id: 'stock', name: 'Factory Stock', url: null }];
+        const ownedLivs = getOwnedLiveries(heliId);
         liverySelect.innerHTML = '';
         for (const liv of list) {
+          const isUnlocked = ownedLivs.includes(liv.id);
           const opt = document.createElement('option');
           opt.value = liv.id;
-          opt.textContent = liv.flagship ? `★ ${liv.name}` : liv.name;
+          const baseName = liv.flagship ? `★ ${liv.name}` : liv.name;
+          opt.textContent = isUnlocked ? baseName : `🔒 ${baseName} (Locked)`;
+          opt.disabled = !isUnlocked;
           liverySelect.appendChild(opt);
         }
         const preferred = keepLivId || (this.career.selectedLiveries && this.career.selectedLiveries[heliId]) || 'stock';
-        liverySelect.value = list.some((l) => l.id === preferred) ? preferred : list[0].id;
+        const validChoice = list.some((l) => l.id === preferred && ownedLivs.includes(l.id));
+        liverySelect.value = validChoice ? preferred : (ownedLivs[0] || list[0].id);
       };
 
       const populateHelis = () => {
         if (!heliSelect) return;
+        const ownedHelis = getOwnedHelis();
         heliSelect.innerHTML = '';
         for (const spec of HELI_CATALOG) {
+          const isUnlocked = ownedHelis.includes(spec.id);
           const opt = document.createElement('option');
           opt.value = spec.id;
-          opt.textContent = spec.name;
+          opt.textContent = isUnlocked ? spec.name : `🔒 ${spec.name} (Locked)`;
+          opt.disabled = !isUnlocked;
           heliSelect.appendChild(opt);
         }
-        heliSelect.value = this.career.selectedHeli || 'r22';
+        const preferredHeli = this.career.selectedHeli || 'r22';
+        heliSelect.value = ownedHelis.includes(preferredHeli) ? preferredHeli : 'r22';
         populateLiveries(heliSelect.value);
       };
 
       const getCurrentLocalPayload = () => {
-        const heliId = (heliSelect && heliSelect.value) || this.career.selectedHeli || 'r22';
+        const ownedHelis = getOwnedHelis();
+        const rawHeliId = (heliSelect && heliSelect.value) || this.career.selectedHeli || 'r22';
+        const heliId = ownedHelis.includes(rawHeliId) ? rawHeliId : 'r22';
         const spec = HELI_CATALOG.find((h) => h.id === heliId) || HELI_CATALOG[0];
         const livList = LIVERY_CATALOG[heliId] || [{ id: 'stock', name: 'Factory Stock', url: null }];
-        const livId = (liverySelect && liverySelect.value) || 'stock';
+        const ownedLivs = getOwnedLiveries(heliId);
+        const rawLivId = (liverySelect && liverySelect.value) || 'stock';
+        const livId = ownedLivs.includes(rawLivId) ? rawLivId : 'stock';
         const liv = livList.find((l) => l.id === livId) || livList[0];
         return {
           name: this._getActiveProfileName ? this._getActiveProfileName() : 'Pilot',
@@ -3565,6 +3591,7 @@
       };
 
       this.mp.onReturnToLobby = () => {
+        if (this.heli && this.heli.setMultiplayerBalanced) this.heli.setMultiplayerBalanced(false);
         this._exitCowDartsMode();
         this._exitCourseMode();
         this.treeThiefMode = false;
@@ -3649,9 +3676,11 @@
         overlay.classList.add('hidden');
         const p = getCurrentLocalPayload();
 
-        // Apply Waiting Room aircraft & livery choice
+        // Apply Waiting Room aircraft & livery choice (with MP balanced stats — no helicopter buffs/skills!)
+        this._mpBankCreditedThisShift = false;
         this.heliModel = p.heliId;
         if (this.heli) {
+          if (this.heli.setMultiplayerBalanced) this.heli.setMultiplayerBalanced(true);
           this.heli.setModel(p.heliId);
           this.heli.setLivery(p.heliId, p.liveryId, p.liveryUrl);
         }
@@ -5487,6 +5516,38 @@
                           : 'CREW SHIFT COMPLETE';
         }
       }
+      // Team / Co-op modes credit earnings back to the active profile's singleplayer bank (VS modes do NOT)
+      let bankDeposited = 0;
+      if (!isVs && this.career) {
+        if (isStormCoop) {
+          bankDeposited = 5000;
+        } else if (isTeamWf) {
+          bankDeposited = this._wfMpWon === false ? 0 : 5000;
+        } else {
+          // Team Harvest (normal): credit crew payout
+          const totalScore = ranked.reduce((acc, p) => acc + (p.score || 0), 0);
+          bankDeposited = Math.max(0, totalScore);
+        }
+        if (!this._mpBankCreditedThisShift) {
+          this._mpBankCreditedThisShift = true;
+          if (bankDeposited > 0) {
+            this.career.bank = (this.career.bank || 0) + bankDeposited;
+            this.career.totalEarnings = (this.career.totalEarnings || 0) + bankDeposited;
+          }
+          if (!isStormCoop && !isTeamWf) {
+            const myEntry = ranked.find((p) => p.id === this.mp.localId);
+            if (myEntry && myEntry.trees) {
+              this.career.totalTrees = (this.career.totalTrees || 0) + (myEntry.trees || 0);
+            }
+          }
+          this._saveCareer();
+          this._syncBankLabels();
+        }
+      }
+      const bankNote = (!isVs && bankDeposited > 0 && this.career)
+        ? ` · +$${bankDeposited.toLocaleString()} TO BANK ($${(this.career.bank || 0).toLocaleString()})`
+        : '';
+
       if (elWinner) {
         elWinner.className = 'mp-res-winner' + (isVs ? ' vs' : '');
         if (isTowerStack && ranked.length > 0) {
@@ -5498,7 +5559,7 @@
             : `WINNER: ${top.name || 'Pilot'} — ${top.score || 0} CRATES (${htM}m TALL)!`;
         } else if (isStormCoop) {
           const totalCrates = ranked.reduce((acc, p) => acc + (p.trees || 0), 0);
-          elWinner.textContent = `ALL ${this.supplyTotal || totalCrates} SNOWED-IN FARMS SUPPLIED!`;
+          elWinner.textContent = `ALL ${this.supplyTotal || totalCrates} SNOWED-IN FARMS SUPPLIED!${bankNote}`;
         } else if (isTreeThief && ranked.length > 0) {
           const top = ranked[0];
           elWinner.textContent = `WINNER: ${top.name || 'Pilot'} — ${top.score || 0} / 5 PTS!`;
@@ -5521,7 +5582,7 @@
           const savedPct = st ? st.savedPct : 0;
           elWinner.textContent = this._wfMpWon === false
             ? `FAIL: FIRE REACHED 100% OF THE ORCHARD (${totalOut} TREES EXTINGUISHED)`
-            : `VICTORY! ${totalOut} TREES EXTINGUISHED · ${savedPct}% ORCHARD SAVED!`;
+            : `VICTORY! ${totalOut} TREES EXTINGUISHED · ${savedPct}% ORCHARD SAVED!${bankNote}`;
         } else if (isVs && ranked.length > 0) {
           const top = ranked[0];
           const tied = ranked.length > 1 && (ranked[1].score || 0) === (top.score || 0);
@@ -5534,7 +5595,7 @@
         } else {
           const totalScore = ranked.reduce((acc, p) => acc + (p.score || 0), 0);
           const totalTrees = ranked.reduce((acc, p) => acc + (p.trees || 0), 0);
-          elWinner.textContent = `CREW PAYOUT: $${totalScore.toLocaleString()} · ${totalTrees} TREES LOADED`;
+          elWinner.textContent = `CREW PAYOUT: $${totalScore.toLocaleString()} · ${totalTrees} TREES LOADED${bankNote}`;
         }
       }
 
@@ -5904,6 +5965,7 @@
       this.score = 0;
       this.shiftPay = 0;
       this.treesLoaded = 0;
+      if (this.heli && this.heli.setMultiplayerBalanced) this.heli.setMultiplayerBalanced(false);
       if (this.world && this.world.clearDeliveredVisuals) this.world.clearDeliveredVisuals();
       this.bullseyeCount = 0;
       this.outsideCount = 0;
@@ -6976,8 +7038,23 @@
       if (elHangarBank) elHangarBank.textContent = bankStr;
     }
 
+    _isMultiplayerShift() {
+      return Boolean(this.mp && this.mp.active && this.mp.inShift);
+    }
+
     _getActiveHeliSpec() {
-      return HELI_CATALOG.find((h) => h.id === this.heliModel) || HELI_CATALOG[0];
+      const base = HELI_CATALOG.find((h) => h.id === this.heliModel) || HELI_CATALOG[0];
+      if (this._isMultiplayerShift()) {
+        // Multiplayer balance: disable all aircraft speed/handling/fuel/payout/capacity buffs
+        return Object.assign({}, base, {
+          fuelBurnMult: 1.0,
+          payoutMult: 1.0,
+          speedMult: 1.0,
+          maxCapacity: 1,
+          handlingMult: 1.0
+        });
+      }
+      return base;
     }
 
     _syncFuelTruckForModel(modelId) {
@@ -7077,6 +7154,7 @@
       this.shiftFuelCost = 0;
       this.refuelCostAccum = 0;
       this.treesLoaded = 0;
+      if (this.heli && this.heli.setMultiplayerBalanced) this.heli.setMultiplayerBalanced(false);
       if (this.world && this.world.clearDeliveredVisuals) this.world.clearDeliveredVisuals();
       this.dropStats = { bullseye: 0, close: 0, outer: 0, miss: 0 };
       if (this.elFadeCurtain) this.elFadeCurtain.classList.remove('active');

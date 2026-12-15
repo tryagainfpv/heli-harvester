@@ -466,6 +466,7 @@
 
       // Long-line sling / pendulum state
       this.carriedTrees = [];
+      this.mpBalanced = false;
       this.maxCapacity = 1;
       this.ropeMaxLen = 15.5;
       this.smartLineMagnet = false;
@@ -5196,6 +5197,20 @@
       ck.add(noseHood);
     }
 
+    setMultiplayerBalanced(enabled) {
+      this.mpBalanced = Boolean(enabled);
+      const id = this.modelId || 'r22';
+      if (this.mpBalanced) {
+        this.maxCapacity = 1;
+        this.ropeMaxLen = 15.5;
+        this.smartLineMagnet = false;
+      } else {
+        this.maxCapacity = id === 'uh60' ? 3 : id === 'phoenix' ? 2 : 1;
+        this.ropeMaxLen = id === 'md500' || id === 'littlebird' || id === 'phoenix' ? 21.5 : 15.5;
+        this.smartLineMagnet = id === 'md500' || id === 'littlebird';
+      }
+    }
+
     setModel(modelId) {
       if (this.cockpit) this.cockpit.forceRestore();
       const id = this.models[modelId] ? modelId : 'r22';
@@ -5204,9 +5219,7 @@
         this.models[key].group.visible = key === id;
       }
       const active = this.models[id];
-      this.maxCapacity = id === 'uh60' ? 3 : id === 'phoenix' ? 2 : 1;
-      this.ropeMaxLen = id === 'md500' || id === 'littlebird' || id === 'phoenix' ? 21.5 : 15.5;
-      this.smartLineMagnet = id === 'md500' || id === 'littlebird';
+      this.setMultiplayerBalanced(this.mpBalanced);
       this.mainRotor = active.mainRotor;
       this.rotorBlurDisc = active.rotorBlurDisc;
       this.tailRotor = active.tailRotor;
