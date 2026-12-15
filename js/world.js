@@ -7287,8 +7287,8 @@
       let fireZ = -lakeSide * (20 + wfRand() * 45);
       let fireRadius = 44; // Single-player default
       if (mpMode === 'team_wildfire') {
-        // Twice single-player area at base, scaling up with helicopter count (1..4 helis)
-        fireRadius = 44 * Math.sqrt(2.0 * (1 + (playerCount - 1) * 0.45));
+        // 2x SP area + 30% larger (= 2.6x SP area at base), scaling up with helicopter count (1..4 helis)
+        fireRadius = 44 * Math.sqrt(2.6 * (1 + (playerCount - 1) * 0.45));
         fireX = 235 + wfRand() * 45;
         fireZ = -lakeSide * (10 + wfRand() * 30);
       } else if (mpMode === 'firestorm') {
@@ -8671,7 +8671,7 @@
       }
 
       const w = this.wildfireWind;
-      const spreadScale = st.mpMode === 'firestorm' ? 0.35 : 1.0;
+      const spreadScale = st.mpMode === 'firestorm' ? 0.35 : st.mpMode === 'team_wildfire' ? 1.10 : 1.0;
       const windFactor = (0.75 + (w.speedKt / 12) * 0.55) * spreadScale;
       const col = new THREE.Color();
       let colorDirty = false;

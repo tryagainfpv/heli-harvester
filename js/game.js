@@ -3441,6 +3441,11 @@
       };
 
       this.mp.onShiftRtb = () => {
+        if (this.wildfireMode) {
+          this._wfMpWon = true;
+          this._wfMpRtbTriggered = true;
+          this.audio.playBullseye();
+        }
         if (!this.shiftEndingRTB && !this.dayComplete) {
           this._triggerEndShiftRadio();
         }
@@ -3638,6 +3643,7 @@
           this.wfAwaitingLanding = false;
           this.wfAlertOpen = false;
           this._wfMpWon = null;
+          this._wfMpRtbTriggered = false;
           this._wfMpSyncAccum = 0;
           this.wfDayProgress = 0.22 + ((mapSeed % 100) / 100) * 0.56;
           this.wfWaterDrops = [];
@@ -4028,9 +4034,14 @@
           const burning = st ? st.burningCount : 0;
           const savedPct = st ? st.savedPct : 100;
           elFoot.classList.remove('hidden');
-          elFoot.innerHTML = isTeamWf
-            ? `<span>FIRES LEFT: ${burning}</span><span>ORCHARD ${savedPct}%</span>`
-            : `<span>FIRES REMAINING</span><span>${burning} TREES</span>`;
+          if (this.shiftEndingRTB) {
+            const ls = this.mp.getLandedForEndStats ? this.mp.getLandedForEndStats() : { landed: 0, total: ranked.length };
+            elFoot.innerHTML = `<span>RTB · LAND TO FINISH</span><span>LANDED ${ls.landed}/${ls.total}</span>`;
+          } else {
+            elFoot.innerHTML = isTeamWf
+              ? `<span>FIRES LEFT: ${burning}</span><span>ORCHARD ${savedPct}%</span>`
+              : `<span>FIRES REMAINING</span><span>${burning} TREES</span>`;
+          }
         } else if (!isVs) {
           const totalScore = ranked.reduce((acc, p) => acc + (p.score || 0), 0);
           const totalTrees = ranked.reduce((acc, p) => acc + (p.trees || 0), 0);
@@ -5847,8 +5858,10 @@
         document.exitPointerLock();
       }
 
-      // If finishing a Multiplayer shift (Team Harvest or Timber Rush VS), show the Work Order MP Results modal!
+      // If finishing a Multiplayer shift (Team Harvest, Timber Rush, Cow Darts, Team Wildfire, Firestorm), show the Work Order MP Results modal!
       if (this.mp && this.mp.active && this.mp.inShift) {
+        const wfHud = document.getElementById('wildfire-hud');
+        if (wfHud) wfHud.classList.add('hidden');
         this.mp.notifyShiftEnded();
         this._showMpResultsModal();
         return;
@@ -8175,8 +8188,12 @@
               : null;
       if (this.wildfireMode && this.world.wildfireMode) {
         const wfs = this.world.wildfireState;
-        if (this.wfAwaitingLanding) {
-          targetPos = { x: FUEL_PAD_CENTER.x, z: FUEL_PAD_CENTER.z };
+        if (this.wfAwaitingLanding || this.shiftEndingRTB) {
+          const mpPad =
+            this.mp && this.mp.active && this.mp.inShift && this.mp.getLocalSlotIndex() > 0
+              ? this.mp.getCoopPadForSlot(this.mp.getLocalSlotIndex())
+              : null;
+          targetPos = mpPad ? { x: mpPad.x, z: mpPad.z } : { x: FUEL_PAD_CENTER.x, z: FUEL_PAD_CENTER.z };
         } else if ((this.wfBucketFill || 0) < 0.25 && this.world.wildfireLake) {
           targetPos = { x: this.world.wildfireLake.x, z: this.world.wildfireLake.z };
         } else if (wfs && wfs.burningCount > 0) {
@@ -8219,14 +8236,14 @@
         if (this.elGpsMode) {
           if (this.wildfireMode && this.world.wildfireMode) {
             const wfs = this.world.wildfireState;
-            this.elGpsMode.textContent = this.wfAwaitingLanding
-              ? 'RTB · FUEL PAD'
+            this.elGpsMode.textContent = (this.wfAwaitingLanding || this.shiftEndingRTB)
+              ? 'RTB · HELIPAD'
               : (this.wfBucketFill || 0) < 0.25
                 ? 'WATER LAKE'
                 : wfs && wfs.spreadFrontCount > 0
                   ? 'SPREAD FRONT'
                   : 'FIRE MOP-UP';
-            this.elGpsMode.classList.toggle('deliver', this.wfAwaitingLanding || (this.wfBucketFill || 0) >= 0.25);
+            this.elGpsMode.classList.toggle('deliver', this.wfAwaitingLanding || this.shiftEndingRTB || (this.wfBucketFill || 0) >= 0.25);
           } else if (this.supplyDropMode) {
             this.elGpsMode.textContent = this.supplyDropDone || this.shiftEndingRTB
               ? 'RTB · FUEL PAD'
@@ -12292,18 +12309,31 @@
       // 5. Multiplayer Wildfire Sync & Win/Fail Handoff (Host authoritative)
       if (this.mp && this.mp.active && this.mp.inShift) {
         this._wfMpSyncAccum = (this._wfMpSyncAccum || 0) + dt;
-        if (this.mp.role === 'host' && this._wfMpSyncAccum >= 0.55) {
+        if (this._wfMpSyncAccum >= 0.55) {
           this._wfMpSyncAccum = 0;
           this._renderMpScoreboardHud();
-          const snap = this.world.getWildfireSyncSnapshot();
-          if (snap) this.mp.sendWildfireSync(snap.states, snap.status);
+          if (this.mp.role === 'host') {
+            const snap = this.world.getWildfireSyncSnapshot();
+            if (snap) this.mp.sendWildfireSync(snap.states, snap.status);
+          }
         }
-        if (this.mp.role === 'host' && !this.wfResultShown && (st.status === 'won' || st.status === 'lost')) {
-          const won = st.status === 'won';
-          const snap = this.world.getWildfireSyncSnapshot();
-          if (snap) this.mp.sendWildfireSync(snap.states, snap.status);
-          this.mp.sendWildfireEnd(won);
-          this._handleMpWildfireEnd(won);
+        if (this.mp.role === 'host' && !this.wfResultShown) {
+          if (st.status === 'won' && !this._wfMpRtbTriggered) {
+            // Completing Team Wildfire or Firestorm triggers the Shift-Over Proceed-to-Land RTB ending (all helis must land!)
+            this._wfMpRtbTriggered = true;
+            this._wfMpWon = true;
+            const snap = this.world.getWildfireSyncSnapshot();
+            if (snap) this.mp.sendWildfireSync(snap.states, snap.status);
+            this.audio.playBullseye();
+            this._showDropToast('ALL FIRES OUT! RETURN TO PAD & LAND TO FINISH!', 'bullseye');
+            this._triggerEndShiftRadio();
+            this._renderMpScoreboardHud();
+          } else if (st.status === 'lost') {
+            const snap = this.world.getWildfireSyncSnapshot();
+            if (snap) this.mp.sendWildfireSync(snap.states, snap.status);
+            this.mp.sendWildfireEnd(false);
+            this._handleMpWildfireEnd(false);
+          }
         }
         return;
       }
