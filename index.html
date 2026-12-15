@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Heli-Harvest</title>
-  <link rel="stylesheet" href="style.css?v=20261215c" />
+  <link rel="stylesheet" href="style.css?v=20261215f" />
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/libs/fflate.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/loaders/FBXLoader.js"></script>
@@ -17,7 +17,14 @@
     <div class="splash-stage">
       <div class="drone-vignette"></div>
       <div class="menu-title-lockup">
-        <h1 class="menu-title">HELI-<span>HARVEST</span></h1>
+        <div class="title-rotor" aria-hidden="true">
+          <div class="title-rotor-blade"></div>
+          <div class="title-rotor-hub"></div>
+        </div>
+        <div class="title-plate">
+          <h1 class="menu-title">HELI-<span>HARVEST</span></h1>
+          <div class="title-sub">AERIAL TREE HARVESTING</div>
+        </div>
       </div>
       <div id="title-main-controls" class="loading-controls-center">
         <button id="btn-play-launch" class="btn-launch" disabled>
