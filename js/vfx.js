@@ -22,7 +22,7 @@
       { pos: [0.0, 0.36, -2.80], dir: [0.0, 0.0, -1.0], radius: 0.30, isPiston: false }
     ],
     md500: [
-      { pos: [0.0, -0.22, -1.98], dir: [0.0, -0.15, -1.0], radius: 0.28, isPiston: false }
+      { pos: [0.0, 1.40, -1.73], dir: [0.0, 0.04, -1.0], radius: 0.24, isPiston: false }
     ],
     littlebird: [
       { pos: [0.46, 1.18, -2.00], dir: [0.12, 0.04, -1.0], radius: 0.26, isPiston: false },

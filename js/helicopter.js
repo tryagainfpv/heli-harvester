@@ -3378,6 +3378,10 @@
       if (!group) return;
 
       for (const ch of group.children) {
+        if (ch.userData && ch.userData.persistAcrossLiveries) {
+          ch.visible = true;
+          continue;
+        }
         ch.visible = false;
       }
       variant.wrap.visible = true;
@@ -4358,6 +4362,12 @@
             }
             this.md500ExtWindshield = null;
             this.md500IntWindshield = null;
+
+            // Add cel-shaded turbine exhaust vent at the rear of the Sparrow's top mast fairing
+            if (typeof window.buildSparrowMastExhaustVent === 'function') {
+              const mastVent = window.buildSparrowMastExhaustVent();
+              mdGroup.add(mastVent);
+            }
           }
           wrap.name = `md500_livery_${liveryId}`;
           wrap.visible = false;
@@ -6069,6 +6079,77 @@
       this.hookVel.set(0, 0, 0);
     }
   }
+
+  /**
+   * Builds a cel-shaded turbine exhaust vent mounted flush on the rear of the
+   * Eurocopter Sparrow (md500) top mast fairing (y ≈ 1.40, z ≈ -1.46..-1.69).
+   * Shared by both local Helicopter and multiplayer RemoteHeliVisual.
+   */
+  window.buildSparrowMastExhaustVent = function buildSparrowMastExhaustVent() {
+    const ventGroup = new THREE.Group();
+    ventGroup.name = 'SparrowMastExhaustVent';
+    ventGroup.userData.persistAcrossLiveries = true;
+    // Rear face of Sparrow top mast sits at z ≈ -1.44..-1.50 around y = 1.40
+    ventGroup.position.set(0, 1.41, -1.46);
+    ventGroup.rotation.x = 0.06; // subtle downward tilt following upper cowling contour
+
+    const collarMat = new THREE.MeshToonMaterial({ color: 0x3b424c });
+    const nozzleMat = new THREE.MeshToonMaterial({ color: 0x677280 });
+    const rimMat = new THREE.MeshToonMaterial({ color: 0x2a3038 });
+    const boreMat = new THREE.MeshBasicMaterial({ color: 0x0b0d11, side: THREE.DoubleSide });
+
+    // 1. Sleek tapered dark gunmetal cowling collar tucked cleanly into rear of mast
+    const collarGeo = new THREE.CylinderGeometry(0.155, 0.195, 0.26, 14);
+    collarGeo.rotateX(Math.PI / 2);
+    const collar = new THREE.Mesh(collarGeo, collarMat);
+    collar.scale.set(1.22, 0.86, 1.0);
+    collar.position.set(0, 0, -0.02);
+    collar.castShadow = true;
+    collar.receiveShadow = true;
+    ventGroup.add(collar);
+
+    // 2. Heat-tinted stainless turbine exhaust duct protruding slightly past the collar (open-ended)
+    const nozzleGeo = new THREE.CylinderGeometry(0.128, 0.145, 0.16, 14, 1, true);
+    nozzleGeo.rotateX(Math.PI / 2);
+    const nozzle = new THREE.Mesh(nozzleGeo, nozzleMat);
+    nozzle.scale.set(1.18, 0.86, 1.0);
+    nozzle.position.set(0, -0.005, -0.155);
+    nozzle.castShadow = true;
+    nozzle.receiveShadow = true;
+    ventGroup.add(nozzle);
+
+    // 3. Crisp outer exhaust lip rim
+    const rimGeo = new THREE.TorusGeometry(0.126, 0.015, 8, 16);
+    const rim = new THREE.Mesh(rimGeo, rimMat);
+    rim.scale.set(1.18, 0.86, 1.0);
+    rim.position.set(0, -0.005, -0.234);
+    ventGroup.add(rim);
+
+    // 4. Soot-black hollow interior bore (recessed inside open nozzle, no outline/crease)
+    const boreGeo = new THREE.CircleGeometry(0.124, 14);
+    boreGeo.rotateY(Math.PI); // face -Z (aft)
+    const bore = new THREE.Mesh(boreGeo, boreMat);
+    bore.scale.set(1.16, 0.84, 1.0);
+    bore.position.set(0, -0.005, -0.205);
+    bore.userData._noCelOutline = true;
+    bore.userData._noCelCrease = true;
+    ventGroup.add(bore);
+
+    // Inner soot-dark duct wall liner so oblique angles look genuinely hollow
+    const linerGeo = new THREE.CylinderGeometry(0.122, 0.122, 0.06, 14, 1, true);
+    linerGeo.rotateX(Math.PI / 2);
+    const liner = new THREE.Mesh(linerGeo, boreMat);
+    liner.scale.set(1.16, 0.84, 1.0);
+    liner.position.set(0, -0.005, -0.205);
+    liner.userData._noCelOutline = true;
+    liner.userData._noCelCrease = true;
+    ventGroup.add(liner);
+
+    if (window.applyGlobalCelShading) {
+      window.applyGlobalCelShading(ventGroup, { outlineWidth: 0.011, addCreases: true, creaseAngle: 28 });
+    }
+    return ventGroup;
+  };
 
   window.Helicopter = Helicopter;
 })();

@@ -247,6 +247,9 @@
           wrap.updateMatrixWorld(true);
 
           this.modelWrap.add(wrap);
+          if (heliId === 'md500' && typeof window.buildSparrowMastExhaustVent === 'function') {
+            this.modelWrap.add(window.buildSparrowMastExhaustVent());
+          }
           if (window.applyGlobalCelShading) {
             window.applyGlobalCelShading(wrap, { outlineWidth: 0.013, addCreases: true, maxCreaseVerts: 25000 });
           }
