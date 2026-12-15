@@ -234,6 +234,7 @@
       ownedLiveries: { r22: ['stock'], service1a: ['stock'], md500: ['stock'], littlebird: ['stock'], phoenix: ['stock'], uh60: ['stock'] },
       selectedLiveries: { r22: 'stock', service1a: 'stock', md500: 'stock', littlebird: 'stock', phoenix: 'stock', uh60: 'stock' },
       debugUnlockAll: false,
+      debugAuthed: false,
       tutorialCompleted: false,
       inputSetupDone: false,
       options: {
@@ -280,6 +281,9 @@
       }
       if (typeof saved.selectedHeli === 'string' && def.ownedHelis.includes(saved.selectedHeli)) {
         def.selectedHeli = saved.selectedHeli;
+      }
+      if (saved.debugAuthed === true) {
+        def.debugAuthed = true;
       }
       if (saved.tutorialCompleted === true) {
         def.tutorialCompleted = true;
@@ -973,7 +977,7 @@
                   this.profileStore.activeSlot = -1;
                   this.career = makeDefaultCareer();
                   window.__DEBUG_UNLOCK_ALL = false;
-                  this.debugAuthed = false;
+                  this.debugAuthed = Boolean(this.career && this.career.debugAuthed);
                   this.heliModel = 'r22';
                   if (this.heli) this.heli.setModel('r22');
                   this._syncFuelTruckForModel('r22');
@@ -1011,7 +1015,7 @@
         const btnDbgUnlockAll = document.getElementById('btn-dbg-unlock-all');
         const btnDbgResetProg = document.getElementById('btn-dbg-reset-prog');
         const btnDbgDone = document.getElementById('btn-dbg-done');
-        this.debugAuthed = false;
+        this.debugAuthed = Boolean(this.career && this.career.debugAuthed);
 
         const syncDebugUi = () => {
           if (dbgPilotReadout) {
@@ -1049,6 +1053,10 @@
           const val = debugInput ? debugInput.value.trim() : '';
           if (val === 'possum89') {
             this.debugAuthed = true;
+            if (this.career) {
+              this.career.debugAuthed = true;
+              this._saveCareer();
+            }
             if (debugMsg) debugMsg.textContent = '';
             if (debugToolsMsg) debugToolsMsg.textContent = `Debug access granted for ${this._getActiveProfileName()}.`;
             showDebugView(true);
@@ -1125,6 +1133,14 @@
             e.stopPropagation();
             if (debugModal) debugModal.classList.add('hidden');
             this._startCourseMode('sp_time_trial');
+          });
+        }
+        const btnDbgTowerStack = document.getElementById('btn-dbg-tower-stack');
+        if (btnDbgTowerStack) {
+          btnDbgTowerStack.addEventListener('click', (e) => {
+            e.stopPropagation();
+            if (debugModal) debugModal.classList.add('hidden');
+            this._startTowerStackMode({ slotIdx: 0, isSolo: true });
           });
         }
         const btnWfAlertOk = document.getElementById('btn-wf-alert-ok');
@@ -4865,15 +4881,40 @@
       this._renderMpScoreboardHud();
     }
 
-    _startTowerStackMode({ slotIdx }) {
+    _startTowerStackMode({ slotIdx = 0, isSolo = false } = {}) {
       if (!this.towerStack && typeof window.TowerStackArena !== 'undefined') {
         this.towerStack = new window.TowerStackArena(this.scene, getTerrainHeight);
       }
       if (!this.towerStack) return;
 
-      const playerCount = this.mp ? this.mp.players.size : 2;
+      const isMp = Boolean(!isSolo && this.mp && this.mp.active && this.mp.inShift);
+      if (!isMp) {
+        this._teardownAllMinigames();
+        this.paused = false;
+        this.started = true;
+        this.dayComplete = false;
+        this.padOrbitActive = false;
+        this.hangarActive = false;
+        this.tutorialActive = false;
+        this.tutorialPending = false;
+        this.tutorialModalOpen = false;
+        this.tutorialFrozen = false;
+        this.introCutsceneActive = false;
+        if (this.elPauseMenu) this.elPauseMenu.classList.add('hidden');
+        if (this.elLoading) this.elLoading.classList.add('fade-out');
+        if (this.elMfdWrap) this.elMfdWrap.classList.remove('hidden');
+        if (this.audio) {
+          this.audio.init();
+          if (this.audio.stopTitleMusic) this.audio.stopTitleMusic(350);
+          if (this.audio.stopRadioVoice) this.audio.stopRadioVoice();
+          if (this.audio.setMenuSilent) this.audio.setMenuSilent(false);
+        }
+      }
+
+      const playerCount = isMp ? this.mp.players.size : 1;
       this.towerStackMode = true;
-      this.towerTimerSec = 180; // 3-minute competitive crane stacking match!
+      this.towerSoloMode = !isMp;
+      this.towerTimerSec = 180;
       this.fallingTowerCrates = [];
       this._towerTimerHudAccum = 0;
 
@@ -4884,10 +4925,9 @@
       this._buildTopoMapCanvas();
 
       this.towerStack.build(playerCount);
-      this.mp.syncCoopHelipads(playerCount, getTerrainHeight);
+      if (isMp) this.mp.syncCoopHelipads(playerCount, getTerrainHeight);
       this._resetFlight();
 
-      // Spawn each pilot cleanly on their own pad facing their color-coded staging deck & tower pad!
       const pad = this.towerStack.getPad(slotIdx);
       if (pad && this.heli) {
         const spawnX = 36;
@@ -4900,17 +4940,21 @@
       if (this.elFuelWrap) this.elFuelWrap.classList.add('hidden');
       if (this.elScoreWrap) this.elScoreWrap.classList.add('hidden');
 
-      this.mp.onTowerEvent = (msg) => {
-        if (!this.towerStackMode || !this.towerStack) return;
-        if (msg.from !== this.mp.localId) {
-          this.towerStack.applySlotStack(msg.slotIdx, msg.stack, msg.peak);
-          if (msg.toppledCount > 0) {
-            this._showDropToast(`${msg.pilotName || 'PILOT'}'S TOWER TOPPLED (-${msg.toppledCount})!`, 'warn');
+      if (isMp) {
+        this.mp.onTowerEvent = (msg) => {
+          if (!this.towerStackMode || !this.towerStack) return;
+          if (msg.from !== this.mp.localId) {
+            this.towerStack.applySlotStack(msg.slotIdx, msg.stack, msg.peak);
+            if (msg.toppledCount > 0) {
+              this._showDropToast(`${msg.pilotName || 'PILOT'}'S TOWER TOPPLED (-${msg.toppledCount})!`, 'warn');
+            }
           }
-        }
+          this._renderMpScoreboardHud();
+        };
         this._renderMpScoreboardHud();
-      };
-      this._renderMpScoreboardHud();
+      } else {
+        this._showDropToast('SOLO TOWER STACK · HOOK CRATES & STACK THEM GENTLY ON PAD 1!', 'bullseye');
+      }
     }
 
     _dropCarriedTowerCrate() {
@@ -4930,11 +4974,12 @@
     }
 
     _updateTowerStackGameplay(dt) {
-      if (!this.towerStackMode || !this.towerStack || !this.mp || !this.heli) return;
+      if (!this.towerStackMode || !this.towerStack || !this.heli) return;
       this.towerStack.update(dt);
+      const isMp = Boolean(!this.towerSoloMode && this.mp && this.mp.active && this.mp.inShift);
 
-      // 3-minute countdown timer
-      if (this.towerTimerSec > 0) {
+      // 3-minute countdown timer (MP competitive mode)
+      if (isMp && this.towerTimerSec > 0) {
         this.towerTimerSec = Math.max(0, this.towerTimerSec - dt);
         this._towerTimerHudAccum = (this._towerTimerHudAccum || 0) + dt;
         if (this._towerTimerHudAccum >= 0.5) {
@@ -4947,7 +4992,7 @@
         }
       }
 
-      const mySlot = this.mp.getLocalSlotIndex();
+      const mySlot = isMp ? this.mp.getLocalSlotIndex() : 0;
       const myPad = this.towerStack.getPad(mySlot);
 
       // 1. Hook crate off your staging deck
@@ -4992,7 +5037,7 @@
           this.fallingTowerCrates.splice(i, 1);
 
           const res = this.towerStack.tryLandCrate(mySlot, wx, hitHeight, wz, impactSpd);
-          const me = this.mp.players.get(this.mp.localId);
+          const me = isMp ? this.mp.players.get(this.mp.localId) : null;
           if (res.stacked) {
             if (res.perfect) {
               this.audio.playBullseye();
@@ -5013,11 +5058,13 @@
             this._showDropToast('MISSED THE TOWER! GRAB ANOTHER CRATE', 'warn');
           }
 
-          this.mp.sendTowerEvent(mySlot, res.stackData, res.height, res.peak, {
-            toppledCount: res.toppledCount,
-            pilotName: me ? me.name : 'Pilot'
-          });
-          this._renderMpScoreboardHud();
+          if (isMp) {
+            this.mp.sendTowerEvent(mySlot, res.stackData, res.height, res.peak, {
+              toppledCount: res.toppledCount,
+              pilotName: me ? me.name : 'Pilot'
+            });
+            this._renderMpScoreboardHud();
+          }
         }
       }
     }
@@ -6827,7 +6874,7 @@
       slot.career = this.career;
       window.__DEBUG_UNLOCK_ALL = Boolean(this.career.debugUnlockAll);
       this.tutorialPending = !Boolean(this.career.tutorialCompleted);
-      this.debugAuthed = false;
+      this.debugAuthed = Boolean(this.career && this.career.debugAuthed);
       this.heliModel = this.career.selectedHeli || 'r22';
       if (this.heli) {
         this.heli.setModel(this.heliModel);
@@ -9697,8 +9744,9 @@
         } else if (wfs && wfs.burningCount > 0) {
           targetPos = wfs.spreadFrontCount > 0 ? wfs.spreadFrontCentroid : wfs.ignitionCenter;
         }
-      } else if (this.towerStackMode && this.towerStack && this.mp) {
-        const myPad = this.towerStack.getPad(this.mp.getLocalSlotIndex());
+      } else if (this.towerStackMode && this.towerStack) {
+        const mySlot = (!this.towerSoloMode && this.mp && this.mp.active && this.mp.inShift) ? this.mp.getLocalSlotIndex() : 0;
+        const myPad = this.towerStack.getPad(mySlot);
         if (myPad) {
           targetPos = this.heli.carriedTrees.length > 0
             ? { x: myPad.x, z: myPad.z }
@@ -13059,11 +13107,12 @@
         wy = FUEL_PAD_CENTER.y + 4.5;
         wz = FUEL_PAD_CENTER.z;
         tag = 'LAND';
-      } else if (baseOk && this.towerStackMode && this.towerStack && this.mp) {
-        const myPad = this.towerStack.getPad(this.mp.getLocalSlotIndex());
+      } else if (baseOk && this.towerStackMode && this.towerStack) {
+        const mySlot = (!this.towerSoloMode && this.mp && this.mp.active && this.mp.inShift) ? this.mp.getLocalSlotIndex() : 0;
+        const myPad = this.towerStack.getPad(mySlot);
         if (myPad) {
           if (this.heli.carriedTrees.length > 0) {
-            const top = this.towerStack.getTopTargetPos(this.mp.getLocalSlotIndex());
+            const top = this.towerStack.getTopTargetPos(mySlot);
             wx = top.x;
             wy = top.y + 3.0;
             wz = top.z;

@@ -79,7 +79,7 @@
 
     build(playerCount = 4) {
       this.clear();
-      const count = Math.max(2, Math.min(4, playerCount || 4));
+      const count = Math.max(1, Math.min(4, playerCount || 4));
       const padX = 88;
       const stageX = 62;
       const zPositions = [-54, -18, 18, 54];
