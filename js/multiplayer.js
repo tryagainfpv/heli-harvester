@@ -123,6 +123,30 @@
       this.hookMesh.rotation.x = Math.PI;
       this.ropeGroup.add(this.hookMesh);
 
+      // Cel-shaded Bambi Bucket for remote pilots in Team Wildfire & Firestorm!
+      this.bambiGroup = new THREE.Group();
+      this.bambiGroup.visible = false;
+      const bBody = new THREE.Mesh(
+        new THREE.CylinderGeometry(1.05, 0.72, 1.55, 10),
+        new THREE.MeshToonMaterial({ color: 0xf97316 })
+      );
+      bBody.position.y = -1.1;
+      const bRim = new THREE.Mesh(
+        new THREE.TorusGeometry(1.05, 0.08, 6, 12),
+        new THREE.MeshToonMaterial({ color: 0x1e293b })
+      );
+      bRim.rotation.x = Math.PI / 2;
+      bRim.position.y = -0.35;
+      const bWater = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.95, 0.95, 0.12, 10),
+        new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
+      );
+      bWater.position.y = -0.5;
+      this.bambiWaterMesh = bWater;
+      this.bambiGroup.add(bBody, bRim, bWater);
+      this.ropeGroup.add(this.bambiGroup);
+      this.bambiMode = false;
+
       this._loadModel(info.heliId || 'r22', liveryUrl);
     }
 
@@ -314,6 +338,10 @@
       this.rotorRPM = pkt.rpm !== undefined ? pkt.rpm : 1.0;
       this.ropeLowered = pkt.rl !== undefined ? Boolean(pkt.rl) : true;
       this.isRefueling = Boolean(pkt.rf);
+      this.bambiMode = Boolean(pkt.wf);
+      if (this.bambiWaterMesh) {
+        this.bambiWaterMesh.visible = (pkt.bf || 0) > 0.08;
+      }
       if (pkt.ct !== undefined) {
         this._syncCarriedTrees(pkt.ct, Boolean(pkt.cow));
       }
@@ -359,8 +387,13 @@
         this.ropeMesh.quaternion.setFromUnitVectors(this._tmpUp, this._tmpDiff);
         this.floatBall.position.copy(this._tmpTop).addScaledVector(this._tmpDiff, len * 0.72);
         this.hookMesh.position.copy(botPos);
+        this.hookMesh.visible = !this.bambiMode;
+        if (this.bambiGroup) {
+          this.bambiGroup.visible = this.bambiMode;
+          this.bambiGroup.position.copy(botPos);
+        }
         this.slungTreesGroup.position.copy(botPos);
-        this.slungTreesGroup.visible = this.carriedCount > 0;
+        this.slungTreesGroup.visible = !this.bambiMode && this.carriedCount > 0;
       } else {
         this.ropeGroup.visible = false;
       }
@@ -1565,6 +1598,46 @@
         if (this.onRemoteTreeScored) this.onRemoteTreeScored(msg);
         return;
       }
+
+      if (msg.type === 'wf_douse') {
+        if (this.role === 'host' && !fromBC) {
+          for (const [pid, conn] of this.clientConns.entries()) {
+            if (pid !== msg.from && conn && conn.open) {
+              try { conn.send(msg); } catch (_) {}
+            }
+          }
+        }
+        if (this.onWildfireDouse) this.onWildfireDouse(msg);
+        return;
+      }
+
+      if (msg.type === 'wf_sync') {
+        if (msg.scores && Array.isArray(msg.scores)) {
+          for (const s of msg.scores) {
+            const p = this.players.get(s.id);
+            if (p) {
+              p.score = s.score || 0;
+              p.trees = s.trees || 0;
+            }
+          }
+        }
+        if (this.onWildfireSync) this.onWildfireSync(msg);
+        return;
+      }
+
+      if (msg.type === 'wf_end') {
+        if (msg.scores && Array.isArray(msg.scores)) {
+          for (const s of msg.scores) {
+            const p = this.players.get(s.id);
+            if (p) {
+              p.score = s.score || 0;
+              p.trees = s.trees || 0;
+            }
+          }
+        }
+        if (this.onWildfireEnd) this.onWildfireEnd(msg);
+        return;
+      }
     }
 
     setLocalSelection(heliId, heliName, liveryId, liveryUrl) {
@@ -1720,6 +1793,8 @@
           rpm: +(heli.rotorRPM !== undefined ? heli.rotorRPM : 1.0).toFixed(2),
           ct,
           cow: this.gameMode === 'cow_darts' ? 1 : 0,
+          wf: (this.gameMode === 'team_wildfire' || this.gameMode === 'firestorm') ? 1 : 0,
+          bf: +(this.game && this.game.wfBucketFill ? this.game.wfBucketFill : 0).toFixed(2),
           rl,
           rf
         });
@@ -2003,6 +2078,47 @@
       };
       this._sendToAll(pkt);
       if (this.onChatMessage) this.onChatMessage(pkt);
+    }
+
+    sendWildfireDouse(x, z, radius, power) {
+      if (!this.active || !this.inShift) return;
+      this._sendToAll({
+        type: 'wf_douse',
+        from: this.localId,
+        x: +x.toFixed(2),
+        z: +z.toFixed(2),
+        radius: +radius.toFixed(1),
+        power: +power.toFixed(2)
+      });
+    }
+
+    sendWildfireSync(states, status) {
+      if (!this.active || !this.inShift || this.role !== 'host') return;
+      const scores = Array.from(this.players.values()).map((p) => ({
+        id: p.id,
+        score: p.score || 0,
+        trees: p.trees || 0
+      }));
+      this._sendToAll({
+        type: 'wf_sync',
+        states,
+        status,
+        scores
+      });
+    }
+
+    sendWildfireEnd(won) {
+      if (!this.active || !this.inShift || this.role !== 'host') return;
+      const scores = Array.from(this.players.values()).map((p) => ({
+        id: p.id,
+        score: p.score || 0,
+        trees: p.trees || 0
+      }));
+      this._sendToAll({
+        type: 'wf_end',
+        won: Boolean(won),
+        scores
+      });
     }
 
     notifyShiftEnded() {

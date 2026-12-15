@@ -781,6 +781,13 @@
           if (this.turbineGain) this.turbineGain.gain.setTargetAtTime(0, t, 0.03);
           if (this.sawGain) this.sawGain.gain.setTargetAtTime(0, t, 0.03);
         }
+      } else if (this.ctx) {
+        if (this.ctx.state === 'suspended') {
+          this.ctx.resume().catch(() => {});
+        }
+        if (this.masterGain && !this.muted) {
+          this.masterGain.gain.setTargetAtTime(this.masterVolume, this.ctx.currentTime, 0.03);
+        }
       }
     }
 
@@ -789,7 +796,13 @@
       if (Number.isNaN(clamped)) return;
       this.masterVolume = clamped;
       if (this.masterGain && this.ctx) {
+        if (this.ctx.state === 'suspended') {
+          this.ctx.resume().catch(() => {});
+        }
         this.masterGain.gain.setTargetAtTime(this.masterVolume, this.ctx.currentTime, 0.03);
+      }
+      if (this._titleMusic && this._titleMusicActive && !this._titleMusicFadeTimer) {
+        this._titleMusic.volume = 0.38 * this.masterVolume;
       }
     }
 
@@ -1575,6 +1588,13 @@
 
         hiss.start(t0);
         src.start(t0);
+        // Safety watchdog: never let radioTransmitting stay stuck true if browser suspends audio mid-clip
+        const safeMs = Math.max(3000, Math.round(((radioBuf.duration || 6) + 1.8) * 1000));
+        setTimeout(() => {
+          if (myToken === this._radioToken && this.radioTransmitting) {
+            finish();
+          }
+        }, safeMs);
       };
 
       if (this.radioCache[clipKey]) {

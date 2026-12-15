@@ -7244,20 +7244,32 @@
       MAP_STATE.wildfireLake = null;
       this.mapState = MAP_STATE;
 
-      // 1. Pick randomized wind direction (blowing east/NE/SE across the timber valley)
-      const windDeg = 55 + Math.random() * 70;
+      // Deterministic PRNG when opts.seed is supplied (keeps all MP peers 100% synced!)
+      let wfSeed = opts.seed !== undefined && opts.seed !== null ? (Number(opts.seed) >>> 0) || 1337 : null;
+      const wfRand = () => {
+        if (wfSeed === null) return Math.random();
+        wfSeed = (wfSeed * 1664525 + 1013904223) >>> 0;
+        return wfSeed / 4294967296;
+      };
+      const mpMode = opts.mpMode || null;
+      const playerCount = Math.max(1, Math.min(4, Number(opts.playerCount) || 1));
+      this._wfMpMode = mpMode;
+      this._wfPlayerCount = playerCount;
+
+      // 1. Pick wind direction (blowing east/NE/SE across the timber valley)
+      const windDeg = 55 + wfRand() * 70;
       const windRad = (windDeg * Math.PI) / 180;
       const dirX = Math.sin(windRad);
       const dirZ = -Math.cos(windRad);
-      const speedKt = Math.round(8 + Math.random() * 5);
+      const speedKt = Math.round(8 + wfRand() * 5);
       this.wildfireWind = { dirX, dirZ, angleRad: windRad, deg: Math.round(windDeg), speedKt };
 
       // 2. Define ground-level water-table basin BEFORE building terrain so terrain physically dips below the water plane!
-      const lakeSide = Math.random() < 0.5 ? -1 : 1;
-      const lakeX = 145 + Math.random() * 55;
-      const lakeZ = lakeSide * (85 + Math.random() * 55);
-      const lakeRx = 42 + Math.random() * 10;
-      const lakeRz = 30 + Math.random() * 8;
+      const lakeSide = wfRand() < 0.5 ? -1 : 1;
+      const lakeX = 145 + wfRand() * 55;
+      const lakeZ = lakeSide * (85 + wfRand() * 55);
+      const lakeRx = 42 + wfRand() * 10;
+      const lakeRz = 30 + wfRand() * 8;
       // Set water plane strictly BELOW the landing pad / highway ground level (y = 0) so ONLY this local basin dips into water!
       const waterY = -1.4;
       MAP_STATE.wildfireLake = { x: lakeX, z: lakeZ, rx: lakeRx, rz: lakeRz, waterY };
@@ -7270,21 +7282,36 @@
       this._buildDenseAutumnForest();
       this._buildWildfireLake(lakeX, lakeZ, lakeRx, lakeRz, waterY);
 
-      // 4. Place Fire Ignition Zone (~190-235m out, opposite flank from lake so flight loop is crisp & exciting)
-      const fireX = 185 + Math.random() * 45;
-      const fireZ = -lakeSide * (20 + Math.random() * 45);
+      // 4. Place Fire Ignition Zone & scale fire radius by mode + player count
+      let fireX = 185 + wfRand() * 45;
+      let fireZ = -lakeSide * (20 + wfRand() * 45);
+      let fireRadius = 44; // Single-player default
+      if (mpMode === 'team_wildfire') {
+        // Twice single-player area at base, scaling up with helicopter count (1..4 helis)
+        fireRadius = 44 * Math.sqrt(2.0 * (1 + (playerCount - 1) * 0.45));
+        fireX = 235 + wfRand() * 45;
+        fireZ = -lakeSide * (10 + wfRand() * 30);
+      } else if (mpMode === 'firestorm') {
+        // Massive Firestorm covering a very large swath of the orchard right from the start!
+        fireRadius = 158;
+        fireX = 285;
+        fireZ = 0;
+      }
 
       // 5. Lore: The Christmas Tree Farm itself is on fire — defend the trees! (No separate buildings)
       this.wildfireStructures = [];
 
       // 6. Populate continuous interactive tree-farm wildfire forest
-      this._populateWildfireForest(fireX, fireZ);
+      const forestSeed = wfSeed !== null ? ((wfSeed ^ 0x9e3779b9) >>> 0) : null;
+      this._populateWildfireForest(fireX, fireZ, fireRadius, forestSeed);
 
       // 7. Build pooled cel-shaded flames & wind-drifting smoke/steam particles
       this._initWildfireFx();
 
       this.wildfireState = {
         status: 'active',
+        mpMode,
+        playerCount,
         headContained: false,
         headContainedAnnounced: false,
         lostStructure: null,
@@ -8261,7 +8288,7 @@
       });
     }
 
-    _populateWildfireForest(fireX, fireZ) {
+    _populateWildfireForest(fireX, fireZ, fireRadius = 44, customSeed = null) {
       const dummy = new THREE.Object3D();
       const placed = [];
       const lk = this.wildfireLake;
@@ -8279,7 +8306,7 @@
         return false;
       };
 
-      let seed = Math.floor(Math.random() * 99999) + 17;
+      let seed = customSeed !== null ? ((customSeed >>> 0) || 17) : (Math.floor(Math.random() * 99999) + 17);
       const rand = () => {
         seed = (seed * 1664525 + 1013904223) >>> 0;
         return seed / 4294967296;
@@ -8294,7 +8321,7 @@
           const scale = 1.05 + rand() * 0.58;
           const idx = placed.length;
           const distFire = Math.hypot(x - fireX, z - fireZ);
-          const isInitialFire = distFire < 44;
+          const isInitialFire = distFire < fireRadius;
           const tree = {
             idx,
             x,
@@ -8378,7 +8405,7 @@
     }
 
     _initWildfireFx() {
-      const MAX_FLAMES = 220;
+      const MAX_FLAMES = 900;
       const outerGeo = new THREE.ConeGeometry(2.35, 8.2, 6);
       outerGeo.translate(0, 4.1, 0);
       const outerMat = new THREE.MeshBasicMaterial({
@@ -8570,14 +8597,71 @@
       }
       if (burning === 0 && st.status === 'active') {
         st.status = 'won';
-      } else if (st.savedPct < 50 && st.status === 'active') {
-        st.status = 'lost';
+      } else if (st.status === 'active') {
+        if (st.mpMode === 'team_wildfire') {
+          // Team Wildfire: ONLY fails if fire reaches 100% of the orchard (0 unburned trees left)
+          if (healthy === 0 && wet === 0 && burning > 0) {
+            st.status = 'lost';
+          }
+        } else if (st.mpMode === 'firestorm') {
+          // Firestorm VS: no fail condition — ends only when 100% of fires are extinguished!
+        } else if (st.savedPct < 50) {
+          st.status = 'lost';
+        }
       }
     }
 
-    updateWildfire(dt, timeSec) {
+    getWildfireSyncSnapshot() {
+      if (!this.wildfireMode || !this.fireTrees || !this.wildfireState) return null;
+      let chars = '';
+      for (let i = 0; i < this.fireTrees.length; i++) {
+        const s = this.fireTrees[i].state;
+        chars += s === 'burning' ? 'b' : s === 'extinguished' ? 'e' : s === 'wet' ? 'w' : 'h';
+      }
+      return {
+        states: chars,
+        status: this.wildfireState.status
+      };
+    }
+
+    applyWildfireSyncSnapshot(statesStr, status) {
+      if (!this.wildfireMode || !this.fireTrees || !statesStr) return;
+      const col = new THREE.Color();
+      let dirty = false;
+      const n = Math.min(this.fireTrees.length, statesStr.length);
+      for (let i = 0; i < n; i++) {
+        const ch = statesStr.charAt(i);
+        const next = ch === 'b' ? 'burning' : ch === 'e' ? 'extinguished' : ch === 'w' ? 'wet' : 'healthy';
+        const t = this.fireTrees[i];
+        if (t.state !== next) {
+          t.state = next;
+          if (next === 'burning') {
+            t.fireIntensity = Math.max(0.65, t.fireIntensity || 0.8);
+            t.heat = 1.0;
+          } else if (next === 'extinguished') {
+            t.fireIntensity = 0;
+            t.steamTimer = 4.0;
+          } else if (next === 'wet') {
+            t.wetTimer = 60;
+          }
+          this._computeFireTreeColor(t, col);
+          if (this._wfTreeCrownInst) this._wfTreeCrownInst.setColorAt(t.idx, col);
+          dirty = true;
+        }
+      }
+      if (dirty && this._wfTreeCrownInst && this._wfTreeCrownInst.instanceColor) {
+        this._wfTreeCrownInst.instanceColor.needsUpdate = true;
+      }
+      this._recountWildfireStats();
+      if (this.wildfireState && status) {
+        this.wildfireState.status = status;
+      }
+    }
+
+    updateWildfire(dt, timeSec, opts = {}) {
       if (!this.wildfireMode || !this.wildfireState) return;
       const st = this.wildfireState;
+      const visualOnly = Boolean(opts && opts.visualOnly);
       if (st.status === 'active') st.elapsedSec += dt;
 
       if (this._wfWindmills) {
@@ -8587,11 +8671,12 @@
       }
 
       const w = this.wildfireWind;
-      const windFactor = 0.75 + (w.speedKt / 12) * 0.55;
+      const spreadScale = st.mpMode === 'firestorm' ? 0.35 : 1.0;
+      const windFactor = (0.75 + (w.speedKt / 12) * 0.55) * spreadScale;
       const col = new THREE.Color();
       let colorDirty = false;
 
-      if (st.status === 'active') {
+      if (st.status === 'active' && !visualOnly) {
         for (let i = 0; i < this.fireTrees.length; i++) {
           const t = this.fireTrees[i];
           if (t.state === 'wet') {
@@ -8667,7 +8752,7 @@
       const dummy = new THREE.Object3D();
       if (this._wfFlameOuterInst && this._wfFlameInnerInst) {
         let fIdx = 0;
-        const maxF = 220;
+        const maxF = 900;
         for (let i = 0; i < this.fireTrees.length && fIdx < maxF; i++) {
           const t = this.fireTrees[i];
           if (t.state !== 'burning') continue;

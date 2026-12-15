@@ -3454,6 +3454,9 @@
 
       this.mp.onReturnToLobby = () => {
         this._exitCowDartsMode();
+        this._teardownAllMinigames();
+        const wfHud = document.getElementById('wildfire-hud');
+        if (wfHud) wfHud.classList.add('hidden');
         const resModal = document.getElementById('mp-results-modal');
         if (resModal) resModal.classList.add('hidden');
         const sbHud = document.getElementById('mp-scoreboard-hud');
@@ -3461,6 +3464,11 @@
         const fsPrompt = document.getElementById('fs-prompt-popup');
         if (fsPrompt) fsPrompt.classList.add('hidden');
         if (this.elCamHint) this.elCamHint.classList.add('hidden');
+        if (this.audio) {
+          if (this.audio.stopRadioVoice) this.audio.stopRadioVoice();
+          if (this.audio.setMenuSilent) this.audio.setMenuSilent(true);
+          this.audio.updateRotor(false, 0, false, false);
+        }
         this.started = false;
         this.dayComplete = false;
         this.shiftEndingRTB = false;
@@ -3532,7 +3540,12 @@
         this._syncFuelTruckForModel(p.heliId);
 
         // Hide title screen & launch cleanly into the synced seeded shift!
-        if (this.audio && this.audio.stopTitleMusic) this.audio.stopTitleMusic();
+        if (this.audio) {
+          this.audio.init();
+          if (this.audio.stopTitleMusic) this.audio.stopTitleMusic();
+          if (this.audio.stopRadioVoice) this.audio.stopRadioVoice();
+          if (this.audio.setMenuSilent) this.audio.setMenuSilent(false);
+        }
         if (this.elLoading) {
           this.elLoading.classList.add('fade-out', 'hidden');
           this.elLoading.style.display = 'none';
@@ -3590,8 +3603,11 @@
           }
         };
 
-        // Build exact same deterministic map for all players (or Cow Darts Arena!)
+        // Build exact same deterministic map for all players (Cow Darts, Team Wildfire, Firestorm, or Normal/Timber Rush!)
         if (mode === 'cow_darts' && this.cowDarts) {
+          this._teardownAllMinigames();
+          const wfHud = document.getElementById('wildfire-hud');
+          if (wfHud) wfHud.classList.add('hidden');
           this.cowDartsMode = true;
           this.mp.clearCoopHelipads();
           if (this.world && this.world.mapGroup) this.world.mapGroup.visible = false;
@@ -3612,8 +3628,94 @@
           } else if (this.mp.role === 'host') {
             this._advanceCowDartsTurn(0);
           }
+        } else if (mode === 'team_wildfire' || mode === 'firestorm') {
+          this._exitCowDartsMode();
+          this._teardownAllMinigames();
+          this.wildfireMode = true;
+          this.wfBucketFill = 0;
+          this.wfResultShown = false;
+          this.wfWinDialoguePlayed = false;
+          this.wfAwaitingLanding = false;
+          this.wfAlertOpen = false;
+          this._wfMpWon = null;
+          this._wfMpSyncAccum = 0;
+          this.wfDayProgress = 0.22 + ((mapSeed % 100) / 100) * 0.56;
+          this.wfWaterDrops = [];
+          this._wfSplashSoundAccum = 0;
+          this._wfPourSoundAccum = 0;
+          this._wfDouseTickAccum = 0;
+          this._wfDropCountedThisFill = false;
+
+          if (this._wfDropGroup) this.scene.remove(this._wfDropGroup);
+          this._wfDropGroup = new THREE.Group();
+          this.scene.add(this._wfDropGroup);
+
+          if (this.elScoreWrap) this.elScoreWrap.classList.add('hidden');
+          const wfHud = document.getElementById('wildfire-hud');
+          if (wfHud) wfHud.classList.remove('hidden');
+
+          this.world.enterWildfireMode({
+            seed: mapSeed,
+            mpMode: mode,
+            playerCount: this.mp.players.size
+          });
+          this._buildTopoMapCanvas();
+          this.mp.syncCoopHelipads(this.mp.players.size, getTerrainHeight);
+          this._resetFlight();
+
+          if (slotIdx > 0 && this.heli) {
+            const pad = this.mp.getCoopPadForSlot(slotIdx);
+            if (pad) {
+              this.heli.position.set(pad.x, pad.y + 1.24, pad.z);
+              this.heli.hookPos.set(pad.x, pad.y + 0.35, pad.z);
+            }
+          }
+          if (this.heli) {
+            this.heli.setBambiBucketMode(true);
+            this.heli.setBambiBucketFill(0);
+            this.heli.fuel = 100;
+            this.heli.fuelEmpty = false;
+            this.heli.deployRope();
+          }
+          this._syncWildfireHud(false, false);
+
+          this.mp.onWildfireDouse = (msg) => {
+            if (!this.wildfireMode || !this.world) return;
+            const gY = this._getGroundSurfaceHeight(msg.x, msg.z);
+            const res = this.world.douseWildfireArea(msg.x, msg.z, msg.radius || 22, msg.power || 0.55);
+            this.world.spawnBurst(
+              new THREE.Vector3(msg.x, gY + 2.2, msg.z),
+              res.extinguished > 0 ? 0xf8fafc : 0x7dd3fc,
+              res.extinguished > 0 ? 14 : 8
+            );
+            if (this.mp.role === 'host' && res.extinguished > 0) {
+              const p = this.mp.players.get(msg.from);
+              if (p) {
+                p.trees = (p.trees || 0) + res.extinguished;
+                p.score = (p.score || 0) + res.extinguished;
+              }
+              this._renderMpScoreboardHud();
+              const snap = this.world.getWildfireSyncSnapshot();
+              if (snap) this.mp.sendWildfireSync(snap.states, snap.status);
+            }
+          };
+
+          this.mp.onWildfireSync = (msg) => {
+            if (!this.wildfireMode || !this.world || this.mp.role === 'host') return;
+            this.world.applyWildfireSyncSnapshot(msg.states, msg.status);
+            this._syncWildfireHud(false, false);
+            this._renderMpScoreboardHud();
+          };
+
+          this.mp.onWildfireEnd = (msg) => {
+            if (!this.wildfireMode) return;
+            this._handleMpWildfireEnd(Boolean(msg.won));
+          };
         } else {
           this._exitCowDartsMode();
+          this._teardownAllMinigames();
+          const wfHud = document.getElementById('wildfire-hud');
+          if (wfHud) wfHud.classList.add('hidden');
           if (this.world && this.world.regenerateMap) {
             this.world.regenerateMap({
               seed: mapSeed,
@@ -3648,7 +3750,9 @@
           const modeLabels = {
             normal: 'TEAM HARVEST (CO-OP)',
             timber_rush: 'TIMBER RUSH (VS. MODE)',
-            cow_darts: 'COW DARTS (3 ROUNDS VS)'
+            cow_darts: 'COW DARTS (3 ROUNDS VS)',
+            team_wildfire: 'TEAM WILDFIRE (CO-OP)',
+            firestorm: 'FIRESTORM (VS. MODE)'
           };
           this._showDropToast(`${modeLabels[mode] || 'MULTIPLAYER SHIFT'} · WO #${this.mp.roomCode}`, 'bullseye');
         }
@@ -3862,8 +3966,12 @@
         return;
       }
       hud.classList.remove('hidden');
-      const isVs = this.mp.gameMode === 'timber_rush' || this.mp.gameMode === 'cow_darts';
-      const isCowDarts = this.mp.gameMode === 'cow_darts';
+      const gm = this.mp.gameMode;
+      const isCowDarts = gm === 'cow_darts';
+      const isTeamWf = gm === 'team_wildfire';
+      const isFirestorm = gm === 'firestorm';
+      const isWfMp = isTeamWf || isFirestorm;
+      const isVs = gm === 'timber_rush' || isCowDarts || isFirestorm;
       const elMode = document.getElementById('mp-sb-mode');
       const elRoom = document.getElementById('mp-sb-room');
       const elRows = document.getElementById('mp-sb-rows');
@@ -3871,9 +3979,13 @@
       if (elMode) {
         elMode.textContent = isCowDarts
           ? `COW DARTS · R${this.cdRound || 1}/3`
-          : isVs
-            ? 'TIMBER RUSH · VS'
-            : 'TEAM HARVEST · CO-OP';
+          : isFirestorm
+            ? 'FIRESTORM · VS'
+            : isTeamWf
+              ? 'TEAM WILDFIRE · CO-OP'
+              : isVs
+                ? 'TIMBER RUSH · VS'
+                : 'TEAM HARVEST · CO-OP';
         elMode.classList.toggle('coop', !isVs);
       }
       if (elRoom) elRoom.textContent = `WO #${this.mp.roomCode || '----'}`;
@@ -3901,7 +4013,9 @@
           pay.className = 'mp-sb-pay';
           pay.textContent = isCowDarts
             ? `${(p.score || 0).toLocaleString()} PTS`
-            : `$${(p.score || 0).toLocaleString()}`;
+            : isWfMp
+              ? `${p.trees || 0} OUT`
+              : `$${(p.score || 0).toLocaleString()}`;
 
           row.append(left, pay);
           elRows.appendChild(row);
@@ -3909,7 +4023,15 @@
       }
 
       if (elFoot) {
-        if (!isVs) {
+        if (isWfMp) {
+          const st = this.world && this.world.wildfireState;
+          const burning = st ? st.burningCount : 0;
+          const savedPct = st ? st.savedPct : 100;
+          elFoot.classList.remove('hidden');
+          elFoot.innerHTML = isTeamWf
+            ? `<span>FIRES LEFT: ${burning}</span><span>ORCHARD ${savedPct}%</span>`
+            : `<span>FIRES REMAINING</span><span>${burning} TREES</span>`;
+        } else if (!isVs) {
           const totalScore = ranked.reduce((acc, p) => acc + (p.score || 0), 0);
           const totalTrees = ranked.reduce((acc, p) => acc + (p.trees || 0), 0);
           elFoot.classList.remove('hidden');
@@ -3920,14 +4042,34 @@
       }
     }
 
+    _handleMpWildfireEnd(won) {
+      if (this.wfResultShown) return;
+      this.wfResultShown = true;
+      this._wfMpWon = Boolean(won);
+      const wfHud = document.getElementById('wildfire-hud');
+      if (wfHud) wfHud.classList.add('hidden');
+      if (won) {
+        this.audio.playBullseye();
+      } else {
+        this.audio.playLowFuelAlarm();
+      }
+      if (!this.dayComplete) {
+        this._finishWorkday();
+      }
+    }
+
     _showMpResultsModal() {
       const modal = document.getElementById('mp-results-modal');
       const sbHud = document.getElementById('mp-scoreboard-hud');
       if (sbHud) sbHud.classList.add('hidden');
       if (!modal || !this.mp) return;
 
-      const isVs = this.mp.gameMode === 'timber_rush' || this.mp.gameMode === 'cow_darts';
-      const isCowDarts = this.mp.gameMode === 'cow_darts';
+      const gm = this.mp.gameMode;
+      const isCowDarts = gm === 'cow_darts';
+      const isTeamWf = gm === 'team_wildfire';
+      const isFirestorm = gm === 'firestorm';
+      const isWfMp = isTeamWf || isFirestorm;
+      const isVs = gm === 'timber_rush' || isCowDarts || isFirestorm;
       const ranked = this.mp.getRankedStandings();
       const elKicker = document.getElementById('mp-res-kicker');
       const elTitle = document.getElementById('mp-res-title');
@@ -3937,20 +4079,44 @@
       if (elKicker) {
         elKicker.textContent = isCowDarts
           ? `HELI-HARVEST LLC · COW DARTS · WO #${this.mp.roomCode}`
-          : isVs
-            ? `HELI-HARVEST LLC · TIMBER RUSH VS · WO #${this.mp.roomCode}`
-            : `HELI-HARVEST LLC · TEAM HARVEST · WO #${this.mp.roomCode}`;
+          : isFirestorm
+            ? `HELI-HARVEST LLC · FIRESTORM VS · WO #${this.mp.roomCode}`
+            : isTeamWf
+              ? `HELI-HARVEST LLC · TEAM WILDFIRE · WO #${this.mp.roomCode}`
+              : isVs
+                ? `HELI-HARVEST LLC · TIMBER RUSH VS · WO #${this.mp.roomCode}`
+                : `HELI-HARVEST LLC · TEAM HARVEST · WO #${this.mp.roomCode}`;
       }
       if (elTitle) {
-        elTitle.textContent = isCowDarts
-          ? 'COW DARTS RESULTS'
-          : isVs
-            ? 'TIMBER RUSH RESULTS'
-            : 'CREW SHIFT COMPLETE';
+        if (isTeamWf) {
+          elTitle.textContent = this._wfMpWon === false ? 'ORCHARD LOST' : 'WILDFIRE EXTINGUISHED!';
+        } else {
+          elTitle.textContent = isCowDarts
+            ? 'COW DARTS RESULTS'
+            : isFirestorm
+              ? 'FIRESTORM RESULTS'
+              : isVs
+                ? 'TIMBER RUSH RESULTS'
+                : 'CREW SHIFT COMPLETE';
+        }
       }
       if (elWinner) {
         elWinner.className = 'mp-res-winner' + (isVs ? ' vs' : '');
-        if (isVs && ranked.length > 0) {
+        if (isFirestorm && ranked.length > 0) {
+          const top = ranked[0];
+          const tied = ranked.length > 1 && (ranked[1].trees || 0) === (top.trees || 0);
+          const valStr = `${top.trees || 0} TREES EXTINGUISHED`;
+          elWinner.textContent = tied
+            ? `TIE GAME! TOP SCORE: ${valStr}`
+            : `WINNER: ${top.name || 'Pilot'} — ${valStr}!`;
+        } else if (isTeamWf) {
+          const st = this.world && this.world.wildfireState;
+          const totalOut = ranked.reduce((acc, p) => acc + (p.trees || 0), 0);
+          const savedPct = st ? st.savedPct : 0;
+          elWinner.textContent = this._wfMpWon === false
+            ? `FAIL: FIRE REACHED 100% OF THE ORCHARD (${totalOut} TREES EXTINGUISHED)`
+            : `VICTORY! ${totalOut} TREES EXTINGUISHED · ${savedPct}% ORCHARD SAVED!`;
+        } else if (isVs && ranked.length > 0) {
           const top = ranked[0];
           const tied = ranked.length > 1 && (ranked[1].score || 0) === (top.score || 0);
           const valStr = isCowDarts
@@ -3989,11 +4155,15 @@
           const sPay = document.createElement('strong');
           sPay.textContent = isCowDarts
             ? `${(p.score || 0).toLocaleString()} PTS`
-            : `$${(p.score || 0).toLocaleString()}`;
+            : isWfMp
+              ? `${p.trees || 0} TREES`
+              : `$${(p.score || 0).toLocaleString()}`;
           const sTrees = document.createElement('span');
           sTrees.textContent = isCowDarts
             ? `${p.trees || 0} throw${(p.trees || 0) === 1 ? '' : 's'}`
-            : `${p.trees || 0} tree${(p.trees || 0) === 1 ? '' : 's'}`;
+            : isWfMp
+              ? 'extinguished'
+              : `${p.trees || 0} tree${(p.trees || 0) === 1 ? '' : 's'}`;
           stats.append(sPay, sTrees);
 
           row.append(rk, pilot, stats);
@@ -4675,7 +4845,7 @@
         }
         const g0 = this.gpInput;
         g0.pitch = 0; g0.roll = 0; g0.yaw = 0; g0.coll = 0;
-        g0.camX = 0; g0.camY = 0; g0.kidFwd = 0; g0.kidTurn = 0;
+        g0.camX = 0; g0.camY = 0; g0.kidFwd = 0; g0.kidTurn = 0; g0.dropHeld = false;
         return;
       }
       const pads = navigator.getGamepads ? navigator.getGamepads() : [];
@@ -4759,6 +4929,7 @@
       g.camY = 0;
       g.kidFwd = 0;
       g.kidTurn = 0;
+      g.dropHeld = false;
       if (!pad) return;
 
       const btns = pad.buttons || [];
@@ -4941,12 +5112,15 @@
           const kb = this.gpBinds.kid;
           g.kidFwd = readAnalog(kb.fwdBack);
           g.kidTurn = readAnalog(kb.turn);
+          g.dropHeld = readAnalog(kb.ropeDrop) > 0.45;
           if (readActionJustPressed(kb.takeoffLand)) {
             this._toggleKidTakeoff();
           }
           if (readActionJustPressed(kb.ropeDrop)) {
             this.audio.init();
-            if (!this.heli.ropeLowered) {
+            if (this.wildfireMode) {
+              if (!this.heli.ropeLowered) this.heli.deployRope();
+            } else if (!this.heli.ropeLowered) {
               this.heli.deployRope();
             } else if (this.heli.carriedTrees.length > 0 && this.dropCooldown <= 0) {
               this._dropCarriedTree();
@@ -4968,10 +5142,13 @@
           g.roll = readAnalog(rb.roll);
           g.yaw = readAnalog(rb.yawLeft) - readAnalog(rb.yawRight);
           g.coll = readAnalog(rb.collUp) - readAnalog(rb.collDown);
+          g.dropHeld = readAnalog(rb.ropeDrop) > 0.45;
 
           if (readActionJustPressed(rb.ropeDrop)) {
             this.audio.init();
-            if (!this.heli.ropeLowered) {
+            if (this.wildfireMode) {
+              if (!this.heli.ropeLowered) this.heli.deployRope();
+            } else if (!this.heli.ropeLowered) {
               this.heli.deployRope();
             } else if (this.heli.carriedTrees.length > 0 && this.dropCooldown <= 0) {
               this._dropCarriedTree();
@@ -5167,6 +5344,12 @@
         }
       }
       this.heli.reset(spawnPos, Math.PI / 2);
+      if (this.wildfireMode) {
+        this.wfBucketFill = 0;
+        this.heli.setBambiBucketMode(true);
+        this.heli.setBambiBucketFill(0);
+        this.heli.deployRope();
+      }
       this.heli.fuel = 100;
       this.heli.fuelEmpty = false;
       this.kidAirborne = false;
@@ -10999,8 +11182,9 @@
         if (this.cowDartsMode && this.cowDarts) {
           this._updateCowDartsGameplay(dt, timeSec);
         } else if (this.wildfireMode) {
+          const isMpWfClient = Boolean(this.mp && this.mp.active && this.mp.inShift && this.mp.role !== 'host');
           this._updateWildfireGameplay(dt, timeSec);
-          this.world.updateWildfire(dt, timeSec);
+          this.world.updateWildfire(dt, timeSec, { visualOnly: isMpWfClient });
         } else if (this.supplyDropMode) {
           this._updateSupplyDropGameplay(dt, timeSec);
         } else if (this.cowRoundupMode) {
@@ -11990,8 +12174,8 @@
         }
       }
 
-      // 2. Gradual continuous water release while holding SPACE!
-      const spaceHeld = Boolean(this.keys && this.keys.Space);
+      // 2. Gradual continuous water release while holding SPACE or Controller Drop button!
+      const spaceHeld = Boolean((this.keys && this.keys.Space) || (this.gpInput && this.gpInput.dropHeld));
       if (!isFilling && spaceHeld && this.heli.ropeLowered && this.wfBucketFill > 0.01) {
         isDropping = true;
         if (!this._wfDropCountedThisFill) {
@@ -12066,16 +12250,29 @@
 
         const gY = this._getGroundSurfaceHeight(d.mesh.position.x, d.mesh.position.z);
         if (d.mesh.position.y <= gY + 3.0) {
+          const isMpWf = Boolean(this.mp && this.mp.active && this.mp.inShift);
+          const dRad = d.isCore ? 22.0 : 13.0;
+          const dPow = d.isCore ? 0.58 : 0.25;
+          const res = this.world.douseWildfireArea(d.mesh.position.x, d.mesh.position.z, dRad, dPow);
           if (d.isCore) {
-            const res = this.world.douseWildfireArea(d.mesh.position.x, d.mesh.position.z, 22.0, 0.58);
             this.world.spawnBurst(
               new THREE.Vector3(d.mesh.position.x, gY + 2.2, d.mesh.position.z),
               res.extinguished > 0 ? 0xf8fafc : 0x7dd3fc,
               res.extinguished > 0 ? 15 : 8
             );
-          } else {
-            // Outer mist puffs also wet/cool trees along the shower perimeter!
-            this.world.douseWildfireArea(d.mesh.position.x, d.mesh.position.z, 13.0, 0.25);
+          }
+          if (isMpWf) {
+            this.mp.sendWildfireDouse(d.mesh.position.x, d.mesh.position.z, dRad, dPow);
+            if (this.mp.role === 'host' && res.extinguished > 0) {
+              const me = this.mp.players.get(this.mp.localId);
+              if (me) {
+                me.trees = (me.trees || 0) + res.extinguished;
+                me.score = (me.score || 0) + res.extinguished;
+              }
+              this._renderMpScoreboardHud();
+              const snap = this.world.getWildfireSyncSnapshot();
+              if (snap) this.mp.sendWildfireSync(snap.states, snap.status);
+            }
           }
           if (this._wfDropGroup) this._wfDropGroup.remove(d.mesh);
           try { d.mesh.geometry.dispose(); d.mesh.material.dispose(); } catch (_) {}
@@ -12092,7 +12289,26 @@
 
       this._syncWildfireHud(isFilling, isDropping);
 
-      // 5. Pass / Fail check
+      // 5. Multiplayer Wildfire Sync & Win/Fail Handoff (Host authoritative)
+      if (this.mp && this.mp.active && this.mp.inShift) {
+        this._wfMpSyncAccum = (this._wfMpSyncAccum || 0) + dt;
+        if (this.mp.role === 'host' && this._wfMpSyncAccum >= 0.55) {
+          this._wfMpSyncAccum = 0;
+          this._renderMpScoreboardHud();
+          const snap = this.world.getWildfireSyncSnapshot();
+          if (snap) this.mp.sendWildfireSync(snap.states, snap.status);
+        }
+        if (this.mp.role === 'host' && !this.wfResultShown && (st.status === 'won' || st.status === 'lost')) {
+          const won = st.status === 'won';
+          const snap = this.world.getWildfireSyncSnapshot();
+          if (snap) this.mp.sendWildfireSync(snap.states, snap.status);
+          this.mp.sendWildfireEnd(won);
+          this._handleMpWildfireEnd(won);
+        }
+        return;
+      }
+
+      // 5 (Single-Player). Pass / Fail check
       if (st.status === 'won') {
         if (!this.wfWinDialoguePlayed) {
           this.wfWinDialoguePlayed = true;
