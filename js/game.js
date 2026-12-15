@@ -3069,6 +3069,12 @@
       if (!this.course && typeof window.ObstacleCourse !== 'undefined') {
         this.course = new window.ObstacleCourse(this.scene, getTerrainHeight);
       }
+      if (!this.towerStack && typeof window.TowerStackArena !== 'undefined') {
+        this.towerStack = new window.TowerStackArena(this.scene, getTerrainHeight);
+      }
+      this.towerStackMode = false;
+      this.towerTimerSec = 180;
+      this.fallingTowerCrates = [];
       this.courseMode = null; // null | 'sp_time_trial' | 'time_trial' | 'race'
       this.courseGateIdx = 0;
       this.courseLastPassedGate = -1;
@@ -3529,6 +3535,8 @@
         this._exitCourseMode();
         this.treeThiefMode = false;
         this.thiefHolderId = null;
+        this.towerStackMode = false;
+        if (this.towerStack) this.towerStack.clear();
         this._teardownAllMinigames();
         const wfHud = document.getElementById('wildfire-hud');
         if (wfHud) wfHud.classList.add('hidden');
@@ -3805,6 +3813,20 @@
           const wfHud = document.getElementById('wildfire-hud');
           if (wfHud) wfHud.classList.add('hidden');
           this._startTreeThiefMode({ mapSeed, season, slotIdx });
+        } else if (mode === 'storm_coop') {
+          this._exitCowDartsMode();
+          this._exitCourseMode();
+          this._teardownAllMinigames();
+          const wfHud = document.getElementById('wildfire-hud');
+          if (wfHud) wfHud.classList.add('hidden');
+          this._startStormCoopMode({ mapSeed, slotIdx });
+        } else if (mode === 'tower_stack') {
+          this._exitCowDartsMode();
+          this._exitCourseMode();
+          this._teardownAllMinigames();
+          const wfHud = document.getElementById('wildfire-hud');
+          if (wfHud) wfHud.classList.add('hidden');
+          this._startTowerStackMode({ slotIdx });
         } else {
           this._exitCowDartsMode();
           this._exitCourseMode();
@@ -3852,7 +3874,9 @@
             firestorm: 'FIRESTORM (VS. MODE)',
             time_trial: 'OBSTACLE TIME TRIAL (3 RUNS VS)',
             race: `OBSTACLE RACE (${raceLaps || this.mp.raceLaps || 3} LAPS)`,
-            tree_thief: 'TREE THIEF (FIRST TO 5)'
+            tree_thief: 'TREE THIEF (FIRST TO 5)',
+            storm_coop: 'STORM SUPPLY CONVOY (CO-OP)',
+            tower_stack: 'PRECISION TOWER STACK (3 MIN VS)'
           };
           this._showDropToast(`${modeLabels[mode] || 'MULTIPLAYER SHIFT'} · WO #${this.mp.roomCode}`, 'bullseye');
         }
@@ -3923,6 +3947,12 @@
       if (!this.course && typeof window.ObstacleCourse !== 'undefined') {
         this.course = new window.ObstacleCourse(this.scene, getTerrainHeight);
       }
+      if (!this.towerStack && typeof window.TowerStackArena !== 'undefined') {
+        this.towerStack = new window.TowerStackArena(this.scene, getTerrainHeight);
+      }
+      this.towerStackMode = false;
+      this.towerTimerSec = 180;
+      this.fallingTowerCrates = [];
       if (!this.course) return;
 
       const isMp = Boolean(mode === 'time_trial' || mode === 'race');
@@ -4736,6 +4766,262 @@
       this._updateFallingTrees(dt);
     }
 
+    _startStormCoopMode({ mapSeed, slotIdx }) {
+      const playerCount = this.mp ? this.mp.players.size : 2;
+      const targetCabins = Math.min(12, 4 + playerCount * 2);
+
+      this.world.regenerateMap({ seed: mapSeed, season: 'winter' });
+      this._buildTopoMapCanvas();
+
+      this.supplyDropMode = true;
+      this.supplyDropDone = false;
+      this.supplyDropCompletedThisShift = false;
+      this.supplyElapsedSec = 0;
+      this.supplyDelivered = 0;
+      this.fallingSupplies = [];
+
+      // Deterministic winter storm wind synced from mapSeed!
+      const windDeg = (mapSeed * 37) % 360;
+      const windRad = (windDeg * Math.PI) / 180;
+      this.stormWindBaseKt = 10 + (mapSeed % 4);
+      this.stormWind = {
+        dirX: Math.sin(windRad),
+        dirZ: -Math.cos(windRad),
+        angleRad: windRad,
+        baseAngleRad: windRad,
+        deg: windDeg,
+        speedKt: this.stormWindBaseKt,
+        gustIntensity: 0
+      };
+      this._stormGust = {
+        active: false,
+        cooldown: 3.5,
+        elapsed: 0,
+        duration: 2.1,
+        peakAddKt: 22,
+        shearRad: 0.14
+      };
+      this._updateStormWind(performance.now() / 1000, 0.016);
+
+      this.world._setHarvestPropsVisible(false);
+      this.world.setTargetTree(null);
+      this.world.setTruckTargetVisible(false);
+      this.mp.syncCoopHelipads(playerCount, getTerrainHeight);
+      this._resetFlight();
+      if (slotIdx > 0 && this.heli) {
+        const pad = this.mp.getCoopPadForSlot(slotIdx);
+        if (pad) {
+          this.heli.position.set(pad.x, pad.y + 1.24, pad.z);
+          this.heli.hookPos.set(pad.x, pad.y + 0.35, pad.z);
+        }
+      }
+      if (this.heli) {
+        this.heli.setBambiBucketMode(false);
+        this.heli.fuel = 100;
+        this.heli.fuelEmpty = false;
+      }
+
+      const info = this.world.startSupplyDrop({ maxCabins: targetCabins });
+      this.supplyTotal = info.totalCabins;
+      this.supplyDelivered = 0;
+      if (this.elLoaded) this.elLoaded.textContent = `0/${this.supplyTotal} FARMS`;
+
+      this.mp.onSupplyEvent = (msg) => {
+        if (!this.supplyDropMode) return;
+        if (msg.kind === 'pickup' && msg.from !== this.mp.localId) {
+          const crates = this.world.supplyCrates || [];
+          const cr = crates.find((c) => !c.pickedUp && c.slotIdx === msg.slotIdx);
+          if (cr) {
+            cr.pickedUp = true;
+            if (cr.mesh && cr.mesh.parent) cr.mesh.parent.remove(cr.mesh);
+            if (cr.ring && cr.ring.parent) cr.ring.parent.remove(cr.ring);
+          }
+          // Restock if more deliveries remain!
+          const remPending = (this.world.supplyCabins || []).filter((c) => !c.delivered).length;
+          const avail = (this.world.supplyCrates || []).filter((c) => !c.pickedUp).length;
+          if (avail < Math.min(4, remPending)) {
+            this.world.spawnStagingSupplyCrate(msg.slotIdx || 0);
+          }
+        } else if (msg.kind === 'deliver') {
+          const cab = (this.world.supplyCabins || [])[msg.cabinIdx];
+          if (cab && !cab.delivered) {
+            this.world.placeDeliveredSupplyCrate(cab, msg.wx, msg.wz);
+            this.supplyDelivered += 1;
+            if (this.elLoaded) this.elLoaded.textContent = `${this.supplyDelivered}/${this.supplyTotal} FARMS`;
+            this.audio.playChaChing();
+            this._showDropToast(`${msg.pilotName || 'PILOT'} SUPPLIED ${cab.name.toUpperCase()} (${this.supplyDelivered}/${this.supplyTotal})`, 'bullseye');
+          }
+          this._renderMpScoreboardHud();
+          if (this.supplyDelivered >= this.supplyTotal && !this.supplyDropDone) {
+            this.supplyDropDone = true;
+            this.supplyDropCompletedThisShift = true;
+            if (this.mp.role === 'host') {
+              this._showDropToast('ALL FARMS SUPPLIED! RETURN TO PAD & LAND TO FINISH!', 'bullseye');
+              this._triggerEndShiftRadio();
+            }
+          }
+        }
+      };
+      this._renderMpScoreboardHud();
+    }
+
+    _startTowerStackMode({ slotIdx }) {
+      if (!this.towerStack && typeof window.TowerStackArena !== 'undefined') {
+        this.towerStack = new window.TowerStackArena(this.scene, getTerrainHeight);
+      }
+      if (!this.towerStack) return;
+
+      const playerCount = this.mp ? this.mp.players.size : 2;
+      this.towerStackMode = true;
+      this.towerTimerSec = 180; // 3-minute competitive crane stacking match!
+      this.fallingTowerCrates = [];
+      this._towerTimerHudAccum = 0;
+
+      this.world.regenerateMap({ seed: 2026088, season: 'summer', shape: 'round' });
+      this.world._setHarvestPropsVisible(false);
+      this.world.setTargetTree(null);
+      this.world.setTruckTargetVisible(false);
+      this._buildTopoMapCanvas();
+
+      this.towerStack.build(playerCount);
+      this.mp.syncCoopHelipads(playerCount, getTerrainHeight);
+      this._resetFlight();
+
+      // Spawn each pilot cleanly on their own pad facing their color-coded staging deck & tower pad!
+      const pad = this.towerStack.getPad(slotIdx);
+      if (pad && this.heli) {
+        const spawnX = 36;
+        const spawnY = getTerrainHeight(spawnX, pad.z) + 1.24;
+        this.heli.reset(new THREE.Vector3(spawnX, spawnY, pad.z), Math.PI / 2);
+        this.heli.setBambiBucketMode(false);
+        this.heli.fuel = 100;
+        this.heli.fuelEmpty = false;
+      }
+      if (this.elFuelWrap) this.elFuelWrap.classList.add('hidden');
+      if (this.elScoreWrap) this.elScoreWrap.classList.add('hidden');
+
+      this.mp.onTowerEvent = (msg) => {
+        if (!this.towerStackMode || !this.towerStack) return;
+        if (msg.from !== this.mp.localId) {
+          this.towerStack.applySlotStack(msg.slotIdx, msg.stack, msg.peak);
+          if (msg.toppledCount > 0) {
+            this._showDropToast(`${msg.pilotName || 'PILOT'}'S TOWER TOPPLED (-${msg.toppledCount})!`, 'warn');
+          }
+        }
+        this._renderMpScoreboardHud();
+      };
+      this._renderMpScoreboardHud();
+    }
+
+    _dropCarriedTowerCrate() {
+      if (!this.towerStackMode || !this.heli) return;
+      const droppedList = this.heli.detachAllCarriedTrees();
+      if (!droppedList || droppedList.length === 0) return;
+      this.dropCooldown = 0.45;
+      for (const d of droppedList) {
+        d.mesh.position.copy(d.position);
+        d.mesh.quaternion.copy(d.quaternion);
+        this.scene.add(d.mesh);
+        this.fallingTowerCrates.push({
+          mesh: d.mesh,
+          velocity: d.velocity.clone()
+        });
+      }
+    }
+
+    _updateTowerStackGameplay(dt) {
+      if (!this.towerStackMode || !this.towerStack || !this.mp || !this.heli) return;
+      this.towerStack.update(dt);
+
+      // 3-minute countdown timer
+      if (this.towerTimerSec > 0) {
+        this.towerTimerSec = Math.max(0, this.towerTimerSec - dt);
+        this._towerTimerHudAccum = (this._towerTimerHudAccum || 0) + dt;
+        if (this._towerTimerHudAccum >= 0.5) {
+          this._towerTimerHudAccum = 0;
+          this._renderMpScoreboardHud();
+        }
+        if (this.towerTimerSec <= 0 && this.mp.role === 'host' && !this.dayComplete) {
+          this._finishWorkday();
+          return;
+        }
+      }
+
+      const mySlot = this.mp.getLocalSlotIndex();
+      const myPad = this.towerStack.getPad(mySlot);
+
+      // 1. Hook crate off your staging deck
+      if (
+        myPad &&
+        myPad.stagedCrate &&
+        !myPad.stagedCrate.pickedUp &&
+        !this.heli.crashed &&
+        this.heli.ropeLowered &&
+        this.heli.carriedTrees.length === 0 &&
+        this.dropCooldown <= 0
+      ) {
+        const hp = this.heli.hookPos;
+        const sc = myPad.stagedCrate;
+        if (Math.hypot(hp.x - sc.x, hp.z - sc.z) < 5.5 && Math.abs(hp.y - sc.y) < 5.2) {
+          const mesh = this.towerStack.takeStagedCrate(mySlot);
+          if (mesh) {
+            this.heli.attachTree({ key: 'tower_crate', label: 'Tower Crate', weight: 1.25, value: 0 }, mesh);
+            this.audio.playHarvestPop();
+            this.world.spawnBurst(new THREE.Vector3(sc.x, sc.y + 1.0, sc.z), 0x38bdf8, 12);
+          }
+        }
+      }
+
+      // 2. Update airborne released crates -> test landing on top of your tower!
+      const topTarget = this.towerStack.getTopTargetPos(mySlot);
+      const landY = topTarget.y;
+      for (let i = this.fallingTowerCrates.length - 1; i >= 0; i--) {
+        const fc = this.fallingTowerCrates[i];
+        fc.velocity.y -= 19.6 * dt;
+        fc.mesh.position.addScaledVector(fc.velocity, dt);
+        const wx = fc.mesh.position.x;
+        const wy = fc.mesh.position.y;
+        const wz = fc.mesh.position.z;
+        const gY = getTerrainHeight(wx, wz) + window.TowerStackArena.CRATE_H * 0.5;
+        const nearPad = myPad && Math.hypot(wx - myPad.x, wz - myPad.z) <= 6.2;
+        const hitHeight = nearPad ? Math.max(gY, landY) : gY;
+
+        if (wy <= hitHeight + 0.15) {
+          const impactSpd = Math.abs(fc.velocity.y);
+          this.scene.remove(fc.mesh);
+          this.fallingTowerCrates.splice(i, 1);
+
+          const res = this.towerStack.tryLandCrate(mySlot, wx, hitHeight, wz, impactSpd);
+          const me = this.mp.players.get(this.mp.localId);
+          if (res.stacked) {
+            if (res.perfect) {
+              this.audio.playBullseye();
+              this.world.spawnBurst(new THREE.Vector3(wx, hitHeight + 1.0, wz), 0xfacc15, 22);
+              this._showDropToast(`PERFECT STACK! ${res.height} CRATES (${(res.height * window.TowerStackArena.CRATE_H).toFixed(1)}m)`, 'bullseye');
+            } else {
+              this.audio.playChaChing();
+              this.world.spawnBurst(new THREE.Vector3(wx, hitHeight + 1.0, wz), 0x4ade80, 14);
+              this._showDropToast(`STACKED! ${res.height} CRATES (${(res.height * window.TowerStackArena.CRATE_H).toFixed(1)}m)`, 'good');
+            }
+          } else if (res.toppledCount > 0) {
+            if (this.audio.playBump) this.audio.playBump();
+            this.world.spawnBurst(new THREE.Vector3(wx, hitHeight + 0.8, wz), 0xef4444, 24);
+            const why = res.reason === 'hard' ? 'DROPPED TOO HARD!' : 'TOO OFF-CENTER!';
+            this._showDropToast(`${why} TOWER TOPPLED (-${res.toppledCount})!`, 'warn');
+          } else {
+            if (this.audio.playBump) this.audio.playBump();
+            this._showDropToast('MISSED THE TOWER! GRAB ANOTHER CRATE', 'warn');
+          }
+
+          this.mp.sendTowerEvent(mySlot, res.stackData, res.height, res.peak, {
+            toppledCount: res.toppledCount,
+            pilotName: me ? me.name : 'Pilot'
+          });
+          this._renderMpScoreboardHud();
+        }
+      }
+    }
+
     _advanceCowDartsTurn(turnIdx) {
       if (!this.mp || this.mp.role !== 'host' || !this.cowDartsMode) return;
       const ordered = Array.from(this.mp.players.values()).sort((a, b) => (a.slotIdx || 0) - (b.slotIdx || 0));
@@ -4924,29 +5210,37 @@
       const isTimeTrial = gm === 'time_trial';
       const isRace = gm === 'race';
       const isTreeThief = gm === 'tree_thief';
+      const isStormCoop = gm === 'storm_coop';
+      const isTowerStack = gm === 'tower_stack';
       const isCourseMp = isTimeTrial || isRace;
       const isWfMp = isTeamWf || isFirestorm;
-      const isVs = gm === 'timber_rush' || isCowDarts || isFirestorm || isCourseMp || isTreeThief;
+      const isVs = gm === 'timber_rush' || isCowDarts || isFirestorm || isCourseMp || isTreeThief || isTowerStack;
       const elMode = document.getElementById('mp-sb-mode');
       const elRoom = document.getElementById('mp-sb-room');
       const elRows = document.getElementById('mp-sb-rows');
       const elFoot = document.getElementById('mp-sb-footer');
       if (elMode) {
+        const tsRem = Math.ceil(this.towerTimerSec || 0);
+        const tsStr = `${Math.floor(tsRem / 60)}:${String(tsRem % 60).padStart(2, '0')}`;
         elMode.textContent = isCowDarts
           ? `COW DARTS · R${this.cdRound || 1}/3`
-          : isTreeThief
-            ? 'TREE THIEF · FIRST TO 5'
-            : isTimeTrial
-              ? `TIME TRIAL · R${this.courseRound || 1}/3`
-              : isRace
-                ? `RACE · ${this.courseTotalLaps || 3} LAPS`
-                : isFirestorm
-                  ? 'FIRESTORM · VS'
-                  : isTeamWf
-                    ? 'TEAM WILDFIRE · CO-OP'
-                    : isVs
-                      ? 'TIMBER RUSH · VS'
-                      : 'TEAM HARVEST · CO-OP';
+          : isTowerStack
+            ? `TOWER STACK · ${tsStr}`
+            : isStormCoop
+              ? 'STORM SUPPLY · CO-OP'
+              : isTreeThief
+                ? 'TREE THIEF · FIRST TO 5'
+                : isTimeTrial
+                  ? `TIME TRIAL · R${this.courseRound || 1}/3`
+                  : isRace
+                    ? `RACE · ${this.courseTotalLaps || 3} LAPS`
+                    : isFirestorm
+                      ? 'FIRESTORM · VS'
+                      : isTeamWf
+                        ? 'TEAM WILDFIRE · CO-OP'
+                        : isVs
+                          ? 'TIMBER RUSH · VS'
+                          : 'TEAM HARVEST · CO-OP';
         elMode.classList.toggle('coop', !isVs);
       }
       if (elRoom) elRoom.textContent = `WO #${this.mp.roomCode || '----'}`;
@@ -4974,15 +5268,19 @@
           pay.className = 'mp-sb-pay';
           pay.textContent = isCowDarts
             ? `${(p.score || 0).toLocaleString()} PTS`
-            : isTreeThief
-              ? `${p.score || 0} / 5`
-              : isTimeTrial
-                ? this._formatCourseTime(p.bestLapMs)
-                : isRace
-                  ? (p.finishedRace ? this._formatCourseTime(p.totalTimeMs) : `L${Math.floor((p.raceProgress || 0) / 100) + 1}`)
-                  : isWfMp
-                    ? `${p.trees || 0} OUT`
-                    : `$${(p.score || 0).toLocaleString()}`;
+            : isTowerStack
+              ? `${p.score || 0} HIGH`
+              : isStormCoop
+                ? `${p.trees || 0} CRATES`
+                : isTreeThief
+                  ? `${p.score || 0} / 5`
+                  : isTimeTrial
+                    ? this._formatCourseTime(p.bestLapMs)
+                    : isRace
+                      ? (p.finishedRace ? this._formatCourseTime(p.totalTimeMs) : `L${Math.floor((p.raceProgress || 0) / 100) + 1}`)
+                      : isWfMp
+                        ? `${p.trees || 0} OUT`
+                        : `$${(p.score || 0).toLocaleString()}`;
 
           row.append(left, pay);
           elRows.appendChild(row);
@@ -4990,7 +5288,19 @@
       }
 
       if (elFoot) {
-        if (isTreeThief) {
+        if (isStormCoop) {
+          elFoot.classList.remove('hidden');
+          if (this.shiftEndingRTB) {
+            const ls = this.mp.getLandedForEndStats ? this.mp.getLandedForEndStats() : { landed: 0, total: ranked.length };
+            elFoot.innerHTML = `<span>RTB · LAND TO FINISH</span><span>LANDED ${ls.landed}/${ls.total}</span>`;
+          } else {
+            elFoot.innerHTML = `<span>FARMS SUPPLIED</span><span>${this.supplyDelivered || 0} / ${this.supplyTotal || 8}</span>`;
+          }
+        } else if (isTowerStack) {
+          const tsRem = Math.ceil(this.towerTimerSec || 0);
+          elFoot.classList.remove('hidden');
+          elFoot.innerHTML = `<span>TIME LEFT</span><span>${Math.floor(tsRem / 60)}:${String(tsRem % 60).padStart(2, '0')}</span>`;
+        } else if (isTreeThief) {
           const holder = this.thiefHolderId ? this.mp.players.get(this.thiefHolderId) : null;
           elFoot.classList.remove('hidden');
           elFoot.innerHTML = holder
@@ -5049,9 +5359,11 @@
       const isTimeTrial = gm === 'time_trial';
       const isRace = gm === 'race';
       const isTreeThief = gm === 'tree_thief';
+      const isStormCoop = gm === 'storm_coop';
+      const isTowerStack = gm === 'tower_stack';
       const isCourseMp = isTimeTrial || isRace;
       const isWfMp = isTeamWf || isFirestorm;
-      const isVs = gm === 'timber_rush' || isCowDarts || isFirestorm || isCourseMp || isTreeThief;
+      const isVs = gm === 'timber_rush' || isCowDarts || isFirestorm || isCourseMp || isTreeThief || isTowerStack;
       const ranked = this.mp.getRankedStandings();
       const elKicker = document.getElementById('mp-res-kicker');
       const elTitle = document.getElementById('mp-res-title');
@@ -5065,19 +5377,23 @@
       if (elKicker) {
         elKicker.textContent = isCowDarts
           ? `HELI-HARVEST LLC · COW DARTS · WO #${this.mp.roomCode}`
-          : isTreeThief
-            ? `HELI-HARVEST LLC · TREE THIEF (FIRST TO 5) · WO #${this.mp.roomCode}`
-            : isTimeTrial
-              ? `HELI-HARVEST LLC · OBSTACLE TIME TRIAL · WO #${this.mp.roomCode}`
-              : isRace
-                ? `HELI-HARVEST LLC · OBSTACLE RACE (${this.courseTotalLaps || 3} LAPS) · WO #${this.mp.roomCode}`
-                : isFirestorm
-                  ? `HELI-HARVEST LLC · FIRESTORM VS · WO #${this.mp.roomCode}`
-                  : isTeamWf
-                    ? `HELI-HARVEST LLC · TEAM WILDFIRE · WO #${this.mp.roomCode}`
-                    : isVs
-                      ? `HELI-HARVEST LLC · TIMBER RUSH VS · WO #${this.mp.roomCode}`
-                      : `HELI-HARVEST LLC · TEAM HARVEST · WO #${this.mp.roomCode}`;
+          : isTowerStack
+            ? `HELI-HARVEST LLC · PRECISION TOWER STACK · WO #${this.mp.roomCode}`
+            : isStormCoop
+              ? `HELI-HARVEST LLC · STORM SUPPLY CONVOY · WO #${this.mp.roomCode}`
+              : isTreeThief
+                ? `HELI-HARVEST LLC · TREE THIEF (FIRST TO 5) · WO #${this.mp.roomCode}`
+                : isTimeTrial
+                  ? `HELI-HARVEST LLC · OBSTACLE TIME TRIAL · WO #${this.mp.roomCode}`
+                  : isRace
+                    ? `HELI-HARVEST LLC · OBSTACLE RACE (${this.courseTotalLaps || 3} LAPS) · WO #${this.mp.roomCode}`
+                    : isFirestorm
+                      ? `HELI-HARVEST LLC · FIRESTORM VS · WO #${this.mp.roomCode}`
+                      : isTeamWf
+                        ? `HELI-HARVEST LLC · TEAM WILDFIRE · WO #${this.mp.roomCode}`
+                        : isVs
+                          ? `HELI-HARVEST LLC · TIMBER RUSH VS · WO #${this.mp.roomCode}`
+                          : `HELI-HARVEST LLC · TEAM HARVEST · WO #${this.mp.roomCode}`;
       }
       if (elTitle) {
         if (isTeamWf) {
@@ -5085,22 +5401,36 @@
         } else {
           elTitle.textContent = isCowDarts
             ? 'COW DARTS RESULTS'
-            : isTreeThief
-              ? 'TREE THIEF RESULTS'
-              : isTimeTrial
-                ? 'TIME TRIAL RESULTS'
-                : isRace
-                  ? 'RACE RESULTS'
-                  : isFirestorm
-                    ? 'FIRESTORM RESULTS'
-                    : isVs
-                      ? 'TIMBER RUSH RESULTS'
-                      : 'CREW SHIFT COMPLETE';
+            : isTowerStack
+              ? 'TOWER STACK RESULTS'
+              : isStormCoop
+                ? 'STORM CONVOY COMPLETE!'
+                : isTreeThief
+                  ? 'TREE THIEF RESULTS'
+                  : isTimeTrial
+                    ? 'TIME TRIAL RESULTS'
+                    : isRace
+                      ? 'RACE RESULTS'
+                      : isFirestorm
+                        ? 'FIRESTORM RESULTS'
+                        : isVs
+                          ? 'TIMBER RUSH RESULTS'
+                          : 'CREW SHIFT COMPLETE';
         }
       }
       if (elWinner) {
         elWinner.className = 'mp-res-winner' + (isVs ? ' vs' : '');
-        if (isTreeThief && ranked.length > 0) {
+        if (isTowerStack && ranked.length > 0) {
+          const top = ranked[0];
+          const tied = ranked.length > 1 && (ranked[1].score || 0) === (top.score || 0);
+          const htM = ((top.score || 0) * (window.TowerStackArena ? window.TowerStackArena.CRATE_H : 2.2)).toFixed(1);
+          elWinner.textContent = tied
+            ? `TIE GAME! TALLEST TOWER: ${top.score || 0} CRATES (${htM}m)`
+            : `WINNER: ${top.name || 'Pilot'} — ${top.score || 0} CRATES (${htM}m TALL)!`;
+        } else if (isStormCoop) {
+          const totalCrates = ranked.reduce((acc, p) => acc + (p.trees || 0), 0);
+          elWinner.textContent = `ALL ${this.supplyTotal || totalCrates} SNOWED-IN FARMS SUPPLIED!`;
+        } else if (isTreeThief && ranked.length > 0) {
           const top = ranked[0];
           elWinner.textContent = `WINNER: ${top.name || 'Pilot'} — ${top.score || 0} / 5 PTS!`;
         } else if (isTimeTrial && ranked.length > 0) {
@@ -5162,19 +5492,27 @@
           const sPay = document.createElement('strong');
           sPay.textContent = isCowDarts
             ? `${(p.score || 0).toLocaleString()} PTS`
-            : isTreeThief
-              ? `${p.score || 0} / 5 PTS`
-              : isTimeTrial
-                ? this._formatCourseTime(p.bestLapMs)
-                : isRace
-                  ? (p.finishedRace ? this._formatCourseTime(p.totalTimeMs) : 'DNF')
-                  : isWfMp
-                    ? `${p.trees || 0} TREES`
-                    : `$${(p.score || 0).toLocaleString()}`;
+            : isTowerStack
+              ? `${p.score || 0} CRATES`
+              : isStormCoop
+                ? `${p.trees || 0} CRATES`
+                : isTreeThief
+                  ? `${p.score || 0} / 5 PTS`
+                  : isTimeTrial
+                    ? this._formatCourseTime(p.bestLapMs)
+                    : isRace
+                      ? (p.finishedRace ? this._formatCourseTime(p.totalTimeMs) : 'DNF')
+                      : isWfMp
+                        ? `${p.trees || 0} TREES`
+                        : `$${(p.score || 0).toLocaleString()}`;
           const sTrees = document.createElement('span');
           sTrees.textContent = isCowDarts
             ? `${p.trees || 0} throw${(p.trees || 0) === 1 ? '' : 's'}`
-            : isTreeThief
+            : isTowerStack
+              ? `${((p.score || 0) * (window.TowerStackArena ? window.TowerStackArena.CRATE_H : 2.2)).toFixed(1)}m · peak ${p.trees || 0}`
+              : isStormCoop
+                ? 'delivered in storm'
+                : isTreeThief
               ? `${p.score || 0} tree${(p.score || 0) === 1 ? '' : 's'} stolen & delivered`
               : isTimeTrial
               ? `best lap (${p.runs || 0} run${(p.runs || 0) === 1 ? '' : 's'})`
@@ -5368,6 +5706,14 @@
       this.shiftCrashed = false;
       this.treeThiefMode = false;
       this.thiefHolderId = null;
+      this.towerStackMode = false;
+      if (this.towerStack) this.towerStack.clear();
+      if (this.fallingTowerCrates && this.fallingTowerCrates.length > 0) {
+        for (const fc of this.fallingTowerCrates) {
+          if (fc && fc.mesh && fc.mesh.parent) fc.mesh.parent.remove(fc.mesh);
+        }
+        this.fallingTowerCrates = [];
+      }
       if (this._clearThiefLooseTree) this._clearThiefLooseTree();
       if (this._exitCourseMode) this._exitCourseMode();
       this.shiftCrashReason = '';
@@ -7569,6 +7915,10 @@
         this._dropCarriedSupply();
         return;
       }
+      if (this.towerStackMode) {
+        this._dropCarriedTowerCrate();
+        return;
+      }
       const droppedList = this.heli.detachAllCarriedTrees();
       if (!droppedList || droppedList.length === 0) return;
 
@@ -9347,9 +9697,20 @@
         } else if (wfs && wfs.burningCount > 0) {
           targetPos = wfs.spreadFrontCount > 0 ? wfs.spreadFrontCentroid : wfs.ignitionCenter;
         }
+      } else if (this.towerStackMode && this.towerStack && this.mp) {
+        const myPad = this.towerStack.getPad(this.mp.getLocalSlotIndex());
+        if (myPad) {
+          targetPos = this.heli.carriedTrees.length > 0
+            ? { x: myPad.x, z: myPad.z }
+            : { x: myPad.stageX, z: myPad.stageZ };
+        }
       } else if (this.supplyDropMode) {
-        if (this.supplyDropDone) {
-          targetPos = { x: FUEL_PAD_CENTER.x, z: FUEL_PAD_CENTER.z };
+        if (this.supplyDropDone || this.shiftEndingRTB) {
+          const mpPad =
+            this.mp && this.mp.active && this.mp.inShift && this.mp.getLocalSlotIndex() > 0
+              ? this.mp.getCoopPadForSlot(this.mp.getLocalSlotIndex())
+              : null;
+          targetPos = mpPad ? { x: mpPad.x, z: mpPad.z } : { x: FUEL_PAD_CENTER.x, z: FUEL_PAD_CENTER.z };
         } else if (this.heli.carriedTrees.length > 0) {
           const nc = this._getNearestPendingSupplyCabin();
           if (nc) targetPos = { x: nc.x, z: nc.z };
@@ -9403,6 +9764,9 @@
                   ? 'SPREAD FRONT'
                   : 'FIRE MOP-UP';
             this.elGpsMode.classList.toggle('deliver', this.wfAwaitingLanding || this.shiftEndingRTB || (this.wfBucketFill || 0) >= 0.25);
+          } else if (this.towerStackMode) {
+            this.elGpsMode.textContent = carriedCount > 0 ? 'STACK TOWER' : 'GRAB CRATE';
+            this.elGpsMode.classList.toggle('deliver', carriedCount > 0);
           } else if (this.supplyDropMode) {
             this.elGpsMode.textContent = this.supplyDropDone || this.shiftEndingRTB
               ? 'RTB · FUEL PAD'
@@ -12359,13 +12723,15 @@
           ? { groundY: 0, totalSpeed: 0, collInput: 0 }
           : this._updatePhysics(dt, ropeTensionVec);
         const { groundY, totalSpeed, collInput } = physRes;
-        if (!this.cowDartsMode && !this.courseMode && !this.treeThiefMode) {
+        if (!this.cowDartsMode && !this.courseMode && !this.treeThiefMode && !this.towerStackMode) {
           this._updateFuel(dt, timeSec);
         }
         if (this.cowDartsMode && this.cowDarts) {
           this._updateCowDartsGameplay(dt, timeSec);
         } else if (this.courseMode && this.course) {
           this._updateCourseGameplay(dt, timeSec);
+        } else if (this.towerStackMode && this.towerStack) {
+          this._updateTowerStackGameplay(dt);
         } else if (this.treeThiefMode) {
           this._updateTreeThiefGameplay(dt);
         } else if (this.wildfireMode) {
@@ -12493,6 +12859,14 @@
                     });
                   }
                 }
+              } else if (this.towerStackMode && heliTouch) {
+                // Gentle elastic bounce in Tower Stack (no mid-air explosions!)
+                const dx = hp.x - rp.x;
+                const dz = hp.z - rp.z;
+                const dLen = Math.hypot(dx, dz) || 1;
+                this.heli.velocity.x = (dx / dLen) * 10.0;
+                this.heli.velocity.z = (dz / dLen) * 10.0;
+                if (this.audio && this.audio.playBump) this.audio.playBump();
               } else if (heliTouch) {
                 this._triggerExplosion('MID-AIR COLLISION!');
               }
@@ -12685,6 +13059,22 @@
         wy = FUEL_PAD_CENTER.y + 4.5;
         wz = FUEL_PAD_CENTER.z;
         tag = 'LAND';
+      } else if (baseOk && this.towerStackMode && this.towerStack && this.mp) {
+        const myPad = this.towerStack.getPad(this.mp.getLocalSlotIndex());
+        if (myPad) {
+          if (this.heli.carriedTrees.length > 0) {
+            const top = this.towerStack.getTopTargetPos(this.mp.getLocalSlotIndex());
+            wx = top.x;
+            wy = top.y + 3.0;
+            wz = top.z;
+            tag = 'STACK';
+          } else {
+            wx = myPad.stageX;
+            wy = myPad.stageY + 3.5;
+            wz = myPad.stageZ;
+            tag = 'CRATE';
+          }
+        }
       } else if (baseOk && this.supplyDropMode && !this.supplyDropDone) {
         if (this.heli.carriedTrees.length > 0) {
           const nc = this._getNearestPendingSupplyCabin();
@@ -13010,25 +13400,40 @@
             }
 
             if (hitCabin && impactSpd <= 15.5) {
-              this.world.placeDeliveredSupplyCrate(hitCabin, wx, wz);
-              this.supplyDelivered += 1;
-              if (this.elLoaded) this.elLoaded.textContent = `${this.supplyDelivered}/${this.supplyTotal} FARMS`;
-              this.audio.playChaChing();
-
-              if (this.supplyDelivered >= this.supplyTotal && !this.supplyDropDone) {
-                this.supplyDropDone = true;
-                this.supplyDropCompletedThisShift = true;
-                this.shiftEndingRTB = true;
-                this._showDropToast('ALL FARMS SUPPLIED! +$5,000 BONUS! RETURN TO FUEL TRUCK', 'bullseye');
-                this._playRadioTransmission(
-                  'supply_win',
-                  "Excellent work, pilot. That should hold 'em over until the storm passes. Get back to base.",
-                  null,
-                  null,
-                  'FLIGHT CONTROLLER'
-                );
+              if (this.mp && this.mp.active && this.mp.inShift) {
+                const me = this.mp.players.get(this.mp.localId);
+                if (me) {
+                  me.trees = (me.trees || 0) + 1;
+                  me.score = (me.score || 0) + 1;
+                }
+                this.mp.sendSupplyEvent({
+                  kind: 'deliver',
+                  cabinIdx: hitCabin.idx,
+                  wx: +wx.toFixed(2),
+                  wz: +wz.toFixed(2),
+                  pilotName: me ? me.name : 'Pilot'
+                });
               } else {
-                this._showDropToast(`SUPPLIES DELIVERED TO ${hitCabin.name.toUpperCase()}! (${this.supplyDelivered}/${this.supplyTotal})`, 'bullseye');
+                this.world.placeDeliveredSupplyCrate(hitCabin, wx, wz);
+                this.supplyDelivered += 1;
+                if (this.elLoaded) this.elLoaded.textContent = `${this.supplyDelivered}/${this.supplyTotal} FARMS`;
+                this.audio.playChaChing();
+
+                if (this.supplyDelivered >= this.supplyTotal && !this.supplyDropDone) {
+                  this.supplyDropDone = true;
+                  this.supplyDropCompletedThisShift = true;
+                  this.shiftEndingRTB = true;
+                  this._showDropToast('ALL FARMS SUPPLIED! +$5,000 BONUS! RETURN TO FUEL TRUCK', 'bullseye');
+                  this._playRadioTransmission(
+                    'supply_win',
+                    "Excellent work, pilot. That should hold 'em over until the storm passes. Get back to base.",
+                    null,
+                    null,
+                    'FLIGHT CONTROLLER'
+                  );
+                } else {
+                  this._showDropToast(`SUPPLIES DELIVERED TO ${hitCabin.name.toUpperCase()}! (${this.supplyDelivered}/${this.supplyTotal})`, 'bullseye');
+                }
               }
             } else {
               this.audio.playBump();
@@ -13061,6 +13466,14 @@
             this.heli.attachTree({ key: 'supply', label: 'Supply Crate', weight: 1.35, value: 0, slotIdx: cr.slotIdx }, slungCrate);
             this.audio.playHarvestPop();
             this.world.spawnBurst(new THREE.Vector3(cr.x, cr.y + 1.5, cr.z), 0x38bdf8, 14);
+            if (this.mp && this.mp.active && this.mp.inShift) {
+              const remPending = (this.world.supplyCabins || []).filter((c) => !c.delivered).length;
+              const avail = (this.world.supplyCrates || []).filter((c) => !c.pickedUp).length;
+              if (avail < Math.min(4, remPending)) {
+                this.world.spawnStagingSupplyCrate(cr.slotIdx || 0);
+              }
+              this.mp.sendSupplyEvent({ kind: 'pickup', slotIdx: cr.slotIdx || 0 });
+            }
             this._showDropToast('CRATE HOOKED! FLY TO A SNOWED-IN CABIN & LOWER GENTLY!', 'good');
             break;
           }

@@ -1724,6 +1724,44 @@
         if (this.onTreeThiefEvent) this.onTreeThiefEvent(msg);
         return;
       }
+
+      if (msg.type === 'supply_ev') {
+        if (this.role === 'host' && !fromBC) {
+          for (const [pid, conn] of this.clientConns.entries()) {
+            if (pid !== msg.from && conn && conn.open) {
+              try { conn.send(msg); } catch (_) {}
+            }
+          }
+        }
+        if (msg.scores && Array.isArray(msg.scores)) {
+          for (const s of msg.scores) {
+            const p = this.players.get(s.id);
+            if (p) {
+              p.score = s.score || 0;
+              p.trees = s.trees || 0;
+            }
+          }
+        }
+        if (this.onSupplyEvent) this.onSupplyEvent(msg);
+        return;
+      }
+
+      if (msg.type === 'tower_ev') {
+        if (this.role === 'host' && !fromBC) {
+          for (const [pid, conn] of this.clientConns.entries()) {
+            if (pid !== msg.from && conn && conn.open) {
+              try { conn.send(msg); } catch (_) {}
+            }
+          }
+        }
+        const p = this.players.get(msg.from);
+        if (p) {
+          p.score = msg.height || 0;
+          p.trees = Math.max(p.trees || 0, msg.peak || msg.height || 0);
+        }
+        if (this.onTowerEvent) this.onTowerEvent(msg);
+        return;
+      }
     }
 
     setLocalSelection(heliId, heliName, liveryId, liveryUrl) {
@@ -2310,6 +2348,40 @@
       const pkt = Object.assign({ type: 'thief_event', from: this.localId, scores }, payload);
       this._sendToAll(pkt);
       if (this.onTreeThiefEvent) this.onTreeThiefEvent(pkt);
+    }
+
+    sendSupplyEvent(payload) {
+      if (!this.active || !this.inShift) return;
+      const scores = Array.from(this.players.values()).map((p) => ({
+        id: p.id,
+        score: p.score || 0,
+        trees: p.trees || 0
+      }));
+      const pkt = Object.assign({ type: 'supply_ev', from: this.localId, scores }, payload);
+      this._sendToAll(pkt);
+      if (this.onSupplyEvent) this.onSupplyEvent(pkt);
+    }
+
+    sendTowerEvent(slotIdx, stackData, height, peak, extra = {}) {
+      if (!this.active || !this.inShift) return;
+      const me = this.players.get(this.localId);
+      if (me) {
+        me.score = height || 0;
+        me.trees = Math.max(me.trees || 0, peak || height || 0);
+      }
+      const pkt = Object.assign(
+        {
+          type: 'tower_ev',
+          from: this.localId,
+          slotIdx,
+          stack: stackData || [],
+          height: height || 0,
+          peak: peak || height || 0
+        },
+        extra
+      );
+      this._sendToAll(pkt);
+      if (this.onTowerEvent) this.onTowerEvent(pkt);
     }
 
     notifyShiftEnded() {

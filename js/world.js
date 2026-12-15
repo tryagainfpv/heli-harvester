@@ -9740,7 +9740,7 @@
       }
     }
 
-    startSupplyDrop() {
+    startSupplyDrop(opts = {}) {
       this.clearSupplyDrop();
       const grp = new THREE.Group();
       this.supplyDropGroup = grp;
@@ -9754,16 +9754,29 @@
         this.scene.fog.density = 0.0054;
       }
 
-      // 1. Pick the snowed-in Farms & Ranches as supply drop targets (matches "Deliver them to the farms"!)
+      const targetCount = Math.max(4, Math.min(12, Number(opts.maxCabins) || 4));
+      // 1. Pick snowed-in Farms & Ranches as supply drop targets (scale up to 8-12 for Storm Supply Co-op!)
       const clearings = (MAP_STATE && MAP_STATE.woodlandClearings) || [];
       const farms = clearings.filter((c) => c.type === 'farm' || c.type === 'ranch');
-      const selected = farms.slice(0, Math.min(4, farms.length));
-      if (selected.length === 0) {
-        selected.push(
-          { type: 'farm', x: 960, z: 40, rotY: -Math.PI * 0.5 },
-          { type: 'farm', x: 280, z: 640, rotY: Math.PI },
-          { type: 'ranch', x: 740, z: 680, rotY: Math.PI }
-        );
+      const selected = farms.slice(0, Math.min(targetCount, farms.length));
+      // Add deterministic snowy valley outpost clearings if we need more drop zones for Co-op!
+      const extraSpots = [
+        { type: 'farm', x: 260, z: -210, rotY: 0.4 },
+        { type: 'ranch', x: 430, z: -165, rotY: -0.6 },
+        { type: 'farm', x: 520, z: 45, rotY: -1.4 },
+        { type: 'ranch', x: 390, z: 225, rotY: 2.3 },
+        { type: 'farm', x: 195, z: 245, rotY: 1.9 },
+        { type: 'ranch', x: 640, z: -260, rotY: -0.9 },
+        { type: 'farm', x: 680, z: 240, rotY: 2.6 },
+        { type: 'ranch', x: 310, z: -340, rotY: 0.2 },
+        { type: 'farm', x: 560, z: -320, rotY: -0.4 },
+        { type: 'ranch', x: 480, z: 360, rotY: 2.8 }
+      ];
+      let exIdx = 0;
+      while (selected.length < targetCount && exIdx < extraSpots.length) {
+        const cand = extraSpots[exIdx++];
+        const tooClose = selected.some((s) => Math.hypot(s.x - cand.x, s.z - cand.z) < 85);
+        if (!tooClose) selected.push(cand);
       }
 
       this.supplyCabins = [];
@@ -9807,9 +9820,10 @@
         });
       });
 
-      // 2. Stage matching supply crates right NEXT TO THE TRUCK (matches "supplies next to the truck"!)
+      // 2. Stage matching supply crates right NEXT TO THE TRUCK (up to 6 staged at once for Co-op!)
       this.supplyCrates = [];
-      for (let i = 0; i < this.supplyCabins.length; i++) {
+      const initStaged = Math.min(6, this.supplyCabins.length);
+      for (let i = 0; i < initStaged; i++) {
         this.spawnStagingSupplyCrate(i);
       }
 
