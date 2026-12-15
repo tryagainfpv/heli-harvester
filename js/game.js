@@ -2794,8 +2794,8 @@
           return;
         }
         // Indoor hangar: click + drag orbits the camera around the aircraft
-        if (this.hangarActive) {
-          if (this._hangarIndoor && (e.button === 0 || e.button === 2)) this._hangarDrag = true;
+        if (this.hangarActive || this._mpPreviewActive) {
+          if ((this._hangarIndoor || this._mpPreviewActive) && (e.button === 0 || e.button === 2)) this._hangarDrag = true;
           return;
         }
         if (!this.started || this.paused || this.tutorialModalOpen || this.tutorialFrozen || this.inputSetupOpen || this.gpModalOpen) return;
@@ -2840,8 +2840,8 @@
         'wheel',
         (e) => {
           // Indoor hangar: scroll wheel zooms the orbit camera (ignored over the hangar menu card)
-          if (this.hangarActive && this._hangarIndoor) {
-            if (e.target && e.target.closest && e.target.closest('.hangar-bottom-card')) return;
+          if ((this.hangarActive && this._hangarIndoor) || (this._mpPreviewActive && this.mp && this.mp._hangarEnv)) {
+            if (e.target && e.target.closest && e.target.closest('.hangar-bottom-card, .mp-card, .mp-chat-wrap')) return;
             if (Math.abs(e.deltaY) < 0.01) return;
             e.preventDefault();
             this._hgZoom = THREE.MathUtils.clamp(this._hgZoom * (e.deltaY > 0 ? 1.08 : 1 / 1.08), 0.55, 1.45);
@@ -2887,7 +2887,7 @@
       );
 
       window.addEventListener('mousemove', (e) => {
-        if (this._hangarDrag && this.hangarActive && this._hangarIndoor) {
+        if (this._hangarDrag && ((this.hangarActive && this._hangarIndoor) || this._mpPreviewActive)) {
           this._hgYaw -= e.movementX * 0.0065;
           this._hgPitch = THREE.MathUtils.clamp(this._hgPitch + e.movementY * 0.0045, -0.05, 0.95);
           return;
@@ -3253,6 +3253,18 @@
       if (!btnMp || !overlay) return;
       btnMp.classList.remove('hidden');
 
+      // Waiting room: drag on the empty hangar area (outside the work-order card) to orbit the camera
+      overlay.addEventListener('mousedown', (e) => {
+        if (!this._mpPreviewActive || e.target !== overlay) return;
+        if (e.button === 0 || e.button === 2) {
+          this._hangarDrag = true;
+          e.preventDefault();
+        }
+      });
+      overlay.addEventListener('contextmenu', (e) => {
+        if (this._mpPreviewActive && e.target === overlay) e.preventDefault();
+      });
+
       const getOwnedHelis = () => {
         const arr = this.career && Array.isArray(this.career.ownedHelis) && this.career.ownedHelis.length
           ? this.career.ownedHelis
@@ -3378,6 +3390,11 @@
         this._mpPreviewActive = true;
         this.padOrbitActive = true;
         this.padOrbitAngle = 0.85;
+        // Front-right 3/4 shot that frames all 4 bays to the right of the work-order menu
+        this._hgYaw = this._hgYawCur = 0.8;
+        this._hgPitch = this._hgPitchCur = 0.12;
+        this._hgZoom = this._hgZoomCur = 1.2;
+        this._hangarDrag = false;
         syncWaiting3DPreview();
         if (this.mp) this.mp.setShowroomActive(true);
       };
@@ -6608,7 +6625,7 @@
       }
 
       // Indoor hangar: Right Stick orbits the camera, LT / RT zoom (menu navigation still works on D-pad / Left Stick)
-      if (this.hangarActive && this._hangarIndoor) {
+      if ((this.hangarActive && this._hangarIndoor) || (this._mpPreviewActive && this.mp && this.mp._hangarEnv)) {
         const rsX = dz(axes[2] || 0, 0.14);
         const rsY = dz(axes[3] || 0, 0.14);
         if (rsX !== 0) this._hgYaw -= rsX * 2.0 * dt;
@@ -8104,12 +8121,49 @@
       this._renderHangarPreview();
     }
 
+    _updateMpHangarCamera(dt, timeSec, env) {
+      env.update(dt);
+      const k = 1 - Math.exp(-dt * 9);
+      this._hgYawCur += (this._hgYaw - this._hgYawCur) * k;
+      this._hgPitchCur += (this._hgPitch - this._hgPitchCur) * k;
+      this._hgZoomCur += (this._hgZoom - this._hgZoomCur) * k;
+      const c = env.lineupCenter;
+      const ty = 1.8;
+      const R = 33 * this._hgZoomCur;
+      const cp = Math.cos(this._hgPitchCur);
+      const b = env.bounds;
+      const cx = THREE.MathUtils.clamp(c.x + R * cp * Math.sin(this._hgYawCur), b.minX, b.maxX);
+      const cy = THREE.MathUtils.clamp(ty + 1.2 + R * Math.sin(this._hgPitchCur), b.minY, b.maxY);
+      const cz = THREE.MathUtils.clamp(c.z + R * cp * Math.cos(this._hgYawCur), b.minZ, b.maxZ);
+
+      if (this.heli && this.heli.cockpit) this.heli.cockpit.update(false);
+      this.heli.updateVisuals(0, timeSec, env.floorY, env.floorY, 0.05);
+
+      this.camera.fov = 58;
+      this.camera.near = 0.3;
+      this.camera.updateProjectionMatrix();
+      this.camera.up.set(0, 1, 0);
+      this.camera.position.set(cx, cy, cz);
+      // Aim a little left of the lineup so all 4 bays sit to the right of the work-order menu
+      const dxl = c.x - cx;
+      const dzl = c.z - cz;
+      const len = Math.max(0.001, Math.hypot(dxl, dzl));
+      const rightX = -dzl / len;
+      const rightZ = dxl / len;
+      const shift = len * (typeof this._mpLookShift === 'number' ? this._mpLookShift : 0.05);
+      this.camera.lookAt(c.x - rightX * shift, ty - 1.2, c.z - rightZ * shift);
+    }
+
     _updatePadOrbitCamera(dt, timeSec) {
       if (this.hangarActive && this._hangarIndoor && this.hangarEnv) {
         this._updateIndoorHangarCamera(dt, timeSec);
         return;
       }
       if (this._mpPreviewActive && this.mp) {
+        if (this.mp._hangarEnv) {
+          this._updateMpHangarCamera(dt, timeSec, this.mp._hangarEnv);
+          return;
+        }
         // Dedicated enclosed 3D Aircraft Hangar Showroom camera (frames all 4 lined-up bays cleanly to the right of the menu!)
         this.padOrbitAngle += dt * 0.20;
         const ho = this.mp.HANGAR_ORIGIN;
@@ -12918,12 +12972,26 @@
 
       // Safety net: whenever the hangar closes by any route, return the aircraft to the orchard world
       if (this._hangarIndoor && !this.hangarActive) this._detachHeliFromHangar();
+      if (
+        !this._mpPreviewActive &&
+        this.mp &&
+        this.mp._hangarEnv &&
+        this.heli &&
+        this.heli.root.parent === this.mp._hangarEnv.scene
+      ) {
+        this.scene.add(this.heli.root);
+      }
 
       if (this.padOrbitActive) {
         if (this.menuDroneGroup) this.menuDroneGroup.visible = false;
         this._updatePadOrbitCamera(dt, timeSec);
         this._updateTargetHudMarker();
-        const orbitScene = this.hangarActive && this._hangarIndoor && this.hangarEnv ? this.hangarEnv.scene : this.scene;
+        const orbitScene =
+          this.hangarActive && this._hangarIndoor && this.hangarEnv
+            ? this.hangarEnv.scene
+            : this._mpPreviewActive && this.mp && this.mp._hangarEnv && this.mp._showroomActive
+              ? this.mp._hangarEnv.scene
+              : this.scene;
         this.renderer.render(orbitScene, this.camera);
         requestAnimationFrame((t) => this._loop(t));
         return;

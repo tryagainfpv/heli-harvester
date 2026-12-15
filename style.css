@@ -4278,7 +4278,8 @@ kbd {
   transform: translateY(-1px);
 }
 
-.hangar-cam-hint {
+.hangar-cam-hint,
+.mp-cam-hint {
   position: absolute;
   top: 70px;
   left: 50%;
@@ -4292,6 +4293,15 @@ kbd {
   letter-spacing: 0.06em;
   pointer-events: none;
   white-space: nowrap;
+}
+
+.mp-cam-hint {
+  top: 18px;
+  left: 62%;
+}
+
+.mp-overlay:not(.in-waiting) .mp-cam-hint {
+  display: none;
 }
 
 .hangar-arrow {
@@ -4879,6 +4889,7 @@ kbd {
   white-space: nowrap;
 }
 
+
 .cow-darts-hud.hidden {
   display: none !important;
 }
@@ -5123,6 +5134,7 @@ kbd {
   pointer-events: none;
   white-space: nowrap;
 }
+
 
 .course-hud.hidden {
   display: none !important;

@@ -5,12 +5,16 @@
   // Indoor Aircraft Hangar (home base) - rendered as its own THREE.Scene.
   // Floor sits at y = 0, helicopter is parked at the origin.
   // ---------------------------------------------------------------------------
-  const HX = 24; // half width (x)
-  const HZ = 19; // half depth (z)
+  // Standard (single-player) layout is 48 x 38 m. The multiplayer lobby builds a wider/deeper
+  // 4-bay variant: walls move out and each corner's props move with them via region groups.
+  const BX = 24; // base half width (x) used for prop layout
+  const BZ = 19; // base half depth (z) used for prop layout
+  let HX = BX; // active half width (set per instance before building)
+  let HZ = BZ; // active half depth
   const H = 12; // wall height
   const WALL_T = 0.4;
   const SUN_DIR = new THREE.Vector3(1.0, -0.5, 0.3).normalize();
-  const WINDOWS = [-12, -4, 4, 12].map((z) => ({ z, w: 4.2, y0: 3.4, y1: 8.8 }));
+  let WINDOWS = [-12, -4, 4, 12].map((z) => ({ z, w: 4.2, y0: 3.4, y1: 8.8 }));
 
   function canvasTex(w, h, draw, repeat) {
     const c = document.createElement('canvas');
@@ -65,12 +69,28 @@
   }
 
   class HangarEnvironment {
-    constructor(renderer) {
+    constructor(renderer, opts = {}) {
+      this.wide = Boolean(opts.wide);
+      HX = this.wide ? 38 : BX;
+      HZ = this.wide ? 25 : BZ;
+      WINDOWS = (this.wide ? [-15, -5, 5, 15] : [-12, -4, 4, 12]).map((z) => ({ z, w: 4.2, y0: 3.4, y1: 8.8 }));
+      this.dx = HX - BX;
+      this.dz = HZ - BZ;
       this.renderer = renderer;
       this.scene = new THREE.Scene();
       this.scene.background = new THREE.Color(0x1b2430);
       this.floorY = 0;
       this.heliAnchor = new THREE.Vector3(0, 0, 0);
+      // Multiplayer: 4 staggered parking bays (slot 0 = host on the left)
+      this.bays = this.wide
+        ? [
+            { x: -20.25, z: -6.0, yaw: 0.88 },
+            { x: -6.75, z: -10.0, yaw: 0.88 },
+            { x: 6.75, z: -6.0, yaw: 0.88 },
+            { x: 20.25, z: -10.0, yaw: 0.88 }
+          ]
+        : null;
+      this.lineupCenter = new THREE.Vector3(0, 0, this.wide ? -8 : 0);
       this.bounds = { minX: -HX + 1.6, maxX: HX - 1.6, minZ: -HZ + 1.6, maxZ: HZ - 1.6, minY: 0.7, maxY: H - 1.2 };
       this.time = 0;
       this.rng = makeRng(20261215);
@@ -120,6 +140,24 @@
       this.fx.name = 'hangar_fx';
       this.scene.add(this.arch, this.props, this.fx);
 
+      // Region groups: corner / wall props shift outward with the walls in the wide variant
+      const region = (x, z) => {
+        const g = new THREE.Group();
+        g.position.set(x, 0, z);
+        this.props.add(g);
+        return g;
+      };
+      const dx = this.dx;
+      const dz = this.dz;
+      this.gNW = region(-dx, -dz);
+      this.gNE = region(dx, -dz);
+      this.gSW = region(-dx, dz);
+      this.gSE = region(dx, dz);
+      this.gE = region(dx, 0);
+      this.gW = region(-dx, 0);
+      this.gS = region(0, dz);
+      this.gN = region(0, -dz);
+
       this._buildLights();
       this._buildShell();
       this._buildFloor();
@@ -154,17 +192,18 @@
       const sun = new THREE.DirectionalLight(0xffe4b5, 1.85);
       const sunTarget = new THREE.Object3D();
       sunTarget.position.set(-4, 0, 3);
-      sun.position.copy(sunTarget.position).addScaledVector(SUN_DIR, -46);
+      sun.position.copy(sunTarget.position).addScaledVector(SUN_DIR, this.wide ? -60 : -46);
       sun.target = sunTarget;
       sun.castShadow = true;
       sun.shadow.mapSize.set(2048, 2048);
       const sc = sun.shadow.camera;
-      sc.left = -34;
-      sc.right = 34;
-      sc.top = 34;
-      sc.bottom = -34;
+      const sb = Math.max(HX, HZ) + 10;
+      sc.left = -sb;
+      sc.right = sb;
+      sc.top = sb;
+      sc.bottom = -sb;
       sc.near = 1;
-      sc.far = 110;
+      sc.far = this.wide ? 150 : 110;
       sun.shadow.bias = -0.0006;
       sun.shadow.normalBias = 0.03;
       this.scene.add(sun, sunTarget);
@@ -176,14 +215,21 @@
       this.scene.add(fill);
 
       // Warm overhead pendant lamps
-      this.lampPositions = [
-        [-8, -6],
-        [8, -6],
-        [-8, 7],
-        [8, 7]
-      ];
+      this.lampPositions = this.wide
+        ? [
+            [-15, -8],
+            [15, -8],
+            [-15, 8],
+            [15, 8]
+          ]
+        : [
+            [-8, -6],
+            [8, -6],
+            [-8, 7],
+            [8, 7]
+          ];
       for (const [lx, lz] of this.lampPositions) {
-        const pl = new THREE.PointLight(0xffd9a0, 0.32, 26, 1.6);
+        const pl = new THREE.PointLight(0xffd9a0, 0.32, this.wide ? 34 : 26, 1.6);
         pl.position.set(lx, H - 2.9, lz);
         this.scene.add(pl);
       }
@@ -280,11 +326,12 @@
 
       // Steel I-beam columns along the walls
       const colMat = lam(0x3b4a5e);
-      for (let x = -16; x <= 16; x += 8) {
+      for (let x = -HX + 8; x <= HX - 8; x += 8) {
         box(this.arch, 0.5, H, 0.45, colMat, x, H / 2, -HZ + 0.25).castShadow = true;
         box(this.arch, 0.5, H, 0.45, colMat, x, H / 2, HZ - 0.25).castShadow = true;
       }
-      for (const z of [-HZ + 0.3, -8, 0, 8, HZ - 0.3]) {
+      const eastCols = this.wide ? [-HZ + 0.3, -16, -8, 0, 8, 16, HZ - 0.3] : [-HZ + 0.3, -8, 0, 8, HZ - 0.3];
+      for (const z of eastCols) {
         box(this.arch, 0.45, H, 0.5, colMat, HX - 0.25, H / 2, z).castShadow = true;
       }
 
@@ -396,7 +443,7 @@
       });
       const clock = new THREE.Mesh(new THREE.CircleGeometry(0.42, 28), new THREE.MeshLambertMaterial({ map: clockTex }));
       clock.rotation.y = Math.PI;
-      clock.position.set(18.5, 4.4, HZ - 0.14);
+      clock.position.set(18.5 + this.dx, 4.4, HZ - 0.14);
       this.arch.add(clock);
     }
 
@@ -453,9 +500,13 @@
       tiles.receiveShadow = true;
       this.arch.add(tiles);
 
-      // Painted helipad circle + "H" and a yellow safety box around the aircraft bay
+      // Painted floor markings: single helipad (solo hangar) or 4 numbered bays (multiplayer lobby)
       const paintWhite = new THREE.MeshLambertMaterial({ color: 0xf8fafc });
       const paintYellow = new THREE.MeshLambertMaterial({ color: 0xfacc15 });
+      if (this.wide) {
+        this._buildBayMarkings(paintWhite, paintYellow);
+        return;
+      }
       const ring = new THREE.Mesh(new THREE.RingGeometry(6.2, 6.5, 64), paintWhite);
       ring.rotation.x = -Math.PI / 2;
       ring.position.y = 0.02;
@@ -498,13 +549,55 @@
       }
     }
 
+    _buildBayMarkings(paintWhite, paintYellow) {
+      const flat = (geo, mat, x, z, rz = 0) => {
+        const m = new THREE.Mesh(geo, mat);
+        m.rotation.x = -Math.PI / 2;
+        m.rotation.z = rz;
+        m.position.set(x, 0.02, z);
+        m.receiveShadow = true;
+        this.arch.add(m);
+        return m;
+      };
+      this.bays.forEach((bay, i) => {
+        flat(new THREE.RingGeometry(6.0, 6.3, 64), paintWhite, bay.x, bay.z);
+        const numTex = canvasTex(256, 256, (ctx, w, h) => {
+          ctx.clearRect(0, 0, w, h);
+          ctx.fillStyle = '#facc15';
+          ctx.font = '900 200px "Arial Black", Arial';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(String(i + 1), w / 2, h / 2 + 10);
+        });
+        const num = flat(
+          new THREE.PlaneGeometry(2.4, 2.4),
+          new THREE.MeshLambertMaterial({ map: numTex, transparent: true, depthWrite: false }),
+          bay.x,
+          bay.z + 4.6
+        );
+        num.position.y = 0.022;
+        // Short lead-in line from the taxi lane to each bay
+        flat(new THREE.PlaneGeometry(0.2, 3.2), paintYellow, bay.x, bay.z + 8.0);
+      });
+      // Taxi lane in front of the lineup with hatched ends
+      const laneZ = this.bays.reduce((m, b) => Math.max(m, b.z), -99) + 9.8;
+      const laneHalf = Math.abs(this.bays[0].x) + 8;
+      flat(new THREE.PlaneGeometry(laneHalf * 2, 0.22), paintYellow, 0, laneZ);
+      flat(new THREE.PlaneGeometry(laneHalf * 2, 0.22), paintYellow, 0, laneZ + 1.2);
+      for (const sx of [-1, 1]) {
+        for (let k = 0; k < 5; k++) {
+          flat(new THREE.PlaneGeometry(1.2, 0.18), paintYellow, sx * (laneHalf - 0.6 - k * 0.5), laneZ + 0.6, (Math.PI / 4) * sx);
+        }
+      }
+    }
+
     // ------------------------------------------------------------------ Ceiling
     _buildCeiling() {
       const roofMat = lam(0x2a3442);
       const roof = box(this.arch, HX * 2 + 1, 0.5, HZ * 2 + 1, roofMat, 0, H + 0.25, 0);
       roof.castShadow = true;
       const trussMat = lam(0x445468);
-      for (let x = -20; x <= 20; x += 8) {
+      for (let x = -HX + 4; x <= HX - 4; x += 8) {
         box(this.arch, 0.3, 0.35, HZ * 2, trussMat, x, H - 1.8, 0).castShadow = true;
         box(this.arch, 0.3, 0.3, HZ * 2, trussMat, x, H - 0.25, 0);
         for (let z = -HZ + 2; z <= HZ - 2; z += 3) {
@@ -513,7 +606,7 @@
           diag.rotation.x = 0.78;
         }
       }
-      for (const z of [-12, 0, 12]) {
+      for (const z of this.wide ? [-16, 0, 16] : [-12, 0, 12]) {
         box(this.arch, HX * 2, 0.22, 0.22, trussMat, 0, H - 1.95, z);
       }
       // Pendant lamps
@@ -532,7 +625,7 @@
     // ------------------------------------------------------------------ Lounge (NW corner)
     _buildLounge() {
       const M = this.M;
-      const P = this.props;
+      const P = this.gNW;
 
       // Rug
       box(P, 7.2, 0.03, 5.6, M.rugBorder, -17.6, 0.03, -14.6);
@@ -693,8 +786,8 @@
 
     // ------------------------------------------------------------------ Workshop (east wall)
     _buildWorkshop() {
-      const P = this.props;
-      const xWall = HX - 0.12;
+      const P = this.gE;
+      const xWall = BX - 0.12;
       this._buildWorkbench(P, xWall - 0.45, -10.6, -Math.PI / 2, 0);
       this._buildWorkbench(P, xWall - 0.45, -3.2, -Math.PI / 2, 1);
       this._buildToolChest(P, xWall - 0.36, -13.9, -Math.PI / 2, this.M.red, true);
@@ -704,9 +797,9 @@
       this._buildAirCompressor(P, xWall - 0.6, 4.6, -Math.PI / 2);
       this._buildShopVac(P, xWall - 0.6, 6.2);
       this._buildLadder(P, 21.6, 10.5, -0.5);
-      this._buildToolCart(P, 13.2, -7.2, -0.7);
+      if (!this.wide) this._buildToolCart(P, 13.2, -7.2, -0.7);
       this._buildEngineStand(P, 18.2, 6.4, -0.9);
-      this._buildToolChest(P, 15.8, -12.6, 0.4, this.M.red, false);
+      this._buildToolChest(this.gNE, 15.8, -12.6, 0.4, this.M.red, false);
     }
 
     _buildWorkbench(parent, x, z, ry, variant) {
@@ -946,15 +1039,15 @@
 
     // ------------------------------------------------------------------ Shelving + storage
     _buildShelvesAndStorage() {
-      const P = this.props;
+      const P = this.gS;
       // North wall shelving (east of the hangar door)
-      this._buildShelf(P, 13.9, -18.35, 0, 1);
-      this._buildShelf(P, 19.3, -18.35, 0, 2);
+      this._buildShelf(this.gNE, 13.9, -18.35, 0, 1);
+      this._buildShelf(this.gNE, 19.3, -18.35, 0, 2);
       // South wall shelving (south-west)
-      this._buildShelf(P, -13.6, 18.35, Math.PI, 3);
-      this._buildShelf(P, -19.0, 18.35, Math.PI, 4);
+      this._buildShelf(this.gSW, -13.6, 18.35, Math.PI, 3);
+      this._buildShelf(this.gSW, -19.0, 18.35, Math.PI, 4);
       // Pallets with boxes
-      this._buildPalletStack(P, 22.0, -15.0, 0.2, 5);
+      this._buildPalletStack(this.gNE, 22.0, -15.0, 0.2, 5);
       this._buildPalletStack(P, 8.8, 16.8, -0.15, 6);
       this._buildPalletStack(P, 11.6, 17.2, 0.1, 7);
       // Oil drums
@@ -967,7 +1060,7 @@
       for (const [dx, dz, mat] of drums) this._buildDrum(P, dx, dz, mat);
       // Spare main rotor blades leaning on the south wall
       for (let i = 0; i < 3; i++) {
-        const b = placed(P, -6.5 + i * 0.5, HZ - 0.55, Math.PI);
+        const b = placed(P, -6.5 + i * 0.5, BZ - 0.55, Math.PI);
         box(b, 0.32, 5.2, 0.05, this.M.black, 0, 2.55, 0.0, -0.1, 0, 0);
         box(b, 0.33, 0.35, 0.06, this.M.yellow, 0, 5.0, -0.25, -0.1, 0, 0);
       }
@@ -976,7 +1069,7 @@
         const tire = new THREE.Mesh(new THREE.TorusGeometry(0.34, 0.14, 10, 20), this.M.black);
         tire.rotation.x = Math.PI / 2;
         tire.position.set(-22.6, 0.15 + i * 0.28, -7.8 + (i % 2) * 0.05);
-        P.add(tire);
+        this.gW.add(tire);
       }
     }
 
@@ -1073,8 +1166,8 @@
     // ------------------------------------------------------------------ Office (SE corner)
     _buildOffice() {
       const M = this.M;
-      const P = this.props;
-      const desk = placed(P, 18.6, HZ - 0.55, Math.PI);
+      const P = this.gSE;
+      const desk = placed(P, 18.6, BZ - 0.55, Math.PI);
       box(desk, 2.0, 0.06, 0.85, M.wood, 0, 0.76, 0);
       box(desk, 0.5, 0.72, 0.8, M.darkSteel, 0.7, 0.37, 0);
       for (let i = 0; i < 3; i++) box(desk, 0.36, 0.02, 0.02, M.silver, 0.7, 0.2 + i * 0.22, 0.41);
@@ -1138,7 +1231,7 @@
       box(desk, 0.22, 0.48, 0.48, M.black, -0.6, 0.24, 0.05);
       box(desk, 0.012, 0.36, 0.01, M.glowBlue, -0.6, 0.28, 0.295);
       // Office chair
-      const chair = placed(P, 18.4, HZ - 1.55, 0.35);
+      const chair = placed(P, 18.4, BZ - 1.55, 0.35);
       for (let i = 0; i < 5; i++) {
         const a = (i / 5) * Math.PI * 2;
         box(chair, 0.05, 0.04, 0.34, M.black, Math.sin(a) * 0.16, 0.08, Math.cos(a) * 0.16, 0, a, 0);
@@ -1152,7 +1245,7 @@
         box(chair, 0.06, 0.03, 0.26, M.black, sx, 0.7, 0.02);
       }
       // Filing cabinet + whiteboard
-      const fc = placed(P, 21.3, HZ - 0.4, Math.PI);
+      const fc = placed(P, 21.3, BZ - 0.4, Math.PI);
       box(fc, 0.5, 1.3, 0.6, M.steel, 0, 0.65, 0);
       for (let i = 0; i < 4; i++) box(fc, 0.2, 0.03, 0.03, M.silver, 0, 0.25 + i * 0.3, 0.31);
       cyl(fc, 0.12, 0.1, 0.18, 10, M.green, 0, 1.39, 0);
@@ -1185,9 +1278,9 @@
       });
       const wbMesh = new THREE.Mesh(new THREE.PlaneGeometry(3.0, 1.5), new THREE.MeshLambertMaterial({ map: wb }));
       wbMesh.rotation.y = Math.PI;
-      wbMesh.position.set(13.6, 2.3, HZ - 0.14);
-      this.arch.add(wbMesh);
-      box(this.props, 3.0, 0.05, 0.12, M.silver, 13.6, 1.52, HZ - 0.2);
+      wbMesh.position.set(13.6, 2.3, BZ - 0.14);
+      P.add(wbMesh);
+      box(P, 3.0, 0.05, 0.12, M.silver, 13.6, 1.52, BZ - 0.2);
     }
 
     // ------------------------------------------------------------------ Misc
@@ -1195,7 +1288,7 @@
       const M = this.M;
       const P = this.props;
       // Airport tug parked by the west wall in the sun
-      const tug = placed(P, -19.2, 6.2, 0.55);
+      const tug = placed(this.gW, -19.2, 6.2, 0.55);
       box(tug, 1.42, 0.54, 2.75, M.yellow, 0, 0.58, 0);
       box(tug, 1.56, 0.14, 0.74, M.darkSteel, 0, 0.8, 0.86);
       box(tug, 1.56, 0.14, 0.74, M.darkSteel, 0, 0.8, -0.86);
@@ -1215,16 +1308,17 @@
       box(tug, 0.56, 0.08, 0.16, M.red, 0, 0.38, 3.62);
 
       // Fire extinguishers on wall brackets
-      const ext = (x, z, ry) => {
-        const e = placed(P, x, z, ry);
+      const ext = (g, x, z, ry) => {
+        const e = placed(g, x, z, ry);
         cyl(e, 0.09, 0.09, 0.5, 12, M.red, 0, 1.0, 0);
         cyl(e, 0.03, 0.03, 0.08, 8, M.black, 0, 1.29, 0);
         box(e, 0.12, 0.03, 0.02, M.black, 0.05, 1.32, 0);
         box(e, 0.2, 0.06, 0.06, M.darkSteel, 0, 0.8, -0.08);
       };
-      ext(-HX + 0.25, 16.2, Math.PI / 2);
-      ext(HX - 0.25, -16.0, -Math.PI / 2);
-      ext(-9.0, -HZ + 0.25, 0);
+      ext(this.gSW, -BX + 0.25, 16.2, Math.PI / 2);
+      ext(this.gNE, BX - 0.25, -16.0, -Math.PI / 2);
+      ext(this.gN, -9.0, -BZ + 0.25, 0);
+      if (this.wide) return;
 
       // Traffic cones by the aircraft bay
       const cone = (x, z) => {
