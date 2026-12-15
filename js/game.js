@@ -2768,7 +2768,12 @@
         if (this.tutorialPending && !this.tutorialActive) {
           this._startTutorial();
         }
-        if (this.freeLookEnabled && (e.button === 0 || e.button === 2)) {
+        const isMpSpec = Boolean(
+          (this.cowDartsMode && this.cdPhase === 'flying' && this.mp && this.cdActivePlayerId && this.cdActivePlayerId !== this.mp.localId) ||
+          (this.courseMode === 'time_trial' && this.coursePhase === 'flying' && this.mp && this.courseActivePlayerId && this.courseActivePlayerId !== this.mp.localId) ||
+          (this.courseMode === 'race' && this.coursePhase === 'finished' && this.mp)
+        );
+        if ((this.freeLookEnabled || isMpSpec) && (e.button === 0 || e.button === 2)) {
           this.mouseDragging = true;
           this._requestCanvasPointerLock();
         }
@@ -2809,8 +2814,13 @@
           if (Math.abs(e.deltaY) < 0.01) return;
           e.preventDefault();
           const dir = Math.sign(e.deltaY);
-          if (this.cowDartsMode && this.cdPhase === 'flying' && this.mp && this.cdActivePlayerId !== this.mp.localId) {
-            this.cdSpecDist = THREE.MathUtils.clamp(this.cdSpecDist * (dir > 0 ? 1.10 : 1 / 1.10), 7.5, 48.0);
+          const isSpectating = Boolean(
+            (this.cowDartsMode && this.cdPhase === 'flying' && this.mp && this.cdActivePlayerId && this.cdActivePlayerId !== this.mp.localId) ||
+            (this.courseMode === 'time_trial' && this.coursePhase === 'flying' && this.mp && this.courseActivePlayerId && this.courseActivePlayerId !== this.mp.localId) ||
+            (this.courseMode === 'race' && this.coursePhase === 'finished' && this.mp)
+          );
+          if (isSpectating) {
+            this.cdSpecDist = THREE.MathUtils.clamp(this.cdSpecDist * (dir > 0 ? 1.10 : 1 / 1.10), 7.5, 65.0);
             return;
           }
           if (this.cameraMode === 1) {
@@ -2828,7 +2838,12 @@
       );
 
       window.addEventListener('mousemove', (e) => {
-        if (this.cowDartsMode && this.cdPhase === 'flying' && this.mp && this.cdActivePlayerId !== this.mp.localId) {
+        const isSpectating = Boolean(
+          (this.cowDartsMode && this.cdPhase === 'flying' && this.mp && this.cdActivePlayerId && this.cdActivePlayerId !== this.mp.localId) ||
+          (this.courseMode === 'time_trial' && this.coursePhase === 'flying' && this.mp && this.courseActivePlayerId && this.courseActivePlayerId !== this.mp.localId) ||
+          (this.courseMode === 'race' && this.coursePhase === 'finished' && this.mp)
+        );
+        if (isSpectating) {
           if (this.mouseDragging || document.pointerLockElement === this.canvas) {
             this.cdSpecYaw -= e.movementX * 0.0055;
             this.cdSpecPitch = THREE.MathUtils.clamp(this.cdSpecPitch + e.movementY * 0.0045, 0.06, 1.25);
@@ -5964,13 +5979,19 @@
         return;
       }
 
-      // Cow Darts Spectator Free-Orbit (Right Stick) & Zoom (LT/RT) with controller!
+      // Spectator Free-Orbit (Right Stick) & Zoom (LT/RT) with controller (Cow Darts, Time Trial & Finished Race)!
       if (
-        this.cowDartsMode &&
-        this.mp &&
-        this.cdPhase === 'flying' &&
-        this.cdActivePlayerId &&
-        this.cdActivePlayerId !== this.mp.localId
+        (this.cowDartsMode &&
+          this.mp &&
+          this.cdPhase === 'flying' &&
+          this.cdActivePlayerId &&
+          this.cdActivePlayerId !== this.mp.localId) ||
+        (this.courseMode === 'time_trial' &&
+          this.mp &&
+          this.coursePhase === 'flying' &&
+          this.courseActivePlayerId &&
+          this.courseActivePlayerId !== this.mp.localId) ||
+        (this.courseMode === 'race' && this.mp && this.coursePhase === 'finished')
       ) {
         const rsX = dz(axes[2] || 0, 0.14);
         const rsY = dz(axes[3] || 0, 0.14);
@@ -7455,6 +7476,7 @@
           wallHitCooldown: 0,
           runTime: dropRunTime,
           bundleSize,
+          thiefCarrierId: (this.treeThiefMode && this.mp && this.thiefHolderId === this.mp.localId) ? this.mp.localId : null,
           landed: false,
           life: 5.0
         });
@@ -7608,7 +7630,9 @@
             }
             if (this.treeThiefMode) {
               this.fallingTrees.splice(i, 1);
-              this._onTreeThiefDropResult(true);
+              if (ft.thiefCarrierId && this.mp && ft.thiefCarrierId === this.mp.localId) {
+                this._onTreeThiefDropResult(true);
+              }
               continue;
             }
             this.audio.playBullseye();
@@ -7649,17 +7673,15 @@
             ft.landed = true;
             if (ft.isRemoteVisual) {
               if (this.treeThiefMode) {
-              const hitCircle = distTruck <= DROP_RINGS.outer;
-              if (hitCircle) {
-                this.world.spawnBurst(ft.mesh.position.clone(), 0x4ade80, 18);
+                if (distTruck <= DROP_RINGS.outer) {
+                  this.world.spawnBurst(ft.mesh.position.clone(), 0x4ade80, 14);
+                }
+                this.scene.remove(ft.mesh);
+                this.fallingTrees.splice(i, 1);
+                continue;
               }
-              this.scene.remove(ft.mesh);
-              this.fallingTrees.splice(i, 1);
-              this._onTreeThiefDropResult(hitCircle);
-              continue;
-            }
 
-            if (distTruck <= DROP_RINGS.outer) {
+              if (distTruck <= DROP_RINGS.outer) {
                 this.world.spawnBurst(ft.mesh.position.clone(), 0x4ade80, 14);
               }
               if (this.world.truckCrew && distTruck <= 55) {
@@ -7681,7 +7703,9 @@
               }
               this.scene.remove(ft.mesh);
               this.fallingTrees.splice(i, 1);
-              this._onTreeThiefDropResult(hitCircle);
+              if (ft.thiefCarrierId && this.mp && ft.thiefCarrierId === this.mp.localId) {
+                this._onTreeThiefDropResult(hitCircle);
+              }
               continue;
             }
 
@@ -12280,9 +12304,16 @@
             const vDist = Math.abs(rp.y - hp.y);
             const hitH = this.treeThiefMode ? 6.4 : 5.6;
             const hitV = this.treeThiefMode ? 4.0 : 3.4;
-            if (hDist < hitH && vDist < hitV) {
+            const heliTouch = hDist < hitH && vDist < hitV;
+            let treeTouch = false;
+            if (this.treeThiefMode && this.thiefHolderId === remotePid && vis.curHookPos) {
+              const tH = Math.hypot(vis.curHookPos.x - hp.x, vis.curHookPos.z - hp.z);
+              const tV = Math.abs((vis.curHookPos.y - 1.2) - hp.y);
+              if (tH < 5.6 && tV < 4.8) treeTouch = true;
+            }
+            if (heliTouch || treeTouch) {
               if (this.treeThiefMode) {
-                if ((this._thiefBounceCooldown || 0) <= 0) {
+                if (heliTouch && (this._thiefBounceCooldown || 0) <= 0) {
                   this._thiefBounceCooldown = 0.45;
                   // Elastic horizontal bounce apart — ZERO explosion!
                   const dx = hp.x - rp.x;
@@ -12294,9 +12325,12 @@
                   if (this.audio && this.audio.playBump) this.audio.playBump();
                   this.world.spawnBurst(hp.clone().lerp(rp, 0.5), 0xfacc15, 12);
                 }
-                // If the other pilot holds the tree, STEAL IT!
+                // If the other pilot holds the tree (bumped heli OR snatched their swinging tree!), STEAL IT!
                 if (this.thiefHolderId === remotePid && (this._thiefStealCooldown || 0) <= 0) {
                   this._thiefStealCooldown = 1.2;
+                  if (treeTouch && vis.curHookPos) {
+                    this.world.spawnBurst(vis.curHookPos.clone(), 0x4ade80, 16);
+                  }
                   const me = this.mp.players.get(this.mp.localId);
                   const vic = this.mp.players.get(remotePid);
                   this.mp.sendTreeThiefEvent({
@@ -12307,7 +12341,7 @@
                     victimName: vic ? vic.name : 'Pilot'
                   });
                 }
-              } else {
+              } else if (heliTouch) {
                 this._triggerExplosion('MID-AIR COLLISION!');
               }
               break;
