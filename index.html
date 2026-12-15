@@ -4,11 +4,12 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Heli-Harvest</title>
-  <link rel="stylesheet" href="style.css?v=20261215f" />
+  <link rel="stylesheet" href="style.css?v=20261215g" />
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/libs/fflate.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/loaders/FBXLoader.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/loaders/GLTFLoader.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/objects/Reflector.js"></script>
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 </head>
 <body>
@@ -565,9 +566,11 @@
       </div>
       <div class="hangar-top-right">
         <div class="hangar-bank-pill">BANK <strong id="hangar-bank-val">$0</strong></div>
+        <button id="btn-hangar-start" class="btn-hangar-start hidden">Start Shift &#9654;</button>
         <button id="btn-hangar-back" class="btn-exit-replay">Back</button>
       </div>
     </div>
+    <div class="hangar-cam-hint">Drag or Right Stick to look around &middot; Scroll to zoom</div>
 
     <div class="hangar-nav-arrows">
       <button id="btn-hangar-prev" class="hangar-arrow" title="Previous Helicopter">&lsaquo;</button>
@@ -1031,6 +1034,7 @@
   <script src="js/cow_darts.js?v=20261215a"></script>
   <script src="js/course.js?v=20261215a"></script>
   <script src="js/tower_stack.js?v=20261215b"></script>
-  <script src="js/game.js?v=20261215e"></script>
+  <script src="js/hangar.js?v=20261215a"></script>
+  <script src="js/game.js?v=20261215f"></script>
 </body>
 </html>

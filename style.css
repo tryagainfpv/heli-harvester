@@ -4256,6 +4256,44 @@ kbd {
   border-color: #1e293b;
 }
 
+#btn-hangar-start {
+  pointer-events: auto;
+  cursor: pointer;
+  background: linear-gradient(180deg, #fef08a 0%, #facc15 55%, #eab308 100%);
+  color: #0f172a;
+  border: 2px solid #1e293b;
+  border-radius: 3px;
+  padding: 8px 18px;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  box-shadow: 3px 3px 0 #1e293b;
+  transition: transform 0.12s ease, filter 0.12s ease;
+}
+
+#btn-hangar-start:hover {
+  filter: brightness(1.06);
+  transform: translateY(-1px);
+}
+
+.hangar-cam-hint {
+  position: absolute;
+  top: 70px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.55);
+  color: #e2e8f0;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  pointer-events: none;
+  white-space: nowrap;
+}
+
 .hangar-arrow {
   border: 2px solid #1e293b;
   background: #faf6ea;

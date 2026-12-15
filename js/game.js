@@ -475,6 +475,16 @@
       this.padOrbitActive = false;
       this.padOrbitAngle = 0.65;
       this.hangarActive = false;
+      // Indoor hangar (home base) scene + orbit camera state
+      this.hangarEnv = null;
+      this._hangarIndoor = false;
+      this._hangarDrag = false;
+      this._hgYaw = 0.42;
+      this._hgYawCur = 0.42;
+      this._hgPitch = 0.2;
+      this._hgPitchCur = 0.2;
+      this._hgZoom = 1.0;
+      this._hgZoomCur = 1.0;
       this.hangarIdx = 0;
       this.hangarReturnTo = 'pause';
       this._hangarBackup = null;
@@ -645,6 +655,15 @@
       setProg(100, '');
       this.readyToLaunch = true;
       this._initMenuDroneShow();
+      // Pre-build + pre-compile the indoor hangar shortly after load so opening it is instant
+      setTimeout(() => {
+        const env = this._ensureHangarEnv();
+        if (env) {
+          try {
+            this.renderer.compile(env.scene, this.camera);
+          } catch (_) {}
+        }
+      }, 900);
       if (elLoading) elLoading.classList.add('live-drone');
       ['score-wrap', 'mfd-wrap', 'fuel-wrap', 'key-overlay'].forEach((id) => {
         const el = document.getElementById(id);
@@ -1311,17 +1330,9 @@
           this.wasPointerLocked = false;
           if (this.elPauseMenu) this.elPauseMenu.classList.add('hidden');
           if (this.menuDroneGroup) this.menuDroneGroup.visible = false;
-          ['score-wrap', 'mfd-wrap', 'fuel-wrap'].forEach((id) => {
-            const el = document.getElementById(id);
-            if (el) el.classList.remove('hidden');
-          });
-          if (this.elKeyOverlay) {
-            this.elKeyOverlay.classList.toggle('hidden', !this.keyOverlayEnabled);
-          }
           this.audio.init();
-          if (this.audio.stopTitleMusic) this.audio.stopTitleMusic(450);
-          if (this.audio.setMenuSilent) this.audio.setMenuSilent(false);
           if (elLoading) elLoading.classList.add('fade-out');
+          // Play opens the indoor hangar (after first-time Keyboard / Xbox setup on fresh profiles)
           if (this.career && !this.career.inputSetupDone) {
             this._openInputSetupModal();
           } else {
@@ -1607,6 +1618,13 @@
         btnHangarBack.addEventListener('click', (e) => {
           e.stopPropagation();
           this._closeHangar();
+        });
+      }
+      const btnHangarStart = document.getElementById('btn-hangar-start');
+      if (btnHangarStart) {
+        btnHangarStart.addEventListener('click', (e) => {
+          e.stopPropagation();
+          this._launchShiftFromHangar();
         });
       }
       const btnHangarPrev = document.getElementById('btn-hangar-prev');
@@ -2775,6 +2793,11 @@
           }
           return;
         }
+        // Indoor hangar: click + drag orbits the camera around the aircraft
+        if (this.hangarActive) {
+          if (this._hangarIndoor && (e.button === 0 || e.button === 2)) this._hangarDrag = true;
+          return;
+        }
         if (!this.started || this.paused || this.tutorialModalOpen || this.tutorialFrozen || this.inputSetupOpen || this.gpModalOpen) return;
         const fsPop = document.getElementById('fs-prompt-popup');
         if (fsPop && !fsPop.classList.contains('hidden')) return;
@@ -2796,6 +2819,7 @@
       });
 
       this.canvas.addEventListener('click', (e) => {
+        if (this.hangarActive) return;
         if (!this.started || this.paused || this.tutorialModalOpen || this.tutorialFrozen || this.replayActive || this.inputSetupOpen || this.gpModalOpen) return;
         const fsPop = document.getElementById('fs-prompt-popup');
         if (fsPop && !fsPop.classList.contains('hidden')) return;
@@ -2808,12 +2832,21 @@
 
       window.addEventListener('mouseup', () => {
         this.mouseDragging = false;
+        this._hangarDrag = false;
       });
 
       // Mousewheel zoom in/out during gameplay: 3rd-person zooms camera distance; Cockpit adjusts FOV (45°..120°)
       window.addEventListener(
         'wheel',
         (e) => {
+          // Indoor hangar: scroll wheel zooms the orbit camera (ignored over the hangar menu card)
+          if (this.hangarActive && this._hangarIndoor) {
+            if (e.target && e.target.closest && e.target.closest('.hangar-bottom-card')) return;
+            if (Math.abs(e.deltaY) < 0.01) return;
+            e.preventDefault();
+            this._hgZoom = THREE.MathUtils.clamp(this._hgZoom * (e.deltaY > 0 ? 1.08 : 1 / 1.08), 0.55, 1.45);
+            return;
+          }
           if (
             !this.started ||
             this.paused ||
@@ -2854,6 +2887,11 @@
       );
 
       window.addEventListener('mousemove', (e) => {
+        if (this._hangarDrag && this.hangarActive && this._hangarIndoor) {
+          this._hgYaw -= e.movementX * 0.0065;
+          this._hgPitch = THREE.MathUtils.clamp(this._hgPitch + e.movementY * 0.0045, -0.05, 0.95);
+          return;
+        }
         const isSpectating = Boolean(
           (this.cowDartsMode && this.cdPhase === 'flying' && this.mp && this.cdActivePlayerId && this.cdActivePlayerId !== this.mp.localId) ||
           (this.courseMode === 'time_trial' && this.coursePhase === 'flying' && this.mp && this.courseActivePlayerId && this.courseActivePlayerId !== this.mp.localId) ||
@@ -6047,6 +6085,34 @@
     }
 
     _proceedAfterInputSetup() {
+      // From the title screen, Play now lands in the indoor hangar; Start Shift launches the day.
+      this._openHangar('home');
+    }
+
+    _launchShiftFromHangar() {
+      if (!this.hangarActive) return;
+      this.hangarReturnTo = 'launch';
+      this._closeHangar();
+    }
+
+    _beginShiftAfterHangar() {
+      this.started = true;
+      this.paused = false;
+      this.wasPointerLocked = false;
+      if (this.menuDroneGroup) this.menuDroneGroup.visible = false;
+      if (this.elLoading) this.elLoading.classList.add('fade-out');
+      ['score-wrap', 'mfd-wrap', 'fuel-wrap'].forEach((id) => {
+        const el = document.getElementById(id);
+        if (el) el.classList.remove('hidden');
+      });
+      if (this.elKeyOverlay) {
+        this.elKeyOverlay.classList.toggle('hidden', !this.keyOverlayEnabled);
+      }
+      this.audio.init();
+      if (this.audio.stopTitleMusic) this.audio.stopTitleMusic(450);
+      if (this.audio.setMenuSilent) this.audio.setMenuSilent(false);
+      this._syncKidModeUi();
+      this.lastTime = performance.now();
       const elFsPopup = document.getElementById('fs-prompt-popup');
       if (elFsPopup && !document.fullscreenElement) {
         elFsPopup.classList.remove('hidden');
@@ -6539,6 +6605,19 @@
         }
         this.gpPrevBtns = btns.map((b) => (typeof b.value === 'number' ? b.value > 0.5 : b.pressed));
         return;
+      }
+
+      // Indoor hangar: Right Stick orbits the camera, LT / RT zoom (menu navigation still works on D-pad / Left Stick)
+      if (this.hangarActive && this._hangarIndoor) {
+        const rsX = dz(axes[2] || 0, 0.14);
+        const rsY = dz(axes[3] || 0, 0.14);
+        if (rsX !== 0) this._hgYaw -= rsX * 2.0 * dt;
+        if (rsY !== 0) this._hgPitch = THREE.MathUtils.clamp(this._hgPitch + rsY * 1.3 * dt, -0.05, 0.95);
+        const hzIn = btnVal(7);
+        const hzOut = btnVal(6);
+        if (hzIn > 0.1 || hzOut > 0.1) {
+          this._hgZoom = THREE.MathUtils.clamp(this._hgZoom + (hzOut - hzIn) * 0.9 * dt, 0.55, 1.45);
+        }
       }
 
       // Universal Controller Menu Navigation (works on Title, Hangar, MP Lobby/Waiting Room, Pause, Options, Profiles, Results!)
@@ -7573,6 +7652,83 @@
       if (this.audio.startTitleMusic) this.audio.startTitleMusic();
     }
 
+    _ensureHangarEnv() {
+      if (!this.hangarEnv && !this._hangarEnvFailed && typeof window.HangarEnvironment === 'function') {
+        try {
+          this.hangarEnv = new window.HangarEnvironment(this.renderer);
+        } catch (err) {
+          console.warn('[Hangar] Indoor hangar failed to build, falling back to helipad view:', err);
+          this.hangarEnv = null;
+          this._hangarEnvFailed = true;
+        }
+      }
+      return this.hangarEnv;
+    }
+
+    _placeHeliInHangar() {
+      const env = this.hangarEnv;
+      if (!env || !this.heli) return;
+      this.heli.position.set(env.heliAnchor.x, env.floorY + (HELI_START_POS.y - FUEL_PAD_CENTER.y), env.heliAnchor.z);
+      this.heli.quaternion.setFromAxisAngle(new THREE.Vector3(0, 1, 0), 0.88);
+    }
+
+    _attachHeliToHangar() {
+      const env = this._ensureHangarEnv();
+      if (!env || !this.heli || !this.heli.root) return false;
+      env.scene.add(this.heli.root);
+      this._hangarIndoor = true;
+      this._placeHeliInHangar();
+      this._hgYaw = this._hgYawCur = 0.42;
+      this._hgPitch = this._hgPitchCur = 0.12;
+      this._hgZoom = this._hgZoomCur = 1.0;
+      this._hangarDrag = false;
+      return true;
+    }
+
+    _detachHeliFromHangar() {
+      if (!this._hangarIndoor) return;
+      this._hangarIndoor = false;
+      this._hangarDrag = false;
+      if (this.heli && this.heli.root && this.heli.root.parent !== this.scene) {
+        this.scene.add(this.heli.root);
+      }
+    }
+
+    _updateIndoorHangarCamera(dt, timeSec) {
+      const env = this.hangarEnv;
+      env.update(dt);
+      const spec = HELI_CATALOG[this.hangarIdx] || HELI_CATALOG[0];
+      const large = Boolean(spec && spec.isLarge);
+      const baseR = large ? 16.5 : 9.8;
+      const k = 1 - Math.exp(-dt * 9);
+      this._hgYawCur += (this._hgYaw - this._hgYawCur) * k;
+      this._hgPitchCur += (this._hgPitch - this._hgPitchCur) * k;
+      this._hgZoomCur += (this._hgZoom - this._hgZoomCur) * k;
+      const R = baseR * this._hgZoomCur;
+      const ty = large ? 1.6 : 1.05;
+      const ax = env.heliAnchor.x;
+      const az = env.heliAnchor.z;
+      const cp = Math.cos(this._hgPitchCur);
+      const b = env.bounds;
+      const cx = THREE.MathUtils.clamp(ax + R * cp * Math.sin(this._hgYawCur), b.minX, b.maxX);
+      const cy = THREE.MathUtils.clamp(ty + 1.2 + R * Math.sin(this._hgPitchCur), b.minY, b.maxY);
+      const cz = THREE.MathUtils.clamp(az + R * cp * Math.cos(this._hgYawCur), b.minZ, b.maxZ);
+
+      if (this.heli && this.heli.cockpit) this.heli.cockpit.update(false);
+      this.heli.updateVisuals(0, timeSec, env.floorY, env.floorY, 0.05);
+      if (spec && !this.career.ownedHelis.includes(spec.id)) {
+        this.heli.setSilhouetteMode(true);
+      }
+
+      this.camera.fov = 50;
+      this.camera.near = 0.2;
+      this.camera.updateProjectionMatrix();
+      this.camera.up.set(0, 1, 0);
+      this.camera.position.set(cx, cy, cz);
+      // Aim slightly below the aircraft so it sits above the hangar menu card
+      this.camera.lookAt(ax, ty - (large ? 2.2 : 1.4), az);
+    }
+
     _openHangar(returnTo = 'pause') {
       if (this.hangarActive) return;
       if (returnTo === 'pause' && !this.dayComplete && !this._isLandedOnHelipad()) return;
@@ -7600,6 +7756,7 @@
 
       this.heli.position.copy(HELI_START_POS);
       this.heli.quaternion.setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2);
+      this._attachHeliToHangar();
       this.heli._hangarStatic = true;
       if (this.heli.cockpit) this.heli.cockpit.forceRestore();
       this.heli.ropeGroup.visible = false;
@@ -7614,6 +7771,10 @@
       if (this.elMfdWrap) this.elMfdWrap.classList.add('hidden');
       if (this.elFuelWrap) this.elFuelWrap.classList.add('hidden');
       if (this.elHangarOverlay) this.elHangarOverlay.classList.remove('hidden');
+      const btnHangarStart = document.getElementById('btn-hangar-start');
+      if (btnHangarStart) btnHangarStart.classList.toggle('hidden', returnTo !== 'home');
+      const btnHangarBackEl = document.getElementById('btn-hangar-back');
+      if (btnHangarBackEl) btnHangarBackEl.textContent = returnTo === 'home' ? 'Main Menu' : 'Back';
       this._syncKidModeUi();
 
       this.hangarIdx = Math.max(0, HELI_CATALOG.findIndex((h) => h.id === this.career.selectedHeli));
@@ -7634,6 +7795,7 @@
     _closeHangar() {
       if (!this.hangarActive) return;
       this.hangarActive = false;
+      this._detachHeliFromHangar();
       this._hangarPreviewLivery = null;
       this.heli._hangarStatic = false;
       this.heli.setSilhouetteMode(false);
@@ -7665,6 +7827,15 @@
         this.world.update(0, performance.now() / 1000, this.heli.position, this._hangarBackup.dayProg);
         this.heli.updateVisuals(0, performance.now() / 1000, gY, hY, this.world.lowLightFactor);
         this._hangarBackup = null;
+      }
+
+      if (this.hangarReturnTo === 'home') {
+        this._returnToMainMenu();
+        return;
+      }
+      if (this.hangarReturnTo === 'launch') {
+        this._beginShiftAfterHangar();
+        return;
       }
 
       if (this.hangarReturnTo === 'title') {
@@ -7709,10 +7880,15 @@
       this.heli._hangarStatic = true;
       this.heli.setModel(spec.id);
       this._syncFuelTruckForModel(spec.id);
-      this.heli.position.copy(HELI_START_POS);
+      if (this._hangarIndoor) {
+        this._placeHeliInHangar();
+      } else {
+        this.heli.position.copy(HELI_START_POS);
+      }
       if (this.heli.mainRotor) this.heli.mainRotor.rotation.y = 0.42;
       this.heli.setSilhouetteMode(!owned);
-      this.heli.updateVisuals(0, performance.now() / 1000, FUEL_PAD_CENTER.y, FUEL_PAD_CENTER.y, 0.15);
+      const previewGroundY = this._hangarIndoor && this.hangarEnv ? this.hangarEnv.floorY : FUEL_PAD_CENTER.y;
+      this.heli.updateVisuals(0, performance.now() / 1000, previewGroundY, previewGroundY, 0.15);
 
       const setTxt = (id, val) => {
         const el = document.getElementById(id);
@@ -7929,6 +8105,10 @@
     }
 
     _updatePadOrbitCamera(dt, timeSec) {
+      if (this.hangarActive && this._hangarIndoor && this.hangarEnv) {
+        this._updateIndoorHangarCamera(dt, timeSec);
+        return;
+      }
       if (this._mpPreviewActive && this.mp) {
         // Dedicated enclosed 3D Aircraft Hangar Showroom camera (frames all 4 lined-up bays cleanly to the right of the menu!)
         this.padOrbitAngle += dt * 0.20;
@@ -12736,11 +12916,15 @@
 
       this._pollGamepad(dt);
 
+      // Safety net: whenever the hangar closes by any route, return the aircraft to the orchard world
+      if (this._hangarIndoor && !this.hangarActive) this._detachHeliFromHangar();
+
       if (this.padOrbitActive) {
         if (this.menuDroneGroup) this.menuDroneGroup.visible = false;
         this._updatePadOrbitCamera(dt, timeSec);
         this._updateTargetHudMarker();
-      this.renderer.render(this.scene, this.camera);
+        const orbitScene = this.hangarActive && this._hangarIndoor && this.hangarEnv ? this.hangarEnv.scene : this.scene;
+        this.renderer.render(orbitScene, this.camera);
         requestAnimationFrame((t) => this._loop(t));
         return;
       }
