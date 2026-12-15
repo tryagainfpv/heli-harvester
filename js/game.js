@@ -1119,6 +1119,14 @@
             this._startWildfireMode();
           });
         }
+        const btnDbgCourse = document.getElementById('btn-dbg-course');
+        if (btnDbgCourse) {
+          btnDbgCourse.addEventListener('click', (e) => {
+            e.stopPropagation();
+            if (debugModal) debugModal.classList.add('hidden');
+            this._startCourseMode('sp_time_trial');
+          });
+        }
         const btnWfAlertOk = document.getElementById('btn-wf-alert-ok');
         if (btnWfAlertOk) {
           btnWfAlertOk.addEventListener('click', (e) => {
@@ -3043,6 +3051,30 @@
       if (!this.cowDarts && typeof window.CowDartsArena !== 'undefined') {
         this.cowDarts = new window.CowDartsArena(this.scene, this.world);
       }
+      if (!this.course && typeof window.ObstacleCourse !== 'undefined') {
+        this.course = new window.ObstacleCourse(this.scene, getTerrainHeight);
+      }
+      this.courseMode = null; // null | 'sp_time_trial' | 'time_trial' | 'race'
+      this.courseGateIdx = 0;
+      this.courseLastPassedGate = -1;
+      this.courseGatesPassedInLap = 0;
+      this.courseStartedLap = false;
+      this.courseLap = 1;
+      this.courseTotalLaps = 3;
+      this.courseLapStartSec = 0;
+      this.courseRaceStartSec = 0;
+      this.courseBestLapMs = 0;
+      this.courseTotalTimeMs = 0;
+      this.courseCountdown = 0;
+      this.coursePhase = 'idle'; // 'idle' | 'countdown' | 'flying' | 'cutscene' | 'finished'
+      this.courseActivePlayerId = null;
+      this.courseRound = 1;
+      this.courseTurnIdx = 0;
+      this._courseCutsceneAngle = 0;
+      this._courseNextTurnTimer = null;
+      this._courseRespawnTimer = null;
+      this._courseProgAccum = 0;
+      this._courseBannerTimer = null;
       this.cowDartsMode = false;
       this.cdActivePlayerId = null;
       this.cdPhase = 'idle';
@@ -3074,6 +3106,9 @@
       const liverySelect = document.getElementById('mp-livery-select');
       const modeSelect = document.getElementById('mp-mode-select');
       const modeHint = document.getElementById('mp-mode-hint');
+      const lapsField = document.getElementById('mp-laps-field');
+      const lapsSelect = document.getElementById('mp-laps-select');
+      const lapsHint = document.getElementById('mp-laps-hint');
       const btnReady = document.getElementById('btn-mp-ready');
       const btnLeave = document.getElementById('btn-mp-leave');
       const chatWrap = document.getElementById('mp-chat-wrap');
@@ -3329,6 +3364,13 @@
         modeSelect.addEventListener('change', (e) => {
           e.stopPropagation();
           this.mp.setGameMode(modeSelect.value);
+          if (lapsField) lapsField.classList.toggle('hidden', modeSelect.value !== 'race');
+        });
+      }
+      if (lapsSelect) {
+        lapsSelect.addEventListener('change', (e) => {
+          e.stopPropagation();
+          this.mp.setRaceLaps(Number(lapsSelect.value) || 3);
         });
       }
 
@@ -3364,6 +3406,16 @@
         }
         if (modeHint) {
           modeHint.textContent = isHost ? '(You Choose)' : '(Host Selects)';
+        }
+        if (lapsField) {
+          lapsField.classList.toggle('hidden', (snap.gameMode || 'normal') !== 'race');
+        }
+        if (lapsSelect) {
+          lapsSelect.value = String(this.mp.raceLaps || 3);
+          lapsSelect.disabled = !isHost;
+        }
+        if (lapsHint) {
+          lapsHint.textContent = isHost ? '(You Choose)' : '(Host Selects)';
         }
         if (playerList) {
           playerList.innerHTML = '';
@@ -3459,6 +3511,7 @@
 
       this.mp.onReturnToLobby = () => {
         this._exitCowDartsMode();
+        this._exitCourseMode();
         this._teardownAllMinigames();
         const wfHud = document.getElementById('wildfire-hud');
         if (wfHud) wfHud.classList.add('hidden');
@@ -3531,7 +3584,7 @@
         });
       }
 
-      this.mp.onStartShift = ({ mapSeed, mode, season, slotIdx, initialTurn }) => {
+      this.mp.onStartShift = ({ mapSeed, mode, season, slotIdx, initialTurn, raceLaps }) => {
         stopWaiting3DPreview(false);
         overlay.classList.add('hidden');
         const p = getCurrentLocalPayload();
@@ -3717,8 +3770,19 @@
             if (!this.wildfireMode) return;
             this._handleMpWildfireEnd(Boolean(msg.won));
           };
+        } else if (mode === 'time_trial' || mode === 'race') {
+          this._exitCowDartsMode();
+          this._teardownAllMinigames();
+          const wfHud = document.getElementById('wildfire-hud');
+          if (wfHud) wfHud.classList.add('hidden');
+          this._startCourseMode(mode, {
+            raceLaps: raceLaps || this.mp.raceLaps || 3,
+            initialTurn,
+            slotIdx
+          });
         } else {
           this._exitCowDartsMode();
+          this._exitCourseMode();
           this._teardownAllMinigames();
           const wfHud = document.getElementById('wildfire-hud');
           if (wfHud) wfHud.classList.add('hidden');
@@ -3758,7 +3822,9 @@
             timber_rush: 'TIMBER RUSH (VS. MODE)',
             cow_darts: 'COW DARTS (3 ROUNDS VS)',
             team_wildfire: 'TEAM WILDFIRE (CO-OP)',
-            firestorm: 'FIRESTORM (VS. MODE)'
+            firestorm: 'FIRESTORM (VS. MODE)',
+            time_trial: 'OBSTACLE TIME TRIAL (3 RUNS VS)',
+            race: `OBSTACLE RACE (${raceLaps || this.mp.raceLaps || 3} LAPS)`
           };
           this._showDropToast(`${modeLabels[mode] || 'MULTIPLAYER SHIFT'} · WO #${this.mp.roomCode}`, 'bullseye');
         }
@@ -3789,6 +3855,490 @@
       const cdBan = document.getElementById('cow-darts-score-banner');
       if (cdBan) cdBan.classList.add('hidden');
       if (this.world && this.world.skyDome) this.world.skyDome.position.set(0, 0, 0);
+    }
+
+    _formatCourseTime(ms) {
+      if (!ms || ms <= 0 || !Number.isFinite(ms)) return '--:--.--';
+      const totalCentis = Math.round(ms / 10);
+      const centis = totalCentis % 100;
+      const totalSecs = Math.floor(totalCentis / 100);
+      const secs = totalSecs % 60;
+      const mins = Math.floor(totalSecs / 60);
+      return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}.${String(centis).padStart(2, '0')}`;
+    }
+
+    _exitCourseMode() {
+      this.courseMode = null;
+      this.coursePhase = 'idle';
+      this.courseActivePlayerId = null;
+      if (this._courseNextTurnTimer) {
+        clearTimeout(this._courseNextTurnTimer);
+        this._courseNextTurnTimer = null;
+      }
+      if (this._courseRespawnTimer) {
+        clearTimeout(this._courseRespawnTimer);
+        this._courseRespawnTimer = null;
+      }
+      if (this._courseBannerTimer) {
+        clearTimeout(this._courseBannerTimer);
+        this._courseBannerTimer = null;
+      }
+      if (this.course) this.course.setActive(false);
+      if (this.heli && this.heli.root) this.heli.root.visible = true;
+      const cHud = document.getElementById('course-hud');
+      if (cHud) cHud.classList.add('hidden');
+      const cBanner = document.getElementById('course-banner');
+      if (cBanner) cBanner.classList.add('hidden');
+    }
+
+    _startCourseMode(mode, opts = {}) {
+      if (!this.course && typeof window.ObstacleCourse !== 'undefined') {
+        this.course = new window.ObstacleCourse(this.scene, getTerrainHeight);
+      }
+      if (!this.course) return;
+
+      const isMp = Boolean(mode === 'time_trial' || mode === 'race');
+      if (!isMp) {
+        this._teardownAllMinigames();
+        this.paused = false;
+        this.started = true;
+        this.dayComplete = false;
+        this.padOrbitActive = false;
+        this.hangarActive = false;
+        this.tutorialActive = false;
+        this.tutorialPending = false;
+        this.tutorialModalOpen = false;
+        this.tutorialFrozen = false;
+        this.introCutsceneActive = false;
+        if (this.elPauseMenu) this.elPauseMenu.classList.add('hidden');
+        if (this.elLoading) this.elLoading.classList.add('fade-out');
+        if (this.elMfdWrap) this.elMfdWrap.classList.remove('hidden');
+        if (this.elFuelWrap) this.elFuelWrap.classList.remove('hidden');
+        if (this.audio) {
+          this.audio.init();
+          if (this.audio.stopTitleMusic) this.audio.stopTitleMusic(350);
+          if (this.audio.stopRadioVoice) this.audio.stopRadioVoice();
+          if (this.audio.setMenuSilent) this.audio.setMenuSilent(false);
+        }
+      }
+
+      this._exitCourseMode();
+      this.courseMode = mode; // 'sp_time_trial' | 'time_trial' | 'race'
+      this.courseGateIdx = 0;
+      this.courseLastPassedGate = -1;
+      this.courseGatesPassedInLap = 0;
+      this.courseStartedLap = false;
+      this.courseLap = 1;
+      this.courseTotalLaps = mode === 'race' ? Math.max(1, Number(opts.raceLaps) || 3) : 1;
+      this.courseLapStartSec = performance.now() / 1000;
+      this.courseRaceStartSec = this.courseLapStartSec;
+      this.courseBestLapMs = 0;
+      this.courseTotalTimeMs = 0;
+      this.courseRound = 1;
+      this.courseTurnIdx = 0;
+      this.courseActivePlayerId = null;
+      this._courseProgAccum = 0;
+      this._courseCutsceneAngle = 0;
+
+      // Fixed non-procedural normal tree-harvest map (exact same layout every run!)
+      if (this.world && this.world.regenerateMap) {
+        this.world.regenerateMap({
+          seed: window.ObstacleCourse.COURSE_SEED,
+          season: 'summer',
+          shape: 'round',
+          wildfireMode: false,
+          stormMode: false
+        });
+        this.world.setTargetTree(null);
+        this.world.setTruckTargetVisible(false);
+        this._buildTopoMapCanvas();
+      }
+
+      // Build & show the FPV obstacle course + glowing translucent flight ribbon!
+      this.course.build();
+      this.course.setActive(true);
+      this.course.setActiveGate(0);
+
+      if (this.elScoreWrap) this.elScoreWrap.classList.add('hidden');
+      const cHud = document.getElementById('course-hud');
+      if (cHud) cHud.classList.remove('hidden');
+
+      if (isMp && this.mp) {
+        this.mp.syncCoopHelipads(this.mp.players.size, getTerrainHeight);
+      }
+      this._resetFlight();
+      if (this.heli) {
+        this.heli.setBambiBucketMode(false);
+        this.heli.fuel = 100;
+        this.heli.fuelEmpty = false;
+      }
+
+      const slotIdx = isMp ? (opts.slotIdx !== undefined ? opts.slotIdx : this.mp.getLocalSlotIndex()) : 0;
+      if (isMp && mode === 'race' && slotIdx > 0 && this.heli) {
+        const pad = this.mp.getCoopPadForSlot(slotIdx);
+        if (pad) {
+          this.heli.position.set(pad.x, pad.y + 1.24, pad.z);
+          this.heli.hookPos.set(pad.x, pad.y + 0.35, pad.z);
+        }
+      }
+
+      if (mode === 'race') {
+        // Simultaneous 3-2-1-GO launch!
+        this.coursePhase = 'countdown';
+        this.courseCountdown = 3.2;
+        this._wireMpCourseCallbacks();
+        this._syncCourseHud();
+      } else if (mode === 'time_trial' && this.mp) {
+        this.coursePhase = 'flying';
+        this._wireMpCourseCallbacks();
+        if (opts.initialTurn) {
+          this._handleTimeTrialTurn(opts.initialTurn);
+        } else if (this.mp.role === 'host') {
+          this._advanceTimeTrialTurn(0);
+        }
+      } else {
+        // Single-Player Debug Time Trial!
+        this.coursePhase = 'flying';
+        this.courseLapStartSec = performance.now() / 1000;
+        this._syncCourseHud();
+        this._showDropToast('OBSTACLE COURSE · FOLLOW THE RIBBON THROUGH ALL 16 RINGS!', 'bullseye');
+      }
+    }
+
+    _wireMpCourseCallbacks() {
+      if (!this.mp) return;
+      this.mp.onTimeTrialTurn = (pkt) => {
+        if (this.courseMode !== 'time_trial') return;
+        this._handleTimeTrialTurn(pkt);
+      };
+      this.mp.onTimeTrialFinish = (pkt) => {
+        if (this.courseMode !== 'time_trial') return;
+        this._handleTimeTrialFinish(pkt);
+      };
+      this.mp.onRaceProgress = () => {
+        if (this.courseMode !== 'race') return;
+        this._renderMpScoreboardHud();
+        if (this.mp.role === 'host' && !this.dayComplete) {
+          const allDone = Array.from(this.mp.players.values()).every((p) => Boolean(p.finishedRace));
+          if (allDone) {
+            this._finishWorkday();
+          }
+        }
+      };
+    }
+
+    _handleTimeTrialTurn(pkt) {
+      if (!this.courseMode || !this.mp) return;
+      if (this._courseNextTurnTimer) {
+        clearTimeout(this._courseNextTurnTimer);
+        this._courseNextTurnTimer = null;
+      }
+      this.courseTurnIdx = pkt.turnIdx || 0;
+      this.courseRound = pkt.round || 1;
+      this.courseActivePlayerId = pkt.activeId;
+      this.coursePhase = 'flying';
+      this.courseGateIdx = 0;
+      this.courseLastPassedGate = -1;
+      this.courseGatesPassedInLap = 0;
+      this.courseStartedLap = false;
+      this.courseLapStartSec = performance.now() / 1000;
+      if (this.course) {
+        this.course.setActiveGate(0);
+        this.course.hasPrevPos = false;
+      }
+      const cBanner = document.getElementById('course-banner');
+      if (cBanner) cBanner.classList.add('hidden');
+
+      const isMe = this.courseActivePlayerId === this.mp.localId;
+      if (this.heli && this.heli.root) {
+        this.heli.root.visible = isMe;
+      }
+      if (isMe) {
+        this._resetFlight();
+        if (this.heli) {
+          this.heli.fuel = 100;
+          this.heli.fuelEmpty = false;
+        }
+        this._showDropToast(`YOUR RUN (${this.courseRound}/3) · FLY THROUGH START GATE!`, 'bullseye');
+      } else {
+        const ap = this.mp.players.get(this.courseActivePlayerId);
+        this._showDropToast(`SPECTATING ${ap ? ap.name : 'PILOT'} · RUN ${this.courseRound}/3`, 'good');
+      }
+      this._syncCourseHud();
+      this._renderMpScoreboardHud();
+    }
+
+    _advanceTimeTrialTurn(nextTurnIdx) {
+      if (!this.mp || this.mp.role !== 'host' || this.courseMode !== 'time_trial') return;
+      const ordered = Array.from(this.mp.players.values()).sort((a, b) => (a.slotIdx || 0) - (b.slotIdx || 0));
+      const totalTurns = ordered.length * 3; // 3 runs per pilot!
+      if (ordered.length === 0 || nextTurnIdx >= totalTurns) {
+        this._finishWorkday();
+        return;
+      }
+      const round = Math.floor(nextTurnIdx / ordered.length) + 1;
+      const active = ordered[nextTurnIdx % ordered.length];
+      this.mp.sendTimeTrialTurn(nextTurnIdx, round, active.id);
+    }
+
+    _handleTimeTrialFinish(pkt) {
+      if (this.courseMode !== 'time_trial') return;
+      this.coursePhase = 'cutscene';
+      this._courseCutsceneAngle = 0;
+      this.audio.playBullseye();
+
+      const cBanner = document.getElementById('course-banner');
+      const elLbl = document.getElementById('course-bn-label');
+      const elTime = document.getElementById('course-bn-time');
+      const elMeta = document.getElementById('course-bn-meta');
+      const isNewBest = pkt.runTimeMs <= pkt.bestLapMs;
+      if (elLbl) elLbl.textContent = isNewBest ? 'NEW BEST RUN!' : 'RUN COMPLETE!';
+      if (elTime) elTime.textContent = this._formatCourseTime(pkt.runTimeMs);
+      if (elMeta) elMeta.textContent = `${pkt.pilotName || 'Pilot'} · Best: ${this._formatCourseTime(pkt.bestLapMs)}`;
+      if (cBanner) cBanner.classList.remove('hidden');
+
+      this._renderMpScoreboardHud();
+      if (this.mp && this.mp.role === 'host') {
+        if (this._courseNextTurnTimer) clearTimeout(this._courseNextTurnTimer);
+        this._courseNextTurnTimer = setTimeout(() => {
+          this._courseNextTurnTimer = null;
+          if (this.courseMode === 'time_trial' && this.mp && this.mp.inShift) {
+            this._advanceTimeTrialTurn(this.courseTurnIdx + 1);
+          }
+        }, 3500);
+      }
+    }
+
+    _respawnAtLastCourseRing() {
+      if (!this.courseMode || !this.heli) return;
+      if (this._courseRespawnTimer) {
+        clearTimeout(this._courseRespawnTimer);
+        this._courseRespawnTimer = null;
+      }
+      const tf = this.course ? this.course.getRespawnTransform(this.courseLastPassedGate) : null;
+      if (tf) {
+        this.heli.reset(tf.pos, tf.yaw);
+        this.heli.onGround = false;
+        this.heli.velocity.set(0, 0, 0);
+        this.camWorldYaw = tf.yaw;
+        this.camYawOffset = 0;
+        this.camPitchOffset = 0;
+        this._showDropToast(`RESET TO RING ${this.courseLastPassedGate + 1}`, 'good');
+      } else {
+        let spawnPos = HELI_START_POS.clone();
+        if (this.mp && this.mp.active && this.mp.inShift && this.courseMode === 'race') {
+          const slotIdx = this.mp.getLocalSlotIndex();
+          if (slotIdx > 0) {
+            const pad = this.mp.getCoopPadForSlot(slotIdx);
+            if (pad) spawnPos = new THREE.Vector3(pad.x, pad.y + 1.24, pad.z);
+          }
+        }
+        this.heli.reset(spawnPos, Math.PI / 2);
+        this._showDropToast('RESET TO START PAD', 'good');
+      }
+      this.heli.fuel = 100;
+      this.heli.fuelEmpty = false;
+      this.kidAirborne = Boolean(tf);
+      this._crashEndScheduled = false;
+      this.shiftCrashed = false;
+      if (this.elCrashBanner) this.elCrashBanner.classList.add('hidden');
+      if (this.course) this.course.hasPrevPos = false;
+    }
+
+    _syncCourseHud() {
+      const elMode = document.getElementById('course-hud-mode');
+      const elGate = document.getElementById('course-hud-gate');
+      const elTimer = document.getElementById('course-hud-timer');
+      const elBest = document.getElementById('course-hud-best');
+      const totalGates = this.course ? this.course.getGateCount() : 16;
+      const nowSec = performance.now() / 1000;
+
+      if (elMode) {
+        if (this.courseMode === 'sp_time_trial') {
+          elMode.textContent = 'SOLO TIME TRIAL';
+          elMode.classList.remove('spectate');
+        } else if (this.courseMode === 'time_trial') {
+          const isMe = this.mp && this.courseActivePlayerId === this.mp.localId;
+          const ap = this.mp && this.mp.players.get(this.courseActivePlayerId);
+          elMode.textContent = isMe
+            ? `YOUR RUN · ${this.courseRound}/3`
+            : `SPECTATING ${ap ? ap.name.toUpperCase() : 'PILOT'} · ${this.courseRound}/3`;
+          elMode.classList.toggle('spectate', !isMe);
+        } else if (this.courseMode === 'race') {
+          let posStr = '';
+          if (this.mp) {
+            const ranked = this.mp.getRankedStandings();
+            const idx = ranked.findIndex((p) => p.id === this.mp.localId);
+            const ord = ['1ST', '2ND', '3RD', '4TH'][idx] || `${idx + 1}TH`;
+            posStr = ` · ${ord}`;
+          }
+          elMode.textContent = `RACE · LAP ${Math.min(this.courseLap, this.courseTotalLaps)}/${this.courseTotalLaps}${posStr}`;
+          elMode.classList.toggle('spectate', this.coursePhase === 'finished');
+        }
+      }
+      if (elGate) {
+        elGate.textContent = `GATE ${this.courseGateIdx + 1} / ${totalGates}`;
+      }
+      if (elTimer) {
+        const elapsedMs =
+          this.coursePhase === 'countdown'
+            ? 0
+            : this.coursePhase === 'finished'
+              ? this.courseTotalTimeMs
+              : Math.max(0, (nowSec - this.courseLapStartSec) * 1000);
+        elTimer.textContent = this._formatCourseTime(elapsedMs);
+      }
+      if (elBest) {
+        elBest.textContent = `BEST ${this._formatCourseTime(this.courseBestLapMs)}`;
+      }
+    }
+
+    _updateCourseGameplay(dt, timeSec) {
+      if (!this.courseMode || !this.course) return;
+      this.course.update(dt, timeSec);
+
+      // 1. Race 3-2-1-GO Countdown
+      if (this.coursePhase === 'countdown') {
+        const prevCeil = Math.ceil(this.courseCountdown);
+        this.courseCountdown = Math.max(0, this.courseCountdown - dt);
+        const curCeil = Math.ceil(this.courseCountdown);
+        const cBanner = document.getElementById('course-banner');
+        const elLbl = document.getElementById('course-bn-label');
+        const elTime = document.getElementById('course-bn-time');
+        const elMeta = document.getElementById('course-bn-meta');
+        if (curCeil > 0) {
+          if (curCeil !== prevCeil) this.audio.playHarvestPop();
+          if (elLbl) elLbl.textContent = `RACE STARTS IN ${curCeil}`;
+          if (elTime) elTime.textContent = String(curCeil);
+          if (elMeta) elMeta.textContent = `${this.courseTotalLaps} LAP${this.courseTotalLaps > 1 ? 'S' : ''} · FOLLOW THE GLOWING RIBBON!`;
+          if (cBanner) cBanner.classList.remove('hidden');
+        } else {
+          this.coursePhase = 'flying';
+          this.courseLapStartSec = performance.now() / 1000;
+          this.courseRaceStartSec = this.courseLapStartSec;
+          this.audio.playChaChing();
+          if (elLbl) elLbl.textContent = 'GO! GO! GO!';
+          if (elTime) elTime.textContent = 'FLY!';
+          if (elMeta) elMeta.textContent = 'Thread every ring along the flight path!';
+          if (this._courseBannerTimer) clearTimeout(this._courseBannerTimer);
+          this._courseBannerTimer = setTimeout(() => {
+            const b = document.getElementById('course-banner');
+            if (b && this.coursePhase === 'flying') b.classList.add('hidden');
+          }, 950);
+        }
+        this._syncCourseHud();
+        return;
+      }
+
+      // 2. Cutscene or Spectator or Finished
+      const isMyTurn =
+        this.courseMode === 'sp_time_trial' ||
+        this.courseMode === 'race' ||
+        (this.mp && this.courseActivePlayerId === this.mp.localId);
+
+      if (this.coursePhase !== 'flying' || !isMyTurn) {
+        this._syncCourseHud();
+        return;
+      }
+
+      // 3. Pylon Pole Collision Check -> reset to last ring!
+      if (this.heli && !this.heli.crashed && this.course.checkPoleCollision(this.heli.position, 1.85)) {
+        this._triggerExplosion('PYLON STRIKE!');
+        return;
+      }
+
+      // 4. Gate Pass Detection
+      if (this.heli && !this.heli.crashed && this.course.checkGatePass(this.heli.position)) {
+        const totalGates = this.course.getGateCount();
+        const nowSec = performance.now() / 1000;
+        const passedIdx = this.courseGateIdx;
+        this.courseLastPassedGate = passedIdx;
+
+        // Did we complete a full lap by crossing Gate 0 after passing all 16 gates?
+        if (passedIdx === 0 && this.courseStartedLap && this.courseGatesPassedInLap >= totalGates) {
+          const lapMs = Math.max(100, (nowSec - this.courseLapStartSec) * 1000);
+          if (!this.courseBestLapMs || lapMs < this.courseBestLapMs) {
+            this.courseBestLapMs = Math.round(lapMs);
+          }
+
+          if (this.courseMode === 'sp_time_trial') {
+            this.audio.playBullseye();
+            this.courseLapStartSec = nowSec;
+            this.courseGatesPassedInLap = 1;
+            this.courseGateIdx = 1;
+            this.course.setActiveGate(1);
+            const cBanner = document.getElementById('course-banner');
+            const elLbl = document.getElementById('course-bn-label');
+            const elTime = document.getElementById('course-bn-time');
+            const elMeta = document.getElementById('course-bn-meta');
+            if (elLbl) elLbl.textContent = lapMs <= this.courseBestLapMs ? 'NEW BEST LAP!' : 'LAP COMPLETE!';
+            if (elTime) elTime.textContent = this._formatCourseTime(lapMs);
+            if (elMeta) elMeta.textContent = `Keep flying to beat your best (${this._formatCourseTime(this.courseBestLapMs)})!`;
+            if (cBanner) cBanner.classList.remove('hidden');
+            if (this._courseBannerTimer) clearTimeout(this._courseBannerTimer);
+            this._courseBannerTimer = setTimeout(() => {
+              const b = document.getElementById('course-banner');
+              if (b && this.courseMode === 'sp_time_trial') b.classList.add('hidden');
+            }, 2600);
+          } else if (this.courseMode === 'time_trial' && this.mp) {
+            const me = this.mp.players.get(this.mp.localId);
+            this.mp.sendTimeTrialFinish(this.mp.localId, me ? me.name : 'Pilot', lapMs);
+          } else if (this.courseMode === 'race' && this.mp) {
+            if (this.courseLap >= this.courseTotalLaps) {
+              this.coursePhase = 'finished';
+              this.courseTotalTimeMs = Math.round((nowSec - this.courseRaceStartSec) * 1000);
+              const prog = this.courseTotalLaps * 100 + totalGates + 1;
+              this.mp.sendRaceProgress(this.courseLap, totalGates, prog, this.courseBestLapMs, this.courseTotalTimeMs, true);
+              this.audio.playBullseye();
+              const cBanner = document.getElementById('course-banner');
+              const elLbl = document.getElementById('course-bn-label');
+              const elTime = document.getElementById('course-bn-time');
+              const elMeta = document.getElementById('course-bn-meta');
+              if (elLbl) elLbl.textContent = 'RACE FINISHED!';
+              if (elTime) elTime.textContent = this._formatCourseTime(this.courseTotalTimeMs);
+              if (elMeta) elMeta.textContent = `Best Lap: ${this._formatCourseTime(this.courseBestLapMs)} · Waiting for remaining pilots...`;
+              if (cBanner) cBanner.classList.remove('hidden');
+            } else {
+              this.courseLap += 1;
+              this.courseLapStartSec = nowSec;
+              this.courseGatesPassedInLap = 1;
+              this.courseGateIdx = 1;
+              this.course.setActiveGate(1);
+              this.audio.playChaChing();
+              this._showDropToast(`LAP ${this.courseLap} / ${this.courseTotalLaps} · LAST LAP ${this._formatCourseTime(lapMs)}`, 'bullseye');
+              const prog = (this.courseLap - 1) * 100 + 1;
+              this.mp.sendRaceProgress(this.courseLap, 1, prog, this.courseBestLapMs, 0, false);
+            }
+          }
+        } else {
+          if (!this.courseStartedLap && passedIdx === 0) {
+            this.courseStartedLap = true;
+            if (this.courseMode !== 'race') this.courseLapStartSec = nowSec;
+          }
+          this.courseGatesPassedInLap += 1;
+          this.courseGateIdx = (passedIdx + 1) % totalGates;
+          this.course.setActiveGate(this.courseGateIdx);
+          this.audio.playHarvestPop();
+          if (this.courseMode === 'race' && this.mp) {
+            const prog = (this.courseLap - 1) * 100 + this.courseGatesPassedInLap;
+            this.mp.sendRaceProgress(this.courseLap, this.courseGatesPassedInLap, prog, this.courseBestLapMs, 0, false);
+          }
+        }
+      }
+
+      if (this.courseMode === 'race' && this.mp && this.heli) {
+        this._courseProgAccum = (this._courseProgAccum || 0) + dt;
+        if (this._courseProgAccum >= 0.45) {
+          this._courseProgAccum = 0;
+          const ag = this.course.getActiveGate();
+          const dist = ag ? this.heli.position.distanceTo(ag.center) : 100;
+          const frac = Math.max(0, Math.min(0.95, 1 - dist / 180));
+          const prog = (this.courseLap - 1) * 100 + this.courseGatesPassedInLap + frac;
+          this.mp.sendRaceProgress(this.courseLap, this.courseGatesPassedInLap, prog, this.courseBestLapMs, 0, false);
+        }
+      }
+
+      this._syncCourseHud();
     }
 
     _advanceCowDartsTurn(turnIdx) {
@@ -3976,8 +4526,11 @@
       const isCowDarts = gm === 'cow_darts';
       const isTeamWf = gm === 'team_wildfire';
       const isFirestorm = gm === 'firestorm';
+      const isTimeTrial = gm === 'time_trial';
+      const isRace = gm === 'race';
+      const isCourseMp = isTimeTrial || isRace;
       const isWfMp = isTeamWf || isFirestorm;
-      const isVs = gm === 'timber_rush' || isCowDarts || isFirestorm;
+      const isVs = gm === 'timber_rush' || isCowDarts || isFirestorm || isCourseMp;
       const elMode = document.getElementById('mp-sb-mode');
       const elRoom = document.getElementById('mp-sb-room');
       const elRows = document.getElementById('mp-sb-rows');
@@ -3985,13 +4538,17 @@
       if (elMode) {
         elMode.textContent = isCowDarts
           ? `COW DARTS · R${this.cdRound || 1}/3`
-          : isFirestorm
-            ? 'FIRESTORM · VS'
-            : isTeamWf
-              ? 'TEAM WILDFIRE · CO-OP'
-              : isVs
-                ? 'TIMBER RUSH · VS'
-                : 'TEAM HARVEST · CO-OP';
+          : isTimeTrial
+            ? `TIME TRIAL · R${this.courseRound || 1}/3`
+            : isRace
+              ? `RACE · ${this.courseTotalLaps || 3} LAPS`
+              : isFirestorm
+                ? 'FIRESTORM · VS'
+                : isTeamWf
+                  ? 'TEAM WILDFIRE · CO-OP'
+                  : isVs
+                    ? 'TIMBER RUSH · VS'
+                    : 'TEAM HARVEST · CO-OP';
         elMode.classList.toggle('coop', !isVs);
       }
       if (elRoom) elRoom.textContent = `WO #${this.mp.roomCode || '----'}`;
@@ -4001,7 +4558,7 @@
         elRows.innerHTML = '';
         ranked.forEach((p, idx) => {
           const row = document.createElement('div');
-          const isLeader = isVs && idx === 0 && (p.score || 0) > 0;
+          const isLeader = isVs && idx === 0 && (isCourseMp ? (p.bestLapMs > 0 || p.raceProgress > 0) : (p.score || 0) > 0);
           const isMe = p.id === this.mp.localId;
           row.className = 'mp-sb-row' + (isLeader ? ' leader' : '') + (isMe ? ' me' : '');
 
@@ -4019,9 +4576,13 @@
           pay.className = 'mp-sb-pay';
           pay.textContent = isCowDarts
             ? `${(p.score || 0).toLocaleString()} PTS`
-            : isWfMp
-              ? `${p.trees || 0} OUT`
-              : `$${(p.score || 0).toLocaleString()}`;
+            : isTimeTrial
+              ? this._formatCourseTime(p.bestLapMs)
+              : isRace
+                ? (p.finishedRace ? this._formatCourseTime(p.totalTimeMs) : `L${Math.floor((p.raceProgress || 0) / 100) + 1}`)
+                : isWfMp
+                  ? `${p.trees || 0} OUT`
+                  : `$${(p.score || 0).toLocaleString()}`;
 
           row.append(left, pay);
           elRows.appendChild(row);
@@ -4079,24 +4640,35 @@
       const isCowDarts = gm === 'cow_darts';
       const isTeamWf = gm === 'team_wildfire';
       const isFirestorm = gm === 'firestorm';
+      const isTimeTrial = gm === 'time_trial';
+      const isRace = gm === 'race';
+      const isCourseMp = isTimeTrial || isRace;
       const isWfMp = isTeamWf || isFirestorm;
-      const isVs = gm === 'timber_rush' || isCowDarts || isFirestorm;
+      const isVs = gm === 'timber_rush' || isCowDarts || isFirestorm || isCourseMp;
       const ranked = this.mp.getRankedStandings();
       const elKicker = document.getElementById('mp-res-kicker');
       const elTitle = document.getElementById('mp-res-title');
       const elWinner = document.getElementById('mp-res-winner');
       const elTable = document.getElementById('mp-res-table');
+      const cHud = document.getElementById('course-hud');
+      if (cHud) cHud.classList.add('hidden');
+      const cBanner = document.getElementById('course-banner');
+      if (cBanner) cBanner.classList.add('hidden');
 
       if (elKicker) {
         elKicker.textContent = isCowDarts
           ? `HELI-HARVEST LLC · COW DARTS · WO #${this.mp.roomCode}`
-          : isFirestorm
-            ? `HELI-HARVEST LLC · FIRESTORM VS · WO #${this.mp.roomCode}`
-            : isTeamWf
-              ? `HELI-HARVEST LLC · TEAM WILDFIRE · WO #${this.mp.roomCode}`
-              : isVs
-                ? `HELI-HARVEST LLC · TIMBER RUSH VS · WO #${this.mp.roomCode}`
-                : `HELI-HARVEST LLC · TEAM HARVEST · WO #${this.mp.roomCode}`;
+          : isTimeTrial
+            ? `HELI-HARVEST LLC · OBSTACLE TIME TRIAL · WO #${this.mp.roomCode}`
+            : isRace
+              ? `HELI-HARVEST LLC · OBSTACLE RACE (${this.courseTotalLaps || 3} LAPS) · WO #${this.mp.roomCode}`
+              : isFirestorm
+                ? `HELI-HARVEST LLC · FIRESTORM VS · WO #${this.mp.roomCode}`
+                : isTeamWf
+                  ? `HELI-HARVEST LLC · TEAM WILDFIRE · WO #${this.mp.roomCode}`
+                  : isVs
+                    ? `HELI-HARVEST LLC · TIMBER RUSH VS · WO #${this.mp.roomCode}`
+                    : `HELI-HARVEST LLC · TEAM HARVEST · WO #${this.mp.roomCode}`;
       }
       if (elTitle) {
         if (isTeamWf) {
@@ -4104,16 +4676,26 @@
         } else {
           elTitle.textContent = isCowDarts
             ? 'COW DARTS RESULTS'
-            : isFirestorm
-              ? 'FIRESTORM RESULTS'
-              : isVs
-                ? 'TIMBER RUSH RESULTS'
-                : 'CREW SHIFT COMPLETE';
+            : isTimeTrial
+              ? 'TIME TRIAL RESULTS'
+              : isRace
+                ? 'RACE RESULTS'
+                : isFirestorm
+                  ? 'FIRESTORM RESULTS'
+                  : isVs
+                    ? 'TIMBER RUSH RESULTS'
+                    : 'CREW SHIFT COMPLETE';
         }
       }
       if (elWinner) {
         elWinner.className = 'mp-res-winner' + (isVs ? ' vs' : '');
-        if (isFirestorm && ranked.length > 0) {
+        if (isTimeTrial && ranked.length > 0) {
+          const top = ranked[0];
+          elWinner.textContent = `1ST PLACE: ${top.name || 'Pilot'} — BEST LAP ${this._formatCourseTime(top.bestLapMs)}!`;
+        } else if (isRace && ranked.length > 0) {
+          const top = ranked[0];
+          elWinner.textContent = `1ST PLACE: ${top.name || 'Pilot'} — ${this._formatCourseTime(top.totalTimeMs)} (BEST LAP ${this._formatCourseTime(top.bestLapMs)})`;
+        } else if (isFirestorm && ranked.length > 0) {
           const top = ranked[0];
           const tied = ranked.length > 1 && (ranked[1].trees || 0) === (top.trees || 0);
           const valStr = `${top.trees || 0} TREES EXTINGUISHED`;
@@ -4166,15 +4748,23 @@
           const sPay = document.createElement('strong');
           sPay.textContent = isCowDarts
             ? `${(p.score || 0).toLocaleString()} PTS`
-            : isWfMp
-              ? `${p.trees || 0} TREES`
-              : `$${(p.score || 0).toLocaleString()}`;
+            : isTimeTrial
+              ? this._formatCourseTime(p.bestLapMs)
+              : isRace
+                ? (p.finishedRace ? this._formatCourseTime(p.totalTimeMs) : 'DNF')
+                : isWfMp
+                  ? `${p.trees || 0} TREES`
+                  : `$${(p.score || 0).toLocaleString()}`;
           const sTrees = document.createElement('span');
           sTrees.textContent = isCowDarts
             ? `${p.trees || 0} throw${(p.trees || 0) === 1 ? '' : 's'}`
-            : isWfMp
-              ? 'extinguished'
-              : `${p.trees || 0} tree${(p.trees || 0) === 1 ? '' : 's'}`;
+            : isTimeTrial
+              ? `best lap (${p.runs || 0} run${(p.runs || 0) === 1 ? '' : 's'})`
+              : isRace
+                ? `best lap ${this._formatCourseTime(p.bestLapMs)}`
+                : isWfMp
+                  ? 'extinguished'
+                  : `${p.trees || 0} tree${(p.trees || 0) === 1 ? '' : 's'}`;
           stats.append(sPay, sTrees);
 
           row.append(rk, pilot, stats);
@@ -4358,6 +4948,7 @@
       }
       this._crashEndScheduled = false;
       this.shiftCrashed = false;
+      if (this._exitCourseMode) this._exitCourseMode();
       this.shiftCrashReason = '';
       this.introCutsceneActive = false;
       this.introCutsceneKind = null;
@@ -5265,6 +5856,23 @@
     }
 
     _scheduleCrashShiftEnd(reason = 'AIRCRAFT CRASH') {
+      // In Obstacle Course modes (SP Time Trial, MP Time Trial, MP Race), reset cleanly to the last ring passed!
+      if (this.courseMode) {
+        const elSub = document.getElementById('crash-sub');
+        if (elSub) {
+          elSub.textContent = this.courseLastPassedGate >= 0
+            ? `RESETTING TO RING ${this.courseLastPassedGate + 1}...`
+            : 'RESETTING TO START PAD...';
+        }
+        if (this._courseRespawnTimer) clearTimeout(this._courseRespawnTimer);
+        this._courseRespawnTimer = setTimeout(() => {
+          this._courseRespawnTimer = null;
+          if (this.courseMode && !this.dayComplete) {
+            this._respawnAtLastCourseRing();
+          }
+        }, 850);
+        return;
+      }
       // In Multiplayer, crashing NEVER ends the shift — pilot simply presses Spacebar to respawn at their own pad!
       if (this.mp && this.mp.active && this.mp.inShift) {
         const elSub = document.getElementById('crash-sub');
@@ -7837,6 +8445,44 @@
         }
       }
 
+      // Obstacle Course Spectator & 3.5-Second Finish Cutscene Orbit Camera!
+      if (this.courseMode && this.mp && this.mp.active && this.mp.inShift) {
+        const isTtSpectate = this.courseMode === 'time_trial' && this.courseActivePlayerId && this.courseActivePlayerId !== this.mp.localId;
+        const isTtCutscene = this.courseMode === 'time_trial' && this.coursePhase === 'cutscene';
+        const isRaceFinished = this.courseMode === 'race' && this.coursePhase === 'finished';
+        if (isTtCutscene || isTtSpectate || isRaceFinished) {
+          let target = this.heli.position;
+          if (isTtSpectate) {
+            const vis = this.mp.remoteVisuals.get(this.courseActivePlayerId);
+            if (vis && vis.root) target = vis.root.position;
+          } else if (isRaceFinished) {
+            const ranked = this.mp.getRankedStandings();
+            const activeRacer = ranked.find((p) => p.id !== this.mp.localId && !p.finishedRace);
+            if (activeRacer) {
+              const vis = this.mp.remoteVisuals.get(activeRacer.id);
+              if (vis && vis.root) target = vis.root.position;
+            }
+          }
+          if (isTtCutscene) {
+            this._courseCutsceneAngle = (this._courseCutsceneAngle || 0) + dt * 0.95;
+            const cx = target.x + Math.cos(this._courseCutsceneAngle) * 16.5;
+            const cz = target.z + Math.sin(this._courseCutsceneAngle) * 16.5;
+            const cy = Math.max(3.5, target.y + 5.5);
+            this.camera.position.lerp(new THREE.Vector3(cx, cy, cz), 1 - Math.exp(-8.0 * dt));
+            this.camera.lookAt(target.x, target.y, target.z);
+            return;
+          }
+          const hd = Math.cos(this.cdSpecPitch) * this.cdSpecDist;
+          const vd = Math.sin(this.cdSpecPitch) * this.cdSpecDist;
+          const cx = target.x + Math.sin(this.cdSpecYaw) * hd;
+          const cz = target.z + Math.cos(this.cdSpecYaw) * hd;
+          const cy = Math.max(3.0, target.y + vd);
+          this.camera.position.lerp(new THREE.Vector3(cx, cy, cz), 1 - Math.exp(-12.0 * dt));
+          this.camera.lookAt(target.x, target.y - 0.3, target.z);
+          return;
+        }
+      }
+
       const p = this.heli.position;
       const fwd = this.heli.getLocalForward();
       const up = this.heli.getLocalUp();
@@ -8186,7 +8832,10 @@
             : carriedCount > 0
               ? TRUCK_DROP_POS
               : null;
-      if (this.wildfireMode && this.world.wildfireMode) {
+      if (this.courseMode && this.course) {
+        const ag = this.course.getActiveGate();
+        if (ag) targetPos = { x: ag.center.x, z: ag.center.z };
+      } else if (this.wildfireMode && this.world.wildfireMode) {
         const wfs = this.world.wildfireState;
         if (this.wfAwaitingLanding || this.shiftEndingRTB) {
           const mpPad =
@@ -8234,7 +8883,10 @@
       if (targetPos) {
         const dist = Math.round(Math.hypot(targetPos.x - p.x, targetPos.z - p.z));
         if (this.elGpsMode) {
-          if (this.wildfireMode && this.world.wildfireMode) {
+          if (this.courseMode && this.course) {
+            this.elGpsMode.textContent = `GATE ${this.courseGateIdx + 1}/${this.course.getGateCount()}`;
+            this.elGpsMode.classList.add('deliver');
+          } else if (this.wildfireMode && this.world.wildfireMode) {
             const wfs = this.world.wildfireState;
             this.elGpsMode.textContent = (this.wfAwaitingLanding || this.shiftEndingRTB)
               ? 'RTB · HELIPAD'
@@ -11189,15 +11841,24 @@
           this.mp &&
           (this.cdActivePlayerId !== this.mp.localId || this.cdPhase !== 'flying')
         );
-        const physRes = isCdSpectating
+        const isCourseFrozen = Boolean(
+          this.courseMode &&
+          (this.coursePhase === 'countdown' ||
+            this.coursePhase === 'cutscene' ||
+            this.coursePhase === 'finished' ||
+            (this.courseMode === 'time_trial' && this.mp && this.courseActivePlayerId !== this.mp.localId))
+        );
+        const physRes = (isCdSpectating || isCourseFrozen)
           ? { groundY: 0, totalSpeed: 0, collInput: 0 }
           : this._updatePhysics(dt, ropeTensionVec);
         const { groundY, totalSpeed, collInput } = physRes;
-        if (!this.cowDartsMode) {
+        if (!this.cowDartsMode && !this.courseMode) {
           this._updateFuel(dt, timeSec);
         }
         if (this.cowDartsMode && this.cowDarts) {
           this._updateCowDartsGameplay(dt, timeSec);
+        } else if (this.courseMode && this.course) {
+          this._updateCourseGameplay(dt, timeSec);
         } else if (this.wildfireMode) {
           const isMpWfClient = Boolean(this.mp && this.mp.active && this.mp.inShift && this.mp.role !== 'host');
           this._updateWildfireGameplay(dt, timeSec);
@@ -11233,9 +11894,10 @@
         this.heli.updateVisuals(dt, timeSec, groundY, hookSurfaceY, this.cowDartsMode ? 0.18 : this.world.lowLightFactor);
         if (this.mp) this.mp.update(dt, this.heli);
 
-        // Multiplayer mid-air helicopter-to-helicopter collision check (disabled in turn-based Cow Darts)
+        // Multiplayer mid-air helicopter-to-helicopter collision check (disabled in turn-based Cow Darts & Time Trial)
         if (
           !this.cowDartsMode &&
+          this.courseMode !== 'time_trial' &&
           this.mp &&
           this.mp.active &&
           this.mp.inShift &&

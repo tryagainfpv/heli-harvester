@@ -413,7 +413,8 @@
       this.role = 'none'; // 'none' | 'host' | 'client'
       this.roomCode = '';
       this.localId = 'p_' + Math.random().toString(36).slice(2, 9);
-      this.gameMode = 'normal'; // 'normal' | 'wildfire' | 'cow' | 'supply'
+      this.gameMode = 'normal'; // 'normal' | 'timber_rush' | 'cow_darts' | 'team_wildfire' | 'firestorm' | 'time_trial' | 'race'
+      this.raceLaps = 3;
 
       this.peer = null;
       this.hostConn = null;
@@ -1317,6 +1318,7 @@
       this._sendToAll({
         type: 'lobby_state',
         gameMode: this.gameMode,
+        raceLaps: this.raceLaps || 3,
         players: Array.from(this.players.values())
       });
       this._emitLobby();
@@ -1358,6 +1360,7 @@
 
       if (msg.type === 'lobby_state' && this.role === 'client') {
         this.gameMode = msg.gameMode || 'normal';
+        if (msg.raceLaps) this.raceLaps = Number(msg.raceLaps) || 3;
         this.players.clear();
         for (const p of (msg.players || [])) {
           this.players.set(p.id, p);
@@ -1383,12 +1386,18 @@
 
       if (msg.type === 'start_shift') {
         this.gameMode = msg.mode || 'normal';
+        if (msg.raceLaps) this.raceLaps = Number(msg.raceLaps) || 3;
         this.inShift = true;
         this.claimedTargets.clear();
         for (const p of this.players.values()) {
           p.score = 0;
           p.trees = 0;
           p.landedForEnd = false;
+          p.bestLapMs = 0;
+          p.totalTimeMs = 0;
+          p.finishedRace = false;
+          p.raceProgress = 0;
+          p.runs = 0;
         }
         this._spawnRemoteVisuals();
         if (this.onStartShift) {
@@ -1397,7 +1406,8 @@
             mode: this.gameMode,
             season: msg.season,
             slotIdx: this.getLocalSlotIndex(),
-            initialTurn: msg.initialTurn || null
+            initialTurn: msg.initialTurn || null,
+            raceLaps: this.raceLaps
           });
         }
         return;
@@ -1638,6 +1648,61 @@
         if (this.onWildfireEnd) this.onWildfireEnd(msg);
         return;
       }
+
+      if (msg.type === 'tt_turn') {
+        if (this.role === 'host' && !fromBC) {
+          for (const [pid, conn] of this.clientConns.entries()) {
+            if (pid !== msg.from && conn && conn.open) {
+              try { conn.send(msg); } catch (_) {}
+            }
+          }
+        }
+        if (this.onTimeTrialTurn) this.onTimeTrialTurn(msg);
+        return;
+      }
+
+      if (msg.type === 'tt_finish') {
+        if (this.role === 'host' && !fromBC) {
+          for (const [pid, conn] of this.clientConns.entries()) {
+            if (pid !== msg.from && conn && conn.open) {
+              try { conn.send(msg); } catch (_) {}
+            }
+          }
+        }
+        const p = this.players.get(msg.pilotId);
+        if (p) {
+          p.runs = (p.runs || 0) + 1;
+          if (msg.runTimeMs > 0 && (!p.bestLapMs || msg.runTimeMs < p.bestLapMs)) {
+            p.bestLapMs = msg.runTimeMs;
+          }
+          p.score = p.bestLapMs || 0;
+        }
+        if (this.onTimeTrialFinish) this.onTimeTrialFinish(msg);
+        return;
+      }
+
+      if (msg.type === 'race_prog') {
+        if (this.role === 'host' && !fromBC) {
+          for (const [pid, conn] of this.clientConns.entries()) {
+            if (pid !== msg.from && conn && conn.open) {
+              try { conn.send(msg); } catch (_) {}
+            }
+          }
+        }
+        const p = this.players.get(msg.from);
+        if (p) {
+          p.raceProgress = msg.progress || 0;
+          if (msg.bestLapMs > 0 && (!p.bestLapMs || msg.bestLapMs < p.bestLapMs)) {
+            p.bestLapMs = msg.bestLapMs;
+          }
+          if (msg.finished) {
+            p.finishedRace = true;
+            p.totalTimeMs = msg.totalTimeMs || p.totalTimeMs || 0;
+          }
+        }
+        if (this.onRaceProgress) this.onRaceProgress(msg);
+        return;
+      }
     }
 
     setLocalSelection(heliId, heliName, liveryId, liveryUrl) {
@@ -1663,6 +1728,12 @@
       this._broadcastLobbyFromHost();
     }
 
+    setRaceLaps(laps) {
+      if (this.role !== 'host' || this.inShift) return;
+      this.raceLaps = Math.max(1, Math.min(10, Number(laps) || 3));
+      this._broadcastLobbyFromHost();
+    }
+
     toggleReady() {
       if (!this.active || this.inShift) return;
       const me = this.players.get(this.localId);
@@ -1681,6 +1752,8 @@
       if (this.role !== 'host') return;
       const modeEl = document.getElementById('mp-mode-select');
       if (modeEl && modeEl.value) this.gameMode = modeEl.value;
+      const lapsEl = document.getElementById('mp-laps-select');
+      if (lapsEl && lapsEl.value) this.raceLaps = Math.max(1, Math.min(10, Number(lapsEl.value) || 3));
       const mapSeed = Math.floor(100000 + Math.random() * 899999);
       const season = 'autumn';
       this.inShift = true;
@@ -1689,9 +1762,14 @@
         p.score = 0;
         p.trees = 0;
         p.landedForEnd = false;
+        p.bestLapMs = 0;
+        p.totalTimeMs = 0;
+        p.finishedRace = false;
+        p.raceProgress = 0;
+        p.runs = 0;
       }
       let initialTurn = null;
-      if (this.gameMode === 'cow_darts') {
+      if (this.gameMode === 'cow_darts' || this.gameMode === 'time_trial') {
         const ordered = Array.from(this.players.values()).sort((a, b) => (a.slotIdx || 0) - (b.slotIdx || 0));
         if (ordered.length > 0) {
           initialTurn = { turnIdx: 0, round: 1, activeId: ordered[0].id };
@@ -1702,7 +1780,8 @@
         mapSeed,
         mode: this.gameMode,
         season,
-        initialTurn
+        initialTurn,
+        raceLaps: this.raceLaps
       });
       this._spawnRemoteVisuals();
       if (this.onStartShift) {
@@ -1711,7 +1790,8 @@
           mode: this.gameMode,
           season,
           slotIdx: this.getLocalSlotIndex(),
-          initialTurn
+          initialTurn,
+          raceLaps: this.raceLaps
         });
       }
     }
@@ -1973,7 +2053,29 @@
     }
 
     getRankedStandings() {
-      return Array.from(this.players.values()).sort((a, b) => {
+      const list = Array.from(this.players.values());
+      if (this.gameMode === 'time_trial') {
+        return list.sort((a, b) => {
+          const ab = a.bestLapMs > 0 ? a.bestLapMs : 1e12;
+          const bb = b.bestLapMs > 0 ? b.bestLapMs : 1e12;
+          if (ab !== bb) return ab - bb;
+          return (a.slotIdx || 0) - (b.slotIdx || 0);
+        });
+      }
+      if (this.gameMode === 'race') {
+        return list.sort((a, b) => {
+          if (a.finishedRace && b.finishedRace) {
+            const td = (a.totalTimeMs || 1e12) - (b.totalTimeMs || 1e12);
+            if (td !== 0) return td;
+          } else if (a.finishedRace !== b.finishedRace) {
+            return a.finishedRace ? -1 : 1;
+          }
+          const pd = (b.raceProgress || 0) - (a.raceProgress || 0);
+          if (pd !== 0) return pd;
+          return (a.slotIdx || 0) - (b.slotIdx || 0);
+        });
+      }
+      return list.sort((a, b) => {
         const sd = (b.score || 0) - (a.score || 0);
         if (sd !== 0) return sd;
         const td = (b.trees || 0) - (a.trees || 0);
@@ -2119,6 +2221,62 @@
         won: Boolean(won),
         scores
       });
+    }
+
+    sendTimeTrialTurn(turnIdx, round, activeId) {
+      if (!this.active || !this.inShift) return;
+      const pkt = { type: 'tt_turn', turnIdx, round, activeId };
+      this._sendToAll(pkt);
+      if (this.onTimeTrialTurn) this.onTimeTrialTurn(pkt);
+    }
+
+    sendTimeTrialFinish(pilotId, pilotName, runTimeMs) {
+      if (!this.active || !this.inShift) return;
+      const p = this.players.get(pilotId);
+      if (p) {
+        p.runs = (p.runs || 0) + 1;
+        if (runTimeMs > 0 && (!p.bestLapMs || runTimeMs < p.bestLapMs)) {
+          p.bestLapMs = runTimeMs;
+        }
+        p.score = p.bestLapMs || 0;
+      }
+      const pkt = {
+        type: 'tt_finish',
+        pilotId,
+        pilotName,
+        runTimeMs: Math.round(runTimeMs),
+        bestLapMs: p ? p.bestLapMs : Math.round(runTimeMs),
+        runs: p ? p.runs : 1
+      };
+      this._sendToAll(pkt);
+      if (this.onTimeTrialFinish) this.onTimeTrialFinish(pkt);
+    }
+
+    sendRaceProgress(lap, gate, progress, bestLapMs, totalTimeMs, finished) {
+      if (!this.active || !this.inShift) return;
+      const me = this.players.get(this.localId);
+      if (me) {
+        me.raceProgress = progress || 0;
+        if (bestLapMs > 0 && (!me.bestLapMs || bestLapMs < me.bestLapMs)) {
+          me.bestLapMs = Math.round(bestLapMs);
+        }
+        if (finished) {
+          me.finishedRace = true;
+          me.totalTimeMs = Math.round(totalTimeMs || 0);
+        }
+      }
+      const pkt = {
+        type: 'race_prog',
+        from: this.localId,
+        lap,
+        gate,
+        progress: +(progress || 0).toFixed(2),
+        bestLapMs: Math.round(bestLapMs || 0),
+        totalTimeMs: Math.round(totalTimeMs || 0),
+        finished: Boolean(finished)
+      };
+      this._sendToAll(pkt);
+      if (this.onRaceProgress) this.onRaceProgress(pkt);
     }
 
     notifyShiftEnded() {
