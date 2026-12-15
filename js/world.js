@@ -321,6 +321,7 @@
       splitWavePh,
       hills,
       ponds: [],
+      orchardClusters: [],
       woodlandClearings: [],
       dirtRoads: [],
       roadCurved: q.get('road') === 'straight' ? false : q.get('road') === 'curved' ? true : rng() < 0.70,
@@ -492,7 +493,61 @@
       }
     }
 
+    // Random organic tree clusters INSIDE the mature orchard: STRICTLY 1 to 3 clusters max per map!
+    // Placed well clear of the highway, helipad, fuel pad, truck, barn, nursery (x < 195), ponds & harvest lanes.
+    if (!opts.forceNoOrchardClusters) {
+      const wantClusters = 1 + Math.floor(rng() * 3); // strictly 1, 2, or 3
+      const clusterThemes = ['broadleaf', 'conifer', 'mixed', 'birch'];
+      for (let cIdx = 0; cIdx < wantClusters; cIdx++) {
+        let placed = false;
+        for (let tries = 0; tries < 70; tries++) {
+          const relaxed = tries >= 45;
+          const cr = 13.5 + rng() * 5.0; // 13.5..18.5m organic mini-grove footprint
+          const cx = 200 + rng() * 390;  // strictly in mature orchard (x >= 200), clear of nursery & Tower Stack pads
+          const cz = -240 + rng() * 480;
+          if (!isInsideOrchardMask(cx, cz, -(cr + (relaxed ? 8 : 15)))) continue;
+          if (isInsideOrchardPond(cx, cz, cr + 14)) continue;
+          if (!relaxed && getHarvestLaneDist(cx, cz) < cr + 4.5) continue;
+          if (relaxed && getHarvestLaneDist(cx, cz) < cr * 0.55) continue;
+          if (Math.hypot(cx - 12, cz + 55) < 48) continue;
+          if (Math.hypot(cx - TRUCK_POS.x, cz - TRUCK_POS.z) < 60) continue;
+          if (Math.hypot(cx - FUEL_TRUCK_POS.x, cz - FUEL_TRUCK_POS.z) < 60) continue;
+          if (MAP_STATE.orchardClusters.some((oc) => Math.hypot(oc.x - cx, oc.z - cz) < (relaxed ? 88 : 115))) continue;
+          const baseY = getTerrainHeight(cx, cz);
+          if (baseY < 0.3 || baseY > 36) continue;
+          MAP_STATE.orchardClusters.push({
+            x: cx,
+            z: cz,
+            y: baseY,
+            radius: cr,
+            theme: clusterThemes[Math.floor(rng() * clusterThemes.length)],
+            treeCount: 3 + Math.floor(rng() * 4), // 3..6 trees per mini-grove
+            seed: Math.floor(rng() * 100000) + cIdx * 977
+          });
+          placed = true;
+          break;
+        }
+        if (!placed && MAP_STATE.orchardClusters.length >= 3) break;
+      }
+      // Hard safety clamp: never allow more than 3 orchard clusters
+      if (MAP_STATE.orchardClusters.length > 3) {
+        MAP_STATE.orchardClusters.length = 3;
+      }
+    }
+
     return MAP_STATE;
+  }
+
+  function isInsideOrchardCluster(x, z, margin = 0) {
+    if (!MAP_STATE || !MAP_STATE.orchardClusters || MAP_STATE.orchardClusters.length === 0) return false;
+    for (let i = 0; i < MAP_STATE.orchardClusters.length; i++) {
+      const c = MAP_STATE.orchardClusters[i];
+      const r = c.radius + margin;
+      const dx = x - c.x;
+      const dz = z - c.z;
+      if (dx * dx + dz * dz <= r * r) return true;
+    }
+    return false;
   }
 
   function getOrchardPondNormDist(x, z, pond) {
@@ -3144,6 +3199,7 @@
       this.fallingTrees = [];
       this.forestGrid = new Map();
       this.forestPackMeshes = [];
+      this.forestUndergrowth = { bushes: [], flowers: [], grass: [], mushrooms: [], stones: [], stumps: [], logs: [] };
       this.wildfireMode = false;
       this.wildfireLake = null;
       this.wildfireStructures = [];
@@ -6181,6 +6237,7 @@
             if (x < parcel.xMin || x > parcel.xMax || z < parcel.zMin || z > parcel.zMax) continue;
             if (!isInsideOrchardMask(x, z, 0)) continue;
             if (isInsideOrchardPond(x, z, 5.5)) continue;
+            if (isInsideOrchardCluster(x, z, 4.5)) continue;
             if (Math.hypot(x - 12, z + 55) < 22) continue;
             if (Math.hypot(x - TRUCK_POS.x, z - TRUCK_POS.z) < 28) continue;
             if (Math.hypot(x - FUEL_TRUCK_POS.x, z - FUEL_TRUCK_POS.z) < 26) continue;
@@ -6442,10 +6499,72 @@
       if (typeof THREE.GLTFLoader === 'undefined') {
         return Promise.resolve([]);
       }
-      const url = window.__FOREST_PACK_GLB_URL || 'assets/forest_pack.glb';
       const loader = new THREE.GLTFLoader();
 
-      const processGltf = (gltf) => {
+      const loadGlb = (url, label) =>
+        new Promise((resolve) => {
+          if (!url) return resolve(null);
+          if (typeof url === 'string' && url.startsWith('data:')) {
+            try {
+              const comma = url.indexOf(',');
+              const bin = atob(comma >= 0 ? url.slice(comma + 1) : url);
+              const bytes = new Uint8Array(bin.length);
+              for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+              loader.parse(
+                bytes.buffer,
+                '',
+                (gltf) => resolve(gltf),
+                (err) => {
+                  console.warn(`[ForestPack:${label}] Parse error:`, err);
+                  resolve(null);
+                }
+              );
+            } catch (err) {
+              console.warn(`[ForestPack:${label}] Base64 decode error:`, err);
+              resolve(null);
+            }
+            return;
+          }
+          loader.load(
+            url,
+            (gltf) => resolve(gltf),
+            undefined,
+            (err) => {
+              console.warn(`[ForestPack:${label}] Load error:`, err);
+              resolve(null);
+            }
+          );
+        });
+
+      const makeSharedAtlasToonMat = (gltf, fallbackColor = 0xffffff) => {
+        let atlasTex = null;
+        gltf.scene.traverse((obj) => {
+          if (atlasTex || !obj.isMesh || !obj.material) return;
+          const m = Array.isArray(obj.material) ? obj.material[0] : obj.material;
+          if (m && m.map) atlasTex = m.map;
+        });
+        const mat = new THREE.MeshToonMaterial({
+          color: atlasTex ? 0xffffff : fallbackColor,
+          map: atlasTex || null,
+          gradientMap: getCelGradientTex(),
+          side: THREE.DoubleSide
+        });
+        mat.userData = { _sharedCelMat: true };
+        return mat;
+      };
+
+      const cloneBakedGeo = (obj) => {
+        const geo = obj.geometry.clone();
+        geo.applyMatrix4(obj.matrixWorld);
+        geo.computeBoundingBox();
+        geo.computeBoundingSphere();
+        geo.userData = geo.userData || {};
+        geo.userData._sharedForestGeo = true;
+        return geo;
+      };
+
+      const processBasePack = (gltf) => {
+        if (!gltf) return [];
         const pairMap = new Map();
         const standalone = [];
         const forestBarkMat = new THREE.MeshToonMaterial({
@@ -6462,14 +6581,11 @@
         forestCanopyMat.userData = { _sharedCelMat: true };
 
         gltf.scene.updateMatrixWorld(true);
+        const tmpSize = new THREE.Vector3();
         gltf.scene.traverse((obj) => {
           if (!obj.isMesh || !obj.geometry) return;
-          const geo = obj.geometry.clone();
-          geo.applyMatrix4(obj.matrixWorld);
-          geo.computeBoundingBox();
-          geo.computeBoundingSphere();
-          geo.userData = geo.userData || {};
-          geo.userData._sharedForestGeo = true;
+          const geo = cloneBakedGeo(obj);
+          geo.boundingBox.getSize(tmpSize);
 
           const nm = obj.name || (obj.parent && obj.parent.name) || '';
           const trunkMatch = nm.match(/^(BlendTree_\d+)_Trunk$/);
@@ -6480,6 +6596,14 @@
             if (!entry) {
               entry = {
                 name: baseKey,
+                pack: 'base',
+                species: 'broadleaf',
+                seasonTag: 'any',
+                isAutumnBaked: false,
+                scaleMul: 1.0,
+                colliderRadFactor: 0.22,
+                colliderHeightFactor: 0.86,
+                trunkRadFactor: 0.055,
                 trunkGeo: null,
                 canopyGeo: null,
                 trunkMat: forestBarkMat,
@@ -6490,8 +6614,13 @@
               };
               pairMap.set(baseKey, entry);
             }
-            if (trunkMatch) entry.trunkGeo = geo;
-            else entry.canopyGeo = geo;
+            if (trunkMatch) {
+              entry.trunkGeo = geo;
+            } else {
+              entry.canopyGeo = geo;
+              const aspect = Math.max(tmpSize.x, tmpSize.z) / Math.max(0.01, tmpSize.y);
+              entry.species = aspect < 0.62 ? 'conifer' : aspect < 0.78 ? 'birch' : 'broadleaf';
+            }
             return;
           }
 
@@ -6504,12 +6633,22 @@
             side: THREE.DoubleSide
           });
           toonMat.userData = { _sharedCelMat: true };
+          const isSnow = nm.toLowerCase().includes('snow');
+          const aspect = Math.max(tmpSize.x, tmpSize.z) / Math.max(0.01, tmpSize.y);
           standalone.push({
             name: nm || `ZipTree_${standalone.length}`,
+            pack: 'base',
+            species: isSnow ? 'conifer' : aspect < 0.60 ? 'conifer' : 'broadleaf',
+            seasonTag: isSnow ? 'winter' : 'any',
+            isAutumnBaked: false,
+            scaleMul: 1.0,
+            colliderRadFactor: 0.22,
+            colliderHeightFactor: 0.86,
+            trunkRadFactor: 0.055,
             geometry: geo,
             material: toonMat,
             hasTex,
-            isSnow: nm.toLowerCase().includes('snow'),
+            isSnow,
             isDead: false
           });
         });
@@ -6517,54 +6656,251 @@
         const meshes = [];
         for (const entry of pairMap.values()) {
           entry.isDead = Boolean(entry.trunkGeo && !entry.canopyGeo);
+          if (entry.isDead) entry.species = 'dead';
           meshes.push(entry);
         }
         meshes.push(...standalone);
-        this.forestPackMeshes = meshes;
-        console.log(`[ForestPack] Loaded ${meshes.length} low-poly forest tree variants (exact Trunk/Canopy split)`);
         return meshes;
       };
 
-      return new Promise((resolve) => {
-        if (typeof url === 'string' && url.startsWith('data:')) {
-          try {
-            const comma = url.indexOf(',');
-            const bin = atob(comma >= 0 ? url.slice(comma + 1) : url);
-            const bytes = new Uint8Array(bin.length);
-            for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-            loader.parse(
-              bytes.buffer,
-              '',
-              (gltf) => resolve(processGltf(gltf)),
-              (err) => {
-                console.warn('[ForestPack] Parse error:', err);
-                resolve([]);
-              }
-            );
-          } catch (err) {
-            console.warn('[ForestPack] Base64 decode error:', err);
-            resolve([]);
+      const processAmiPolygonPack = (gltf, undergrowthOut) => {
+        if (!gltf) return [];
+        const trees = [];
+        const sharedMat = makeSharedAtlasToonMat(gltf);
+        gltf.scene.updateMatrixWorld(true);
+        gltf.scene.traverse((obj) => {
+          if (!obj.isMesh || !obj.geometry) return;
+          const nm = (obj.name || (obj.parent && obj.parent.name) || '').trim();
+          if (!nm) return;
+          const geo = cloneBakedGeo(obj);
+
+          // Undergrowth / ground detail props (1:1 real-world meters)
+          if (nm.startsWith('am_bush_')) {
+            const isAut = nm === 'am_bush_3' || nm === 'am_bush_4';
+            undergrowthOut.bushes.push({
+              name: nm,
+              pack: 'amipolygon',
+              geometry: geo,
+              material: sharedMat,
+              seasonTag: isAut ? 'autumn' : 'green',
+              isAutumnBaked: isAut
+            });
+            return;
           }
-          return;
-        }
-        loader.load(
-          url,
-          (gltf) => resolve(processGltf(gltf)),
-          undefined,
-          (err) => {
-            console.warn('[ForestPack] Load error:', err);
-            resolve([]);
+          if (nm.startsWith('am_stump_')) {
+            undergrowthOut.stumps.push({ name: nm, pack: 'amipolygon', geometry: geo, material: sharedMat });
+            return;
           }
+          if (nm.startsWith('am_log_')) {
+            undergrowthOut.logs.push({ name: nm, pack: 'amipolygon', geometry: geo, material: sharedMat });
+            return;
+          }
+
+          // Unit-height (H=1.000) AmiPolyGon Trees
+          let species = 'broadleaf';
+          let seasonTag = 'green';
+          let isAutumnBaked = false;
+          let isDead = false;
+          let isSapling = false;
+          let scaleMul = 1.0;
+          let colliderRadFactor = 0.28;
+
+          if (nm === 'am_broadleaf_1' || nm === 'am_broadleaf_2') {
+            species = 'broadleaf';
+            seasonTag = 'green';
+            colliderRadFactor = nm === 'am_broadleaf_1' ? 0.31 : 0.27;
+          } else if (nm === 'am_broadleaf_3') {
+            species = 'broadleaf';
+            seasonTag = 'green';
+            isSapling = true;
+            scaleMul = 0.48;
+            colliderRadFactor = 0.22;
+          } else if (nm === 'am_broadleaf_4' || nm === 'am_broadleaf_5') {
+            species = 'broadleaf';
+            seasonTag = 'autumn';
+            isAutumnBaked = true;
+            colliderRadFactor = nm === 'am_broadleaf_4' ? 0.31 : 0.27;
+          } else if (nm === 'am_broadleaf_6') {
+            species = 'broadleaf';
+            seasonTag = 'autumn';
+            isAutumnBaked = true;
+            isSapling = true;
+            scaleMul = 0.48;
+            colliderRadFactor = 0.22;
+          } else if (nm === 'am_pine_1' || nm === 'am_pine_2') {
+            species = 'conifer';
+            seasonTag = 'any';
+            colliderRadFactor = nm === 'am_pine_1' ? 0.23 : 0.20;
+          } else if (nm === 'am_pine_3') {
+            species = 'conifer';
+            seasonTag = 'any';
+            isSapling = true;
+            scaleMul = 0.48;
+            colliderRadFactor = 0.18;
+          } else if (nm.startsWith('am_dead_')) {
+            species = 'dead';
+            seasonTag = 'any';
+            isDead = true;
+            scaleMul = nm === 'am_dead_3' ? 0.55 : 0.92;
+            colliderRadFactor = 0.16;
+          }
+
+          trees.push({
+            name: nm,
+            pack: 'amipolygon',
+            species,
+            seasonTag,
+            isAutumnBaked,
+            isSapling,
+            isDead,
+            isSnow: false,
+            scaleMul,
+            colliderRadFactor,
+            colliderHeightFactor: 0.86,
+            trunkRadFactor: 0.055,
+            geometry: geo,
+            material: sharedMat,
+            hasTex: true
+          });
+        });
+        return trees;
+      };
+
+      const processTemperatePack = (gltf) => {
+        if (!gltf) return [];
+        const trees = [];
+        const sharedMat = makeSharedAtlasToonMat(gltf);
+        const wideBroadleaf = new Set(['tc_tree_001', 'tc_tree_002', 'tc_tree_015', 'tc_tree_016']);
+        const medBroadleaf = new Set(['tc_tree_003', 'tc_tree_007', 'tc_tree_008', 'tc_tree_009', 'tc_tree_010']);
+        const slenderBirch = new Set(['tc_tree_005', 'tc_tree_006', 'tc_tree_011', 'tc_tree_012', 'tc_tree_013', 'tc_tree_014']);
+        const coniferPine = new Set(['tc_tree_017', 'tc_tree_018']);
+        const coniferCol = new Set(['tc_tree_004', 'tc_tree_019', 'tc_tree_020']);
+
+        gltf.scene.updateMatrixWorld(true);
+        gltf.scene.traverse((obj) => {
+          if (!obj.isMesh || !obj.geometry) return;
+          const nm = (obj.name || (obj.parent && obj.parent.name) || '').trim();
+          if (!nm) return;
+          const geo = cloneBakedGeo(obj);
+
+          let species = 'broadleaf';
+          let subType = 'med';
+          let isDead = false;
+          let scaleMul = 1.0;
+          let colliderRadFactor = 0.26;
+
+          if (nm === 'tc_tree_021') {
+            species = 'dead';
+            subType = 'snag';
+            isDead = true;
+            scaleMul = 0.92;
+            colliderRadFactor = 0.16;
+          } else if (coniferPine.has(nm)) {
+            species = 'conifer';
+            subType = 'pine';
+            scaleMul = 1.02;
+            colliderRadFactor = 0.22;
+          } else if (coniferCol.has(nm)) {
+            species = 'conifer';
+            subType = 'columnar';
+            scaleMul = 1.04;
+            colliderRadFactor = 0.18;
+          } else if (slenderBirch.has(nm)) {
+            species = 'birch';
+            subType = 'slender';
+            scaleMul = 1.02;
+            colliderRadFactor = 0.22;
+          } else if (wideBroadleaf.has(nm)) {
+            species = 'broadleaf';
+            subType = 'wide';
+            scaleMul = nm === 'tc_tree_015' || nm === 'tc_tree_016' ? 1.08 : 1.0;
+            colliderRadFactor = nm === 'tc_tree_015' ? 0.36 : 0.31;
+          } else if (medBroadleaf.has(nm)) {
+            species = 'broadleaf';
+            subType = 'med';
+            colliderRadFactor = 0.27;
+          }
+
+          trees.push({
+            name: nm,
+            pack: 'temperate',
+            species,
+            subType,
+            seasonTag: 'any',
+            isAutumnBaked: false,
+            isSapling: false,
+            isDead,
+            isSnow: false,
+            scaleMul,
+            colliderRadFactor,
+            colliderHeightFactor: 0.86,
+            trunkRadFactor: 0.055,
+            geometry: geo,
+            material: sharedMat,
+            hasTex: true
+          });
+        });
+        return trees;
+      };
+
+      const processUndergrowthPack = (gltf, undergrowthOut) => {
+        if (!gltf) return;
+        const sharedMat = makeSharedAtlasToonMat(gltf);
+        gltf.scene.updateMatrixWorld(true);
+        gltf.scene.traverse((obj) => {
+          if (!obj.isMesh || !obj.geometry) return;
+          const nm = (obj.name || (obj.parent && obj.parent.name) || '').trim();
+          if (!nm) return;
+          const geo = cloneBakedGeo(obj);
+          const item = { name: nm, pack: 'undergrowth', geometry: geo, material: sharedMat, seasonTag: 'any', isAutumnBaked: false };
+          if (nm.startsWith('ug_bush_')) undergrowthOut.bushes.push(item);
+          else if (nm.startsWith('ug_flower_')) undergrowthOut.flowers.push(item);
+          else if (nm.startsWith('ug_grass_')) undergrowthOut.grass.push(item);
+          else if (nm.startsWith('ug_mushroom_')) undergrowthOut.mushrooms.push(item);
+          else if (nm.startsWith('ug_stone_')) undergrowthOut.stones.push(item);
+        });
+      };
+
+      const baseUrl = window.__FOREST_PACK_GLB_URL || 'assets/forest_pack.glb';
+      const amiUrl = window.__FOREST_AMIPOLYGON_GLB_URL || 'assets/forest_pack_amipolygon.glb';
+      const tempUrl = window.__FOREST_TEMPERATE_GLB_URL || 'assets/forest_pack_temperate.glb';
+      const ugUrl = window.__FOREST_UNDERGROWTH_GLB_URL || 'assets/forest_pack_undergrowth.glb';
+
+      return Promise.all([
+        loadGlb(baseUrl, 'base'),
+        loadGlb(amiUrl, 'amipolygon'),
+        loadGlb(tempUrl, 'temperate'),
+        loadGlb(ugUrl, 'undergrowth')
+      ]).then(([baseGltf, amiGltf, tempGltf, ugGltf]) => {
+        const undergrowth = { bushes: [], flowers: [], grass: [], mushrooms: [], stones: [], stumps: [], logs: [] };
+        const baseTrees = processBasePack(baseGltf);
+        const amiTrees = processAmiPolygonPack(amiGltf, undergrowth);
+        const tempTrees = processTemperatePack(tempGltf);
+        processUndergrowthPack(ugGltf, undergrowth);
+
+        // Keep forestPackMeshes strictly TREES ONLY so Cow Darts automatically gets richer trees without scaling props!
+        const allTrees = [...baseTrees, ...amiTrees, ...tempTrees];
+        this.forestPackMeshes = allTrees;
+        this.forestUndergrowth = undergrowth;
+        const propCount =
+          undergrowth.bushes.length +
+          undergrowth.flowers.length +
+          undergrowth.grass.length +
+          undergrowth.mushrooms.length +
+          undergrowth.stones.length +
+          undergrowth.stumps.length +
+          undergrowth.logs.length;
+        console.log(
+          `[ForestPack] Loaded ${allTrees.length} cel-shaded tree variants (base:${baseTrees.length}, ami:${amiTrees.length}, temperate:${tempTrees.length}) + ${propCount} undergrowth props`
         );
+        return allTrees;
       });
     }
 
     _buildDenseAutumnForest() {
-      // Dense surrounding Pacific Northwest autumn forest: ~1,550 brown, orange, golden, russet & deep green trees!
+      // Organic Pacific Northwest seasonal forest: species-clustered perimeter wall, valley groves,
+      // outer mountain-edge clearings, 1-3 random orchard tree clusters, & lean undergrowth accents!
       ensureSharedTreeAssets();
-
-      const deciduousPositions = [];
-      const coniferPositions = [];
 
       const isInsideOrchardOrRoadOrRiver = (x, z) => {
         // Keep curved highway & utility corridor clear
@@ -6597,7 +6933,7 @@
         if (isOnDirtRoad(x, z, 4.2)) return true;
         // Keep river water channel clear
         if (Math.abs(z - getRiverZ(x)) < getRiverHalfWidth(x) + 5.5) return true;
-        // Wild forest tightly hugs EVERY irregular bay, cove, peninsula & split divider of the 3x orchard!
+        // Wild forest tightly hugs EVERY irregular bay, cove, peninsula & split divider of the 5x orchard!
         if (isInsideOrchardMask(x, z, 6.0)) return true;
         return false;
       };
@@ -6614,21 +6950,81 @@
       const season = (MAP_STATE && MAP_STATE.season) || 'autumn';
       const isSummer = season === 'summer';
       const isWinter = season === 'winter';
-      const fRand = makeRng((MAP_STATE ? MAP_STATE.seed : 4219) + 777);
+      const seedBase = MAP_STATE ? MAP_STATE.seed : 4219;
+      const phA = MAP_STATE ? MAP_STATE.wavePhA : 0.4;
+      const phB = MAP_STATE ? MAP_STATE.wavePhB : 1.1;
+      const fRand = makeRng(seedBase + 777);
 
-      // 3-ring ultra-dense solid surrounding forest wall + vast continuous outer canopy blanket (matching reference photo!)
-      const birchPositions = [];
+      // Seeded 2D Organic Species-Grove / Biome Field:
+      // Groups trees into cohesive conifer stands, broadleaf groves, slender birch/alder pockets & natural outer clearings!
+      const sampleGroveBiome = (x, z, y, isRiparian = false) => {
+        // Domain-warped low-frequency grove coordinates (~130-190m grove patches)
+        const wx = x + Math.sin(z * 0.0085 + phA) * 58;
+        const wz = z + Math.cos(x * 0.0085 - phB) * 58;
+        const standVal =
+          Math.sin(wx * 0.0115 + phA) * Math.cos(wz * 0.0108 + phB) * 0.62 +
+          Math.sin((wx * 0.72 - wz * 0.68) * 0.0185 + phB) * 0.38;
+        const birchVal = Math.cos(wx * 0.016 - wz * 0.014 + phA * 1.7);
+        const clearingVal =
+          Math.sin(x * 0.0048 + phB) * Math.cos(z * 0.0052 - phA) * 0.65 +
+          Math.cos((x + z) * 0.0036 + phA) * 0.35;
+        const paletteIdx = Math.abs(Math.floor((Math.sin(wx * 0.019 + wz * 0.015) * 0.5 + 0.5) * 8));
+
+        let biome;
+        if (isRiparian) {
+          biome = birchVal > -0.15 ? 'birch' : 'broadleaf';
+        } else if (y > 16 || (isWinter && standVal > -0.22)) {
+          biome = standVal > -0.35 ? 'conifer' : 'mixed';
+        } else if (standVal > 0.16) {
+          biome = 'conifer';
+        } else if (standVal < -0.16) {
+          biome = birchVal > 0.48 ? 'birch' : 'broadleaf';
+        } else {
+          biome = birchVal > 0.28 ? 'birch' : 'mixed';
+        }
+        return { biome, paletteIdx, clearingVal };
+      };
+
+      const allForestPositions = [];
+      const edgeUndergrowthAnchors = [];
       const snagPositions = [];
       const boulderPositions = [];
 
+      const pushForestTree = (x, y, z, scale, isRiparian = false, forcedBiome = null, isOrchardCluster = false) => {
+        const g = sampleGroveBiome(x, z, y, isRiparian);
+        const biome = forcedBiome || g.biome;
+        // Occasional organic dead snag tucked inside stands (higher in winter)
+        const deadChance = isOrchardCluster ? 0.0 : isWinter ? 0.075 : 0.024;
+        const isDead = fRand() < deadChance;
+        const kind = isDead
+          ? 'dead'
+          : biome === 'conifer'
+            ? 'con'
+            : biome === 'birch'
+              ? 'birch'
+              : biome === 'mixed'
+                ? (fRand() < 0.48 ? 'con' : 'dec')
+                : 'dec';
+        allForestPositions.push({
+          x,
+          y,
+          z,
+          scale,
+          kind,
+          biome,
+          paletteIdx: g.paletteIdx,
+          isRiparian,
+          isOrchardCluster
+        });
+      };
+
       // Ring 0: Solid unbroken perimeter treeline wall right outside the 5x orchard boundary (5..95m outside farm edge)
       let wallAttempts = 0;
-      while (deciduousPositions.length + coniferPositions.length + birchPositions.length < 2400 && wallAttempts < 32000) {
+      while (allForestPositions.length < 2300 && wallAttempts < 32000) {
         wallAttempts++;
         const x = -120 + fRand() * 940;
         const z = -460 + fRand() * 920;
         if (isInsideOrchardOrRoadOrRiver(x, z)) continue;
-        // Focus tightly along the immediate orchard perimeter wall
         if (!isInsideOrchardMask(x, z, 95)) continue;
 
         const y = getTerrainHeight(x, z);
@@ -6636,19 +7032,17 @@
         if (!claimSpot(x, z, 5.6)) continue;
 
         const scale = 1.9 + fRand() * 1.25;
-        const roll = fRand();
-        if (roll < 0.44) {
-          deciduousPositions.push({ x, y, z, scale, isRiparian: false });
-        } else if (roll < 0.58) {
-          birchPositions.push({ x, y, z, scale: scale * (0.95 + fRand() * 0.35) });
-        } else {
-          coniferPositions.push({ x, y, z, scale: scale * 1.05 });
+        pushForestTree(x, y, z, scale, false);
+
+        // Save inner-edge tree anchors (within ~30m of orchard edge) for lean undergrowth detailing!
+        if (edgeUndergrowthAnchors.length < 480 && isInsideOrchardMask(x, z, 32)) {
+          edgeUndergrowthAnchors.push({ x, y, z });
         }
       }
 
       // Band 1: Dense continuous mid-valley forest out to ~980m from center
       let attempts = 0;
-      while (deciduousPositions.length + coniferPositions.length + birchPositions.length < 5600 && attempts < 42000) {
+      while (allForestPositions.length < 5300 && attempts < 42000) {
         attempts++;
         const x = -720 + fRand() * 1960;
         const z = -980 + fRand() * 1960;
@@ -6660,90 +7054,128 @@
         if (!claimSpot(x, z, 7.2)) continue;
 
         const scale = 2.0 + fRand() * 1.5;
-        const roll = fRand();
-        if (roll < 0.42) {
-          deciduousPositions.push({ x, y, z, scale, isRiparian: false });
-        } else if (roll < 0.56) {
-          birchPositions.push({ x, y, z, scale: scale * (0.95 + fRand() * 0.35) });
-        } else {
-          coniferPositions.push({ x, y, z, scale });
-        }
+        pushForestTree(x, y, z, scale, false);
       }
 
-      // Band 2: Vast 5x outer forest canopy carpet (820m..1920m) — slightly larger overlapping crowns with lean instance count!
+      // Band 2: Scattered outer forest extending toward the Cascade mountains (820m..1920m)
+      // Modulated by low-frequency clearing noise for organic wooded ridges & open alpine clearings!
       let outerAttempts = 0;
       const outerCells = new Set();
-      while (deciduousPositions.length + coniferPositions.length + birchPositions.length < 8200 && outerAttempts < 32000) {
+      while (allForestPositions.length < 7800 && outerAttempts < 34000) {
         outerAttempts++;
         const ang = fRand() * Math.PI * 2;
         const rad = 820 + Math.sqrt(fRand()) * 1100;
         const x = 260 + Math.cos(ang) * rad;
         const z = Math.sin(ang) * rad;
         if (isInsideOrchardOrRoadOrRiver(x, z)) continue;
+        const y = getTerrainHeight(x, z);
+        if (y < -1.5) continue;
+
+        const g = sampleGroveBiome(x, z, y, false);
+        // Carve natural alpine clearings & glades in the outer valley
+        if (g.clearingVal < -0.26) continue;
+
         const ck = `${Math.floor(x / 18)},${Math.floor(z / 18)}`;
         if (outerCells.has(ck)) continue;
         outerCells.add(ck);
 
-        const y = getTerrainHeight(x, z);
-        if (y < -1.5) continue;
-
         const scale = 3.8 + fRand() * 2.6;
-        const roll = fRand();
-        if (roll < 0.38) {
-          deciduousPositions.push({ x, y, z, scale, isRiparian: false });
-        } else if (roll < 0.48) {
-          birchPositions.push({ x, y, z, scale: scale * 0.95 });
-        } else {
-          coniferPositions.push({ x, y, z, scale });
-        }
+        pushForestTree(x, y, z, scale, false);
       }
 
-      // Scattered weathered deadwood snags & mossy Cascade basalt boulders in the woods
-      for (let i = 0; i < 120; i++) {
-        const x = -560 + fRand() * 1640;
-        const z = -820 + fRand() * 1640;
-        if (Math.hypot(x - 260, z) > 880 || isInsideOrchardOrRoadOrRiver(x, z)) continue;
-        const y = getTerrainHeight(x, z);
-        if (y < -1.0) continue;
-        if (i < 55) {
-          snagPositions.push({ x, y, z, scale: 1.2 + Math.random() * 1.3 });
-        } else {
-          boulderPositions.push({ x, y, z, scale: 1.4 + Math.random() * 2.8 });
-        }
-      }
-
-      // Glowing golden Riparian Cottonwoods & White-Bark Aspens tracing BOTH riverbanks!
-      for (let i = 0; i < 280; i++) {
-        const x = -640 + (i / 280) * 1640 + (Math.random() - 0.5) * 6;
+      // Glowing golden Riparian Cottonwoods & Slender Birches tracing BOTH riverbanks!
+      for (let i = 0; i < 260; i++) {
+        const x = -640 + (i / 260) * 1640 + (fRand() - 0.5) * 6;
         const side = i % 2 === 0 ? -1 : 1;
-        const z = getRiverZ(x) + side * (getRiverHalfWidth(x) + 6.5 + Math.random() * 10);
+        const z = getRiverZ(x) + side * (getRiverHalfWidth(x) + 6.5 + fRand() * 10);
         if (Math.abs(x - getRoadX(z)) < 17) continue;
         const y = getTerrainHeight(x, z);
         if (y < -1.5) continue;
         if (!claimSpot(x, z, 6.4)) continue;
-        if (i % 3 === 0) {
-          birchPositions.push({ x, y, z, scale: 1.25 + Math.random() * 0.9 });
-        } else {
-          deciduousPositions.push({ x, y, z, scale: 1.3 + Math.random() * 1.1, isRiparian: true });
+        pushForestTree(x, y, z, 1.35 + fRand() * 0.95, true);
+        if (edgeUndergrowthAnchors.length < 560 && x > -80 && x < 720) {
+          edgeUndergrowthAnchors.push({ x, y, z });
         }
       }
 
-      // Populate the entire surrounding forest using our 18 curated Low-Poly Forest Pack GLB assets
-      // (10 from LowPolyTreePack.blend + 8 from Low_Poly_Forest_Pack_Devilswork.Shop_v02, including Snow variants!)
-      const dummy = new THREE.Object3D();
-      const allForestPositions = [
-        ...deciduousPositions.map((p) => ({ ...p, kind: 'dec' })),
-        ...birchPositions.map((p) => ({ ...p, kind: 'birch' })),
-        ...coniferPositions.map((p) => ({ ...p, kind: 'con' }))
-      ];
+      // =========================================================================
+      // RANDOM ORCHARD TREE CLUSTERS (STRICTLY 1 to 3 MINI-GROVES PER MAP)
+      // Cleanly excluded from harvestable orchard trees, lanes, ponds & buildings!
+      // =========================================================================
+      const orchardClusterUndergrowth = [];
+      const clusters = !this.wildfireMode && MAP_STATE && Array.isArray(MAP_STATE.orchardClusters)
+        ? MAP_STATE.orchardClusters.slice(0, 3)
+        : [];
+      for (let cIdx = 0; cIdx < clusters.length; cIdx++) {
+        const cl = clusters[cIdx];
+        const cRand = makeRng(cl.seed || seedBase + 4000 + cIdx * 313);
+        const placedInCluster = [];
+        const targetTrees = Math.max(3, Math.min(6, cl.treeCount || 4));
 
+        // 1. Hero center tree + 2..5 companion trees forming an organic grove
+        for (let t = 0; t < targetTrees; t++) {
+          for (let tries = 0; tries < 28; tries++) {
+            const rad = t === 0 ? cRand() * 2.6 : 4.6 + cRand() * (cl.radius * 0.66);
+            const ang = cRand() * Math.PI * 2;
+            const tx = cl.x + Math.cos(ang) * rad;
+            const tz = cl.z + Math.sin(ang) * rad;
+            if (placedInCluster.some((pt) => Math.hypot(pt.x - tx, pt.z - tz) < 5.0)) continue;
+            const ty = getTerrainHeight(tx, tz);
+            if (ty < 0.0) continue;
+            const scale = t === 0 ? 2.15 + cRand() * 0.45 : 1.45 + cRand() * 0.72;
+            placedInCluster.push({ x: tx, y: ty, z: tz });
+            pushForestTree(tx, ty, tz, scale, false, cl.theme, true);
+            break;
+          }
+        }
+
+        // 2. Tuck 4..6 undergrowth accents (bushes, wildflowers, mushrooms, stump/log/stone) around cluster bases
+        const accentCount = 4 + Math.floor(cRand() * 3);
+        for (let a = 0; a < accentCount; a++) {
+          const anchor = placedInCluster[a % Math.max(1, placedInCluster.length)] || cl;
+          const ang = cRand() * Math.PI * 2;
+          const dist = 2.0 + cRand() * 4.2;
+          const ax = anchor.x + Math.cos(ang) * dist;
+          const az = anchor.z + Math.sin(ang) * dist;
+          const ay = getTerrainHeight(ax, az);
+          if (ay < 0.0) continue;
+          orchardClusterUndergrowth.push({
+            x: ax,
+            y: ay,
+            z: az,
+            slot: a,
+            rotY: cRand() * Math.PI * 2,
+            scale: 0.9 + cRand() * 0.45
+          });
+        }
+      }
+
+      // Populate the surrounding forest + orchard clusters using ALL loaded GLB tree packs!
+      const dummy = new THREE.Object3D();
       const pack = this.forestPackMeshes || [];
       if (pack.length > 0 && allForestPositions.length > 0) {
         const snowVariants = pack.filter((m) => m.isSnow);
-        const regularVariants = pack.filter((m) => !m.isSnow);
-        const pool = regularVariants.length > 0 ? regularVariants : pack;
+        const deadVariants = pack.filter((m) => m.isDead || m.species === 'dead');
 
-        // Rich seasonal foliage colors for untextured BlendTree_* models + subtle multipliers for painted ZipTree_* models!
+        // Season-appropriate species pools (Autumn uses pre-painted autumn AmiPolyGon broadleafs!)
+        const coniferPool = pack.filter((m) => !m.isSnow && !m.isDead && m.species === 'conifer');
+        const birchPool = pack.filter((m) => !m.isSnow && !m.isDead && m.species === 'birch');
+        const broadleafPool = pack.filter((m) => {
+          if (m.isSnow || m.isDead || m.species !== 'broadleaf') return false;
+          if (m.pack === 'amipolygon') {
+            if (isSummer) return m.seasonTag === 'green';
+            if (season === 'autumn') return m.seasonTag === 'autumn';
+            return true;
+          }
+          return true;
+        });
+        const fallbackPool = pack.filter((m) => !m.isSnow && !m.isDead);
+        const safeConifer = coniferPool.length > 0 ? coniferPool : fallbackPool;
+        const safeBroadleaf = broadleafPool.length > 0 ? broadleafPool : fallbackPool;
+        const safeBirch = birchPool.length > 0 ? birchPool : safeBroadleaf;
+        const safeDead = deadVariants.length > 0 ? deadVariants : safeConifer;
+
+        // Seasonal foliage color palettes
         const blendFoliagePalette = isWinter
           ? [
               new THREE.Color(0xc5d8ea),
@@ -6772,27 +7204,37 @@
                 new THREE.Color(0x854d0e)  // warm chestnut gold
               ];
 
-        const zipSeasonalTints = isWinter
-          ? [
-              new THREE.Color(0xeef6ff),
-              new THREE.Color(0xdbeafe),
-              new THREE.Color(0xd6e4f0),
-              new THREE.Color(0xcbd5e1)
-            ]
-          : isSummer
-            ? [
-                new THREE.Color(0xffffff),
-                new THREE.Color(0xecfdf5),
-                new THREE.Color(0xdcfce7),
-                new THREE.Color(0xe5f5d6)
-              ]
-            : [
-                new THREE.Color(0xffffff),
-                new THREE.Color(0xffdfa8),
-                new THREE.Color(0xffc088),
-                new THREE.Color(0xf8a890),
-                new THREE.Color(0xe8cc84)
-              ];
+        const temperateAutumnBroadleafTints = [
+          new THREE.Color(0xffdfa8),
+          new THREE.Color(0xffb870),
+          new THREE.Color(0xf49c78),
+          new THREE.Color(0xe8cc74),
+          new THREE.Color(0xffc982),
+          new THREE.Color(0xf2a86b)
+        ];
+        const temperateAutumnBirchTints = [
+          new THREE.Color(0xffe69c),
+          new THREE.Color(0xffd275),
+          new THREE.Color(0xf5cf7a),
+          new THREE.Color(0xffeaa8)
+        ];
+        const summerGreenTints = [
+          new THREE.Color(0xffffff),
+          new THREE.Color(0xecfdf5),
+          new THREE.Color(0xdcfce7),
+          new THREE.Color(0xe5f5d6)
+        ];
+        const coniferTints = isWinter
+          ? [new THREE.Color(0xe4f0fb), new THREE.Color(0xd4e6f5), new THREE.Color(0xdce8f2)]
+          : [new THREE.Color(0xffffff), new THREE.Color(0xe8f5e8), new THREE.Color(0xdcf0dc)];
+        const winterFrostTints = [
+          new THREE.Color(0xdbeafe),
+          new THREE.Color(0xeef6ff),
+          new THREE.Color(0xcbd5e1),
+          new THREE.Color(0xd6e4f0)
+        ];
+        const deadTint = new THREE.Color(isWinter ? 0xd8e2ec : 0xf4eee6);
+        const whiteCol = new THREE.Color(0xffffff);
 
         const buckets = pack.map(() => []);
         const packIdxMap = new Map(pack.map((m, idx) => [m, idx]));
@@ -6800,10 +7242,23 @@
         for (let i = 0; i < allForestPositions.length; i++) {
           const p = allForestPositions[i];
           let chosen;
-          if (isWinter && snowVariants.length > 0 && i % 2 === 0) {
+          if (p.kind === 'dead') {
+            chosen = safeDead[(i * 5 + p.paletteIdx) % safeDead.length];
+          } else if (isWinter && snowVariants.length > 0 && p.kind === 'con' && i % 3 === 0) {
             chosen = snowVariants[i % snowVariants.length];
+          } else if (p.kind === 'con') {
+            // Cohesive grove sub-selection: bias within a small 2-3 variant subset per grove paletteIdx
+            const stride = Math.min(3, safeConifer.length);
+            const baseOff = (p.paletteIdx * 2) % safeConifer.length;
+            chosen = safeConifer[(baseOff + (i % stride)) % safeConifer.length];
+          } else if (p.kind === 'birch') {
+            const stride = Math.min(3, safeBirch.length);
+            const baseOff = (p.paletteIdx * 2) % safeBirch.length;
+            chosen = safeBirch[(baseOff + (i % stride)) % safeBirch.length];
           } else {
-            chosen = pool[(i * 7 + Math.floor(Math.abs(p.x + p.z))) % pool.length];
+            const stride = Math.min(4, safeBroadleaf.length);
+            const baseOff = (p.paletteIdx * 2) % safeBroadleaf.length;
+            chosen = safeBroadleaf[(baseOff + (i % stride)) % safeBroadleaf.length];
           }
           const bIdx = packIdxMap.get(chosen);
           if (bIdx !== undefined) buckets[bIdx].push(p);
@@ -6821,11 +7276,14 @@
           cell.push({ x, y, z, radius, height, trunkR });
         };
 
-        const whiteCol = new THREE.Color(0xffffff);
         for (let v = 0; v < pack.length; v++) {
           const list = buckets[v];
           if (!list || list.length === 0) continue;
           const proto = pack[v];
+          const protoScaleMul = proto.scaleMul || 1.0;
+          const radFac = proto.colliderRadFactor || 0.22;
+          const hFac = proto.colliderHeightFactor || 0.86;
+          const trFac = proto.trunkRadFactor || 0.055;
 
           if (proto.trunkGeo || proto.canopyGeo) {
             // Exact split BlendTree: 100% pure dark bark brown trunks/branches + seasonal cel-shaded canopies!
@@ -6837,12 +7295,13 @@
               : null;
             for (let j = 0; j < list.length; j++) {
               const p = list[j];
-              const hScale = (p.scale || 1) * (p.kind === 'con' ? 6.8 : 5.6) * (0.86 + ((j * 37) % 100) / 360);
+              const baseH = p.kind === 'con' ? 6.8 : 5.6;
+              const hScale = (p.scale || 1) * baseH * protoScaleMul * (0.86 + ((j * 37) % 100) / 360);
               const wScale = hScale * (0.92 + ((j * 19) % 100) / 480);
               dummy.position.set(p.x, p.y - 0.15, p.z);
               dummy.rotation.set(
                 ((j % 7) - 3) * 0.012,
-                ((j * 2.39996) % (Math.PI * 2)),
+                (j * 2.39996) % (Math.PI * 2),
                 (((j * 3) % 7) - 3) * 0.012
               );
               dummy.scale.set(wScale, hScale, wScale);
@@ -6850,9 +7309,10 @@
               if (trunkInst) trunkInst.setMatrixAt(j, dummy.matrix);
               if (canopyInst) {
                 canopyInst.setMatrixAt(j, dummy.matrix);
-                canopyInst.setColorAt(j, blendFoliagePalette[(j + v * 3) % blendFoliagePalette.length]);
+                const cIdx = (p.paletteIdx + (j % 2)) % blendFoliagePalette.length;
+                canopyInst.setColorAt(j, blendFoliagePalette[cIdx]);
               }
-              registerForestCollider(p.x, p.y, p.z, wScale * 0.22, hScale * 0.86, wScale * 0.055);
+              registerForestCollider(p.x, p.y, p.z, wScale * radFac, hScale * hFac, wScale * trFac);
             }
             if (trunkInst) {
               trunkInst.instanceMatrix.needsUpdate = true;
@@ -6870,23 +7330,53 @@
               this.mapGroup.add(canopyInst);
             }
           } else {
-            // Painted-texture ZipTree / ZipSnowTree variants
+            // Single-mesh atlas-textured trees (AmiPolyGon, Temperate, & ZipTree / ZipSnowTree)
             const inst = new THREE.InstancedMesh(proto.geometry, proto.material, list.length);
             for (let j = 0; j < list.length; j++) {
               const p = list[j];
-              const hScale = (p.scale || 1) * (p.kind === 'con' ? 6.8 : 5.6) * (0.86 + ((j * 37) % 100) / 360);
+              const baseH = proto.species === 'conifer' ? 6.8 : proto.species === 'dead' ? 5.8 : 5.6;
+              const hScale = (p.scale || 1) * baseH * protoScaleMul * (0.86 + ((j * 37) % 100) / 360);
               const wScale = hScale * (0.92 + ((j * 19) % 100) / 480);
               dummy.position.set(p.x, p.y - 0.15, p.z);
               dummy.rotation.set(
                 ((j % 7) - 3) * 0.012,
-                ((j * 2.39996) % (Math.PI * 2)),
+                (j * 2.39996) % (Math.PI * 2),
                 (((j * 3) % 7) - 3) * 0.012
               );
               dummy.scale.set(wScale, hScale, wScale);
               dummy.updateMatrix();
               inst.setMatrixAt(j, dummy.matrix);
-              registerForestCollider(p.x, p.y, p.z, wScale * 0.22, hScale * 0.86, wScale * 0.055);
-              inst.setColorAt(j, proto.isSnow ? whiteCol : zipSeasonalTints[(j + v * 3) % zipSeasonalTints.length]);
+              registerForestCollider(p.x, p.y, p.z, wScale * radFac, hScale * hFac, wScale * trFac);
+
+              // Season-accurate per-instance tinting!
+              let tint = whiteCol;
+              if (proto.isSnow) {
+                tint = whiteCol;
+              } else if (proto.isDead) {
+                tint = deadTint;
+              } else if (isWinter) {
+                tint = proto.species === 'conifer'
+                  ? coniferTints[(p.paletteIdx + j) % coniferTints.length]
+                  : winterFrostTints[(p.paletteIdx + j) % winterFrostTints.length];
+              } else if (isSummer) {
+                tint = proto.species === 'conifer'
+                  ? coniferTints[(p.paletteIdx + j) % coniferTints.length]
+                  : proto.pack === 'amipolygon'
+                    ? whiteCol
+                    : summerGreenTints[(p.paletteIdx + j) % summerGreenTints.length];
+              } else {
+                // Autumn
+                if (proto.isAutumnBaked) {
+                  tint = whiteCol; // am_broadleaf_4..6 already have rich autumn orange/amber UVs!
+                } else if (proto.species === 'conifer') {
+                  tint = coniferTints[(p.paletteIdx + j) % coniferTints.length];
+                } else if (proto.species === 'birch') {
+                  tint = temperateAutumnBirchTints[(p.paletteIdx + (j % 2)) % temperateAutumnBirchTints.length];
+                } else {
+                  tint = temperateAutumnBroadleafTints[(p.paletteIdx + (j % 2)) % temperateAutumnBroadleafTints.length];
+                }
+              }
+              inst.setColorAt(j, tint);
             }
             inst.instanceMatrix.needsUpdate = true;
             if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
@@ -6896,56 +7386,230 @@
             this.mapGroup.add(inst);
           }
         }
-        snagPositions.forEach((p) => {
-          const s = p.scale || 1;
-          registerForestCollider(p.x, p.y, p.z, s * 0.9, s * 7.2, s * 0.35);
-        });
+      } else {
+        // Fallback procedural snags & boulders ONLY when GLB packs are unavailable
+        for (let i = 0; i < 120; i++) {
+          const x = -560 + fRand() * 1640;
+          const z = -820 + fRand() * 1640;
+          if (Math.hypot(x - 260, z) > 880 || isInsideOrchardOrRoadOrRiver(x, z)) continue;
+          const y = getTerrainHeight(x, z);
+          if (y < -1.0) continue;
+          if (i < 55) snagPositions.push({ x, y, z, scale: 1.2 + fRand() * 1.3 });
+          else boulderPositions.push({ x, y, z, scale: 1.4 + fRand() * 2.8 });
+        }
+        if (snagPositions.length > 0) {
+          const sMain = new THREE.CylinderGeometry(0.10, 0.28, 8.2, 6);
+          sMain.translate(0, 4.1, 0);
+          const snagInst = new THREE.InstancedMesh(sMain, new THREE.MeshStandardMaterial({ color: 0x3d2817, roughness: 0.95 }), snagPositions.length);
+          snagPositions.forEach((sp, idx) => {
+            dummy.position.set(sp.x, sp.y, sp.z);
+            dummy.rotation.set(0, fRand() * Math.PI * 2, (fRand() - 0.5) * 0.08);
+            dummy.scale.setScalar(sp.scale);
+            dummy.updateMatrix();
+            snagInst.setMatrixAt(idx, dummy.matrix);
+          });
+          this.mapGroup.add(snagInst);
+        }
+        if (boulderPositions.length > 0) {
+          const bGeo = new THREE.DodecahedronGeometry(1.0, 1);
+          bGeo.scale(1.25, 0.72, 1.0);
+          const bInst = new THREE.InstancedMesh(bGeo, new THREE.MeshStandardMaterial({ color: isWinter ? 0x9aa8b6 : 0x5c605a, roughness: 0.94, flatShading: true }), boulderPositions.length);
+          boulderPositions.forEach((bp, idx) => {
+            dummy.position.set(bp.x, bp.y + 0.35 * bp.scale, bp.z);
+            dummy.rotation.set(fRand() * 0.4, fRand() * Math.PI * 2, fRand() * 0.4);
+            dummy.scale.set(bp.scale, bp.scale * (0.65 + fRand() * 0.4), bp.scale);
+            dummy.updateMatrix();
+            bInst.setMatrixAt(idx, dummy.matrix);
+          });
+          this.mapGroup.add(bInst);
+        }
       }
 
-      // 4. Weathered Silver-Grey Standing Deadwood Snags (authentic Cascade timberland!)
-      if (snagPositions.length > 0) {
-        const sMain = new THREE.CylinderGeometry(0.10, 0.28, 8.2, 6);
-        sMain.translate(0, 4.1, 0);
-        const sLimb1 = new THREE.CylinderGeometry(0.05, 0.10, 2.2, 5);
-        sLimb1.rotateZ(0.85);
-        sLimb1.translate(0.75, 5.4, 0.2);
-        const sLimb2 = new THREE.CylinderGeometry(0.04, 0.09, 1.9, 5);
-        sLimb2.rotateZ(-0.95);
-        sLimb2.translate(-0.65, 6.4, -0.2);
-        const snagGeo = mergeGeometries([sMain, sLimb1, sLimb2]);
-        const snagMat = new THREE.MeshStandardMaterial({ color: 0x3d2817, roughness: 0.95 });
-        const snagInst = new THREE.InstancedMesh(snagGeo, snagMat, snagPositions.length);
-        snagPositions.forEach((sp, idx) => {
-          dummy.position.set(sp.x, sp.y, sp.z);
-          dummy.rotation.set(0, Math.random() * Math.PI * 2, (Math.random() - 0.5) * 0.08);
-          dummy.scale.setScalar(sp.scale);
-          dummy.updateMatrix();
-          snagInst.setMatrixAt(idx, dummy.matrix);
-        });
-        snagInst.castShadow = true;
-        this.mapGroup.add(snagInst);
+      // =========================================================================
+      // LEAN CEL-SHADED UNDERGROWTH (Bushes, Wildflowers, Mushrooms, Stumps, Logs, Stones)
+      // Tucked organically around the 1-3 orchard clusters & inner perimeter forest edges!
+      // =========================================================================
+      const ug = this.forestUndergrowth || {};
+      const ugRand = makeRng(seedBase + 2903);
+
+      const activeBushes = (ug.bushes || []).filter((b) => {
+        if (b.pack === 'amipolygon') {
+          if (isSummer) return b.seasonTag === 'green';
+          if (season === 'autumn') return b.seasonTag === 'autumn';
+          return b.seasonTag === 'green';
+        }
+        return true;
+      });
+      const activeFlowers = isWinter ? [] : (ug.flowers || []);
+      const activeGrass = isWinter ? [] : (ug.grass || []);
+      const activeMushrooms = ug.mushrooms || [];
+      const activeStumps = ug.stumps || [];
+      const activeLogs = ug.logs || [];
+      const activeStones = ug.stones || [];
+
+      // Collect per-prototype instance transform+tint lists
+      const propBuckets = new Map();
+      const addPropInstance = (proto, x, y, z, rotY, sx, sy, sz, tintHex = 0xffffff, outlineMode = 'none') => {
+        if (!proto || !proto.geometry || !proto.material) return;
+        let rec = propBuckets.get(proto);
+        if (!rec) {
+          rec = { proto, outlineMode, items: [] };
+          propBuckets.set(proto, rec);
+        }
+        rec.items.push({ x, y, z, rotY, sx, sy, sz, tintHex });
+      };
+
+      const bushTintFor = (proto) => {
+        if (isWinter) return 0xd8e8f8;
+        if (proto.isAutumnBaked) return 0xffffff;
+        if (season === 'autumn') {
+          const pal = [0xffdfa8, 0xf2b574, 0xdce8b8, 0xe8cc78];
+          return pal[Math.floor(ugRand() * pal.length)];
+        }
+        return ugRand() < 0.5 ? 0xffffff : 0xdcfce7;
+      };
+
+      // 1. Orchard Cluster Undergrowth Accents
+      for (let i = 0; i < orchardClusterUndergrowth.length; i++) {
+        const u = orchardClusterUndergrowth[i];
+        const s = u.scale;
+        if (u.slot === 0 && activeBushes.length > 0) {
+          const b = activeBushes[i % activeBushes.length];
+          addPropInstance(b, u.x, u.y - 0.05, u.z, u.rotY, s * 1.15, s * 1.05, s * 1.15, bushTintFor(b), 'distant');
+        } else if (u.slot === 1 && activeFlowers.length > 0) {
+          const fl = activeFlowers[i % activeFlowers.length];
+          addPropInstance(fl, u.x, u.y - 0.02, u.z, u.rotY, s * 1.35, s * 1.35, s * 1.35, 0xffffff, 'none');
+        } else if (u.slot === 2 && activeMushrooms.length > 0) {
+          const ms = activeMushrooms[i % activeMushrooms.length];
+          addPropInstance(ms, u.x, u.y - 0.02, u.z, u.rotY, s * 1.4, s * 1.4, s * 1.4, 0xffffff, 'none');
+        } else if (u.slot === 3 && activeBushes.length > 0) {
+          const b = activeBushes[(i + 2) % activeBushes.length];
+          addPropInstance(b, u.x, u.y - 0.05, u.z, u.rotY, s * 0.95, s * 0.95, s * 0.95, bushTintFor(b), 'distant');
+        } else if (u.slot === 4 && (activeLogs.length > 0 || activeStumps.length > 0)) {
+          if (i % 2 === 0 && activeLogs.length > 0) {
+            const lg = activeLogs[i % activeLogs.length];
+            addPropInstance(lg, u.x, u.y - 0.04, u.z, u.rotY, s * 1.1, s * 1.1, s * 1.1, isWinter ? 0xd8e2ec : 0xffffff, 'none');
+          } else if (activeStumps.length > 0) {
+            const st = activeStumps[i % activeStumps.length];
+            addPropInstance(st, u.x, u.y - 0.04, u.z, u.rotY, s * 1.15, s * 1.15, s * 1.15, isWinter ? 0xd8e2ec : 0xffffff, 'none');
+          }
+        } else if (activeStones.length > 0) {
+          const sr = activeStones[i % activeStones.length];
+          addPropInstance(sr, u.x, u.y - 0.06, u.z, u.rotY, s * 1.4, s * 1.2, s * 1.4, isWinter ? 0xd4e2f0 : 0xffffff, 'none');
+        }
       }
 
-      // 5. Moss-Capped Cascade Granite Forest Boulders
-      if (boulderPositions.length > 0) {
-        const bGeo = new THREE.DodecahedronGeometry(1.0, 1);
-        bGeo.scale(1.25, 0.72, 1.0);
-        const bMat = new THREE.MeshStandardMaterial({
-          color: isWinter ? 0x9aa8b6 : 0x5c605a,
-          roughness: 0.94,
-          flatShading: true
-        });
-        const bInst = new THREE.InstancedMesh(bGeo, bMat, boulderPositions.length);
-        boulderPositions.forEach((bp, idx) => {
-          dummy.position.set(bp.x, bp.y + 0.35 * bp.scale, bp.z);
-          dummy.rotation.set(Math.random() * 0.4, Math.random() * Math.PI * 2, Math.random() * 0.4);
-          dummy.scale.set(bp.scale, bp.scale * (0.65 + Math.random() * 0.4), bp.scale);
+      // 2. Inner Perimeter Forest Edge & Riverbank Undergrowth (Lean budget for silky-smooth FPS!)
+      if (edgeUndergrowthAnchors.length > 0) {
+        const pickAnchorOffset = (idx, minD, maxD) => {
+          const anc = edgeUndergrowthAnchors[idx % edgeUndergrowthAnchors.length];
+          const ang = ugRand() * Math.PI * 2;
+          const dist = minD + ugRand() * (maxD - minD);
+          const px = anc.x + Math.cos(ang) * dist;
+          const pz = anc.z + Math.sin(ang) * dist;
+          if (Math.abs(px - getRoadX(pz)) < 14) return null;
+          if (Math.abs(pz - getRiverZ(px)) < getRiverHalfWidth(px) + 3.5) return null;
+          if (isOnDirtRoad(px, pz, 3.2)) return null;
+          const py = getTerrainHeight(px, pz);
+          if (py < -1.0) return null;
+          return { x: px, y: py, z: pz };
+        };
+
+        // Bushes along perimeter edges (~220 summer/autumn, ~100 winter)
+        const bushTarget = activeBushes.length > 0 ? (isWinter ? 100 : 220) : 0;
+        for (let i = 0; i < bushTarget; i++) {
+          const pt = pickAnchorOffset(i * 3, 2.2, 6.5);
+          if (!pt) continue;
+          const b = activeBushes[i % activeBushes.length];
+          const s = 0.95 + ugRand() * 0.75;
+          addPropInstance(b, pt.x, pt.y - 0.06, pt.z, ugRand() * Math.PI * 2, s, s * (0.85 + ugRand() * 0.3), s, bushTintFor(b), 'distant');
+        }
+
+        // Wildflowers (~150 in summer/autumn)
+        const flowerTarget = activeFlowers.length > 0 ? 150 : 0;
+        for (let i = 0; i < flowerTarget; i++) {
+          const pt = pickAnchorOffset(i * 5 + 1, 1.8, 7.2);
+          if (!pt) continue;
+          const fl = activeFlowers[i % activeFlowers.length];
+          const s = 1.15 + ugRand() * 0.75;
+          addPropInstance(fl, pt.x, pt.y - 0.02, pt.z, ugRand() * Math.PI * 2, s, s, s, 0xffffff, 'none');
+        }
+
+        // Mushrooms tucked near tree bases (~95 summer/autumn, ~35 winter)
+        const mushTarget = activeMushrooms.length > 0 ? (isWinter ? 35 : 95) : 0;
+        for (let i = 0; i < mushTarget; i++) {
+          const pt = pickAnchorOffset(i * 7 + 2, 1.2, 3.6);
+          if (!pt) continue;
+          const ms = activeMushrooms[i % activeMushrooms.length];
+          const s = 1.15 + ugRand() * 0.65;
+          addPropInstance(ms, pt.x, pt.y - 0.02, pt.z, ugRand() * Math.PI * 2, s, s, s, 0xffffff, 'none');
+        }
+
+        // Grass tufts (~90 in summer/autumn)
+        const grassTarget = activeGrass.length > 0 ? 90 : 0;
+        for (let i = 0; i < grassTarget; i++) {
+          const pt = pickAnchorOffset(i * 4 + 3, 1.8, 6.8);
+          if (!pt) continue;
+          const gr = activeGrass[i % activeGrass.length];
+          const s = 1.1 + ugRand() * 0.75;
+          addPropInstance(gr, pt.x, pt.y - 0.03, pt.z, ugRand() * Math.PI * 2, s, s, s, season === 'autumn' ? 0xe8d08c : 0xffffff, 'none');
+        }
+
+        // Stumps (~65) & Fallen Logs (~55) along forest edges
+        const stumpTarget = activeStumps.length > 0 ? 65 : 0;
+        for (let i = 0; i < stumpTarget; i++) {
+          const pt = pickAnchorOffset(i * 9 + 4, 2.4, 7.8);
+          if (!pt) continue;
+          const st = activeStumps[i % activeStumps.length];
+          const s = 1.0 + ugRand() * 0.65;
+          addPropInstance(st, pt.x, pt.y - 0.04, pt.z, ugRand() * Math.PI * 2, s, s, s, isWinter ? 0xd8e2ec : 0xffffff, 'none');
+        }
+
+        const logTarget = activeLogs.length > 0 ? 55 : 0;
+        for (let i = 0; i < logTarget; i++) {
+          const pt = pickAnchorOffset(i * 11 + 5, 2.8, 8.2);
+          if (!pt) continue;
+          const lg = activeLogs[i % activeLogs.length];
+          const s = 1.0 + ugRand() * 0.55;
+          addPropInstance(lg, pt.x, pt.y - 0.05, pt.z, ugRand() * Math.PI * 2, s, s, s, isWinter ? 0xd8e2ec : 0xffffff, 'none');
+        }
+
+        // Mossy forest stones (~75)
+        const stoneTarget = activeStones.length > 0 ? 75 : 0;
+        for (let i = 0; i < stoneTarget; i++) {
+          const pt = pickAnchorOffset(i * 6 + 7, 2.0, 8.0);
+          if (!pt) continue;
+          const sr = activeStones[i % activeStones.length];
+          const s = 1.1 + ugRand() * 1.15;
+          addPropInstance(sr, pt.x, pt.y - 0.06, pt.z, ugRand() * Math.PI * 2, s, s * (0.8 + ugRand() * 0.35), s, isWinter ? 0xd4e2f0 : 0xffffff, 'none');
+        }
+      }
+
+      // Emit batched InstancedMeshes for all undergrowth props
+      const tmpTint = new THREE.Color();
+      for (const rec of propBuckets.values()) {
+        if (!rec.items || rec.items.length === 0) continue;
+        const inst = new THREE.InstancedMesh(rec.proto.geometry, rec.proto.material, rec.items.length);
+        for (let i = 0; i < rec.items.length; i++) {
+          const it = rec.items[i];
+          dummy.position.set(it.x, it.y, it.z);
+          dummy.rotation.set(0, it.rotY, 0);
+          dummy.scale.set(it.sx, it.sy, it.sz);
           dummy.updateMatrix();
-          bInst.setMatrixAt(idx, dummy.matrix);
-        });
-        bInst.castShadow = true;
-        bInst.receiveShadow = true;
-        this.mapGroup.add(bInst);
+          inst.setMatrixAt(i, dummy.matrix);
+          tmpTint.setHex(it.tintHex);
+          inst.setColorAt(i, tmpTint);
+        }
+        inst.instanceMatrix.needsUpdate = true;
+        if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
+        inst.castShadow = false;
+        inst.receiveShadow = false;
+        if (rec.outlineMode === 'distant') {
+          inst.userData._isDistantFoliage = true;
+        } else {
+          inst.userData._noCelOutline = true;
+        }
+        this.mapGroup.add(inst);
       }
     }
 
@@ -7241,9 +7905,10 @@
 
       this._setHarvestPropsVisible(false);
 
-      // Force dry late-summer forest season with no orchard ponds
-      rollNewMapConfig({ season: 'summer', shape: 'round', forceNoPonds: true, ...opts });
+      // Force dry late-summer forest season with no orchard ponds or orchard clusters
+      rollNewMapConfig({ season: 'summer', shape: 'round', forceNoPonds: true, forceNoOrchardClusters: true, ...opts });
       MAP_STATE.ponds = [];
+      MAP_STATE.orchardClusters = [];
       MAP_STATE.wildfireLake = null;
       this.mapState = MAP_STATE;
 
@@ -10022,6 +10687,7 @@
           const tz = -260 + Math.random() * 520;
           if (!isInsideOrchardMask(tx, tz, -16)) continue;
           if (isInsideOrchardPond(tx, tz, 6)) continue;
+          if (isInsideOrchardCluster(tx, tz, 4)) continue;
           if (this.runawayCows.some((oc) => Math.hypot(oc.x - tx, oc.z - tz) < 28)) continue;
           cx = tx;
           cz = tz;
@@ -10991,7 +11657,7 @@
               const step = Math.min(dist, c.speed * dt);
               const nx = c.x + (dx / dist) * step;
               const nz = c.z + (dz / dist) * step;
-              if (isInsideOrchardMask(nx, nz, -8) && !isInsideOrchardPond(nx, nz, 4)) {
+              if (isInsideOrchardMask(nx, nz, -8) && !isInsideOrchardPond(nx, nz, 4) && !isInsideOrchardCluster(nx, nz, 2)) {
                 c.x = nx;
                 c.z = nz;
               } else {
@@ -11019,7 +11685,7 @@
               for (let tries = 0; tries < 10; tries++) {
                 const ntx = c.x + (Math.random() - 0.5) * 50;
                 const ntz = c.z + (Math.random() - 0.5) * 50;
-                if (isInsideOrchardMask(ntx, ntz, -12) && !isInsideOrchardPond(ntx, ntz, 5)) {
+                if (isInsideOrchardMask(ntx, ntz, -12) && !isInsideOrchardPond(ntx, ntz, 5) && !isInsideOrchardCluster(ntx, ntz, 3)) {
                   c.tx = ntx;
                   c.tz = ntz;
                   break;
@@ -11435,6 +12101,7 @@
     isOnDirtRoad,
     isInsideOrchardMask,
     isInsideOrchardPond,
+    isInsideOrchardCluster,
     getMapState: () => MAP_STATE,
     createDetailedSpruceMesh,
     TREE_TYPES,
