@@ -3266,8 +3266,11 @@
           this._svcGroup = svc;
           this._liveryVariants = this._liveryVariants || {};
           this._liveryVariants.service1a = this._liveryVariants.service1a || {};
-          while (svc.children.length > 0) {
-            svc.remove(svc.children[0]);
+          // Only strip non-livery fallback children so an already-loaded Kestrel livery GLB is NEVER wiped!
+          for (let i = svc.children.length - 1; i >= 0; i--) {
+            if (!(svc.children[i].name || '').startsWith('service1a_livery_')) {
+              svc.remove(svc.children[i]);
+            }
           }
           wrap.name = 'service1a_livery_stock';
           svc.add(wrap);
@@ -3290,6 +3293,9 @@
             }
           } else {
             wrap.visible = false;
+            if (this._liveryVariants.service1a[activeKestrel]) {
+              this._activateFleetVariant('service1a', activeKestrel);
+            }
           }
 
           console.log(

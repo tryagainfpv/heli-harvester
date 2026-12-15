@@ -16,23 +16,25 @@
    * ------------------------------------------------------------------------ */
   var EXHAUST_CONFIG = {
     r22: [
-      { pos: [0.0, -0.44, -0.92], dir: [0.0, -0.18, -1.0], radius: 0.22, length: 1.8, isPiston: true }
+      { pos: [0.0, -0.45, -1.28], dir: [0.0, -0.10, -1.0], radius: 0.22, isPiston: true }
     ],
     service1a: [
-      { pos: [0.0, 0.35, -1.65], dir: [0.0, 0.15, -1.0], radius: 0.30, length: 2.4, isPiston: false }
+      { pos: [0.0, 0.36, -2.80], dir: [0.0, 0.0, -1.0], radius: 0.30, isPiston: false }
     ],
     md500: [
-      { pos: [0.0, 0.18, -1.35], dir: [0.0, 0.08, -1.0], radius: 0.28, length: 2.3, isPiston: false }
+      { pos: [0.0, -0.22, -1.98], dir: [0.0, -0.15, -1.0], radius: 0.28, isPiston: false }
     ],
     littlebird: [
-      { pos: [0.0, 0.22, -1.40], dir: [0.0, 0.10, -1.0], radius: 0.28, length: 2.4, isPiston: false }
+      { pos: [0.46, 1.18, -2.00], dir: [0.12, 0.04, -1.0], radius: 0.26, isPiston: false },
+      { pos: [-0.46, 1.18, -2.00], dir: [-0.12, 0.04, -1.0], radius: 0.26, isPiston: false }
     ],
     phoenix: [
-      { pos: [0.48, 0.55, -2.15], dir: [0.22, 0.12, -1.0], radius: 0.38, length: 3.1, isPiston: false },
-      { pos: [-0.48, 0.55, -2.15], dir: [-0.22, 0.12, -1.0], radius: 0.38, length: 3.1, isPiston: false }
+      { pos: [0.72, 2.08, -2.02], dir: [0.92, 0.08, -0.35], radius: 0.30, isPiston: false },
+      { pos: [-0.72, 2.08, -2.02], dir: [-0.92, 0.08, -0.35], radius: 0.30, isPiston: false }
     ],
     uh60: [
-      { pos: [0.0, 0.72, -1.68], dir: [0.0, 0.06, -1.0], radius: 0.42, length: 3.6, isPiston: false }
+      { pos: [0.24, 2.18, -3.32], dir: [0.06, 0.22, -0.97], radius: 0.26, isPiston: false },
+      { pos: [-0.24, 2.18, -3.32], dir: [-0.06, 0.22, -0.97], radius: 0.26, isPiston: false }
     ]
   };
 
@@ -166,18 +168,17 @@
   var HEAT_SHIMMER_VERT = [
     'uniform float uTime;',
     'uniform float uPower;',
-    'varying vec2 vUv;',
+    'varying vec3 vLocalPos;',
     'varying vec3 vViewNormal;',
     'varying vec3 vViewDir;',
     'void main() {',
-    '  vUv = uv;',
     '  vec3 pos = position;',
-    '  float t = uv.y;',
-    '  float wobbleAmp = (0.03 + 0.06 * uPower) * t;',
-    '  float waveX = sin(t * 14.0 - uTime * 24.0 + pos.z * 5.0);',
-    '  float waveZ = cos(t * 11.0 - uTime * 21.0 + pos.x * 5.0);',
-    '  pos.x += waveX * wobbleAmp;',
-    '  pos.z += waveZ * wobbleAmp;',
+    '  float n1 = sin(pos.x * 11.0 + uTime * 16.0 + pos.y * 8.0);',
+    '  float n2 = cos(pos.z * 13.0 - uTime * 19.0 + pos.y * 10.0);',
+    '  float n3 = sin((pos.x - pos.z) * 9.0 - uTime * 23.0);',
+    '  float amp = (0.10 + 0.08 * uPower);',
+    '  pos += normal * ((n1 * 0.45 + n2 * 0.35 + n3 * 0.20) * amp);',
+    '  vLocalPos = pos;',
     '  vec4 mvPos = modelViewMatrix * vec4(pos, 1.0);',
     '  vViewNormal = normalize(normalMatrix * normal);',
     '  vViewDir = normalize(-mvPos.xyz);',
@@ -191,24 +192,20 @@
     'uniform float uIsPiston;',
     'uniform vec3 uColorHot;',
     'uniform vec3 uColorCool;',
-    'varying vec2 vUv;',
+    'varying vec3 vLocalPos;',
     'varying vec3 vViewNormal;',
     'varying vec3 vViewDir;',
     'void main() {',
     '  float ndotv = abs(dot(normalize(vViewNormal), normalize(vViewDir)));',
-    '  float edgeFade = pow(ndotv, 1.35);',
-    '  float nozzleIn = smoothstep(0.0, 0.12, vUv.y);',
-    '  float tipOut = pow(max(0.0, 1.0 - vUv.y), 1.25);',
-    '  float axial = nozzleIn * tipOut;',
-    '  float wave1 = sin(vUv.y * 20.0 - uTime * 28.0 + sin(vUv.x * 12.56637) * 1.4) * 0.5 + 0.5;',
-    '  float wave2 = sin(vUv.y * 34.0 - uTime * 42.0 - vUv.x * 18.84955) * 0.5 + 0.5;',
-    '  float band = smoothstep(0.18, 0.85, wave1 * 0.65 + wave2 * 0.35);',
-    '  float peakAlpha = mix(0.34, 0.18, uIsPiston);',
-    '  float powerFactor = clamp(0.45 + 0.55 * uPower, 0.25, 1.15);',
-    '  float alpha = edgeFade * axial * mix(0.32, 1.0, band) * peakAlpha * powerFactor;',
-    '  if (alpha < 0.006) discard;',
-    '  float coolMix = clamp(smoothstep(0.12, 0.78, vUv.y) * 0.65 + (1.0 - band) * 0.45, 0.0, 1.0);',
-    '  vec3 col = mix(uColorHot, uColorCool, coolMix);',
+    '  float softRound = pow(ndotv, 1.65);',
+    '  float ripple1 = sin(vLocalPos.y * 26.0 - uTime * 28.0 + vLocalPos.x * 14.0) * 0.5 + 0.5;',
+    '  float ripple2 = cos(vLocalPos.y * 38.0 - uTime * 36.0 - vLocalPos.z * 18.0) * 0.5 + 0.5;',
+    '  float band = smoothstep(0.22, 0.85, ripple1 * 0.6 + ripple2 * 0.4);',
+    '  float peakAlpha = mix(0.28, 0.16, uIsPiston);',
+    '  float powerFactor = clamp(0.45 + 0.55 * uPower, 0.3, 1.15);',
+    '  float alpha = softRound * mix(0.30, 1.0, band) * peakAlpha * powerFactor;',
+    '  if (alpha < 0.008) discard;',
+    '  vec3 col = mix(uColorHot, uColorCool, 1.0 - band * 0.7);',
     '  gl_FragColor = vec4(col, alpha);',
     '}'
   ].join('\n');
@@ -747,11 +744,12 @@
       w.vrx = randRange(-2.0, 2.0);
       w.vry = randRange(-2.0, 2.0);
       w.vrz = randRange(-2.0, 2.0);
-      var radScale = Math.max(0.75, Math.min(1.25, radius / 0.30));
-      w.startScale = randRange(0.18, 0.28) * radScale;
-      w.endScale = randRange(0.65, 0.95) * radScale;
-      var pFactor = Math.max(0.45, Math.min(1.15, 0.65 + 0.45 * power));
-      w.maxOpacity = (isPiston ? 0.24 : 0.42) * pFactor;
+      var radScale = Math.max(0.65, Math.min(1.15, radius / 0.30));
+      w.startScale = randRange(0.14, 0.22) * radScale;
+      w.endScale = randRange(0.45, 0.72) * radScale;
+      var pFactor = Math.max(0.45, Math.min(1.1, 0.65 + 0.40 * power));
+      // Very faint exhaust smoke wisps right out of the exhaust port
+      w.maxOpacity = (isPiston ? 0.09 : 0.16) * pFactor;
 
       // Sooty dark-gray tint so wisps read clearly against bright sky & snow
       w.mat.color.setHex(EXHAUST_WISP_COLORS[idx & 1]);
@@ -1056,12 +1054,12 @@
       for (var i = 0; i < cfgList.length; i++) {
         var cfg = cfgList[i];
         var radius = cfg.radius || 0.28;
-        var length = cfg.length || 2.2;
         var isPiston = !!cfg.isPiston;
 
-        // Narrow end (radius * 0.45) at nozzle y = 0, wide end (radius * 1.35) at y = +length
-        var geo = new THREE.CylinderGeometry(radius * 1.35, radius * 0.45, length, 10, 6, true);
-        geo.translate(0, length * 0.5, 0);
+        // Small irregular round heat-shimmer pocket right at the mouth of the exhaust
+        var geo = new THREE.IcosahedronGeometry(radius, 2);
+        geo.scale(1.0, 1.32, 1.0);
+        geo.translate(0, radius * 0.68, 0);
 
         var mat = createHeatShimmerMaterial(isPiston);
         var mesh = new THREE.Mesh(geo, mat);
@@ -1145,34 +1143,34 @@
         _quat.setFromUnitVectors(UP_VEC, _v1);
         mesh.quaternion.copy(_quat);
 
-        var lenScale = 0.65 + 0.55 * power;
-        var radScale = 0.85 + 0.25 * power;
+        var lenScale = 0.85 + 0.28 * power;
+        var radScale = 0.88 + 0.20 * power;
         mesh.scale.set(radScale, lenScale, radScale);
         mesh.visible = true;
 
         port.mat.uniforms.uTime.value = this._elapsed;
         port.mat.uniforms.uPower.value = power;
 
-        // Emit visible natural exhaust fume wisps (~16/sec turbine, ~8/sec piston)
+        // Emit very faint exhaust fume wisps from the exact same exhaust nozzle location
         var emitRate = isPiston
-          ? (6.0 + 4.0 * power)
-          : (12.0 + 8.0 * power);
+          ? (4.5 + 3.0 * power)
+          : (8.5 + 5.5 * power);
         port.emitAccum += stepDt * emitRate;
 
         var spawned = 0;
-        while (port.emitAccum >= 1.0 && spawned < 3) {
+        while (port.emitAccum >= 1.0 && spawned < 2) {
           port.emitAccum -= 1.0;
           spawned++;
 
-          var jetSpeed = (isPiston ? 3.8 : 6.8) * (0.65 + 0.55 * power);
-          var jitter = cfg.radius * 0.22;
+          var jetSpeed = (isPiston ? 2.2 : 3.6) * (0.65 + 0.45 * power);
+          var jitter = cfg.radius * 0.14;
           this._emitExhaustWisp(
-            _v0.x + _v1.x * 0.20 + randRange(-jitter, jitter),
-            _v0.y + _v1.y * 0.20 + randRange(-jitter, jitter),
-            _v0.z + _v1.z * 0.20 + randRange(-jitter, jitter),
-            avx * 0.45 + _v1.x * jetSpeed + randRange(-0.45, 0.45),
-            avy * 0.45 + _v1.y * jetSpeed + randRange(0.35, 0.90),
-            avz * 0.45 + _v1.z * jetSpeed + randRange(-0.45, 0.45),
+            _v0.x + randRange(-jitter, jitter),
+            _v0.y + randRange(-jitter, jitter),
+            _v0.z + randRange(-jitter, jitter),
+            avx * 0.45 + _v1.x * jetSpeed + randRange(-0.30, 0.30),
+            avy * 0.45 + _v1.y * jetSpeed + randRange(0.25, 0.65),
+            avz * 0.45 + _v1.z * jetSpeed + randRange(-0.30, 0.30),
             cfg.radius,
             isPiston,
             power
