@@ -13223,7 +13223,7 @@
                   1.45
                 )
               : 0;
-            this.vfx.updateAircraftExhaust('local', this.heliModel || 'r22', this.heli.root, {
+            this.vfx.updateAircraftExhaust('local', this.heliModel || 'r22', this.heli.bodyTiltGroup || this.heli.root, {
               active: engineRunning,
               power,
               velocity: this.heli.velocity,

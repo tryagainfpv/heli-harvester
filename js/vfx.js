@@ -1117,7 +1117,11 @@
       var avy = vel ? (vel.y || 0) : 0;
       var avz = vel ? (vel.z || 0) : 0;
 
-      rootObj.updateMatrixWorld(false);
+      if (typeof rootObj.updateWorldMatrix === 'function') {
+        rootObj.updateWorldMatrix(true, false);
+      } else {
+        rootObj.updateMatrixWorld(true);
+      }
       var worldMat = rootObj.matrixWorld;
 
       var ports = entry.ports;
