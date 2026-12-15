@@ -4119,6 +4119,12 @@
       this.coursePhase = 'cutscene';
       this._courseCutsceneAngle = 0;
       this.audio.playBullseye();
+      // Park the finished pilot cleanly back on their helipad so they don't sit frozen in the Finish Gate!
+      if (this.mp && pkt.pilotId === this.mp.localId && this.heli) {
+        this.heli.reset(HELI_START_POS.clone(), Math.PI / 2);
+        this.heli.onGround = true;
+        this.heli.velocity.set(0, 0, 0);
+      }
 
       const cBanner = document.getElementById('course-banner');
       const elLbl = document.getElementById('course-bn-label');
@@ -4400,6 +4406,8 @@
       this.thiefTreeId = null;
       this._thiefStealCooldown = 0;
       this._thiefBounceCooldown = 0;
+      this._thiefPickupCooldown = 0;
+      this._clearThiefLooseTree();
       this._thiefUsedTreeIds = new Set();
 
       if (this.world && this.world.regenerateMap) {
@@ -4506,11 +4514,42 @@
       return best;
     }
 
+    _clearThiefLooseTree() {
+      if (this.thiefLooseTree && this.thiefLooseTree.mesh && this.thiefLooseTree.mesh.parent) {
+        this.thiefLooseTree.mesh.parent.remove(this.thiefLooseTree.mesh);
+      }
+      this.thiefLooseTree = null;
+    }
+
+    _placeThiefLooseTree(x, z) {
+      this._clearThiefLooseTree();
+      const gy = this._getGroundSurfaceHeight(x, z);
+      const pos = new THREE.Vector3(x, gy, z);
+      const dummyTree = (this.world && this.world.trees && this.world.trees[0]) || null;
+      const tType = (dummyTree && dummyTree.type) || { key: 'spruce', label: 'Spruce', scale: 1.0, value: 500, weight: 1.0 };
+      const mesh = this.world && this.world.createSlungTreeMesh ? this.world.createSlungTreeMesh(tType.key || 'spruce') : null;
+      if (mesh) {
+        mesh.scale.setScalar(1.0);
+        mesh.position.set(pos.x, pos.y + 0.45, pos.z);
+        mesh.rotation.set(0.35, Math.random() * Math.PI * 2, Math.PI * 0.42);
+        this.scene.add(mesh);
+      }
+      this.thiefLooseTree = { pos, mesh, type: tType };
+      this.selectedTree = null;
+      if (this.world) {
+        this.world.setSingleActiveTree(null);
+        this.world.setTruckTargetVisible(false);
+        // Point world's glowing green target beacon ring right onto the dropped ground tree!
+        this.world.setTargetTree({ position: pos, harvested: false, id: 'thief_loose' });
+      }
+    }
+
     _handleTreeThiefEvent(msg) {
       if (!this.treeThiefMode || !this.mp) return;
       if (msg.kind === 'grab') {
         this.thiefHolderId = msg.holderId;
         this.selectedTree = null;
+        this._clearThiefLooseTree();
         if (this.world) {
           this.world.setSingleActiveTree(null);
           this.world.setTruckTargetVisible(msg.holderId === this.mp.localId);
@@ -4522,12 +4561,13 @@
           }
         }
         if (msg.holderId !== this.mp.localId) {
-          this._showDropToast(`${msg.holderName || 'PILOT'} GRABBED THE TREE — BUMP THEM TO STEAL IT!`, 'warn');
+          this._showDropToast(`${msg.holderName || 'PILOT'} GRABBED THE TREE — CHASE THEM!`, 'warn');
         }
         this._renderMpScoreboardHud();
       } else if (msg.kind === 'steal') {
         this.thiefHolderId = msg.holderId;
-        this._thiefStealCooldown = 1.2;
+        this._thiefStealCooldown = 1.1;
+        this._clearThiefLooseTree();
         if (msg.victimId === this.mp.localId && this.heli) {
           const dropped = this.heli.detachAllCarriedTrees();
           for (const d of (dropped || [])) {
@@ -4551,9 +4591,37 @@
           this._showDropToast(`${msg.thiefName || 'PILOT'} STOLE THE TREE FROM ${msg.victimName || 'PILOT'}!`, 'good');
         }
         this._renderMpScoreboardHud();
+      } else if (msg.kind === 'loose') {
+        // Tree dropped on the ground (rope sliced, missed circle, or crash) — stays RIGHT WHERE IT LANDED!
+        this.thiefHolderId = null;
+        this._thiefStealCooldown = 0.8;
+        if (msg.victimId === this.mp.localId && this.heli) {
+          const dropped = this.heli.detachAllCarriedTrees();
+          for (const d of (dropped || [])) {
+            if (d && d.mesh && d.mesh.parent) d.mesh.parent.remove(d.mesh);
+          }
+          // Victim whose rope was cut immediately gets a fresh rope spawned out!
+          if (msg.reason === 'rope_cut') {
+            this.heli.retractRope();
+            this.heli.deployRope();
+            this._thiefPickupCooldown = 1.1;
+            if (this.audio && this.audio.playBump) this.audio.playBump();
+            this._showDropToast(`${msg.slicerName || 'PILOT'} CUT YOUR ROPE! FRESH ROPE DEPLOYED!`, 'warn');
+          }
+        } else if (msg.reason === 'rope_cut') {
+          this.audio.playChaChing();
+          this._showDropToast(`${msg.slicerName || 'PILOT'} SLICED THE ROPE! TREE ON THE GROUND!`, 'bullseye');
+        } else if (msg.reason === 'miss') {
+          this._showDropToast('MISSED THE CIRCLE! TREE IS LOOSE ON THE GROUND!', 'warn');
+        } else if (msg.reason === 'crash') {
+          this._showDropToast('CARRIER CRASHED! TREE IS LOOSE ON THE GROUND!', 'warn');
+        }
+        this._placeThiefLooseTree(msg.x || 0, msg.z || 0);
+        this._renderMpScoreboardHud();
       } else if (msg.kind === 'spawn') {
         this.thiefHolderId = null;
         this.thiefTreeId = msg.treeId;
+        this._clearThiefLooseTree();
         if (this.heli && this.heli.carriedTrees.length > 0) {
           const dropped = this.heli.detachAllCarriedTrees();
           for (const d of (dropped || [])) {
@@ -4568,17 +4636,16 @@
         }
         if (msg.scorerName) {
           this._showDropToast(`${msg.scorerName} SCORED! NEW TREE SPAWNED ACROSS THE ORCHARD!`, 'bullseye');
-        } else if (msg.reason === 'miss') {
-          this._showDropToast('MISSED THE CIRCLE! NEW TREE SPAWNED!', 'warn');
         }
         this._renderMpScoreboardHud();
       } else if (msg.kind === 'win') {
+        this._clearThiefLooseTree();
         this._renderMpScoreboardHud();
         if (!this.dayComplete) this._finishWorkday();
       }
     }
 
-    _onTreeThiefDropResult(inCircle) {
+    _onTreeThiefDropResult(inCircle, dropPos = null) {
       if (!this.treeThiefMode || !this.mp) return;
       this.thiefHolderId = null;
       const me = this.mp.players.get(this.mp.localId);
@@ -4601,14 +4668,16 @@
           });
         }
       } else {
-        const nextTree = this._pickFarthestThiefTree();
-        if (nextTree) {
-          this.mp.sendTreeThiefEvent({
-            kind: 'spawn',
-            treeId: nextTree.id,
-            reason: 'miss'
-          });
-        }
+        // Missed the circle: tree STAYS right where it landed on the ground!
+        const lx = dropPos ? dropPos.x : (this.heli ? this.heli.position.x : 0);
+        const lz = dropPos ? dropPos.z : (this.heli ? this.heli.position.z : 0);
+        this._thiefPickupCooldown = 0.9;
+        this.mp.sendTreeThiefEvent({
+          kind: 'loose',
+          x: +lx.toFixed(2),
+          z: +lz.toFixed(2),
+          reason: 'miss'
+        });
       }
     }
 
@@ -4616,26 +4685,48 @@
       if (!this.treeThiefMode || !this.mp || !this.heli) return;
       if (this._thiefStealCooldown > 0) this._thiefStealCooldown = Math.max(0, this._thiefStealCooldown - dt);
       if (this._thiefBounceCooldown > 0) this._thiefBounceCooldown = Math.max(0, this._thiefBounceCooldown - dt);
+      if (this._thiefPickupCooldown > 0) this._thiefPickupCooldown = Math.max(0, this._thiefPickupCooldown - dt);
 
-      // If no one holds the single tree yet, let any pilot with lowered rope hook it directly!
-      if (!this.thiefHolderId && this.selectedTree && !this.selectedTree.harvested && !this.heli.crashed && this.heli.ropeLowered) {
+      // If no one holds the tree, let any pilot with lowered rope hook either the standing tree OR the loose ground tree!
+      if (!this.thiefHolderId && !this.heli.crashed && this.heli.ropeLowered && this._thiefPickupCooldown <= 0) {
         const hp = this.heli.hookPos;
-        const tp = this.selectedTree.position;
-        const hDist = Math.hypot(hp.x - tp.x, hp.z - tp.z);
-        const vDist = Math.abs(hp.y - (tp.y + 3.2));
-        if (hDist < 4.8 && vDist < 6.2) {
-          const tr = this.selectedTree;
-          const mesh = this.world.harvestTree(tr);
-          if (mesh) {
-            this.heli.attachTree(tr.type, mesh);
-            this.audio.playHarvestPop();
-            const me = this.mp.players.get(this.mp.localId);
-            this.mp.sendTreeThiefEvent({
-              kind: 'grab',
-              holderId: this.mp.localId,
-              holderName: me ? me.name : 'Pilot'
-            });
-            this._showDropToast('YOU GOT THE TREE! DELIVER IT TO THE TRUCK CIRCLE!', 'bullseye');
+        if (this.thiefLooseTree) {
+          const lp = this.thiefLooseTree.pos;
+          const hDist = Math.hypot(hp.x - lp.x, hp.z - lp.z);
+          const vDist = Math.abs(hp.y - (lp.y + 1.8));
+          if (hDist < 5.5 && vDist < 6.5) {
+            const tType = this.thiefLooseTree.type;
+            const mesh = this.world && this.world.createSlungTreeMesh ? this.world.createSlungTreeMesh(tType.key || 'spruce') : null;
+            if (mesh) {
+              this.heli.attachTree(tType, mesh);
+              this.audio.playHarvestPop();
+              const me = this.mp.players.get(this.mp.localId);
+              this.mp.sendTreeThiefEvent({
+                kind: 'grab',
+                holderId: this.mp.localId,
+                holderName: me ? me.name : 'Pilot'
+              });
+              this._showDropToast('PICKED UP THE LOOSE TREE! FLY TO THE TRUCK!', 'bullseye');
+            }
+          }
+        } else if (this.selectedTree && !this.selectedTree.harvested) {
+          const tp = this.selectedTree.position;
+          const hDist = Math.hypot(hp.x - tp.x, hp.z - tp.z);
+          const vDist = Math.abs(hp.y - (tp.y + 3.2));
+          if (hDist < 4.8 && vDist < 6.2) {
+            const tr = this.selectedTree;
+            const mesh = this.world.harvestTree(tr);
+            if (mesh) {
+              this.heli.attachTree(tr.type, mesh);
+              this.audio.playHarvestPop();
+              const me = this.mp.players.get(this.mp.localId);
+              this.mp.sendTreeThiefEvent({
+                kind: 'grab',
+                holderId: this.mp.localId,
+                holderName: me ? me.name : 'Pilot'
+              });
+              this._showDropToast('YOU GOT THE TREE! DELIVER IT TO THE TRUCK CIRCLE!', 'bullseye');
+            }
           }
         }
       }
@@ -5274,6 +5365,7 @@
       this.shiftCrashed = false;
       this.treeThiefMode = false;
       this.thiefHolderId = null;
+      if (this._clearThiefLooseTree) this._clearThiefLooseTree();
       if (this._exitCourseMode) this._exitCourseMode();
       this.shiftCrashReason = '';
       this.introCutsceneActive = false;
@@ -6208,10 +6300,15 @@
       // In Multiplayer, crashing NEVER ends the shift — pilot simply presses Spacebar to respawn at their own pad!
       if (this.mp && this.mp.active && this.mp.inShift) {
         if (this.treeThiefMode && this.thiefHolderId === this.mp.localId) {
-          const nextTree = this._pickFarthestThiefTree();
-          if (nextTree) {
-            this.mp.sendTreeThiefEvent({ kind: 'spawn', treeId: nextTree.id, reason: 'crash' });
-          }
+          // Crash while carrying -> tree stays RIGHT WHERE IT DROPPED on the ground!
+          const dropPos = this.heli ? this.heli.hookPos.clone() : new THREE.Vector3();
+          this.mp.sendTreeThiefEvent({
+            kind: 'loose',
+            x: +dropPos.x.toFixed(2),
+            z: +dropPos.z.toFixed(2),
+            victimId: this.mp.localId,
+            reason: 'crash'
+          });
         }
         const elSub = document.getElementById('crash-sub');
         if (elSub) {
@@ -7715,13 +7812,14 @@
 
             if (this.treeThiefMode) {
               const hitCircle = distTruck <= DROP_RINGS.outer;
+              const landPos = ft.mesh.position.clone();
               if (hitCircle) {
-                this.world.spawnBurst(ft.mesh.position.clone(), 0x4ade80, 18);
+                this.world.spawnBurst(landPos, 0x4ade80, 18);
               }
               this.scene.remove(ft.mesh);
               this.fallingTrees.splice(i, 1);
               if (ft.thiefCarrierId && this.mp && ft.thiefCarrierId === this.mp.localId) {
-                this._onTreeThiefDropResult(hitCircle);
+                this._onTreeThiefDropResult(hitCircle, landPos);
               }
               continue;
             }
@@ -9228,6 +9326,8 @@
         } else if (this.thiefHolderId) {
           const vis = this.mp.remoteVisuals.get(this.thiefHolderId);
           targetPos = vis && vis.root ? vis.root.position : TRUCK_DROP_POS;
+        } else if (this.thiefLooseTree) {
+          targetPos = this.thiefLooseTree.pos;
         } else {
           targetPos = this.selectedTree ? this.selectedTree.position : null;
         }
@@ -12323,12 +12423,31 @@
             const hitV = this.treeThiefMode ? 4.0 : 3.4;
             const heliTouch = hDist < hitH && vDist < hitV;
             let treeTouch = false;
+            let ropeSlice = false;
             if (this.treeThiefMode && this.thiefHolderId === remotePid && vis.curHookPos) {
-              const tH = Math.hypot(vis.curHookPos.x - hp.x, vis.curHookPos.z - hp.z);
-              const tV = Math.abs((vis.curHookPos.y - 1.2) - hp.y);
-              if (tH < 5.6 && tV < 4.8) treeTouch = true;
+              const hk = vis.curHookPos;
+              // 1. Swinging tree touch (slung tree hangs below curHookPos: hk.y - 5.2 .. hk.y + 1.2)
+              const tH = Math.hypot(hk.x - hp.x, hk.z - hp.z);
+              if (tH < 6.5 && hp.y >= hk.y - 5.2 && hp.y <= hk.y + 1.2) {
+                treeTouch = true;
+              } else {
+                // 2. Rotor-blade to rope slice! Check distance from our main rotor disc (hp.y + 1.5) to rope segment (belly -> hook)
+                const ax = rp.x, ay = rp.y - 0.85, az = rp.z;
+                const bx = hk.x, by = hk.y, bz = hk.z;
+                const abx = bx - ax, aby = by - ay, abz = bz - az;
+                const abLenSq = abx * abx + aby * aby + abz * abz;
+                if (abLenSq > 9.0) {
+                  const rx = hp.x, ry = hp.y + 1.5, rz = hp.z;
+                  const t = THREE.MathUtils.clamp(((rx - ax) * abx + (ry - ay) * aby + (rz - az) * abz) / abLenSq, 0, 1);
+                  if (t > 0.16 && t < 0.86) {
+                    const cx = ax + abx * t, cy = ay + aby * t, cz = az + abz * t;
+                    const distRope = Math.hypot(rx - cx, ry - cy, rz - cz);
+                    if (distRope < 4.2) ropeSlice = true;
+                  }
+                }
+              }
             }
-            if (heliTouch || treeTouch) {
+            if (heliTouch || treeTouch || ropeSlice) {
               if (this.treeThiefMode) {
                 if (heliTouch && (this._thiefBounceCooldown || 0) <= 0) {
                   this._thiefBounceCooldown = 0.45;
@@ -12342,21 +12461,33 @@
                   if (this.audio && this.audio.playBump) this.audio.playBump();
                   this.world.spawnBurst(hp.clone().lerp(rp, 0.5), 0xfacc15, 12);
                 }
-                // If the other pilot holds the tree (bumped heli OR snatched their swinging tree!), STEAL IT!
                 if (this.thiefHolderId === remotePid && (this._thiefStealCooldown || 0) <= 0) {
-                  this._thiefStealCooldown = 1.2;
-                  if (treeTouch && vis.curHookPos) {
-                    this.world.spawnBurst(vis.curHookPos.clone(), 0x4ade80, 16);
-                  }
+                  this._thiefStealCooldown = 1.1;
                   const me = this.mp.players.get(this.mp.localId);
                   const vic = this.mp.players.get(remotePid);
-                  this.mp.sendTreeThiefEvent({
-                    kind: 'steal',
-                    holderId: this.mp.localId,
-                    victimId: remotePid,
-                    thiefName: me ? me.name : 'Pilot',
-                    victimName: vic ? vic.name : 'Pilot'
-                  });
+                  if (heliTouch || treeTouch) {
+                    if (treeTouch && vis.curHookPos) {
+                      this.world.spawnBurst(vis.curHookPos.clone(), 0x4ade80, 16);
+                    }
+                    this.mp.sendTreeThiefEvent({
+                      kind: 'steal',
+                      holderId: this.mp.localId,
+                      victimId: remotePid,
+                      thiefName: me ? me.name : 'Pilot',
+                      victimName: vic ? vic.name : 'Pilot'
+                    });
+                  } else if (ropeSlice && vis.curHookPos) {
+                    // Rotor blades sliced their rope -> drop tree onto ground right below hook & give victim a fresh rope!
+                    this.world.spawnBurst(hp.clone().setY(hp.y + 1.5), 0xfef08a, 18);
+                    this.mp.sendTreeThiefEvent({
+                      kind: 'loose',
+                      x: +vis.curHookPos.x.toFixed(2),
+                      z: +vis.curHookPos.z.toFixed(2),
+                      victimId: remotePid,
+                      slicerName: me ? me.name : 'Pilot',
+                      reason: 'rope_cut'
+                    });
+                  }
                 }
               } else if (heliTouch) {
                 this._triggerExplosion('MID-AIR COLLISION!');
@@ -12529,6 +12660,11 @@
             wz = vis.root.position.z;
             tag = 'STEAL';
           }
+        } else if (this.thiefLooseTree) {
+          wx = this.thiefLooseTree.pos.x;
+          wy = this.thiefLooseTree.pos.y + 4.5;
+          wz = this.thiefLooseTree.pos.z;
+          tag = 'TREE';
         } else if (this.selectedTree && !this.selectedTree.harvested) {
           wx = this.selectedTree.position.x;
           wy = this.selectedTree.position.y + 6.5;
