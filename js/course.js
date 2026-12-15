@@ -213,8 +213,8 @@
         { x: 360, z: 205,  agl: 20, dir: [0.85, 0.08, 0.52],   r: 13.8, kind: 'ladder',    label: '8 L1' },
         { x: 505, z: 165,  agl: 31, dir: [0.35, 0.08, -0.93],  r: 13.8, kind: 'ladder',    label: '9 L2' },
         { x: 465, z: 65,   agl: 42, dir: [-0.94, 0, -0.32],    r: 13.8, kind: 'ladder',    label: '10 L3' },
-        // 10: Long fast downhill sprint back across center orchard
-        { x: 295, z: 42,   agl: 24, dir: [-0.94, 0, -0.34],    r: 13.5, kind: 'pole',      label: '11' },
+        // 10: High-altitude overpass sprint back across center orchard (clears 6->7 leg by 90m+ & +23m alt!)
+        { x: 265, z: -15,  agl: 46, dir: [-0.90, -0.06, -0.43], r: 13.5, kind: 'pole',      label: '11' },
         // 11: Wide relaxed north turnaround sweeping straight back into Start/Finish!
         { x: 155, z: -98,  agl: 22, dir: [-0.92, 0, -0.38],    r: 13.8, kind: 'pole',      label: '12' }
       ];
