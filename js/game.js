@@ -4001,7 +4001,7 @@
         this.coursePhase = 'flying';
         this.courseLapStartSec = performance.now() / 1000;
         this._syncCourseHud();
-        this._showDropToast('OBSTACLE COURSE · FOLLOW THE RIBBON THROUGH ALL 16 RINGS!', 'bullseye');
+        this._showDropToast('OBSTACLE COURSE · FOLLOW THE RIBBON THROUGH ALL 12 RINGS!', 'bullseye');
       }
     }
 

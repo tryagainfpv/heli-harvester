@@ -2,7 +2,7 @@
   // Fixed, non-procedural FPV Drone-Racing Helicopter Obstacle Course
   // Built directly onto the normal tree-harvest map (fixed seed 2026077).
   const COURSE_SEED = 2026077;
-  const DEFAULT_GATE_RADIUS = 12.1; // +40% larger (~24.2m diameter) for smooth helicopter flight!
+  const DEFAULT_GATE_RADIUS = 13.5; // Generous 27m diameter for smooth, fun helicopter racing!
   const RING_TUBE_RADIUS = 0.95;
 
   class ObstacleCourse {
@@ -116,7 +116,7 @@
       const curve = new THREE.CatmullRomCurve3(waypoints, true, 'catmullrom', 0.45);
       this.curve = curve;
       const segs = 320;
-      const halfW = 2.35;
+      const halfW = 3.1;
       const positions = new Float32Array((segs + 1) * 2 * 3);
       const uvs = new Float32Array((segs + 1) * 2 * 2);
       const indices = [];
@@ -192,37 +192,31 @@
       const concreteMat = new THREE.MeshToonMaterial({ color: 0x94a3b8 });
       const goldMat = new THREE.MeshToonMaterial({ color: 0xfacc15 });
 
-      // 16-Gate FPV Drone-Racing Circuit — Expanded Wide-Spacing Layout for Helicopter Flight Physics!
-      // All rings +40% larger (~24-26m diameter) with wide sweeping turns, spacious Split-S, Clover, and Corkscrew Ladder.
+      // 12-Gate Grand Orchard Circuit — Wide, Flowing, Easy-to-Read Helicopter Flight Path!
+      // Spread across the entire orchard (x: 95..510, z: -155..+205) with 120-165m spacing & gentle turns.
       const specs = [
-        // 0: START / FINISH Double-Pylon Gantry (right ahead of helipads, heading +X)
-        { x: 96,  z: 0,    agl: 20, dir: [1, 0, 0],           r: 13.2, kind: 'start',     label: 'START' },
-        // 1: Wide climbing sweeper left
-        { x: 205, z: -48,  agl: 26, dir: [0.92, 0.05, -0.38], r: 12.1, kind: 'pole',      label: '2' },
-        // 2: Fast sweeping orchard speed gate
-        { x: 325, z: -98,  agl: 20, dir: [0.98, 0, -0.15],    r: 12.1, kind: 'pole',      label: '3' },
-        // 3: STACKED SPLIT-S TOWER — UPPER HOOP (fly through heading +X, wide 180° banked turn, dive back!)
-        { x: 455, z: -72,  agl: 52, dir: [0.95, 0, 0.30],     r: 12.4, kind: 'split_top', label: '4 TOP' },
-        // 4: STACKED SPLIT-S TOWER — LOWER HOOP (same tower, 32m below upper hoop, fly BACK heading -X!)
-        { x: 455, z: -72,  agl: 20, dir: [-0.95, 0, 0.30],    r: 12.4, kind: 'split_bot', label: '5 LOW' },
-        // 5: Split-S exit sprint
-        { x: 335, z: 24,   agl: 22, dir: [-0.72, 0, 0.69],    r: 12.1, kind: 'pole',      label: '6' },
-        // 6-8: 3-RING INTERCONNECTED CLOVER CLUSTER (wide spacious 85-100m truss layout!)
-        { x: 235, z: 108,  agl: 26, dir: [-0.20, 0, 0.98],    r: 12.4, kind: 'clover',    label: '7 IN' },
-        { x: 305, z: 185,  agl: 34, dir: [0.78, 0, 0.62],     r: 12.4, kind: 'clover',    label: '8 APEX' },
-        { x: 225, z: 228,  agl: 24, dir: [0.96, 0, 0.28],     r: 12.4, kind: 'clover',    label: '9 OUT' },
-        // 9: Wide ridge-crest speed straightaway
-        { x: 365, z: 252,  agl: 32, dir: [0.98, 0, -0.18],    r: 12.1, kind: 'pole',      label: '10' },
-        // 10-12: 3-RING HELICAL CORKSCREW LADDER (wide 65m spiral radius around central mast at 525, 165!)
-        { x: 495, z: 222,  agl: 22, dir: [0.74, 0.22, -0.64], r: 12.4, kind: 'ladder',    label: '11 L1' },
-        { x: 582, z: 158,  agl: 42, dir: [-0.25, 0.22, -0.94],r: 12.4, kind: 'ladder',    label: '12 L2' },
-        { x: 505, z: 106,  agl: 62, dir: [-0.96, -0.12, -0.22],r: 12.4, kind: 'ladder',   label: '13 L3' },
-        // 13: High-speed dive bomber off the top of the corkscrew
-        { x: 380, z: 72,   agl: 34, dir: [-0.94, -0.12, -0.32],r: 12.1, kind: 'pole',     label: '14' },
-        // 14: Final wide chicane gate 1
-        { x: 248, z: 16,   agl: 22, dir: [-0.84, 0, -0.54],   r: 12.1, kind: 'pole',      label: '15' },
-        // 15: Wide north turnaround sweep back toward Start/Finish!
-        { x: 145, z: -102, agl: 24, dir: [-0.95, 0, -0.28],   r: 12.4, kind: 'pole',      label: '16' }
+        // 0: START / FINISH Double-Pylon Gantry (straight ahead of helipads, heading +X)
+        { x: 95,  z: 0,    agl: 20, dir: [1, 0, 0],            r: 14.2, kind: 'start',     label: 'START' },
+        // 1: Gentle sweeping climb into north-west orchard
+        { x: 225, z: -65,  agl: 24, dir: [0.88, 0, -0.47],     r: 13.5, kind: 'pole',      label: '2' },
+        // 2: Fast straightaway along north orchard edge
+        { x: 365, z: -155, agl: 24, dir: [0.96, 0, -0.26],     r: 13.5, kind: 'pole',      label: '3' },
+        // 3: STACKED SPLIT-S TOWER — UPPER HOOP (wide relaxed 180° turn around the back!)
+        { x: 505, z: -125, agl: 44, dir: [0.95, 0, 0.30],      r: 13.8, kind: 'split_top', label: '4 TOP' },
+        // 4: STACKED SPLIT-S TOWER — LOWER HOOP (same tower, gentle descent heading back west!)
+        { x: 505, z: -125, agl: 19, dir: [-0.94, 0, 0.34],     r: 13.8, kind: 'split_bot', label: '5 LOW' },
+        // 5: Fast mid-orchard return straightaway
+        { x: 365, z: -25,  agl: 22, dir: [-0.78, 0, 0.62],     r: 13.5, kind: 'pole',      label: '6' },
+        // 6: Wide sweeping turn into the southern orchard
+        { x: 245, z: 95,   agl: 24, dir: [0.42, 0, 0.90],      r: 13.5, kind: 'pole',      label: '7' },
+        // 7-9: WIDE GENTLE CLIMBING SPIRAL LADDER (huge ~95m sweeping arc around central mast at 435, 130!)
+        { x: 360, z: 205,  agl: 20, dir: [0.85, 0.08, 0.52],   r: 13.8, kind: 'ladder',    label: '8 L1' },
+        { x: 505, z: 165,  agl: 31, dir: [0.35, 0.08, -0.93],  r: 13.8, kind: 'ladder',    label: '9 L2' },
+        { x: 465, z: 65,   agl: 42, dir: [-0.94, 0, -0.32],    r: 13.8, kind: 'ladder',    label: '10 L3' },
+        // 10: Long fast downhill sprint back across center orchard
+        { x: 295, z: 42,   agl: 24, dir: [-0.94, 0, -0.34],    r: 13.5, kind: 'pole',      label: '11' },
+        // 11: Wide relaxed north turnaround sweeping straight back into Start/Finish!
+        { x: 155, z: -98,  agl: 22, dir: [-0.92, 0, -0.38],    r: 13.8, kind: 'pole',      label: '12' }
       ];
 
       const registerPole = (x, z, yBot, yTop, r) => {
@@ -327,14 +321,13 @@
         } else if (sp.kind === 'split_bot') {
           // Shares the dual-pylon Split-S tower frame built by split_top!
         } else if (sp.kind === 'ladder') {
-          // Cantilevered off the central Corkscrew Ladder mast at (525, 165)
-          const mastX = 525, mastZ = 165;
+          // Cantilevered off the central Spiral Ladder mast at (435, 130)
+          const mastX = 435, mastZ = 130;
           addStrut(
             new THREE.Vector3(mastX, center.y, mastZ),
-            new THREE.Vector3(center.x, center.y, center.z).lerp(new THREE.Vector3(mastX, center.y, mastZ), 0.28),
-            0.62
+            new THREE.Vector3(center.x, center.y, center.z).lerp(new THREE.Vector3(mastX, center.y, mastZ), 0.25),
+            0.55
           );
-          // Also give each wide ladder ring its own sturdy support pylon
           addPylon(center.x, center.z, center.y - radius + 0.3, 0.65);
         } else {
           // Classic tall FPV pylon pole right beneath the ring!
@@ -357,25 +350,11 @@
         });
       });
 
-      // Structural steel trusses tying the 3-Ring Clover Cluster (gates 6, 7, 8) together!
-      const c6 = this.gates[6].center;
-      const c7 = this.gates[7].center;
-      const c8 = this.gates[8].center;
-      const cloverHub = new THREE.Vector3((c6.x + c7.x + c8.x) / 3, 0, (c6.z + c7.z + c8.z) / 3);
-      cloverHub.y = gH(cloverHub.x, cloverHub.z) + 18;
-      addPylon(cloverHub.x, cloverHub.z, cloverHub.y + 8, 0.78);
-      for (const cg of [c6, c7, c8]) {
-        const anchor = cg.clone();
-        anchor.y -= this.gates[6].radius;
-        addStrut(cloverHub, anchor, 0.42);
-      }
-
-      // Central Steel Lattice Mast for the 3-Ring Helical Corkscrew Ladder (gates 10, 11, 12)!
-      const mastX = 525, mastZ = 165;
+      // Central Steel Lattice Mast for the Wide Climbing Spiral Ladder (gates 7, 8, 9)!
+      const mastX = 435, mastZ = 130;
       const mastBase = gH(mastX, mastZ) - 0.5;
-      const mastTop = this.gates[12].center.y + 10;
+      const mastTop = this.gates[9].center.y + 10;
       addPylon(mastX, mastZ, mastTop, 1.45);
-      // Horizontal ladder rungs spiraling up the central mast
       for (let ry = mastBase + 6; ry < mastTop - 2; ry += 5.0) {
         const ang = (ry - mastBase) * 0.22;
         const rung = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.42, 0.42), goldMat);
@@ -384,34 +363,27 @@
         this.root.add(rung);
       }
 
-      // Build the smooth closed-loop translucent flight-path ribbon weaving through every gate!
+      // Build the smooth, wide closed-loop translucent flight-path ribbon across the entire orchard!
       const g = this.gates;
       const ribbonPts = [
         g[0].center.clone(),
         g[1].center.clone(),
         g[2].center.clone(),
         g[3].center.clone(),
-        // Wide banked 180° Split-S hairpin curve behind the stacked tower
-        new THREE.Vector3(548, gH(548, -32) + 42, -32),
-        new THREE.Vector3(535, gH(535, 16) + 24, 16),
+        // Huge, relaxed 180° sweeping turn behind the Split-S tower
+        new THREE.Vector3(605, gH(605, -75) + 34, -75),
+        new THREE.Vector3(585, gH(585, -25) + 22, -25),
         g[4].center.clone(),
         g[5].center.clone(),
         g[6].center.clone(),
-        // Wide outer bank of Clover Cluster between gates 6 -> 7 -> 8
-        new THREE.Vector3(252, gH(252, 185) + 32, 185),
         g[7].center.clone(),
-        new THREE.Vector3(292, gH(292, 245) + 28, 245),
         g[8].center.clone(),
         g[9].center.clone(),
         g[10].center.clone(),
         g[11].center.clone(),
-        g[12].center.clone(),
-        g[13].center.clone(),
-        g[14].center.clone(),
-        g[15].center.clone(),
-        // Wide north turnaround curving gracefully back into Start/Finish Gate 0 (+X)!
-        new THREE.Vector3(38, gH(38, -92) + 24, -92),
-        new THREE.Vector3(16, gH(16, -26) + 20, -26)
+        // Wide north turnaround curving smoothly back into Start/Finish Gate 0 (+X)!
+        new THREE.Vector3(42, gH(42, -92) + 22, -92),
+        new THREE.Vector3(18, gH(18, -26) + 20, -26)
       ];
       this._buildRibbon(ribbonPts);
 
