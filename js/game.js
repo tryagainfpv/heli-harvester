@@ -3588,6 +3588,7 @@
         }
         this.started = false;
         this.dayComplete = false;
+        if (this.world && this.world.clearDeliveredVisuals) this.world.clearDeliveredVisuals();
         this.shiftEndingRTB = false;
         this.endShiftFading = false;
         this.paused = false;
@@ -3683,6 +3684,7 @@
         this.tutorialModalOpen = false;
         this.introCutsceneActive = false;
         this.dayComplete = false;
+        if (this.world && this.world.clearDeliveredVisuals) this.world.clearDeliveredVisuals();
         this.shiftEndingRTB = false;
         this.endShiftFading = false;
         this.dayElapsed = 0;
@@ -3995,6 +3997,7 @@
         this.paused = false;
         this.started = true;
         this.dayComplete = false;
+        if (this.world && this.world.clearDeliveredVisuals) this.world.clearDeliveredVisuals();
         this.padOrbitActive = false;
         this.hangarActive = false;
         this.tutorialActive = false;
@@ -4911,6 +4914,7 @@
         this.paused = false;
         this.started = true;
         this.dayComplete = false;
+        if (this.world && this.world.clearDeliveredVisuals) this.world.clearDeliveredVisuals();
         this.padOrbitActive = false;
         this.hangarActive = false;
         this.tutorialActive = false;
@@ -5900,6 +5904,7 @@
       this.score = 0;
       this.shiftPay = 0;
       this.treesLoaded = 0;
+      if (this.world && this.world.clearDeliveredVisuals) this.world.clearDeliveredVisuals();
       this.bullseyeCount = 0;
       this.outsideCount = 0;
       this.streak = 0;
@@ -7072,6 +7077,7 @@
       this.shiftFuelCost = 0;
       this.refuelCostAccum = 0;
       this.treesLoaded = 0;
+      if (this.world && this.world.clearDeliveredVisuals) this.world.clearDeliveredVisuals();
       this.dropStats = { bullseye: 0, close: 0, outer: 0, miss: 0 };
       if (this.elFadeCurtain) this.elFadeCurtain.classList.remove('active');
       if (this.elSummaryModal) this.elSummaryModal.classList.add('hidden');

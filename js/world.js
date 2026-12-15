@@ -3158,6 +3158,7 @@
       this.stumps = [];
       this.harvestHistory = [];
       this._replayHarvestCount = -1;
+      if (this.clearDeliveredVisuals) this.clearDeliveredVisuals();
       this.obstacles = [];
       this.targetRing = null;
       this.targetDiamond = null;
@@ -7103,6 +7104,7 @@
       this.stumps = [];
       this.harvestHistory = [];
       this._replayHarvestCount = -1;
+      if (this.clearDeliveredVisuals) this.clearDeliveredVisuals();
       this.snowParticles = null;
       this.orchardSnowInst = null;
       this._wfWindmills = [];
@@ -7226,6 +7228,7 @@
       this.stumps = [];
       this.harvestHistory = [];
       this._replayHarvestCount = -1;
+      if (this.clearDeliveredVisuals) this.clearDeliveredVisuals();
       this.snowParticles = null;
       this.orchardSnowInst = null;
       this._wfWindmills = [];
@@ -8990,17 +8993,50 @@
       return m;
     }
 
+    clearDeliveredVisuals() {
+      if (this._trailerEmptyTimer) {
+        clearTimeout(this._trailerEmptyTimer);
+        this._trailerEmptyTimer = null;
+      }
+      if (this.deliveredStackGroup) {
+        while (this.deliveredStackGroup.children.length > 0) {
+          this.deliveredStackGroup.remove(this.deliveredStackGroup.children[0]);
+        }
+      }
+      this.deliveredCount = 0;
+    }
+
     addDeliveredVisual(typeDef) {
-      if (this.deliveredCount >= 36) return;
-      const mini = createDetailedSpruceMesh(typeDef);
-      mini.scale.setScalar(0.35);
+      const MAX_TRAILER_TREES = 30; // 2 cols x 5 rows x 3 layers (fits strictly inside 2.8m x 12.9m steel bed)
+      if (this.deliveredCount >= MAX_TRAILER_TREES) {
+        this.clearDeliveredVisuals();
+      }
+      const mini = createDetailedSpruceMesh(typeDef || TREE_TYPES.spruce);
+      const s = 0.32; // length ~2.27m along Z, max bough radius ~0.69m
+      mini.scale.setScalar(s);
       const col = this.deliveredCount % 2;
-      const row = Math.floor(this.deliveredCount / 2) % 6;
-      const layer = Math.floor(this.deliveredCount / 12);
-      mini.position.set((col - 0.5) * 1.15, layer * 0.72, (row - 2.5) * 2.0);
-      mini.rotation.z = Math.PI / 2;
+      const row = Math.floor(this.deliveredCount / 2) % 5;
+      const layer = Math.floor(this.deliveredCount / 10);
+      const x = (col - 0.5) * 1.18; // +-0.59m (+0.69m radius = +-1.28m, strictly inside +-1.40m steel walls)
+      const y = 0.42 + layer * 0.58; // rests cleanly on bed floor & stacks up to top rail
+      const rowCenterZ = (row - 2) * 2.45; // -4.90..+4.90m
+      const z = rowCenterZ - 1.136; // centered so ends stay within +-6.04m (strictly inside +-6.48m tailgate/bulkhead)
+      mini.position.set(x, y, z);
+      mini.rotation.set(Math.PI / 2, 0, 0); // lay lengthwise along the trailer bed (+Z)
       this.deliveredStackGroup.add(mini);
       this.deliveredCount++;
+
+      // Auto-empty the trailer once it reaches a full load (30 trees)
+      if (this.deliveredCount >= MAX_TRAILER_TREES) {
+        if (this._trailerEmptyTimer) clearTimeout(this._trailerEmptyTimer);
+        this._trailerEmptyTimer = setTimeout(() => {
+          this._trailerEmptyTimer = null;
+          this.clearDeliveredVisuals();
+          if (this.spawnBurst) {
+            this.spawnBurst(new THREE.Vector3(TRUCK_DROP_POS.x, 3.2, TRUCK_DROP_POS.z), 0x4ade80, 22);
+          }
+        }, 1500);
+      }
     }
 
     setReplayHarvestCount(count) {
