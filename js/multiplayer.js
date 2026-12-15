@@ -450,6 +450,7 @@
       this.onCowDartsPickup = null;
       this.onCowDartsLaunch = null;
       this.onCowDartsScore = null;
+      this.onRemoteVfx = null;
     }
 
     _emitStatus(msg, isError = false) {
@@ -813,6 +814,9 @@
         vis.dispose();
         this.remoteVisuals.delete(pid);
       }
+      if (this.game && this.game.vfx && typeof this.game.vfx.removeAircraftExhaust === 'function') {
+        this.game.vfx.removeAircraftExhaust(pid);
+      }
       if (this.role === 'host') this._broadcastLobbyFromHost();
       else this._emitLobby();
     }
@@ -1059,6 +1063,18 @@
           }
         }
         if (this.onRemoteTreeHooked) this.onRemoteTreeHooked(msg.treeIdx, msg.from);
+        return;
+      }
+
+      if (msg.type === 'vfx_event') {
+        if (this.role === 'host' && !fromBC) {
+          for (const [pid, conn] of this.clientConns.entries()) {
+            if (pid !== msg.from && conn && conn.open) {
+              try { conn.send(msg); } catch (_) {}
+            }
+          }
+        }
+        if (this.onRemoteVfx) this.onRemoteVfx(msg);
         return;
       }
 
@@ -1562,6 +1578,17 @@
     notifyTreeHooked(treeIdx) {
       if (!this.active || !this.inShift) return;
       this._sendToAll({ type: 'tree_hooked', treeIdx });
+    }
+
+    notifyVfx(kind, pos, extra = {}) {
+      if (!this.active || !this.inShift || !pos) return;
+      this._sendToAll(Object.assign({
+        type: 'vfx_event',
+        kind,
+        x: +pos.x.toFixed(2),
+        y: +pos.y.toFixed(2),
+        z: +pos.z.toFixed(2)
+      }, extra));
     }
 
     notifyTreeDropped(pos, vel, count = 1) {

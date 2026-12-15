@@ -10803,6 +10803,11 @@
         this.explosionFlashMax = 0.75;
       }
 
+      if (this.vfx && typeof this.vfx.spawnCelExplosion === 'function') {
+        this.vfx.spawnCelExplosion(origin, 1.0);
+        return;
+      }
+
       // Activate pooled expanding fireball & rising black-grey smoke plume spheres
       for (let i = 0; i < this.explosionPool.length; i++) {
         const ep = this.explosionPool[i];

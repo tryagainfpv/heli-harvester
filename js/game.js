@@ -623,6 +623,9 @@
 
       await this.world.buildAsync(setProg);
 
+      this.vfx = typeof window.VfxSystem === 'function' ? new window.VfxSystem(this.scene) : null;
+      if (this.world) this.world.vfx = this.vfx;
+
       setProg(84, 'Assembling helicopters & glass avionics...');
       await tick();
       this.heli = new window.Helicopter(this.scene);
@@ -3376,6 +3379,10 @@
       };
 
       const showWaitingView = () => {
+        if (this.vfx) {
+          this.vfx.clear();
+          this.vfx.hideAllExhaust();
+        }
         overlay.classList.remove('hidden');
         if (lobbyView) lobbyView.classList.add('hidden');
         if (waitView) waitView.classList.remove('hidden');
@@ -3626,6 +3633,20 @@
           this._showDropToast(`${msg.pilotName || 'CREW'} ${tag} +$${(msg.points || 0).toLocaleString()}!`, msg.isBullseye ? 'bullseye' : 'good');
         }
         this._renderMpScoreboardHud();
+      };
+
+      this.mp.onRemoteVfx = (msg) => {
+        if (!this.vfx || !msg) return;
+        const p = new THREE.Vector3(msg.x || 0, msg.y || 0, msg.z || 0);
+        if (msg.kind === 'sparks') {
+          const norm = msg.nx !== undefined ? new THREE.Vector3(msg.nx, msg.ny, msg.nz) : null;
+          this.vfx.spawnMetalSparks(p, norm, msg.intensity || 1.0);
+        } else if (msg.kind === 'explosion') {
+          if (this.world && this.world.spawnExplosion) this.world.spawnExplosion(p);
+          else this.vfx.spawnCelExplosion(p, msg.intensity || 1.0);
+        } else if (msg.kind === 'tree_impact') {
+          this.vfx.spawnTreeImpact(p, msg.subKind || 'wall', msg.intensity || 1.0);
+        }
       };
 
       this.mp.onShiftRtb = () => {
@@ -5987,6 +6008,10 @@
     }
 
     _returnToMainMenu() {
+      if (this.vfx) {
+        this.vfx.clear();
+        this.vfx.hideAllExhaust();
+      }
       this._exitCowDartsMode();
       if (this.mp) this.mp.leaveRoom();
       if (this.elMpChatWrap) this.elMpChatWrap.classList.add('hidden');
@@ -6840,6 +6865,9 @@
       this.audio.playExplosion();
       this.audio.updateRotor(false, 0, false, false);
       this.world.spawnExplosion(this.heli.position);
+      if (this.mp && this.mp.active && this.mp.inShift && this.mp.notifyVfx) {
+        this.mp.notifyVfx('explosion', this.heli.position);
+      }
 
       // Blast impulse tosses the airframe slightly
       this.heli.velocity.y = Math.max(this.heli.velocity.y * 0.25, 4.5);
@@ -7749,6 +7777,10 @@
     _openHangar(returnTo = 'pause') {
       if (this.hangarActive) return;
       if (returnTo === 'pause' && !this.dayComplete && !this._isLandedOnHelipad()) return;
+      if (this.vfx) {
+        this.vfx.clear();
+        this.vfx.hideAllExhaust();
+      }
       this.hangarActive = true;
       this.hangarReturnTo = returnTo;
       this.padOrbitActive = true;
@@ -8373,6 +8405,7 @@
               ft.wallHitCooldown = 0.24;
               this.audio.playBump();
               this.world.spawnBurst(ft.mesh.position.clone(), 0x4ade80, 8);
+              if (this.vfx) this.vfx.spawnTreeImpact(ft.mesh.position, 'wall', 1.0);
             }
           };
 
@@ -8474,6 +8507,7 @@
               0xfbbf24,
               28
             );
+            if (this.vfx) this.vfx.spawnTreeImpact(ft.mesh.position, 'wall', 0.75);
             if (ft.isRemoteVisual) {
               this.fallingTrees.splice(i, 1);
               continue;
@@ -8521,6 +8555,7 @@
           if (ft.mesh.position.y <= groundY + 0.35) {
             ft.mesh.position.y = groundY + 0.35;
             ft.landed = true;
+            if (this.vfx) this.vfx.spawnTreeImpact(ft.mesh.position, 'ground', 0.95);
             if (ft.isRemoteVisual) {
               if (this.treeThiefMode) {
                 if (distTruck <= DROP_RINGS.outer) {
@@ -13170,6 +13205,44 @@
         }
         this.heli.updateVisuals(dt, timeSec, groundY, hookSurfaceY, this.cowDartsMode ? 0.18 : this.world.lowLightFactor);
         if (this.mp) this.mp.update(dt, this.heli);
+        if (this.vfx) {
+          this.vfx.update(dt, timeSec);
+          if (this.heli && this.heli.root) {
+            const engineRunning = Boolean(
+              this.started &&
+              !this.heli.crashed &&
+              !this.heli.fuelEmpty &&
+              !this.hangarActive &&
+              !this._mpPreviewActive &&
+              this.heli.root.visible
+            );
+            const power = engineRunning
+              ? THREE.MathUtils.clamp(
+                  0.45 + (this.heli.collective || 0) * 0.75 + (this.heli.velocity ? this.heli.velocity.length() * 0.015 : 0),
+                  0.35,
+                  1.45
+                )
+              : 0;
+            this.vfx.updateAircraftExhaust('local', this.heliModel || 'r22', this.heli.root, {
+              active: engineRunning,
+              power,
+              velocity: this.heli.velocity,
+              dt
+            });
+          }
+          if (this.mp && this.mp.active && this.mp.inShift && this.mp.remoteVisuals) {
+            for (const [pid, vis] of this.mp.remoteVisuals.entries()) {
+              if (vis && vis.root) {
+                this.vfx.updateAircraftExhaust(pid, (vis.info && vis.info.heliId) || 'r22', vis.root, {
+                  active: Boolean(vis.root.visible),
+                  power: 0.9,
+                  velocity: vis.targetVel,
+                  dt
+                });
+              }
+            }
+          }
+        }
 
         // Multiplayer mid-air helicopter-to-helicopter collision check (disabled in turn-based Cow Darts & Time Trial)
         // In Tree Thief mode: helicopters BOUNCE off each other (NO explosion!) and steal the tree!
@@ -13231,7 +13304,15 @@
                   this.heli.velocity.z = (dz / dLen) * 14.5;
                   this.heli.velocity.y = Math.max(this.heli.velocity.y, 2.2);
                   if (this.audio && this.audio.playBump) this.audio.playBump();
-                  this.world.spawnBurst(hp.clone().lerp(rp, 0.5), 0xfacc15, 12);
+                  const mid = hp.clone().lerp(rp, 0.5);
+                  const norm = hp.clone().sub(rp);
+                  if (norm.lengthSq() > 0.0001) norm.normalize();
+                  else norm.set(0, 1, 0);
+                  this.world.spawnBurst(mid, 0xfacc15, 12);
+                  if (this.vfx) this.vfx.spawnMetalSparks(mid, norm, 1.15);
+                  if (this.mp && this.mp.notifyVfx) {
+                    this.mp.notifyVfx('sparks', mid, { nx: norm.x, ny: norm.y, nz: norm.z, intensity: 1.15 });
+                  }
                 }
                 if (this.thiefHolderId === remotePid && (this._thiefStealCooldown || 0) <= 0) {
                   this._thiefStealCooldown = 1.1;
@@ -13250,7 +13331,12 @@
                     });
                   } else if (ropeSlice && vis.curHookPos) {
                     // Rotor blades sliced their rope -> drop tree onto ground right below hook & give victim a fresh rope!
+                    const hookMid = hp.clone().setY(hp.y + 1.5).lerp(vis.curHookPos, 0.5);
                     this.world.spawnBurst(hp.clone().setY(hp.y + 1.5), 0xfef08a, 18);
+                    if (this.vfx) this.vfx.spawnTreeImpact(hookMid, 'slice', 1.1);
+                    if (this.mp && this.mp.notifyVfx) {
+                      this.mp.notifyVfx('tree_impact', hookMid, { subKind: 'slice', intensity: 1.1 });
+                    }
                     this.mp.sendTreeThiefEvent({
                       kind: 'loose',
                       x: +vis.curHookPos.x.toFixed(2),
@@ -13269,7 +13355,27 @@
                 this.heli.velocity.x = (dx / dLen) * 10.0;
                 this.heli.velocity.z = (dz / dLen) * 10.0;
                 if (this.audio && this.audio.playBump) this.audio.playBump();
+                const nowMs = performance.now();
+                if (!this._lastMpSparkMs || nowMs - this._lastMpSparkMs > 220) {
+                  this._lastMpSparkMs = nowMs;
+                  const mid = hp.clone().lerp(rp, 0.5);
+                  const norm = hp.clone().sub(rp);
+                  if (norm.lengthSq() > 0.0001) norm.normalize();
+                  else norm.set(0, 1, 0);
+                  if (this.vfx) this.vfx.spawnMetalSparks(mid, norm, 1.15);
+                  if (this.mp && this.mp.notifyVfx) {
+                    this.mp.notifyVfx('sparks', mid, { nx: norm.x, ny: norm.y, nz: norm.z, intensity: 1.15 });
+                  }
+                }
               } else if (heliTouch) {
+                const mid = hp.clone().lerp(rp, 0.5);
+                const norm = hp.clone().sub(rp);
+                if (norm.lengthSq() > 0.0001) norm.normalize();
+                else norm.set(0, 1, 0);
+                if (this.vfx) this.vfx.spawnMetalSparks(mid, norm, 1.15);
+                if (this.mp && this.mp.notifyVfx) {
+                  this.mp.notifyVfx('sparks', mid, { nx: norm.x, ny: norm.y, nz: norm.z, intensity: 1.15 });
+                }
                 this._triggerExplosion('MID-AIR COLLISION!');
               }
               break;
