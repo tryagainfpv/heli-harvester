@@ -4326,14 +4326,31 @@
               const prog = this.courseTotalLaps * 100 + totalGates + 1;
               this.mp.sendRaceProgress(this.courseLap, totalGates, prog, this.courseBestLapMs, this.courseTotalTimeMs, true);
               this.audio.playBullseye();
+              // Move finished racer's helicopter cleanly back to their landing pad so they clear the Finish Gate!
+              const slotIdx = this.mp.getLocalSlotIndex();
+              let padPos = HELI_START_POS.clone();
+              if (slotIdx > 0) {
+                const pad = this.mp.getCoopPadForSlot(slotIdx);
+                if (pad) padPos = new THREE.Vector3(pad.x, pad.y + 1.24, pad.z);
+              }
+              if (this.heli) {
+                this.heli.reset(padPos, Math.PI / 2);
+                this.heli.onGround = true;
+                this.heli.velocity.set(0, 0, 0);
+              }
               const cBanner = document.getElementById('course-banner');
               const elLbl = document.getElementById('course-bn-label');
               const elTime = document.getElementById('course-bn-time');
               const elMeta = document.getElementById('course-bn-meta');
               if (elLbl) elLbl.textContent = 'RACE FINISHED!';
               if (elTime) elTime.textContent = this._formatCourseTime(this.courseTotalTimeMs);
-              if (elMeta) elMeta.textContent = `Best Lap: ${this._formatCourseTime(this.courseBestLapMs)} · Waiting for remaining pilots...`;
+              if (elMeta) elMeta.textContent = `Best Lap: ${this._formatCourseTime(this.courseBestLapMs)} · Spectating (drag/stick to orbit, scroll/LT-RT to zoom)`;
               if (cBanner) cBanner.classList.remove('hidden');
+              if (this._courseBannerTimer) clearTimeout(this._courseBannerTimer);
+              this._courseBannerTimer = setTimeout(() => {
+                const b = document.getElementById('course-banner');
+                if (b && this.coursePhase === 'finished') b.classList.add('hidden');
+              }, 3000);
             } else {
               this.courseLap += 1;
               this.courseLapStartSec = nowSec;
