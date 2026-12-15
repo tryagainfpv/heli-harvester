@@ -4154,7 +4154,9 @@
         clearTimeout(this._courseRespawnTimer);
         this._courseRespawnTimer = null;
       }
-      const tf = this.course ? this.course.getRespawnTransform(this.courseLastPassedGate) : null;
+      const slotIdx = (this.mp && this.mp.active && this.mp.inShift) ? this.mp.getLocalSlotIndex() : 0;
+      const tf = this.course ? this.course.getRespawnTransform(this.courseLastPassedGate, slotIdx) : null;
+      this._courseRespawnGrace = 2.0; // Brief 2s mid-air spawn protection so racers never spawn-kill each other!
       if (tf) {
         this.heli.reset(tf.pos, tf.yaw);
         this.heli.onGround = false;
@@ -4234,6 +4236,7 @@
 
     _updateCourseGameplay(dt, timeSec) {
       if (!this.courseMode || !this.course) return;
+      if (this._courseRespawnGrace > 0) this._courseRespawnGrace = Math.max(0, this._courseRespawnGrace - dt);
       this.course.update(dt, timeSec);
 
       // 1. Race 3-2-1-GO Countdown
@@ -12405,6 +12408,7 @@
         if (
           !this.cowDartsMode &&
           this.courseMode !== 'time_trial' &&
+          !((this._courseRespawnGrace || 0) > 0) &&
           this.mp &&
           this.mp.active &&
           this.mp.inShift &&

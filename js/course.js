@@ -438,18 +438,34 @@
 
     /**
      * Returns a safe mid-air hover respawn transform cleanly aligned with the last passed gate!
+     * Uses slotIdx (0..3) to place each pilot in their own dedicated respawn lane on either side
+     * of the ring so simultaneous crashes NEVER spawn two helicopters on top of each other!
      * If lastPassedGateIdx < 0 (before Gate 0), returns null (use starting helipad).
      */
-    getRespawnTransform(lastPassedGateIdx) {
+    getRespawnTransform(lastPassedGateIdx, slotIdx = 0) {
       if (lastPassedGateIdx === undefined || lastPassedGateIdx === null || lastPassedGateIdx < 0 || this.gates.length === 0) {
         return null;
       }
       const n = this.gates.length;
       const gt = this.gates[((lastPassedGateIdx % n) + n) % n];
       const nextGt = this.gates[(lastPassedGateIdx + 1) % n];
-      // Hover slightly ahead of the last passed gate, aimed directly toward the next gate!
-      const pos = gt.center.clone().addScaledVector(gt.normal, 7.5);
-      const minY = this.getTerrainHeight(pos.x, pos.z) + 7.5;
+      const rightVec = new THREE.Vector3(-gt.normal.z, 0, gt.normal.x).normalize();
+
+      // Dedicated per-slot spawn lanes around the ring (19m+ apart horizontally, clear of poles & ring rim!)
+      const lanes = [
+        { side: -9.5,  fwd: 9.0,  up:  1.5 }, // Slot 0: Left lane
+        { side:  9.5,  fwd: 9.0,  up:  1.5 }, // Slot 1: Right lane
+        { side: -16.0, fwd: 14.5, up: -2.0 }, // Slot 2: Outer-left lane
+        { side:  16.0, fwd: 14.5, up: -2.0 }  // Slot 3: Outer-right lane
+      ];
+      const lane = lanes[((slotIdx || 0) % 4 + 4) % 4];
+
+      const pos = gt.center
+        .clone()
+        .addScaledVector(gt.normal, lane.fwd)
+        .addScaledVector(rightVec, lane.side);
+      pos.y += lane.up;
+      const minY = this.getTerrainHeight(pos.x, pos.z) + 8.5;
       if (pos.y < minY) pos.y = minY;
       const toNext = new THREE.Vector3().subVectors(nextGt.center, pos);
       const yaw = Math.atan2(toNext.x, toNext.z);
