@@ -3959,34 +3959,57 @@
       const centerX = 260;
       const centerZ = 0;
 
-      // Subtle rocky crag detail texture for alpine faces
-      const rockCanv = document.createElement('canvas');
-      rockCanv.width = 256;
-      rockCanv.height = 256;
-      const rCtx = rockCanv.getContext('2d');
-      rCtx.fillStyle = '#d4d8df';
-      rCtx.fillRect(0, 0, 256, 256);
-      for (let i = 0; i < 4200; i++) {
-        const v = 160 + Math.floor(Math.random() * 80);
-        rCtx.fillStyle = `rgb(${v},${v},${v + 4})`;
-        rCtx.fillRect(Math.random() * 256, Math.random() * 256, 2 + Math.random() * 4, 2 + Math.random() * 8);
+      // Procedural mottled evergreen-forest & alpine-stone skin texture for distant mountains
+      // Neutral value (~205) so vertex colors cleanly tint lower slopes into faded dense forest
+      // and upper peaks into crisp granite/slate stone faces!
+      const skinCanv = document.createElement('canvas');
+      skinCanv.width = 512;
+      skinCanv.height = 512;
+      const sCtx = skinCanv.getContext('2d');
+      sCtx.fillStyle = '#cfd4d8';
+      sCtx.fillRect(0, 0, 512, 512);
+      // Soft organic cloud-like variation patches (broad hillside timber & rock bands)
+      for (let i = 0; i < 260; i++) {
+        const bx = Math.random() * 512;
+        const by = Math.random() * 512;
+        const br = 14 + Math.random() * 34;
+        const g = sCtx.createRadialGradient(bx, by, 2, bx, by, br);
+        const dark = i % 2 === 0;
+        g.addColorStop(0, dark ? 'rgba(90, 108, 95, 0.26)' : 'rgba(235, 240, 236, 0.22)');
+        g.addColorStop(1, 'rgba(0,0,0,0)');
+        sCtx.fillStyle = g;
+        sCtx.fillRect(bx - br, by - br, br * 2, br * 2);
       }
-      const rockTex = new THREE.CanvasTexture(rockCanv);
-      rockTex.wrapS = THREE.RepeatWrapping;
-      rockTex.wrapT = THREE.RepeatWrapping;
-      rockTex.repeat.set(18, 6);
-      rockTex.encoding = THREE.sRGBEncoding;
+      // Fine mottled conifer-canopy / rocky-crag stippling (reads as dense distant forest on lower slopes)
+      for (let i = 0; i < 11000; i++) {
+        const x = Math.random() * 512;
+        const y = Math.random() * 512;
+        const dark = Math.random() < 0.55;
+        const v = dark ? 95 + Math.floor(Math.random() * 65) : 165 + Math.floor(Math.random() * 75);
+        const gBoost = dark ? 14 : 18;
+        sCtx.fillStyle = `rgb(${v},${Math.min(255, v + gBoost)},${Math.max(0, v - 6)})`;
+        const w = 1.6 + Math.random() * 3.0;
+        const h = 2.6 + Math.random() * 5.8;
+        sCtx.fillRect(x, y, w, h);
+      }
+      const mtnSkinTex = new THREE.CanvasTexture(skinCanv);
+      mtnSkinTex.wrapS = THREE.RepeatWrapping;
+      mtnSkinTex.wrapT = THREE.RepeatWrapping;
+      mtnSkinTex.encoding = THREE.sRGBEncoding;
 
       const buildMountainRing = (innerR, outerR, maxH, segs, seed, snowLine) => {
-        const geo = new THREE.RingGeometry(innerR, outerR, segs, 12);
+        const geo = new THREE.RingGeometry(innerR, outerR, segs, 14);
         geo.rotateX(-Math.PI / 2);
         const pos = geo.attributes.position;
+        const uvs = geo.attributes.uv;
         const colors = new Float32Array(pos.count * 3);
 
-        const colForest = new THREE.Color(0x1b2d22); // dense pine timberline
-        const colScree = new THREE.Color(0x4b4a48);  // alpine talus scree
-        const colRock = new THREE.Color(0x333a48);   // dark basalt/granite cliff
-        const colSnow = new THREE.Color(0xf6f9ff);   // glacial snowcap catching alpenglow
+        const colForestDeep = new THREE.Color(0x0d3d1d);  // deep evergreen conifer carpet (cuts cleanly through fog!)
+        const colForestMid = new THREE.Color(0x1f5f31);   // lush mid-slope faded pine forest
+        const colTreeline = new THREE.Color(0x3b6344);    // ragged high-altitude alpine treeline
+        const colStone = new THREE.Color(0x697482);       // crisp upper-peak granite stone face
+        const colStoneLight = new THREE.Color(0x939fae);  // sunlit alpine rock ridge
+        const colSnow = new THREE.Color(0xf4f8fc);        // summit snowcap
         const tmp = new THREE.Color();
 
         for (let i = 0; i < pos.count; i++) {
@@ -3996,6 +4019,11 @@
           const ang = Math.atan2(z, x);
           const radialT = THREE.MathUtils.clamp((r - innerR) / (outerR - innerR), 0, 1);
           const arch = Math.pow(Math.sin(radialT * Math.PI), 0.85);
+
+          // Clean tiled polar UVs so the mottled forest/stone skin wraps evenly around the range
+          if (uvs) {
+            uvs.setXY(i, ((ang + Math.PI) / (Math.PI * 2)) * 28.0, radialT * 5.0);
+          }
 
           // Multi-octave ridged alpine noise for sharp realistic crests & carved glacier bowls
           const n1 = 1 - Math.abs(Math.sin(ang * 5 + seed));
@@ -4007,19 +4035,28 @@
           const h = Math.max(-12, arch * maxH * ridge - 12);
           pos.setY(i, h);
 
-          // Snow accumulates deeper in shaded gullies (n3) and above snowLine
-          const localSnow = snowLine - n3 * 22 + Math.sin(ang * 9) * 10;
+          // Organic jagged treeline: dense faded forest covers the lower ~60-66% of the mountain slopes,
+          // creeping higher up sheltered gullies (n3) while leaving upper peaks as crisp alpine stone!
+          const localPeakH = Math.max(180, maxH * (0.48 + n1 * 0.30 + n2 * 0.18));
+          const hNorm = THREE.MathUtils.clamp(h / localPeakH, 0, 1.35);
+          const treelineNorm = 0.58 + (n3 - 0.5) * 0.16 + Math.sin(ang * 17 + seed) * 0.05;
+          const localSnow = snowLine * 1.28 - n3 * 36 + Math.sin(ang * 9) * 18;
+
           if (h > localSnow) {
-            const st = THREE.MathUtils.clamp((h - localSnow) / 26, 0, 1);
-            tmp.copy(colRock).lerp(colSnow, st);
-          } else if (h > localSnow * 0.58) {
-            const rt = THREE.MathUtils.clamp((h - localSnow * 0.58) / (localSnow * 0.42), 0, 1);
-            tmp.copy(colScree).lerp(colRock, rt);
-          } else if (h > localSnow * 0.30) {
-            const ft = THREE.MathUtils.clamp((h - localSnow * 0.30) / (localSnow * 0.28), 0, 1);
-            tmp.copy(colForest).lerp(colScree, ft);
+            const st = THREE.MathUtils.clamp((h - localSnow) / 65, 0, 1);
+            tmp.copy(colStoneLight).lerp(colSnow, st);
+          } else if (hNorm > treelineNorm + 0.12) {
+            // Pure upper-peak stone faces
+            const rt = THREE.MathUtils.clamp((hNorm - (treelineNorm + 0.12)) / 0.32, 0, 1);
+            tmp.copy(colStone).lerp(colStoneLight, rt * 0.75 + n4 * 0.25);
+          } else if (hNorm > treelineNorm - 0.06) {
+            // Organic jagged treeline transition from faded conifers to rocky crags
+            const tt = THREE.MathUtils.clamp((hNorm - (treelineNorm - 0.06)) / 0.18, 0, 1);
+            tmp.copy(colTreeline).lerp(colStone, tt);
           } else {
-            tmp.copy(colForest);
+            // Dense faded evergreen forest carpeting the lower & mid mountain slopes
+            const ft = THREE.MathUtils.clamp(hNorm / Math.max(0.2, treelineNorm - 0.06), 0, 1);
+            tmp.copy(colForestDeep).lerp(colForestMid, ft * 0.78 + n4 * 0.22);
           }
           colors[i * 3] = tmp.r;
           colors[i * 3 + 1] = tmp.g;
@@ -4030,6 +4067,7 @@
         geo.computeVertexNormals();
         const mat = new THREE.MeshToonMaterial({
           vertexColors: true,
+          map: mtnSkinTex,
           gradientMap: getCelGradientTex(),
           flatShading: true
         });
@@ -4037,32 +4075,35 @@
         mesh.position.set(centerX, 0, centerZ);
         mesh.userData._celOutlined = true;
 
-        // Crisp comic-book ridge & alpine facet ink lines fading naturally with fog!
+        // Subtle alpine ridge ink lines fading naturally with fog
         const mtRidgeMat = new THREE.LineBasicMaterial({
-          color: 0x111926,
+          color: 0x16222c,
           transparent: true,
-          opacity: 0.62,
+          opacity: 0.34,
           fog: true
         });
-        const ridgeLines = new THREE.LineSegments(new THREE.EdgesGeometry(geo, 16), mtRidgeMat);
+        const ridgeLines = new THREE.LineSegments(new THREE.EdgesGeometry(geo, 18), mtRidgeMat);
         ridgeLines.userData._isCelOutline = true;
         mesh.add(ridgeLines);
         return mesh;
       };
 
       // 3 overlapping distant Cascade elevation bands pushed far back behind the forested foothills!
-      mtGroup.add(buildMountainRing(2550, 3750, 560, 140, 0.7, 360));
-      mtGroup.add(buildMountainRing(3350, 4850, 960, 152, 2.3, 480));
-      mtGroup.add(buildMountainRing(4300, 6200, 1520, 160, 4.9, 640));
+      mtGroup.add(buildMountainRing(2550, 3750, 560, 140, 0.7, 420));
+      mtGroup.add(buildMountainRing(3350, 4850, 960, 152, 2.3, 660));
+      mtGroup.add(buildMountainRing(4300, 6200, 1520, 160, 4.9, 960));
 
       // Helper for iconic fluted Cascade stratovolcanoes (Mt. Hood, Mt. Jefferson, Three Sisters!)
       const buildGlaciatedPeak = (radius, height, px, py, pz, seed, snowStart) => {
-        const g = new THREE.ConeGeometry(radius, height, 40, 18);
+        const g = new THREE.ConeGeometry(radius, height, 40, 20);
         const p = g.attributes.position;
+        const uvs = g.attributes.uv;
         const cols = new Float32Array(p.count * 3);
-        const colF = new THREE.Color(0x1a2c21);
-        const colC = new THREE.Color(0x363d4c);
-        const colA = new THREE.Color(0xf8fbff);
+        const colFDeep = new THREE.Color(0x0d3d1d);
+        const colFMid = new THREE.Color(0x1f5f31);
+        const colStone = new THREE.Color(0x697482);
+        const colStoneHi = new THREE.Color(0x95a1b0);
+        const colA = new THREE.Color(0xf4f8fc);
         const tmp = new THREE.Color();
 
         for (let i = 0; i < p.count; i++) {
@@ -4071,6 +4112,9 @@
           let z = p.getZ(i);
           const ang = Math.atan2(z, x);
           const hn = (y + height * 0.5) / height;
+          if (uvs) {
+            uvs.setXY(i, ((ang + Math.PI) / (Math.PI * 2)) * 10.0, hn * 6.0);
+          }
           // Realistic concave volcanic slope flare + asymmetric Cascade shoulder ridges & carved glacier gullies!
           const shoulder = 1.0 + Math.cos(ang * 2 + seed) * 0.24 + Math.sin(ang * 3 - seed) * 0.14;
           const gully = Math.sin(ang * 7 + seed) * 0.08 + Math.cos(ang * 13 - seed + hn * 5) * 0.05;
@@ -4081,13 +4125,21 @@
           const ySculpt = hn > 0.92 ? y - (hn - 0.92) * height * 0.45 : y;
           p.setXYZ(i, x, ySculpt, z);
 
-          const snowThresh = snowStart + gully * 0.65 - Math.cos(ang * 2 + seed) * 0.04;
+          // Lower ~56% of the volcano is wrapped in dense faded evergreen forest,
+          // transitioning into jagged upper stone crags and high glacial snowcap!
+          const treeThresh = 0.54 + gully * 0.95 + Math.sin(ang * 9 + seed) * 0.04;
+          const snowThresh = Math.max(0.74, snowStart + 0.22) + gully * 0.55 - Math.cos(ang * 2 + seed) * 0.03;
           if (hn > snowThresh) {
-            tmp.copy(colC).lerp(colA, THREE.MathUtils.clamp((hn - snowThresh) / 0.16, 0, 1));
-          } else if (hn > 0.26) {
-            tmp.copy(colF).lerp(colC, THREE.MathUtils.clamp((hn - 0.26) / 0.24, 0, 1));
+            tmp.copy(colStoneHi).lerp(colA, THREE.MathUtils.clamp((hn - snowThresh) / 0.14, 0, 1));
+          } else if (hn > treeThresh + 0.08) {
+            const st = THREE.MathUtils.clamp((hn - (treeThresh + 0.08)) / Math.max(0.1, snowThresh - treeThresh), 0, 1);
+            tmp.copy(colStone).lerp(colStoneHi, st);
+          } else if (hn > treeThresh - 0.05) {
+            const tt = THREE.MathUtils.clamp((hn - (treeThresh - 0.05)) / 0.13, 0, 1);
+            tmp.copy(colFMid).lerp(colStone, tt);
           } else {
-            tmp.copy(colF);
+            const ft = THREE.MathUtils.clamp(hn / Math.max(0.15, treeThresh - 0.05), 0, 1);
+            tmp.copy(colFDeep).lerp(colFMid, ft * 0.8 + (gully + 0.13) * 0.6);
           }
           cols[i * 3] = tmp.r;
           cols[i * 3 + 1] = tmp.g;
@@ -4099,6 +4151,7 @@
           g,
           new THREE.MeshToonMaterial({
             vertexColors: true,
+            map: mtnSkinTex,
             gradientMap: getCelGradientTex(),
             flatShading: true
           })
@@ -4112,12 +4165,12 @@
         m.add(peakHull);
 
         const peakRidgeMat = new THREE.LineBasicMaterial({
-          color: 0x111926,
+          color: 0x16222c,
           transparent: true,
-          opacity: 0.65,
+          opacity: 0.38,
           fog: true
         });
-        const peakLines = new THREE.LineSegments(new THREE.EdgesGeometry(g, 15), peakRidgeMat);
+        const peakLines = new THREE.LineSegments(new THREE.EdgesGeometry(g, 16), peakRidgeMat);
         peakLines.userData._isCelOutline = true;
         m.add(peakLines);
 
