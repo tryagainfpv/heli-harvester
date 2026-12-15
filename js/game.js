@@ -435,7 +435,7 @@
       this.renderer.outputEncoding = THREE.sRGBEncoding;
 
       this.scene = new THREE.Scene();
-      this.camera = new THREE.PerspectiveCamera(64, window.innerWidth / window.innerHeight, 0.3, 6500);
+      this.camera = new THREE.PerspectiveCamera(64, window.innerWidth / window.innerHeight, 0.3, 9500);
 
       // Defer heavy world construction to staged async loader so browser never freezes on startup!
       this.world = new World(this.scene, true);

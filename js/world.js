@@ -764,9 +764,26 @@
     const westHills =
       (Math.sin(x * 0.015 + m.wavePhA) * Math.cos(z * 0.014 + m.wavePhB) * 7.5 + 8.0) * westMask;
 
-    // Surrounding mountain ridges smoothly rising far out past the 5x forest radius
-    const distCenter = Math.hypot(x - 260, z);
-    const rim = THREE.MathUtils.smoothstep(distCenter, 1550, 2200) * 110.0;
+    // Rolling forested foothills & rising Cascade mountain lower slopes!
+    // Smoothly transitions from flat valley floor (r < 950m) -> rolling foothills (950..1850m)
+    // -> steep forested mountain flanks (1650..3250m) so 3D trees climb naturally up the mountainsides.
+    const dxC = x - 260;
+    const distCenter = Math.hypot(dxC, z);
+    const rimAng = Math.atan2(z, dxC);
+    const ridgeUndul =
+      0.72 +
+      Math.sin(rimAng * 5 + m.wavePhA) * 0.24 +
+      Math.cos(rimAng * 9 - m.wavePhB) * 0.16 +
+      Math.sin(rimAng * 15 + distCenter * 0.0022) * 0.10;
+    const foothills =
+      THREE.MathUtils.smoothstep(distCenter, 920, 1950) *
+      (42.0 + Math.sin(x * 0.0045 + m.wavePhA) * Math.cos(z * 0.0042 + m.wavePhB) * 18.0) *
+      ridgeUndul;
+    const mountainBase =
+      Math.pow(THREE.MathUtils.smoothstep(distCenter, 1650, 3250), 1.35) *
+      285.0 *
+      ridgeUndul;
+    const rim = foothills + mountainBase;
 
     let h = (frontGradient + microRoll + hillSum + westHills + rim) * flatBlend;
     // Gently level small building pads for woodland cabins, farms & ranches so structures sit flush
@@ -4033,10 +4050,10 @@
         return mesh;
       };
 
-      // 3 overlapping distant Cascade elevation bands pushed far out past the 5x forest radius
-      mtGroup.add(buildMountainRing(1650, 2350, 380, 128, 0.7, 290));
-      mtGroup.add(buildMountainRing(2150, 3100, 680, 144, 2.3, 390));
-      mtGroup.add(buildMountainRing(2800, 4100, 1080, 152, 4.9, 520));
+      // 3 overlapping distant Cascade elevation bands pushed far back behind the forested foothills!
+      mtGroup.add(buildMountainRing(2550, 3750, 560, 140, 0.7, 360));
+      mtGroup.add(buildMountainRing(3350, 4850, 960, 152, 2.3, 480));
+      mtGroup.add(buildMountainRing(4300, 6200, 1520, 160, 4.9, 640));
 
       // Helper for iconic fluted Cascade stratovolcanoes (Mt. Hood, Mt. Jefferson, Three Sisters!)
       const buildGlaciatedPeak = (radius, height, px, py, pz, seed, snowStart) => {
@@ -4107,10 +4124,10 @@
         mtGroup.add(m);
       };
 
-      // Iconic Mt. Hood (NE), Mt. Jefferson (E), and North/South Sister twin peaks (SE) on the distant horizon
-      buildGlaciatedPeak(820, 1280, 2550, 520, -1450, 1.1, 0.48);
-      buildGlaciatedPeak(680, 1060, 2950, 420, 260, 2.7, 0.54);
-      buildGlaciatedPeak(620, 960, 2350, 370, 1580, 4.2, 0.56);
+      // Iconic Mt. Hood (NE), Mt. Jefferson (E), and North/South Sister twin peaks (SE) towering far in the background
+      buildGlaciatedPeak(1280, 1950, 4150, 740, -2350, 1.1, 0.46);
+      buildGlaciatedPeak(1080, 1680, 4750, 620, 420, 2.7, 0.52);
+      buildGlaciatedPeak(1020, 1540, 3850, 560, 2550, 4.2, 0.54);
 
       // Soft translucent drifting valley-mist / low cloud ribbons hugging the distant Cascade foothills
       const mistCanv = document.createElement('canvas');
@@ -4127,26 +4144,26 @@
       const mistMat = new THREE.SpriteMaterial({
         map: mistTex,
         transparent: true,
-        opacity: 0.52,
+        opacity: 0.48,
         depthWrite: false
       });
       this.valleyMistSprites = [];
-      for (let i = 0; i < 22; i++) {
-        const ang = (i / 22) * Math.PI * 2;
-        const rad = 1580 + (i % 3) * 240;
+      for (let i = 0; i < 24; i++) {
+        const ang = (i / 24) * Math.PI * 2;
+        const rad = 2350 + (i % 3) * 340;
         const sp = new THREE.Sprite(mistMat);
-        sp.position.set(centerX + Math.cos(ang) * rad, 85 + (i % 4) * 32, centerZ + Math.sin(ang) * rad);
-        sp.scale.set(680 + (i % 3) * 180, 150 + (i % 2) * 55, 1);
+        sp.position.set(centerX + Math.cos(ang) * rad, 130 + (i % 4) * 44, centerZ + Math.sin(ang) * rad);
+        sp.scale.set(960 + (i % 3) * 260, 210 + (i % 2) * 75, 1);
         mtGroup.add(sp);
-        this.valleyMistSprites.push({ sp, baseAng: ang, rad, speed: 0.002 + (i % 3) * 0.0008 });
+        this.valleyMistSprites.push({ sp, baseAng: ang, rad, speed: 0.0016 + (i % 3) * 0.0006 });
       }
 
       this.scene.add(mtGroup);
     }
 
     _buildTerrain() {
-      const size = 4600;
-      const segs = 240;
+      const size = 6800;
+      const segs = 260;
       const geo = new THREE.PlaneGeometry(size, size, segs, segs);
       geo.rotateX(-Math.PI / 2);
       geo.translate(260, 0, 0);
@@ -4203,6 +4220,8 @@
       const colGravel = new THREE.Color(isWinter ? 0xb4c0cc : 0x7b746d);
       const colRiverBank = new THREE.Color(isWinter ? 0xc5d4e2 : 0x6d6150);
       const colForestFloor = new THREE.Color(isWinter ? 0xc0d2e2 : isSummer ? 0x1b3316 : 0x2e2614);
+      const colFoothillPine = new THREE.Color(isWinter ? 0x9fb6cb : 0x1b301f); // lush evergreen slope carpet matching mountain timberline
+      const colAlpineScree = new THREE.Color(isWinter ? 0xcbd8e6 : 0x454a52);
       const tmpCol = new THREE.Color();
 
       for (let i = 0; i < pos.count; i++) {
@@ -4241,10 +4260,15 @@
           } else {
             c = tmpCol.copy(colGrass).lerp(colDry, Math.max(0, patchB) * 0.48);
           }
-        } else if (y > 26) {
-          c = colDry;
         } else {
-          c = colForestFloor;
+          // Smoothly transition valley forest floor -> deep evergreen foothills -> alpine rock high on mountain slopes
+          const distC = Math.hypot(x - 260, z);
+          const foothillBlend = THREE.MathUtils.smoothstep(distC, 820, 1650);
+          tmpCol.copy(colForestFloor).lerp(colFoothillPine, Math.max(foothillBlend, THREE.MathUtils.smoothstep(y, 16, 58)));
+          if (y > 185) {
+            tmpCol.lerp(colAlpineScree, THREE.MathUtils.smoothstep(y, 185, 290));
+          }
+          c = tmpCol;
         }
 
         const n = Math.sin(x * 0.11) * Math.cos(z * 0.13) * (isWinter ? 0.025 : 0.042);
@@ -7057,14 +7081,14 @@
         pushForestTree(x, y, z, scale, false);
       }
 
-      // Band 2: Scattered outer forest extending toward the Cascade mountains (820m..1920m)
-      // Modulated by low-frequency clearing noise for organic wooded ridges & open alpine clearings!
+      // Band 2: Outer valley forest transitioning smoothly into thickening foothills (820m..1720m)
+      // Gently fades from organic clearings in the mid-valley into continuous forest near the mountain base!
       let outerAttempts = 0;
       const outerCells = new Set();
-      while (allForestPositions.length < 7800 && outerAttempts < 34000) {
+      while (allForestPositions.length < 8600 && outerAttempts < 42000) {
         outerAttempts++;
         const ang = fRand() * Math.PI * 2;
-        const rad = 820 + Math.sqrt(fRand()) * 1100;
+        const rad = 820 + Math.sqrt(fRand()) * 900;
         const x = 260 + Math.cos(ang) * rad;
         const z = Math.sin(ang) * rad;
         if (isInsideOrchardOrRoadOrRiver(x, z)) continue;
@@ -7072,15 +7096,58 @@
         if (y < -1.5) continue;
 
         const g = sampleGroveBiome(x, z, y, false);
-        // Carve natural alpine clearings & glades in the outer valley
-        if (g.clearingVal < -0.26) continue;
+        // Carve natural valley clearings closer in, gradually filling in denser as we near the foothills!
+        const foothillT = THREE.MathUtils.smoothstep(rad, 950, 1620);
+        const clearingCut = THREE.MathUtils.lerp(-0.24, -0.82, foothillT);
+        if (g.clearingVal < clearingCut) continue;
 
-        const ck = `${Math.floor(x / 18)},${Math.floor(z / 18)}`;
+        const cellSize = THREE.MathUtils.lerp(16.0, 11.5, foothillT);
+        const ck = `${Math.floor(x / cellSize)},${Math.floor(z / cellSize)}`;
         if (outerCells.has(ck)) continue;
         outerCells.add(ck);
 
-        const scale = 3.8 + fRand() * 2.6;
-        pushForestTree(x, y, z, scale, false);
+        const scale = THREE.MathUtils.lerp(3.2, 4.6, foothillT) + fRand() * 2.1;
+        // Gradually shift toward dark evergreen conifers as terrain climbs toward the foothills
+        const forcedB = foothillT > 0.55 && fRand() < foothillT * 0.72 ? 'conifer' : null;
+        pushForestTree(x, y, z, scale, false, forcedB);
+      }
+
+      // Band 3: Dense Foothill & Climbing Mountain-Slope Evergreen Forest (1550m..2950m)
+      // Thickens as it reaches the mountain base and climbs right up the sides of the Cascade slopes
+      // until naturally thinning out at the rocky alpine treeline (y > 245m)!
+      let slopeAttempts = 0;
+      const slopeCells = new Set();
+      while (allForestPositions.length < 13400 && slopeAttempts < 62000) {
+        slopeAttempts++;
+        const ang = fRand() * Math.PI * 2;
+        // Concentrate density along the foothill base & climbing lower/mid mountain slopes
+        const u = fRand();
+        const rad = 1520 + Math.pow(u, 0.85) * 1430;
+        const x = 260 + Math.cos(ang) * rad;
+        const z = Math.sin(ang) * rad;
+        const y = getTerrainHeight(x, z);
+        if (y < 2.0) continue;
+
+        // Natural jagged alpine treeline: dense below y=175m, organically tapering out between 175..275m
+        const treelineNoise = Math.sin(ang * 13 + rad * 0.008) * 28 + Math.cos(ang * 23) * 16;
+        const localTreeline = 235 + treelineNoise;
+        if (y > localTreeline) continue;
+        if (y > localTreeline - 55) {
+          const thinChance = (y - (localTreeline - 55)) / 55;
+          if (fRand() < thinChance * 0.85) continue;
+        }
+
+        // Dense overlapping canopy grid climbing the mountain base (zero extra draw calls — same InstancedMeshes!)
+        const slopeT = THREE.MathUtils.clamp((rad - 1520) / 1430, 0, 1);
+        const sCell = THREE.MathUtils.lerp(13.5, 19.5, slopeT);
+        const sk = `${Math.floor(x / sCell)},${Math.floor(z / sCell)}`;
+        if (slopeCells.has(sk)) continue;
+        slopeCells.add(sk);
+
+        const scale = 4.4 + slopeT * 3.4 + fRand() * 2.4;
+        // 88% Cascade evergreen conifers on mountain slopes, with occasional autumn/birch pockets low on foothills
+        const forcedSlopeBiome = y > 55 || fRand() < 0.88 ? 'conifer' : 'mixed';
+        pushForestTree(x, y, z, scale, false, forcedSlopeBiome);
       }
 
       // Glowing golden Riparian Cottonwoods & Slender Birches tracing BOTH riverbanks!
