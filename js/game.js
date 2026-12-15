@@ -4241,10 +4241,13 @@
         return;
       }
 
-      // 3. Pylon Pole Collision Check -> reset to last ring!
-      if (this.heli && !this.heli.crashed && this.course.checkPoleCollision(this.heli.position, 1.85)) {
-        this._triggerExplosion('PYLON STRIKE!');
-        return;
+      // 3. Pylon Pole & Ring Rim Collision Check -> reset to last ring!
+      if (this.heli && !this.heli.crashed && this.course.checkObstacleCollision) {
+        const hit = this.course.checkObstacleCollision(this.heli.position, 1.75);
+        if (hit && hit.hit) {
+          this._triggerExplosion(hit.reason || 'OBSTACLE STRIKE!');
+          return;
+        }
       }
 
       // 4. Gate Pass Detection

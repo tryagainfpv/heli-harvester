@@ -2,7 +2,8 @@
   // Fixed, non-procedural FPV Drone-Racing Helicopter Obstacle Course
   // Built directly onto the normal tree-harvest map (fixed seed 2026077).
   const COURSE_SEED = 2026077;
-  const DEFAULT_GATE_RADIUS = 8.6; // Generous 17.2m diameter for fast helicopter threading
+  const DEFAULT_GATE_RADIUS = 12.1; // +40% larger (~24.2m diameter) for smooth helicopter flight!
+  const RING_TUBE_RADIUS = 0.95;
 
   class ObstacleCourse {
     constructor(scene, getTerrainHeight) {
@@ -191,38 +192,37 @@
       const concreteMat = new THREE.MeshToonMaterial({ color: 0x94a3b8 });
       const goldMat = new THREE.MeshToonMaterial({ color: 0xfacc15 });
 
-      // 16-Gate FPV Drone-Racing Circuit (Fixed Layout on Normal Tree Harvest Map)
-      // Each gate specifies: { x, z, agl, yawDeg (flight direction in XZ, 0 = +X, 90 = +Z), radius, kind, label }
-      // Note: normal = (cos(yaw), 0, sin(yaw)) in XZ
+      // 16-Gate FPV Drone-Racing Circuit — Expanded Wide-Spacing Layout for Helicopter Flight Physics!
+      // All rings +40% larger (~24-26m diameter) with wide sweeping turns, spacious Split-S, Clover, and Corkscrew Ladder.
       const specs = [
         // 0: START / FINISH Double-Pylon Gantry (right ahead of helipads, heading +X)
-        { x: 64,  z: 0,    agl: 15, dir: [1, 0, 0],        r: 9.4, kind: 'start',     label: 'START' },
-        // 1: Fast climbing sweeper left
-        { x: 132, z: -26,  agl: 20, dir: [0.92, 0.05, -0.38], r: 8.6, kind: 'pole',  label: '2' },
-        // 2: Low-altitude orchard speed gate
-        { x: 208, z: -50,  agl: 14, dir: [0.98, 0, -0.15], r: 8.6, kind: 'pole',     label: '3' },
-        // 3: STACKED SPLIT-S TOWER — UPPER HOOP (fly through heading +X, bank 180°, dive back!)
-        { x: 294, z: -34,  agl: 33, dir: [0.95, 0, 0.30],  r: 8.8, kind: 'split_top', label: '4 TOP' },
-        // 4: STACKED SPLIT-S TOWER — LOWER HOOP (same tower, fly BACK heading -X!)
-        { x: 294, z: -34,  agl: 14, dir: [-0.95, 0, 0.30], r: 8.8, kind: 'split_bot', label: '5 LOW' },
+        { x: 96,  z: 0,    agl: 20, dir: [1, 0, 0],           r: 13.2, kind: 'start',     label: 'START' },
+        // 1: Wide climbing sweeper left
+        { x: 205, z: -48,  agl: 26, dir: [0.92, 0.05, -0.38], r: 12.1, kind: 'pole',      label: '2' },
+        // 2: Fast sweeping orchard speed gate
+        { x: 325, z: -98,  agl: 20, dir: [0.98, 0, -0.15],    r: 12.1, kind: 'pole',      label: '3' },
+        // 3: STACKED SPLIT-S TOWER — UPPER HOOP (fly through heading +X, wide 180° banked turn, dive back!)
+        { x: 455, z: -72,  agl: 52, dir: [0.95, 0, 0.30],     r: 12.4, kind: 'split_top', label: '4 TOP' },
+        // 4: STACKED SPLIT-S TOWER — LOWER HOOP (same tower, 32m below upper hoop, fly BACK heading -X!)
+        { x: 455, z: -72,  agl: 20, dir: [-0.95, 0, 0.30],    r: 12.4, kind: 'split_bot', label: '5 LOW' },
         // 5: Split-S exit sprint
-        { x: 218, z: 18,   agl: 16, dir: [-0.72, 0, 0.69], r: 8.6, kind: 'pole',     label: '6' },
-        // 6-8: 3-RING INTERCONNECTED CLOVER CLUSTER (fly in, bank around, thread back out!)
-        { x: 166, z: 68,   agl: 21, dir: [-0.25, 0, 0.96], r: 8.8, kind: 'clover',   label: '7 IN' },
-        { x: 196, z: 102,  agl: 26, dir: [0.75, 0, 0.66],  r: 8.8, kind: 'clover',   label: '8 APEX' },
-        { x: 152, z: 120,  agl: 19, dir: [0.95, 0, 0.31],  r: 8.8, kind: 'clover',   label: '9 OUT' },
-        // 9: Ridge-crest speed straightaway
-        { x: 248, z: 138,  agl: 27, dir: [0.98, 0, -0.18], r: 8.6, kind: 'pole',     label: '10' },
-        // 10-12: 3-RING HELICAL CORKSCREW LADDER (climb in a tight spiral around the central mast!)
-        { x: 336, z: 112,  agl: 15, dir: [0.70, 0.25, -0.66], r: 8.8, kind: 'ladder', label: '11 L1' },
-        { x: 368, z: 82,   agl: 29, dir: [-0.35, 0.25, -0.90], r: 8.8, kind: 'ladder', label: '12 L2' },
-        { x: 332, z: 64,   agl: 43, dir: [-0.96, -0.15, -0.20], r: 8.8, kind: 'ladder', label: '13 L3' },
+        { x: 335, z: 24,   agl: 22, dir: [-0.72, 0, 0.69],    r: 12.1, kind: 'pole',      label: '6' },
+        // 6-8: 3-RING INTERCONNECTED CLOVER CLUSTER (wide spacious 85-100m truss layout!)
+        { x: 235, z: 108,  agl: 26, dir: [-0.20, 0, 0.98],    r: 12.4, kind: 'clover',    label: '7 IN' },
+        { x: 305, z: 185,  agl: 34, dir: [0.78, 0, 0.62],     r: 12.4, kind: 'clover',    label: '8 APEX' },
+        { x: 225, z: 228,  agl: 24, dir: [0.96, 0, 0.28],     r: 12.4, kind: 'clover',    label: '9 OUT' },
+        // 9: Wide ridge-crest speed straightaway
+        { x: 365, z: 252,  agl: 32, dir: [0.98, 0, -0.18],    r: 12.1, kind: 'pole',      label: '10' },
+        // 10-12: 3-RING HELICAL CORKSCREW LADDER (wide 65m spiral radius around central mast at 525, 165!)
+        { x: 495, z: 222,  agl: 22, dir: [0.74, 0.22, -0.64], r: 12.4, kind: 'ladder',    label: '11 L1' },
+        { x: 582, z: 158,  agl: 42, dir: [-0.25, 0.22, -0.94],r: 12.4, kind: 'ladder',    label: '12 L2' },
+        { x: 505, z: 106,  agl: 62, dir: [-0.96, -0.12, -0.22],r: 12.4, kind: 'ladder',   label: '13 L3' },
         // 13: High-speed dive bomber off the top of the corkscrew
-        { x: 252, z: 42,   agl: 22, dir: [-0.94, -0.12, -0.32], r: 8.6, kind: 'pole', label: '14' },
-        // 14: Final chicane gate 1
-        { x: 166, z: 10,   agl: 15, dir: [-0.85, 0, -0.52], r: 8.6, kind: 'pole',    label: '15' },
-        // 15: North turnaround sweep back toward Start/Finish!
-        { x: 96,  z: -56,  agl: 19, dir: [-0.96, 0, -0.25], r: 8.8, kind: 'pole',    label: '16' }
+        { x: 380, z: 72,   agl: 34, dir: [-0.94, -0.12, -0.32],r: 12.1, kind: 'pole',     label: '14' },
+        // 14: Final wide chicane gate 1
+        { x: 248, z: 16,   agl: 22, dir: [-0.84, 0, -0.54],   r: 12.1, kind: 'pole',      label: '15' },
+        // 15: Wide north turnaround sweep back toward Start/Finish!
+        { x: 145, z: -102, agl: 24, dir: [-0.95, 0, -0.28],   r: 12.4, kind: 'pole',      label: '16' }
       ];
 
       const registerPole = (x, z, yBot, yTop, r) => {
@@ -264,7 +264,7 @@
           color: sp.kind === 'start' ? 0xfacc15 : 0xf97316,
           emissive: new THREE.Color(0x000000)
         });
-        const ringGeo = new THREE.TorusGeometry(radius, 0.72, 10, 28);
+        const ringGeo = new THREE.TorusGeometry(radius, RING_TUBE_RADIUS, 10, 32);
         const ringMesh = new THREE.Mesh(ringGeo, ringMat);
         ringMesh.position.copy(center);
         // Torus lies in XY plane (hole along +Z) -> rotate +Z to `normal`
@@ -327,16 +327,18 @@
         } else if (sp.kind === 'split_bot') {
           // Shares the dual-pylon Split-S tower frame built by split_top!
         } else if (sp.kind === 'ladder') {
-          // Cantilevered off the central Corkscrew Ladder mast at (348, 88)
-          const mastX = 348, mastZ = 88;
+          // Cantilevered off the central Corkscrew Ladder mast at (525, 165)
+          const mastX = 525, mastZ = 165;
           addStrut(
             new THREE.Vector3(mastX, center.y, mastZ),
-            new THREE.Vector3(center.x, center.y, center.z).lerp(new THREE.Vector3(mastX, center.y, mastZ), 0.35),
-            0.48
+            new THREE.Vector3(center.x, center.y, center.z).lerp(new THREE.Vector3(mastX, center.y, mastZ), 0.28),
+            0.62
           );
+          // Also give each wide ladder ring its own sturdy support pylon
+          addPylon(center.x, center.z, center.y - radius + 0.3, 0.65);
         } else {
           // Classic tall FPV pylon pole right beneath the ring!
-          addPylon(center.x, center.z, center.y - radius + 0.3, 0.58);
+          addPylon(center.x, center.z, center.y - radius + 0.3, 0.68);
         }
 
         this.gates.push({
@@ -344,6 +346,7 @@
           center,
           normal,
           radius,
+          tubeRadius: RING_TUBE_RADIUS,
           kind: sp.kind,
           label: sp.label,
           ringMesh,
@@ -368,14 +371,14 @@
       }
 
       // Central Steel Lattice Mast for the 3-Ring Helical Corkscrew Ladder (gates 10, 11, 12)!
-      const mastX = 348, mastZ = 88;
+      const mastX = 525, mastZ = 165;
       const mastBase = gH(mastX, mastZ) - 0.5;
-      const mastTop = this.gates[12].center.y + 8;
-      addPylon(mastX, mastZ, mastTop, 1.15);
+      const mastTop = this.gates[12].center.y + 10;
+      addPylon(mastX, mastZ, mastTop, 1.45);
       // Horizontal ladder rungs spiraling up the central mast
-      for (let ry = mastBase + 6; ry < mastTop - 2; ry += 4.2) {
-        const ang = (ry - mastBase) * 0.25;
-        const rung = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.35, 0.35), goldMat);
+      for (let ry = mastBase + 6; ry < mastTop - 2; ry += 5.0) {
+        const ang = (ry - mastBase) * 0.22;
+        const rung = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.42, 0.42), goldMat);
         rung.position.set(mastX, ry, mastZ);
         rung.rotation.y = ang;
         this.root.add(rung);
@@ -389,15 +392,15 @@
         g[2].center.clone(),
         g[3].center.clone(),
         // Wide banked 180° Split-S hairpin curve behind the stacked tower
-        new THREE.Vector3(346, gH(346, -12) + 27, -12),
-        new THREE.Vector3(336, gH(336, 10) + 17, 10),
+        new THREE.Vector3(548, gH(548, -32) + 42, -32),
+        new THREE.Vector3(535, gH(535, 16) + 24, 16),
         g[4].center.clone(),
         g[5].center.clone(),
         g[6].center.clone(),
-        // Outer bank of Clover Cluster between gates 6 -> 7 -> 8
-        new THREE.Vector3(174, gH(174, 106) + 25, 106),
+        // Wide outer bank of Clover Cluster between gates 6 -> 7 -> 8
+        new THREE.Vector3(252, gH(252, 185) + 32, 185),
         g[7].center.clone(),
-        new THREE.Vector3(190, gH(190, 134) + 22, 134),
+        new THREE.Vector3(292, gH(292, 245) + 28, 245),
         g[8].center.clone(),
         g[9].center.clone(),
         g[10].center.clone(),
@@ -406,9 +409,9 @@
         g[13].center.clone(),
         g[14].center.clone(),
         g[15].center.clone(),
-        // Smooth wide north turnaround curving cleanly back into Start/Finish Gate 0 (+X)!
-        new THREE.Vector3(32, gH(32, -52) + 20, -52),
-        new THREE.Vector3(14, gH(14, -18) + 16, -18)
+        // Wide north turnaround curving gracefully back into Start/Finish Gate 0 (+X)!
+        new THREE.Vector3(38, gH(38, -92) + 24, -92),
+        new THREE.Vector3(16, gH(16, -26) + 20, -26)
       ];
       this._buildRibbon(ribbonPts);
 
@@ -516,17 +519,41 @@
     }
 
     /**
-     * Checks helicopter collision with any obstacle pylon pole.
+     * Checks helicopter collision with any obstacle pylon pole OR any ring torus rim!
+     * Returns { hit: true, reason: 'PYLON STRIKE!' | 'RING STRIKE!' } or null.
      */
-    checkPoleCollision(heliPos, heliRadius = 2.0) {
-      if (!this.active) return false;
+    checkObstacleCollision(heliPos, heliRadius = 1.75) {
+      if (!this.active) return null;
+      // 1. Pylon poles & central masts
       for (let i = 0; i < this.poles.length; i++) {
         const p = this.poles[i];
         if (heliPos.y < p.yBot || heliPos.y > p.yTop) continue;
         const dist = Math.hypot(heliPos.x - p.x, heliPos.z - p.z);
-        if (dist < p.r + heliRadius) return true;
+        if (dist < p.r + heliRadius) {
+          return { hit: true, reason: 'PYLON STRIKE!' };
+        }
       }
-      return false;
+      // 2. Exact 3D torus rim collision on all 16 rings
+      for (let i = 0; i < this.gates.length; i++) {
+        const gt = this.gates[i];
+        const dx = heliPos.x - gt.center.x;
+        const dy = heliPos.y - gt.center.y;
+        const dz = heliPos.z - gt.center.z;
+        const distSq = dx * dx + dy * dy + dz * dz;
+        const maxR = gt.radius + (gt.tubeRadius || RING_TUBE_RADIUS) + heliRadius + 0.5;
+        if (distSq > maxR * maxR) continue;
+        const axial = dx * gt.normal.x + dy * gt.normal.y + dz * gt.normal.z;
+        const radial = Math.sqrt(Math.max(0, distSq - axial * axial));
+        const tubeDist = Math.hypot(radial - gt.radius, axial);
+        if (tubeDist < (gt.tubeRadius || RING_TUBE_RADIUS) + heliRadius * 0.85) {
+          return { hit: true, reason: 'RING STRIKE!' };
+        }
+      }
+      return null;
+    }
+
+    checkPoleCollision(heliPos, heliRadius = 1.75) {
+      return Boolean(this.checkObstacleCollision(heliPos, heliRadius));
     }
 
     update(dt, timeSec) {
