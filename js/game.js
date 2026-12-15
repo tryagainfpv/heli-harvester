@@ -3130,6 +3130,7 @@
       const lobbyView = document.getElementById('mp-lobby-view');
       const waitView = document.getElementById('mp-waiting-view');
       const btnHost = document.getElementById('btn-mp-host');
+      const hostNameInput = document.getElementById('mp-host-name-input');
       const btnJoin = document.getElementById('btn-mp-join');
       const codeInput = document.getElementById('mp-code-input');
       const lobbyMsg = document.getElementById('mp-lobby-msg');
@@ -3337,9 +3338,17 @@
         btnHost.addEventListener('click', (e) => {
           e.stopPropagation();
           populateHelis();
-          const code = this.mp.hostRoom(getCurrentLocalPayload());
+          const customName = hostNameInput ? hostNameInput.value : '';
+          const code = this.mp.hostRoom(getCurrentLocalPayload(), customName);
           if (roomCodeVal) roomCodeVal.textContent = code;
           showWaitingView();
+        });
+      }
+
+      if (hostNameInput) {
+        hostNameInput.addEventListener('keydown', (e) => {
+          e.stopPropagation();
+          if (e.code === 'Enter' && btnHost) btnHost.click();
         });
       }
 
@@ -3348,13 +3357,13 @@
           e.stopPropagation();
           const code = codeInput ? codeInput.value.trim() : '';
           if (!code) {
-            if (lobbyMsg) lobbyMsg.textContent = 'Enter a 4-digit Room Code first.';
+            if (lobbyMsg) lobbyMsg.textContent = 'Enter a Room Name or Code first.';
             return;
           }
           populateHelis();
           const ok = this.mp.joinRoom(code, getCurrentLocalPayload());
           if (ok) {
-            if (roomCodeVal) roomCodeVal.textContent = code.toUpperCase();
+            if (roomCodeVal) roomCodeVal.textContent = this.mp.roomCode || code.toUpperCase();
             showWaitingView();
           }
         });
@@ -3373,7 +3382,7 @@
           if (navigator.clipboard && this.mp.roomCode) {
             navigator.clipboard.writeText(this.mp.roomCode).catch(() => {});
             btnCopy.textContent = 'Copied!';
-            setTimeout(() => { btnCopy.textContent = 'Copy Code'; }, 1400);
+            setTimeout(() => { btnCopy.textContent = 'Copy #'; }, 1400);
           }
         });
       }
@@ -3432,6 +3441,15 @@
           statusMsg.style.color = isErr ? '#fca5a5' : '#7dd3fc';
         }
         if (lobbyMsg && isErr) lobbyMsg.textContent = msg;
+      };
+
+      this.mp.onHostError = (msg) => {
+        showLobbyView();
+        if (lobbyMsg) lobbyMsg.textContent = msg;
+        if (hostNameInput) {
+          hostNameInput.focus();
+          hostNameInput.select();
+        }
       };
 
       this.mp.onLobbyUpdate = (snap) => {

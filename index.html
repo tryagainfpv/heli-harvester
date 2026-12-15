@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Heli-Harvest</title>
-  <link rel="stylesheet" href="style.css?v=20261214m" />
+  <link rel="stylesheet" href="style.css?v=20261215c" />
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/libs/fflate.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/loaders/FBXLoader.js"></script>
@@ -873,10 +873,13 @@
         <p class="pause-sub">Fly the same orchard together with up to 4 pilots.</p>
 
         <div class="mp-lobby-actions">
-          <button id="btn-mp-host" class="btn-primary mp-big-btn">Host Game</button>
+          <div class="mp-host-box">
+            <input id="mp-host-name-input" class="debug-pw-input mp-code-input mp-room-name-input" type="text" maxlength="16" placeholder="ROOM NAME (OPTIONAL)" autocomplete="off" />
+            <button id="btn-mp-host" class="btn-primary mp-big-btn">Host Game</button>
+          </div>
           <div class="mp-divider"><span>OR JOIN A CREW</span></div>
           <div class="mp-join-row">
-            <input id="mp-code-input" class="debug-pw-input mp-code-input" type="text" maxlength="6" placeholder="ROOM CODE" autocomplete="off" />
+            <input id="mp-code-input" class="debug-pw-input mp-code-input" type="text" maxlength="16" placeholder="ROOM NAME OR CODE" autocomplete="off" />
             <button id="btn-mp-join" class="btn-hangar mp-join-btn">Join</button>
           </div>
           <div id="mp-lobby-msg" class="debug-pw-msg"></div>
@@ -1017,10 +1020,10 @@
   <script src="js/world.js?v=20261215a"></script>
   <script src="js/helicopter.js?v=20261215a"></script>
   <script src="js/cockpit.js?v=20261215a"></script>
-  <script src="js/multiplayer.js?v=20261215a"></script>
+  <script src="js/multiplayer.js?v=20261215c"></script>
   <script src="js/cow_darts.js?v=20261215a"></script>
   <script src="js/course.js?v=20261215a"></script>
   <script src="js/tower_stack.js?v=20261215b"></script>
-  <script src="js/game.js?v=20261215b"></script>
+  <script src="js/game.js?v=20261215c"></script>
 </body>
 </html>

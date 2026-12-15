@@ -435,6 +435,7 @@
       // UI Callbacks wired by Game
       this.onLobbyUpdate = null;
       this.onStatus = null;
+      this.onHostError = null;
       this.onStartShift = null;
       this.onRemoteTreeHooked = null;
       this.onRemoteTreeDropped = null;
@@ -1144,9 +1145,22 @@
       return me ? me.slotIdx : 0;
     }
 
-    hostRoom(localPlayer) {
+    sanitizeRoomCode(raw) {
+      return String(raw || '')
+        .trim()
+        .replace(/[\s_]+/g, '-')
+        .replace(/[^0-9A-Za-z-]/g, '')
+        .replace(/-+/g, '-')
+        .replace(/^-+|-+$/g, '')
+        .toUpperCase()
+        .slice(0, 16);
+    }
+
+    hostRoom(localPlayer, customRoomName = '') {
       this.leaveRoom();
-      const code = String(Math.floor(1000 + Math.random() * 9000));
+      const customCode = this.sanitizeRoomCode(customRoomName);
+      const isCustom = Boolean(customCode);
+      const code = customCode || String(Math.floor(1000 + Math.random() * 9000));
       this.roomCode = code;
       this.role = 'host';
       this.active = true;
@@ -1177,13 +1191,23 @@
           this.peer = new window.Peer(peerId);
           this.peer.on('open', () => {
             this.transportMode = 'peerjs';
-            this._emitStatus(`Room ${code} ready! Share the code with your crew.`);
+            this._emitStatus(`Room ${code} ready! Share the room name with your crew.`);
             this._emitLobby();
           });
           this.peer.on('connection', (conn) => {
             this._wireHostClientConn(conn);
           });
           this.peer.on('error', (err) => {
+            if (err && err.type === 'unavailable-id') {
+              const msg = isCustom
+                ? `Room "${code}" is already in use — pick another name.`
+                : `Room ${code} was busy — please click Host Game again.`;
+              console.warn('[MP] PeerJS room name collision:', code, err);
+              this.leaveRoom();
+              this._emitStatus(msg, true);
+              if (this.onHostError) this.onHostError(msg);
+              return;
+            }
             console.warn('[MP] PeerJS host fallback to local channel:', err);
             this.transportMode = 'local';
             this._emitStatus(`Room ${code} ready (Local Mode).`);
@@ -1202,9 +1226,9 @@
     }
 
     joinRoom(rawCode, localPlayer) {
-      const code = String(rawCode || '').replace(/[^0-9A-Za-z]/g, '').toUpperCase();
+      const code = this.sanitizeRoomCode(rawCode);
       if (!code) {
-        this._emitStatus('Please enter a 4-digit room code.', true);
+        this._emitStatus('Please enter a room name or code.', true);
         return false;
       }
       this.leaveRoom();
