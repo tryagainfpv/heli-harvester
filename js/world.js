@@ -8894,6 +8894,40 @@
       }
     }
 
+    setSingleActiveTree(targetTree) {
+      if (!this.trees || !this.orchardTrunkInst) return;
+      const zeroMat = new THREE.Matrix4().makeScale(0, 0, 0);
+      const touchedCrowns = new Set();
+      for (let i = 0; i < this.trees.length; i++) {
+        const tr = this.trees[i];
+        if (!tr._origMatrix) {
+          const om = new THREE.Matrix4();
+          this.orchardTrunkInst.getMatrixAt(tr.trunkIdx, om);
+          tr._origMatrix = om;
+        }
+        if (tr._fallenMesh) {
+          this.mapGroup.remove(tr._fallenMesh);
+          tr._fallenMesh = null;
+        }
+        const isTarget = Boolean(targetTree && tr.id === targetTree.id);
+        const mat = isTarget ? tr._origMatrix : zeroMat;
+        tr.harvested = !isTarget;
+        tr.felled = false;
+        this.orchardTrunkInst.setMatrixAt(tr.trunkIdx, mat);
+        if (tr.crownInst) {
+          tr.crownInst.setMatrixAt(tr.crownIdx, mat);
+          touchedCrowns.add(tr.crownInst);
+        }
+        if (this.orchardSnowInst) {
+          this.orchardSnowInst.setMatrixAt(tr.trunkIdx, mat);
+        }
+      }
+      this.orchardTrunkInst.instanceMatrix.needsUpdate = true;
+      for (const ci of touchedCrowns) ci.instanceMatrix.needsUpdate = true;
+      if (this.orchardSnowInst) this.orchardSnowInst.instanceMatrix.needsUpdate = true;
+      this.setTargetTree(targetTree || null);
+    }
+
     harvestTree(tree) {
       if (tree.harvested) return null;
       tree.harvested = true;

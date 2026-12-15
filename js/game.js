@@ -3512,6 +3512,8 @@
       this.mp.onReturnToLobby = () => {
         this._exitCowDartsMode();
         this._exitCourseMode();
+        this.treeThiefMode = false;
+        this.thiefHolderId = null;
         this._teardownAllMinigames();
         const wfHud = document.getElementById('wildfire-hud');
         if (wfHud) wfHud.classList.add('hidden');
@@ -3772,6 +3774,7 @@
           };
         } else if (mode === 'time_trial' || mode === 'race') {
           this._exitCowDartsMode();
+          this.treeThiefMode = false;
           this._teardownAllMinigames();
           const wfHud = document.getElementById('wildfire-hud');
           if (wfHud) wfHud.classList.add('hidden');
@@ -3780,9 +3783,18 @@
             initialTurn,
             slotIdx
           });
+        } else if (mode === 'tree_thief') {
+          this._exitCowDartsMode();
+          this._exitCourseMode();
+          this._teardownAllMinigames();
+          const wfHud = document.getElementById('wildfire-hud');
+          if (wfHud) wfHud.classList.add('hidden');
+          this._startTreeThiefMode({ mapSeed, season, slotIdx });
         } else {
           this._exitCowDartsMode();
           this._exitCourseMode();
+          this.treeThiefMode = false;
+          this.thiefHolderId = null;
           this._teardownAllMinigames();
           const wfHud = document.getElementById('wildfire-hud');
           if (wfHud) wfHud.classList.add('hidden');
@@ -3824,7 +3836,8 @@
             team_wildfire: 'TEAM WILDFIRE (CO-OP)',
             firestorm: 'FIRESTORM (VS. MODE)',
             time_trial: 'OBSTACLE TIME TRIAL (3 RUNS VS)',
-            race: `OBSTACLE RACE (${raceLaps || this.mp.raceLaps || 3} LAPS)`
+            race: `OBSTACLE RACE (${raceLaps || this.mp.raceLaps || 3} LAPS)`,
+            tree_thief: 'TREE THIEF (FIRST TO 5)'
           };
           this._showDropToast(`${modeLabels[mode] || 'MULTIPLAYER SHIFT'} · WO #${this.mp.roomCode}`, 'bullseye');
         }
@@ -3953,6 +3966,10 @@
         this.world.setTruckTargetVisible(false);
         this._buildTopoMapCanvas();
       }
+      this.selectedTree = null;
+      this.activeTeam = null;
+      const tgtEl = document.getElementById('hud-tgt-marker');
+      if (tgtEl) tgtEl.classList.add('hidden');
 
       // Build & show the FPV obstacle course + glowing translucent flight ribbon!
       this.course.build();
@@ -4344,6 +4361,253 @@
       this._syncCourseHud();
     }
 
+    _startTreeThiefMode({ mapSeed, season, slotIdx }) {
+      this.treeThiefMode = true;
+      this.thiefHolderId = null;
+      this.thiefTreeId = null;
+      this._thiefStealCooldown = 0;
+      this._thiefBounceCooldown = 0;
+      this._thiefUsedTreeIds = new Set();
+
+      if (this.world && this.world.regenerateMap) {
+        this.world.regenerateMap({
+          seed: mapSeed,
+          season: season || 'autumn',
+          wildfireMode: false,
+          stormMode: false
+        });
+        this._buildTopoMapCanvas();
+      }
+
+      this.mp.syncCoopHelipads(this.mp.players.size, getTerrainHeight);
+      this._resetFlight();
+      if (slotIdx > 0 && this.heli) {
+        const pad = this.mp.getCoopPadForSlot(slotIdx);
+        if (pad) {
+          this.heli.position.set(pad.x, pad.y + 1.24, pad.z);
+          this.heli.hookPos.set(pad.x, pad.y + 0.35, pad.z);
+        }
+      }
+      if (this.heli) {
+        this.heli.setBambiBucketMode(false);
+        this.heli.fuel = 100;
+        this.heli.fuelEmpty = false;
+      }
+
+      // Pick the initial single shared tree (deterministic across all peers: closest to center of orchard!)
+      const trees = (this.world && this.world.trees) || [];
+      let initTree = null;
+      let bestCenterD = Infinity;
+      for (let i = 0; i < trees.length; i++) {
+        const tr = trees[i];
+        const d = Math.hypot(tr.position.x - 240, tr.position.z);
+        if (d < bestCenterD) {
+          bestCenterD = d;
+          initTree = tr;
+        }
+      }
+      if (initTree) {
+        this.selectedTree = initTree;
+        this.thiefTreeId = initTree.id;
+        this._thiefUsedTreeIds.add(initTree.id);
+        this.world.setSingleActiveTree(initTree);
+      }
+      this.world.setTruckTargetVisible(false);
+
+      this.mp.onTreeThiefEvent = (msg) => {
+        if (!this.treeThiefMode) return;
+        this._handleTreeThiefEvent(msg);
+      };
+      this._renderMpScoreboardHud();
+    }
+
+    _pickFarthestThiefTree() {
+      const trees = (this.world && this.world.trees) || [];
+      if (trees.length === 0) return null;
+
+      // Compute average (avgX, avgZ) across ALL players' live helicopter positions!
+      let sumX = 0, sumZ = 0, cnt = 0;
+      if (this.heli) {
+        sumX += this.heli.position.x;
+        sumZ += this.heli.position.z;
+        cnt += 1;
+      }
+      if (this.mp && this.mp.remoteVisuals) {
+        for (const vis of this.mp.remoteVisuals.values()) {
+          if (vis && vis.root) {
+            sumX += vis.root.position.x;
+            sumZ += vis.root.position.z;
+            cnt += 1;
+          }
+        }
+      }
+      const avgX = cnt > 0 ? sumX / cnt : 180;
+      const avgZ = cnt > 0 ? sumZ / cnt : 0;
+
+      // Pick the tree at the FARTHEST distance from (avgX, avgZ)!
+      let best = null;
+      let bestDist = -1;
+      for (let i = 0; i < trees.length; i++) {
+        const tr = trees[i];
+        if (this._thiefUsedTreeIds && this._thiefUsedTreeIds.has(tr.id)) continue;
+        const d = Math.hypot(tr.position.x - avgX, tr.position.z - avgZ);
+        if (d > bestDist) {
+          bestDist = d;
+          best = tr;
+        }
+      }
+      if (!best) {
+        // If all trees were used, reset pool and pick farthest
+        if (this._thiefUsedTreeIds) this._thiefUsedTreeIds.clear();
+        for (let i = 0; i < trees.length; i++) {
+          const tr = trees[i];
+          const d = Math.hypot(tr.position.x - avgX, tr.position.z - avgZ);
+          if (d > bestDist) {
+            bestDist = d;
+            best = tr;
+          }
+        }
+      }
+      if (best && this._thiefUsedTreeIds) this._thiefUsedTreeIds.add(best.id);
+      return best;
+    }
+
+    _handleTreeThiefEvent(msg) {
+      if (!this.treeThiefMode || !this.mp) return;
+      if (msg.kind === 'grab') {
+        this.thiefHolderId = msg.holderId;
+        this.selectedTree = null;
+        if (this.world) {
+          this.world.setSingleActiveTree(null);
+          this.world.setTruckTargetVisible(msg.holderId === this.mp.localId);
+        }
+        if (msg.holderId !== this.mp.localId && this.heli && this.heli.carriedTrees.length > 0) {
+          const dropped = this.heli.detachAllCarriedTrees();
+          for (const d of (dropped || [])) {
+            if (d && d.mesh && d.mesh.parent) d.mesh.parent.remove(d.mesh);
+          }
+        }
+        if (msg.holderId !== this.mp.localId) {
+          this._showDropToast(`${msg.holderName || 'PILOT'} GRABBED THE TREE — BUMP THEM TO STEAL IT!`, 'warn');
+        }
+        this._renderMpScoreboardHud();
+      } else if (msg.kind === 'steal') {
+        this.thiefHolderId = msg.holderId;
+        this._thiefStealCooldown = 1.2;
+        if (msg.victimId === this.mp.localId && this.heli) {
+          const dropped = this.heli.detachAllCarriedTrees();
+          for (const d of (dropped || [])) {
+            if (d && d.mesh && d.mesh.parent) d.mesh.parent.remove(d.mesh);
+          }
+          if (this.world) this.world.setTruckTargetVisible(false);
+          if (this.audio && this.audio.playBump) this.audio.playBump();
+          this._showDropToast(`${msg.thiefName || 'PILOT'} STOLE YOUR TREE!`, 'warn');
+        } else if (msg.holderId === this.mp.localId && this.heli) {
+          if (this.heli.carriedTrees.length === 0) {
+            this.heli.deployRope();
+            const dummyTree = (this.world && this.world.trees && this.world.trees[0]) || null;
+            const tType = (dummyTree && dummyTree.type) || { key: 'douglas', label: 'Douglas Fir', scale: 1.0, value: 500, weight: 1.0 };
+            const tMesh = this.world && this.world.createSlungTreeMesh ? this.world.createSlungTreeMesh(tType.key || 'spruce') : null;
+            if (tMesh) this.heli.attachTree(tType, tMesh);
+          }
+          if (this.world) this.world.setTruckTargetVisible(true);
+          this.audio.playChaChing();
+          this._showDropToast('YOU STOLE THE TREE! RACE TO THE TRUCK!', 'bullseye');
+        } else {
+          this._showDropToast(`${msg.thiefName || 'PILOT'} STOLE THE TREE FROM ${msg.victimName || 'PILOT'}!`, 'good');
+        }
+        this._renderMpScoreboardHud();
+      } else if (msg.kind === 'spawn') {
+        this.thiefHolderId = null;
+        this.thiefTreeId = msg.treeId;
+        if (this.heli && this.heli.carriedTrees.length > 0) {
+          const dropped = this.heli.detachAllCarriedTrees();
+          for (const d of (dropped || [])) {
+            if (d && d.mesh && d.mesh.parent) d.mesh.parent.remove(d.mesh);
+          }
+        }
+        const tr = (this.world && this.world.trees) ? this.world.trees.find((t) => t.id === msg.treeId) : null;
+        if (tr) {
+          this.selectedTree = tr;
+          this.world.setSingleActiveTree(tr);
+          this.world.setTruckTargetVisible(false);
+        }
+        if (msg.scorerName) {
+          this._showDropToast(`${msg.scorerName} SCORED! NEW TREE SPAWNED ACROSS THE ORCHARD!`, 'bullseye');
+        } else if (msg.reason === 'miss') {
+          this._showDropToast('MISSED THE CIRCLE! NEW TREE SPAWNED!', 'warn');
+        }
+        this._renderMpScoreboardHud();
+      } else if (msg.kind === 'win') {
+        this._renderMpScoreboardHud();
+        if (!this.dayComplete) this._finishWorkday();
+      }
+    }
+
+    _onTreeThiefDropResult(inCircle) {
+      if (!this.treeThiefMode || !this.mp) return;
+      this.thiefHolderId = null;
+      const me = this.mp.players.get(this.mp.localId);
+      if (inCircle && me) {
+        me.score = (me.score || 0) + 1;
+        me.trees = (me.trees || 0) + 1;
+        this.audio.playBullseye();
+        this._renderMpScoreboardHud();
+        if (me.score >= 5) {
+          this.mp.sendTreeThiefEvent({ kind: 'win', winnerId: me.id, winnerName: me.name || 'Pilot' });
+          return;
+        }
+        const nextTree = this._pickFarthestThiefTree();
+        if (nextTree) {
+          this.mp.sendTreeThiefEvent({
+            kind: 'spawn',
+            treeId: nextTree.id,
+            scorerId: me.id,
+            scorerName: me.name || 'Pilot'
+          });
+        }
+      } else {
+        const nextTree = this._pickFarthestThiefTree();
+        if (nextTree) {
+          this.mp.sendTreeThiefEvent({
+            kind: 'spawn',
+            treeId: nextTree.id,
+            reason: 'miss'
+          });
+        }
+      }
+    }
+
+    _updateTreeThiefGameplay(dt) {
+      if (!this.treeThiefMode || !this.mp || !this.heli) return;
+      if (this._thiefStealCooldown > 0) this._thiefStealCooldown = Math.max(0, this._thiefStealCooldown - dt);
+      if (this._thiefBounceCooldown > 0) this._thiefBounceCooldown = Math.max(0, this._thiefBounceCooldown - dt);
+
+      // If no one holds the single tree yet, let any pilot with lowered rope hook it directly!
+      if (!this.thiefHolderId && this.selectedTree && !this.selectedTree.harvested && !this.heli.crashed && this.heli.ropeLowered) {
+        const hp = this.heli.hookPos;
+        const tp = this.selectedTree.position;
+        const hDist = Math.hypot(hp.x - tp.x, hp.z - tp.z);
+        const vDist = Math.abs(hp.y - (tp.y + 3.2));
+        if (hDist < 4.8 && vDist < 6.2) {
+          const tr = this.selectedTree;
+          const mesh = this.world.harvestTree(tr);
+          if (mesh) {
+            this.heli.attachTree(tr.type, mesh);
+            this.audio.playHarvestPop();
+            const me = this.mp.players.get(this.mp.localId);
+            this.mp.sendTreeThiefEvent({
+              kind: 'grab',
+              holderId: this.mp.localId,
+              holderName: me ? me.name : 'Pilot'
+            });
+            this._showDropToast('YOU GOT THE TREE! DELIVER IT TO THE TRUCK CIRCLE!', 'bullseye');
+          }
+        }
+      }
+      this._updateFallingTrees(dt);
+    }
+
     _advanceCowDartsTurn(turnIdx) {
       if (!this.mp || this.mp.role !== 'host' || !this.cowDartsMode) return;
       const ordered = Array.from(this.mp.players.values()).sort((a, b) => (a.slotIdx || 0) - (b.slotIdx || 0));
@@ -4531,9 +4795,10 @@
       const isFirestorm = gm === 'firestorm';
       const isTimeTrial = gm === 'time_trial';
       const isRace = gm === 'race';
+      const isTreeThief = gm === 'tree_thief';
       const isCourseMp = isTimeTrial || isRace;
       const isWfMp = isTeamWf || isFirestorm;
-      const isVs = gm === 'timber_rush' || isCowDarts || isFirestorm || isCourseMp;
+      const isVs = gm === 'timber_rush' || isCowDarts || isFirestorm || isCourseMp || isTreeThief;
       const elMode = document.getElementById('mp-sb-mode');
       const elRoom = document.getElementById('mp-sb-room');
       const elRows = document.getElementById('mp-sb-rows');
@@ -4541,17 +4806,19 @@
       if (elMode) {
         elMode.textContent = isCowDarts
           ? `COW DARTS · R${this.cdRound || 1}/3`
-          : isTimeTrial
-            ? `TIME TRIAL · R${this.courseRound || 1}/3`
-            : isRace
-              ? `RACE · ${this.courseTotalLaps || 3} LAPS`
-              : isFirestorm
-                ? 'FIRESTORM · VS'
-                : isTeamWf
-                  ? 'TEAM WILDFIRE · CO-OP'
-                  : isVs
-                    ? 'TIMBER RUSH · VS'
-                    : 'TEAM HARVEST · CO-OP';
+          : isTreeThief
+            ? 'TREE THIEF · FIRST TO 5'
+            : isTimeTrial
+              ? `TIME TRIAL · R${this.courseRound || 1}/3`
+              : isRace
+                ? `RACE · ${this.courseTotalLaps || 3} LAPS`
+                : isFirestorm
+                  ? 'FIRESTORM · VS'
+                  : isTeamWf
+                    ? 'TEAM WILDFIRE · CO-OP'
+                    : isVs
+                      ? 'TIMBER RUSH · VS'
+                      : 'TEAM HARVEST · CO-OP';
         elMode.classList.toggle('coop', !isVs);
       }
       if (elRoom) elRoom.textContent = `WO #${this.mp.roomCode || '----'}`;
@@ -4579,13 +4846,15 @@
           pay.className = 'mp-sb-pay';
           pay.textContent = isCowDarts
             ? `${(p.score || 0).toLocaleString()} PTS`
-            : isTimeTrial
-              ? this._formatCourseTime(p.bestLapMs)
-              : isRace
-                ? (p.finishedRace ? this._formatCourseTime(p.totalTimeMs) : `L${Math.floor((p.raceProgress || 0) / 100) + 1}`)
-                : isWfMp
-                  ? `${p.trees || 0} OUT`
-                  : `$${(p.score || 0).toLocaleString()}`;
+            : isTreeThief
+              ? `${p.score || 0} / 5`
+              : isTimeTrial
+                ? this._formatCourseTime(p.bestLapMs)
+                : isRace
+                  ? (p.finishedRace ? this._formatCourseTime(p.totalTimeMs) : `L${Math.floor((p.raceProgress || 0) / 100) + 1}`)
+                  : isWfMp
+                    ? `${p.trees || 0} OUT`
+                    : `$${(p.score || 0).toLocaleString()}`;
 
           row.append(left, pay);
           elRows.appendChild(row);
@@ -4593,7 +4862,13 @@
       }
 
       if (elFoot) {
-        if (isWfMp) {
+        if (isTreeThief) {
+          const holder = this.thiefHolderId ? this.mp.players.get(this.thiefHolderId) : null;
+          elFoot.classList.remove('hidden');
+          elFoot.innerHTML = holder
+            ? `<span>CARRIER</span><span>${holder.name || 'Pilot'}${holder.id === this.mp.localId ? ' (YOU)' : ''}</span>`
+            : `<span>TREE STATUS</span><span>OPEN — GRAB IT!</span>`;
+        } else if (isWfMp) {
           const st = this.world && this.world.wildfireState;
           const burning = st ? st.burningCount : 0;
           const savedPct = st ? st.savedPct : 100;
@@ -4645,9 +4920,10 @@
       const isFirestorm = gm === 'firestorm';
       const isTimeTrial = gm === 'time_trial';
       const isRace = gm === 'race';
+      const isTreeThief = gm === 'tree_thief';
       const isCourseMp = isTimeTrial || isRace;
       const isWfMp = isTeamWf || isFirestorm;
-      const isVs = gm === 'timber_rush' || isCowDarts || isFirestorm || isCourseMp;
+      const isVs = gm === 'timber_rush' || isCowDarts || isFirestorm || isCourseMp || isTreeThief;
       const ranked = this.mp.getRankedStandings();
       const elKicker = document.getElementById('mp-res-kicker');
       const elTitle = document.getElementById('mp-res-title');
@@ -4661,17 +4937,19 @@
       if (elKicker) {
         elKicker.textContent = isCowDarts
           ? `HELI-HARVEST LLC · COW DARTS · WO #${this.mp.roomCode}`
-          : isTimeTrial
-            ? `HELI-HARVEST LLC · OBSTACLE TIME TRIAL · WO #${this.mp.roomCode}`
-            : isRace
-              ? `HELI-HARVEST LLC · OBSTACLE RACE (${this.courseTotalLaps || 3} LAPS) · WO #${this.mp.roomCode}`
-              : isFirestorm
-                ? `HELI-HARVEST LLC · FIRESTORM VS · WO #${this.mp.roomCode}`
-                : isTeamWf
-                  ? `HELI-HARVEST LLC · TEAM WILDFIRE · WO #${this.mp.roomCode}`
-                  : isVs
-                    ? `HELI-HARVEST LLC · TIMBER RUSH VS · WO #${this.mp.roomCode}`
-                    : `HELI-HARVEST LLC · TEAM HARVEST · WO #${this.mp.roomCode}`;
+          : isTreeThief
+            ? `HELI-HARVEST LLC · TREE THIEF (FIRST TO 5) · WO #${this.mp.roomCode}`
+            : isTimeTrial
+              ? `HELI-HARVEST LLC · OBSTACLE TIME TRIAL · WO #${this.mp.roomCode}`
+              : isRace
+                ? `HELI-HARVEST LLC · OBSTACLE RACE (${this.courseTotalLaps || 3} LAPS) · WO #${this.mp.roomCode}`
+                : isFirestorm
+                  ? `HELI-HARVEST LLC · FIRESTORM VS · WO #${this.mp.roomCode}`
+                  : isTeamWf
+                    ? `HELI-HARVEST LLC · TEAM WILDFIRE · WO #${this.mp.roomCode}`
+                    : isVs
+                      ? `HELI-HARVEST LLC · TIMBER RUSH VS · WO #${this.mp.roomCode}`
+                      : `HELI-HARVEST LLC · TEAM HARVEST · WO #${this.mp.roomCode}`;
       }
       if (elTitle) {
         if (isTeamWf) {
@@ -4679,20 +4957,25 @@
         } else {
           elTitle.textContent = isCowDarts
             ? 'COW DARTS RESULTS'
-            : isTimeTrial
-              ? 'TIME TRIAL RESULTS'
-              : isRace
-                ? 'RACE RESULTS'
-                : isFirestorm
-                  ? 'FIRESTORM RESULTS'
-                  : isVs
-                    ? 'TIMBER RUSH RESULTS'
-                    : 'CREW SHIFT COMPLETE';
+            : isTreeThief
+              ? 'TREE THIEF RESULTS'
+              : isTimeTrial
+                ? 'TIME TRIAL RESULTS'
+                : isRace
+                  ? 'RACE RESULTS'
+                  : isFirestorm
+                    ? 'FIRESTORM RESULTS'
+                    : isVs
+                      ? 'TIMBER RUSH RESULTS'
+                      : 'CREW SHIFT COMPLETE';
         }
       }
       if (elWinner) {
         elWinner.className = 'mp-res-winner' + (isVs ? ' vs' : '');
-        if (isTimeTrial && ranked.length > 0) {
+        if (isTreeThief && ranked.length > 0) {
+          const top = ranked[0];
+          elWinner.textContent = `WINNER: ${top.name || 'Pilot'} — ${top.score || 0} / 5 PTS!`;
+        } else if (isTimeTrial && ranked.length > 0) {
           const top = ranked[0];
           elWinner.textContent = `1ST PLACE: ${top.name || 'Pilot'} — BEST LAP ${this._formatCourseTime(top.bestLapMs)}!`;
         } else if (isRace && ranked.length > 0) {
@@ -4751,17 +5034,21 @@
           const sPay = document.createElement('strong');
           sPay.textContent = isCowDarts
             ? `${(p.score || 0).toLocaleString()} PTS`
-            : isTimeTrial
-              ? this._formatCourseTime(p.bestLapMs)
-              : isRace
-                ? (p.finishedRace ? this._formatCourseTime(p.totalTimeMs) : 'DNF')
-                : isWfMp
-                  ? `${p.trees || 0} TREES`
-                  : `$${(p.score || 0).toLocaleString()}`;
+            : isTreeThief
+              ? `${p.score || 0} / 5 PTS`
+              : isTimeTrial
+                ? this._formatCourseTime(p.bestLapMs)
+                : isRace
+                  ? (p.finishedRace ? this._formatCourseTime(p.totalTimeMs) : 'DNF')
+                  : isWfMp
+                    ? `${p.trees || 0} TREES`
+                    : `$${(p.score || 0).toLocaleString()}`;
           const sTrees = document.createElement('span');
           sTrees.textContent = isCowDarts
             ? `${p.trees || 0} throw${(p.trees || 0) === 1 ? '' : 's'}`
-            : isTimeTrial
+            : isTreeThief
+              ? `${p.score || 0} tree${(p.score || 0) === 1 ? '' : 's'} stolen & delivered`
+              : isTimeTrial
               ? `best lap (${p.runs || 0} run${(p.runs || 0) === 1 ? '' : 's'})`
               : isRace
                 ? `best lap ${this._formatCourseTime(p.bestLapMs)}`
@@ -4951,6 +5238,8 @@
       }
       this._crashEndScheduled = false;
       this.shiftCrashed = false;
+      this.treeThiefMode = false;
+      this.thiefHolderId = null;
       if (this._exitCourseMode) this._exitCourseMode();
       this.shiftCrashReason = '';
       this.introCutsceneActive = false;
@@ -5878,6 +6167,12 @@
       }
       // In Multiplayer, crashing NEVER ends the shift — pilot simply presses Spacebar to respawn at their own pad!
       if (this.mp && this.mp.active && this.mp.inShift) {
+        if (this.treeThiefMode && this.thiefHolderId === this.mp.localId) {
+          const nextTree = this._pickFarthestThiefTree();
+          if (nextTree) {
+            this.mp.sendTreeThiefEvent({ kind: 'spawn', treeId: nextTree.id, reason: 'crash' });
+          }
+        }
         const elSub = document.getElementById('crash-sub');
         if (elSub) {
           elSub.textContent = 'PRESS SPACE TO RESPAWN AT YOUR HELIPAD';
@@ -7309,6 +7604,11 @@
               this.fallingTrees.splice(i, 1);
               continue;
             }
+            if (this.treeThiefMode) {
+              this.fallingTrees.splice(i, 1);
+              this._onTreeThiefDropResult(true);
+              continue;
+            }
             this.audio.playBullseye();
             const bullseyeVoiceDelay = Math.max(
               0.95,
@@ -7346,7 +7646,18 @@
             ft.mesh.position.y = groundY + 0.35;
             ft.landed = true;
             if (ft.isRemoteVisual) {
-              if (distTruck <= DROP_RINGS.outer) {
+              if (this.treeThiefMode) {
+              const hitCircle = distTruck <= DROP_RINGS.outer;
+              if (hitCircle) {
+                this.world.spawnBurst(ft.mesh.position.clone(), 0x4ade80, 18);
+              }
+              this.scene.remove(ft.mesh);
+              this.fallingTrees.splice(i, 1);
+              this._onTreeThiefDropResult(hitCircle);
+              continue;
+            }
+
+            if (distTruck <= DROP_RINGS.outer) {
                 this.world.spawnBurst(ft.mesh.position.clone(), 0x4ade80, 14);
               }
               if (this.world.truckCrew && distTruck <= 55) {
@@ -7358,6 +7669,17 @@
                 this.fallingTrees.splice(i, 1);
                 continue;
               }
+              continue;
+            }
+
+            if (this.treeThiefMode) {
+              const hitCircle = distTruck <= DROP_RINGS.outer;
+              if (hitCircle) {
+                this.world.spawnBurst(ft.mesh.position.clone(), 0x4ade80, 18);
+              }
+              this.scene.remove(ft.mesh);
+              this.fallingTrees.splice(i, 1);
+              this._onTreeThiefDropResult(hitCircle);
               continue;
             }
 
@@ -7470,6 +7792,14 @@
 
     _initPickerTeams() {
       const teams = this.world.pickerTeams;
+      if (this.courseMode || this.treeThiefMode) {
+        this.activeTeam = null;
+        if (this.courseMode) {
+          this.selectedTree = null;
+          if (this.world) this.world.setTargetTree(null);
+        }
+        return;
+      }
       if (!teams || teams.length === 0) return;
 
       // Stage teams 0..(N-2) immediately across random areas of the 5x orchard; last team drives out!
@@ -7497,7 +7827,16 @@
     }
 
     _pickNextSelectedTree() {
+      if (this.courseMode || this.treeThiefMode) return;
       const teams = this.world.pickerTeams;
+      if (this.courseMode || this.treeThiefMode) {
+        this.activeTeam = null;
+        if (this.courseMode) {
+          this.selectedTree = null;
+          if (this.world) this.world.setTargetTree(null);
+        }
+        return;
+      }
       if (!teams || teams.length === 0) return;
 
       const otherClaimed = (this.mp && this.mp.active && this.mp.inShift)
@@ -8838,6 +9177,15 @@
       if (this.courseMode && this.course) {
         const ag = this.course.getActiveGate();
         if (ag) targetPos = { x: ag.center.x, z: ag.center.z };
+      } else if (this.treeThiefMode && this.mp) {
+        if (this.thiefHolderId === this.mp.localId) {
+          targetPos = TRUCK_DROP_POS;
+        } else if (this.thiefHolderId) {
+          const vis = this.mp.remoteVisuals.get(this.thiefHolderId);
+          targetPos = vis && vis.root ? vis.root.position : TRUCK_DROP_POS;
+        } else {
+          targetPos = this.selectedTree ? this.selectedTree.position : null;
+        }
       } else if (this.wildfireMode && this.world.wildfireMode) {
         const wfs = this.world.wildfireState;
         if (this.wfAwaitingLanding || this.shiftEndingRTB) {
@@ -8889,6 +9237,14 @@
           if (this.courseMode && this.course) {
             this.elGpsMode.textContent = `GATE ${this.courseGateIdx + 1}/${this.course.getGateCount()}`;
             this.elGpsMode.classList.add('deliver');
+          } else if (this.treeThiefMode && this.mp) {
+            this.elGpsMode.textContent =
+              this.thiefHolderId === this.mp.localId
+                ? 'DELIVER TREE'
+                : this.thiefHolderId
+                  ? 'STEAL TREE!'
+                  : 'GRAB TREE';
+            this.elGpsMode.classList.toggle('deliver', Boolean(this.thiefHolderId));
           } else if (this.wildfireMode && this.world.wildfireMode) {
             const wfs = this.world.wildfireState;
             this.elGpsMode.textContent = (this.wfAwaitingLanding || this.shiftEndingRTB)
@@ -11862,6 +12218,8 @@
           this._updateCowDartsGameplay(dt, timeSec);
         } else if (this.courseMode && this.course) {
           this._updateCourseGameplay(dt, timeSec);
+        } else if (this.treeThiefMode) {
+          this._updateTreeThiefGameplay(dt);
         } else if (this.wildfireMode) {
           const isMpWfClient = Boolean(this.mp && this.mp.active && this.mp.inShift && this.mp.role !== 'host');
           this._updateWildfireGameplay(dt, timeSec);
@@ -11898,6 +12256,7 @@
         if (this.mp) this.mp.update(dt, this.heli);
 
         // Multiplayer mid-air helicopter-to-helicopter collision check (disabled in turn-based Cow Darts & Time Trial)
+        // In Tree Thief mode: helicopters BOUNCE off each other (NO explosion!) and steal the tree!
         if (
           !this.cowDartsMode &&
           this.courseMode !== 'time_trial' &&
@@ -11910,13 +12269,43 @@
           this.heli.position.y - groundY > 2.2
         ) {
           const hp = this.heli.position;
-          for (const vis of this.mp.remoteVisuals.values()) {
+          for (const [remotePid, vis] of this.mp.remoteVisuals.entries()) {
             if (!vis || !vis.root) continue;
             const rp = vis.root.position;
             const hDist = Math.hypot(rp.x - hp.x, rp.z - hp.z);
             const vDist = Math.abs(rp.y - hp.y);
-            if (hDist < 5.6 && vDist < 3.4) {
-              this._triggerExplosion('MID-AIR COLLISION!');
+            const hitH = this.treeThiefMode ? 6.4 : 5.6;
+            const hitV = this.treeThiefMode ? 4.0 : 3.4;
+            if (hDist < hitH && vDist < hitV) {
+              if (this.treeThiefMode) {
+                if ((this._thiefBounceCooldown || 0) <= 0) {
+                  this._thiefBounceCooldown = 0.45;
+                  // Elastic horizontal bounce apart — ZERO explosion!
+                  const dx = hp.x - rp.x;
+                  const dz = hp.z - rp.z;
+                  const dLen = Math.hypot(dx, dz) || 1;
+                  this.heli.velocity.x = (dx / dLen) * 14.5;
+                  this.heli.velocity.z = (dz / dLen) * 14.5;
+                  this.heli.velocity.y = Math.max(this.heli.velocity.y, 2.2);
+                  if (this.audio && this.audio.playBump) this.audio.playBump();
+                  this.world.spawnBurst(hp.clone().lerp(rp, 0.5), 0xfacc15, 12);
+                }
+                // If the other pilot holds the tree, STEAL IT!
+                if (this.thiefHolderId === remotePid && (this._thiefStealCooldown || 0) <= 0) {
+                  this._thiefStealCooldown = 1.2;
+                  const me = this.mp.players.get(this.mp.localId);
+                  const vic = this.mp.players.get(remotePid);
+                  this.mp.sendTreeThiefEvent({
+                    kind: 'steal',
+                    holderId: this.mp.localId,
+                    victimId: remotePid,
+                    thiefName: me ? me.name : 'Pilot',
+                    victimName: vic ? vic.name : 'Pilot'
+                  });
+                }
+              } else {
+                this._triggerExplosion('MID-AIR COLLISION!');
+              }
               break;
             }
           }
@@ -12067,10 +12456,31 @@
         !this.dayComplete &&
         !this.padOrbitActive &&
         !this.freeCamActive &&
-        !this.tutorialModalOpen;
+        !this.tutorialModalOpen &&
+        !this.courseMode;
 
       let wx = null, wy = null, wz = null, tag = 'TGT';
-      if (
+      if (baseOk && this.treeThiefMode && this.mp) {
+        if (this.thiefHolderId === this.mp.localId) {
+          wx = TRUCK_DROP_POS.x;
+          wy = TRUCK_DROP_POS.y + 4.5;
+          wz = TRUCK_DROP_POS.z;
+          tag = 'DROP';
+        } else if (this.thiefHolderId) {
+          const vis = this.mp.remoteVisuals.get(this.thiefHolderId);
+          if (vis && vis.root) {
+            wx = vis.root.position.x;
+            wy = vis.root.position.y + 3.5;
+            wz = vis.root.position.z;
+            tag = 'STEAL';
+          }
+        } else if (this.selectedTree && !this.selectedTree.harvested) {
+          wx = this.selectedTree.position.x;
+          wy = this.selectedTree.position.y + 6.5;
+          wz = this.selectedTree.position.z;
+          tag = 'TREE';
+        }
+      } else if (
         baseOk &&
         ((this.wildfireMode && this.wfAwaitingLanding) ||
           (this.cowRoundupMode && this.cowRoundupDone) ||

@@ -1703,6 +1703,27 @@
         if (this.onRaceProgress) this.onRaceProgress(msg);
         return;
       }
+
+      if (msg.type === 'thief_event') {
+        if (this.role === 'host' && !fromBC) {
+          for (const [pid, conn] of this.clientConns.entries()) {
+            if (pid !== msg.from && conn && conn.open) {
+              try { conn.send(msg); } catch (_) {}
+            }
+          }
+        }
+        if (msg.scores && Array.isArray(msg.scores)) {
+          for (const s of msg.scores) {
+            const p = this.players.get(s.id);
+            if (p) {
+              p.score = s.score || 0;
+              p.trees = s.trees || 0;
+            }
+          }
+        }
+        if (this.onTreeThiefEvent) this.onTreeThiefEvent(msg);
+        return;
+      }
     }
 
     setLocalSelection(heliId, heliName, liveryId, liveryUrl) {
@@ -2277,6 +2298,18 @@
       };
       this._sendToAll(pkt);
       if (this.onRaceProgress) this.onRaceProgress(pkt);
+    }
+
+    sendTreeThiefEvent(payload) {
+      if (!this.active || !this.inShift) return;
+      const scores = Array.from(this.players.values()).map((p) => ({
+        id: p.id,
+        score: p.score || 0,
+        trees: p.trees || 0
+      }));
+      const pkt = Object.assign({ type: 'thief_event', from: this.localId, scores }, payload);
+      this._sendToAll(pkt);
+      if (this.onTreeThiefEvent) this.onTreeThiefEvent(pkt);
     }
 
     notifyShiftEnded() {
