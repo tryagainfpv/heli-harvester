@@ -3989,6 +3989,7 @@
         this.heli.fuel = 100;
         this.heli.fuelEmpty = false;
       }
+      if (this.elFuelWrap) this.elFuelWrap.classList.add('hidden');
 
       const slotIdx = isMp ? (opts.slotIdx !== undefined ? opts.slotIdx : this.mp.getLocalSlotIndex()) : 0;
       if (isMp && mode === 'race' && slotIdx > 0 && this.heli) {
@@ -4393,6 +4394,7 @@
         this.heli.fuel = 100;
         this.heli.fuelEmpty = false;
       }
+      if (this.elFuelWrap) this.elFuelWrap.classList.add('hidden');
 
       // Pick the initial single shared tree (deterministic across all peers: closest to center of orchard!)
       const trees = (this.world && this.world.trees) || [];
@@ -8139,7 +8141,8 @@
       const accel = localUp.clone().multiplyScalar(thrustMag);
       accel.y -= GRAVITY;
 
-      const speedMult = spec.speedMult || 1.0;
+      const isThiefCarrier = Boolean(this.treeThiefMode && this.mp && this.thiefHolderId === this.mp.localId);
+      const speedMult = (spec.speedMult || 1.0) * (isThiefCarrier ? 0.85 : 1.0);
       accel.x *= speedMult;
       accel.z *= speedMult;
 
@@ -8601,7 +8604,8 @@
         // Smooth forward / backward velocity aligned to heading (clean coordinated turn arc!)
         const sinY = Math.sin(this.kidYaw);
         const cosY = Math.cos(this.kidYaw);
-        const desiredSpd = fwdInput > 0 ? 19.5 : fwdInput < 0 ? -9.5 : 0;
+        const isThiefCarrier = Boolean(this.treeThiefMode && this.mp && this.thiefHolderId === this.mp.localId);
+        const desiredSpd = (fwdInput > 0 ? 19.5 : fwdInput < 0 ? -9.5 : 0) * (isThiefCarrier ? 0.85 : 1.0);
         const targetVx = sinY * desiredSpd;
         const targetVz = cosY * desiredSpd;
         const hLerp = 1 - Math.exp(-(fwdInput !== 0 ? 3.2 : 2.6) * dt);
@@ -12211,7 +12215,7 @@
           ? { groundY: 0, totalSpeed: 0, collInput: 0 }
           : this._updatePhysics(dt, ropeTensionVec);
         const { groundY, totalSpeed, collInput } = physRes;
-        if (!this.cowDartsMode && !this.courseMode) {
+        if (!this.cowDartsMode && !this.courseMode && !this.treeThiefMode) {
           this._updateFuel(dt, timeSec);
         }
         if (this.cowDartsMode && this.cowDarts) {
