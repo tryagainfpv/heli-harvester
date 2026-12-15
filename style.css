@@ -4870,3 +4870,142 @@ kbd {
   font-size: 10.5px;
   padding: 1px 6px;
 }
+
+/* ============================================================================
+ * FRESH-ACCOUNT FLIGHT CONTROLS ONBOARDING MODAL (KEYBOARD VS. XBOX)
+ * ==========================================================================*/
+.input-setup-card {
+  width: min(460px, calc(100vw - 32px));
+  padding: 24px 22px 20px !important;
+  text-align: center;
+}
+
+.input-setup-card .wo-kicker {
+  font-size: 10.5px;
+  font-weight: 900;
+  letter-spacing: 0.14em;
+  color: #b91c1c;
+  margin-bottom: 4px;
+}
+
+.input-setup-card h2 {
+  color: #0f172a;
+  font-size: 21px;
+  font-weight: 900;
+  text-transform: uppercase;
+  padding-bottom: 8px;
+  border-bottom: 2px solid #1e293b;
+  margin: 2px 0 10px;
+}
+
+.input-setup-card .pause-sub {
+  color: #334155;
+  font-size: 12.5px;
+  line-height: 1.45;
+  margin: 0 0 14px;
+}
+
+.input-choice-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-top: 6px;
+}
+
+.input-choice-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 16px 12px;
+  border-radius: 4px;
+  background: #fffdf7;
+  color: #0f172a;
+  border: 2px solid #1e293b;
+  box-shadow: 3px 3px 0 #1e293b;
+  font-family: 'Consolas', 'Courier New', ui-monospace, monospace;
+  cursor: pointer;
+  transition: transform 0.12s ease, background 0.12s ease, box-shadow 0.12s ease;
+}
+
+.input-choice-btn:hover {
+  background: #fef3c7;
+  transform: translateY(-2px);
+  box-shadow: 4px 5px 0 #1e293b;
+}
+
+.input-choice-btn.input-choice-xbox {
+  background: #f0fdf4;
+  border-color: #14532d;
+  box-shadow: 3px 3px 0 #14532d;
+}
+
+.input-choice-btn.input-choice-xbox:hover {
+  background: #dcfce7;
+  box-shadow: 4px 5px 0 #14532d;
+}
+
+.input-choice-icon {
+  font-size: 30px;
+  line-height: 1;
+}
+
+.input-choice-title {
+  font-size: 14px;
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.input-choice-desc {
+  font-size: 10.5px;
+  line-height: 1.35;
+  color: #475569;
+  font-weight: 700;
+}
+
+.input-wait-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  padding: 10px 16px;
+  border-radius: 4px;
+  background: #ecfdf5;
+  border: 2px solid #15803d;
+  color: #14532d;
+  font-weight: 900;
+  font-size: 12.5px;
+  letter-spacing: 0.03em;
+  margin-top: 6px;
+}
+
+.input-wait-dot {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: #16a34a;
+  box-shadow: 0 0 0 0 rgba(22, 163, 74, 0.7);
+  animation: inputWaitPulse 1.3s ease-out infinite;
+}
+
+@keyframes inputWaitPulse {
+  0% { box-shadow: 0 0 0 0 rgba(22, 163, 74, 0.65); }
+  70% { box-shadow: 0 0 0 10px rgba(22, 163, 74, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(22, 163, 74, 0); }
+}
+
+#input-setup-modal .btn-secondary {
+  background: #fffdf7;
+  color: #0f172a;
+  border: 2px solid #1e293b;
+  border-radius: 3px;
+  font-family: 'Consolas', 'Courier New', ui-monospace, monospace;
+  font-weight: 900;
+  text-transform: uppercase;
+  box-shadow: 2px 2px 0 #1e293b;
+}
+
+#input-setup-modal .btn-secondary:hover {
+  background: #fef3c7;
+}

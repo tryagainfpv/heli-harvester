@@ -235,6 +235,7 @@
       selectedLiveries: { r22: 'stock', service1a: 'stock', md500: 'stock', littlebird: 'stock', phoenix: 'stock', uh60: 'stock' },
       debugUnlockAll: false,
       tutorialCompleted: false,
+      inputSetupDone: false,
       options: {
         volume: 0.85,
         invertCamY: false,
@@ -282,6 +283,11 @@
       }
       if (saved.tutorialCompleted === true) {
         def.tutorialCompleted = true;
+      }
+      if (typeof saved.inputSetupDone === 'boolean') {
+        def.inputSetupDone = saved.inputSetupDone;
+      } else if (saved.tutorialCompleted === true || def.totalTrees > 0 || def.totalEarnings > 0) {
+        def.inputSetupDone = true;
       }
       if (saved.options && typeof saved.options === 'object') {
         if (typeof saved.options.volume === 'number' && !Number.isNaN(saved.options.volume)) {
@@ -739,8 +745,8 @@
           e.stopPropagation();
           await this.toggleFullscreen();
           showCamHintAfterFs();
-          // Also immediately lock mouse free-cam inside the same user gesture!
-          if (this.started && !this.paused) {
+          // Also immediately lock mouse free-cam inside the same user gesture (Keyboard mode only)
+          if (this.started && !this.paused && this.freeLookEnabled && !this.gpConnected) {
             this.cameraEnabledOnce = true;
             this._requestCanvasPointerLock();
           }
@@ -750,6 +756,78 @@
         btnFsClose.addEventListener('click', (e) => {
           e.stopPropagation();
           showCamHintAfterFs();
+        });
+      }
+
+      // Fresh-Account Onboarding: Keyboard vs. Xbox Controller modal buttons
+      const btnInputKb = document.getElementById('btn-input-keyboard');
+      const btnInputXbox = document.getElementById('btn-input-xbox');
+      const btnInputWaitBack = document.getElementById('btn-input-wait-back');
+      if (btnInputKb) {
+        btnInputKb.addEventListener('click', (e) => {
+          e.stopPropagation();
+          this.gamepadEnabled = false;
+          this.freeLookEnabled = true;
+          try {
+            localStorage.setItem('hh_gamepad_enabled', '0');
+            localStorage.setItem('hh_freelook_enabled', '1');
+          } catch (_) {}
+          this.gpConnected = false;
+          this._clearGpMenuFocus();
+          if (this.career) {
+            this.career.inputSetupDone = true;
+            this._saveCareer();
+          }
+          this._syncPauseToggleLabels();
+          this._syncControlsLegendUi();
+          this._syncKidModeUi();
+          this._refreshRadioCaptionDisplay();
+          this._closeInputSetupModal();
+          this._proceedAfterInputSetup();
+        });
+      }
+      if (btnInputXbox) {
+        btnInputXbox.addEventListener('click', (e) => {
+          e.stopPropagation();
+          this.gamepadEnabled = true;
+          this.freeLookEnabled = false;
+          try {
+            localStorage.setItem('hh_gamepad_enabled', '1');
+            localStorage.setItem('hh_freelook_enabled', '0');
+          } catch (_) {}
+          this._syncPauseToggleLabels();
+          // Check immediately if an Xbox / USB controller is already connected
+          const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+          let hasPad = Boolean(this.gpConnected);
+          if (!hasPad) {
+            for (let i = 0; i < pads.length; i++) {
+              if (pads[i] && pads[i].connected) {
+                hasPad = true;
+                break;
+              }
+            }
+          }
+          if (hasPad) {
+            this._closeInputSetupModal();
+            this._gpNavCooldown = 0.35;
+            this._openGamepadModal(true);
+          } else {
+            const chooseEl = document.getElementById('input-setup-choose');
+            const waitEl = document.getElementById('input-setup-wait');
+            if (chooseEl) chooseEl.classList.add('hidden');
+            if (waitEl) waitEl.classList.remove('hidden');
+            this._waitingForOnboardingPad = true;
+          }
+        });
+      }
+      if (btnInputWaitBack) {
+        btnInputWaitBack.addEventListener('click', (e) => {
+          e.stopPropagation();
+          this._waitingForOnboardingPad = false;
+          const chooseEl = document.getElementById('input-setup-choose');
+          const waitEl = document.getElementById('input-setup-wait');
+          if (waitEl) waitEl.classList.add('hidden');
+          if (chooseEl) chooseEl.classList.remove('hidden');
         });
       }
 
@@ -1220,12 +1298,10 @@
           if (this.audio.stopTitleMusic) this.audio.stopTitleMusic(450);
           if (this.audio.setMenuSilent) this.audio.setMenuSilent(false);
           if (elLoading) elLoading.classList.add('fade-out');
-          if (elFsPopup && !document.fullscreenElement) {
-            elFsPopup.classList.remove('hidden');
-          } else if (this.tutorialPending && !this.tutorialActive) {
-            this._startTutorial();
+          if (this.career && !this.career.inputSetupDone) {
+            this._openInputSetupModal();
           } else {
-            this._startNewDay();
+            this._proceedAfterInputSetup();
           }
           this._syncKidModeUi();
           this.lastTime = performance.now();
@@ -2552,6 +2628,14 @@
         }
 
         if ((code === 'Escape' || code === 'KeyP') && !e.repeat) {
+          if (this.inputSetupOpen) {
+            const waitV = document.getElementById('input-setup-wait');
+            if (waitV && !waitV.classList.contains('hidden')) {
+              const btnBack = document.getElementById('btn-input-wait-back');
+              if (btnBack) btnBack.click();
+            }
+            return;
+          }
           const elFs = document.getElementById('fs-prompt-popup');
           if (elFs && !elFs.classList.contains('hidden')) {
             const btnFsC = document.getElementById('btn-fs-prompt-close');
@@ -2667,7 +2751,9 @@
           }
           return;
         }
-        if (!this.started || this.paused || this.tutorialModalOpen || this.tutorialFrozen) return;
+        if (!this.started || this.paused || this.tutorialModalOpen || this.tutorialFrozen || this.inputSetupOpen || this.gpModalOpen) return;
+        const fsPop = document.getElementById('fs-prompt-popup');
+        if (fsPop && !fsPop.classList.contains('hidden')) return;
         this.audio.init();
         this.cameraEnabledOnce = true;
         if (this.elCamHint) this.elCamHint.classList.add('hidden');
@@ -2681,7 +2767,9 @@
       });
 
       this.canvas.addEventListener('click', (e) => {
-        if (!this.started || this.paused || this.tutorialModalOpen || this.tutorialFrozen || this.replayActive) return;
+        if (!this.started || this.paused || this.tutorialModalOpen || this.tutorialFrozen || this.replayActive || this.inputSetupOpen || this.gpModalOpen) return;
+        const fsPop = document.getElementById('fs-prompt-popup');
+        if (fsPop && !fsPop.classList.contains('hidden')) return;
         this.cameraEnabledOnce = true;
         if (this.elCamHint) this.elCamHint.classList.add('hidden');
         if (this.freeLookEnabled) this._requestCanvasPointerLock();
@@ -4268,9 +4356,42 @@
       }
     }
 
-    _openGamepadModal() {
+    _openInputSetupModal() {
+      this.inputSetupOpen = true;
+      this._waitingForOnboardingPad = false;
+      this._onboardingGamepadFlow = false;
+      const modal = document.getElementById('input-setup-modal');
+      const chooseEl = document.getElementById('input-setup-choose');
+      const waitEl = document.getElementById('input-setup-wait');
+      if (chooseEl) chooseEl.classList.remove('hidden');
+      if (waitEl) waitEl.classList.add('hidden');
+      if (modal) modal.classList.remove('hidden');
+    }
+
+    _closeInputSetupModal() {
+      this.inputSetupOpen = false;
+      this._waitingForOnboardingPad = false;
+      const modal = document.getElementById('input-setup-modal');
+      if (modal) modal.classList.add('hidden');
+    }
+
+    _proceedAfterInputSetup() {
+      const elFsPopup = document.getElementById('fs-prompt-popup');
+      if (elFsPopup && !document.fullscreenElement) {
+        elFsPopup.classList.remove('hidden');
+      } else if (this.tutorialPending && !this.tutorialActive) {
+        this._startTutorial();
+      } else {
+        this._startNewDay();
+      }
+    }
+
+    _openGamepadModal(isOnboarding = false) {
       this.gpModalOpen = true;
       this.gpListening = null;
+      this._onboardingGamepadFlow = Boolean(isOnboarding);
+      const btnClose = document.getElementById('btn-gp-close');
+      if (btnClose) btnClose.textContent = this._onboardingGamepadFlow ? 'OK' : 'Done';
       this.gpModalTab = this.kidMode ? 'kid' : 'regular';
       if (this.elOptionsModal) this.elOptionsModal.classList.add('hidden');
       if (this.elPauseMenu) this.elPauseMenu.classList.add('hidden');
@@ -4279,9 +4400,24 @@
     }
 
     _closeGamepadModal() {
+      const wasOnboarding = Boolean(this._onboardingGamepadFlow);
+      this._onboardingGamepadFlow = false;
       this.gpModalOpen = false;
       this.gpListening = null;
+      const btnClose = document.getElementById('btn-gp-close');
+      if (btnClose) btnClose.textContent = 'Done';
       if (this.elGpModal) this.elGpModal.classList.add('hidden');
+      if (wasOnboarding) {
+        if (this.career) {
+          this.career.inputSetupDone = true;
+          this._saveCareer();
+        }
+        this._syncControlsLegendUi();
+        this._syncKidModeUi();
+        this._refreshRadioCaptionDisplay();
+        this._proceedAfterInputSetup();
+        return;
+      }
       if (this.optionsModalOpen && this.elOptionsModal) {
         this.elOptionsModal.classList.remove('hidden');
       } else if (this.elPauseMenu && this.paused) {
@@ -4362,6 +4498,7 @@
       };
       const priorityIds = [
         'gamepad-modal',
+        'input-setup-modal',
         'options-modal',
         'pause-menu',
         'tutorial-modal',
@@ -4487,6 +4624,13 @@
       if (justPressed(1)) {
         const rid = menuRoot.id;
         if (rid === 'gamepad-modal') this._closeGamepadModal();
+        else if (rid === 'input-setup-modal') {
+          const waitV = document.getElementById('input-setup-wait');
+          if (waitV && !waitV.classList.contains('hidden')) {
+            const b = document.getElementById('btn-input-wait-back');
+            if (b) b.click();
+          }
+        }
         else if (rid === 'options-modal') this._closeOptionsModal();
         else if (rid === 'pause-menu') this.setPaused(false);
         else if (rid === 'hangar-overlay') this._closeHangar();
@@ -4596,6 +4740,14 @@
         this._syncControlsLegendUi();
         this._syncKidModeUi();
         this._refreshRadioCaptionDisplay();
+      }
+
+      // Fresh-account Xbox onboarding: as soon as controller is recognized, jump straight to Bindings modal!
+      if (pad && this._waitingForOnboardingPad) {
+        this._waitingForOnboardingPad = false;
+        this._closeInputSetupModal();
+        this._gpNavCooldown = 0.35;
+        this._openGamepadModal(true);
       }
 
       const g = this.gpInput;

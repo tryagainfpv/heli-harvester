@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Heli-Harvest</title>
-  <link rel="stylesheet" href="style.css?v=20261214i" />
+  <link rel="stylesheet" href="style.css?v=20261214j" />
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/libs/fflate.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/loaders/FBXLoader.js"></script>
@@ -94,6 +94,47 @@
         <div id="debug-tools-msg" class="debug-pw-msg ok"></div>
         <div class="pause-actions" style="margin-top: 10px;">
           <button id="btn-dbg-done" class="btn-secondary">Close</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Fresh-Account Flight Controls Onboarding Modal (Keyboard vs. Xbox) -->
+  <div id="input-setup-modal" class="pause-overlay hidden">
+    <div class="pause-card work-order-card input-setup-card">
+      <!-- Step 1: Choose Keyboard or Xbox -->
+      <div id="input-setup-choose">
+        <div class="wo-kicker">HELI-HARVEST LLC &middot; PRE-FLIGHT CHECK</div>
+        <h2>Select Flight Controls</h2>
+        <p class="pause-sub">Choose how you want to fly. You can switch anytime in the Pause Menu.</p>
+
+        <div class="input-choice-grid">
+          <button id="btn-input-keyboard" class="input-choice-btn" type="button">
+            <span class="input-choice-icon" aria-hidden="true">&#9000;</span>
+            <span class="input-choice-title">Keyboard &amp; Mouse</span>
+            <span class="input-choice-desc">WASD cyclic, Shift/Ctrl collective &amp; mouse free-look</span>
+          </button>
+          <button id="btn-input-xbox" class="input-choice-btn input-choice-xbox" type="button">
+            <span class="input-choice-icon" aria-hidden="true">&#127918;</span>
+            <span class="input-choice-title">Xbox Controller</span>
+            <span class="input-choice-desc">Plug in Xbox / USB controller &amp; configure bindings</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Step 2: Waiting for Xbox / USB Controller -->
+      <div id="input-setup-wait" class="hidden">
+        <div class="wo-kicker">HELI-HARVEST LLC &middot; CONTROLLER CHECK</div>
+        <h2>Connect Controller</h2>
+        <div class="input-wait-pill">
+          <span class="input-wait-dot"></span>
+          <span>Waiting for Xbox / USB controller&hellip;</span>
+        </div>
+        <p class="pause-sub" style="margin-top: 10px;">
+          Plug in or turn on your controller, then <strong>press any button</strong> so your browser recognizes it. You will be taken straight to the bindings menu.
+        </p>
+        <div class="pause-actions" style="margin-top: 14px;">
+          <button id="btn-input-wait-back" class="btn-secondary" type="button">Back</button>
         </div>
       </div>
     </div>
@@ -936,12 +977,12 @@
     <div id="cd-sb-meta" class="cd-sb-meta">Pilot 1 &middot; 2.1m from center</div>
   </div>
 
-  <script src="js/audio.js?v=20261214i"></script>
-  <script src="js/world.js?v=20261214i"></script>
-  <script src="js/helicopter.js?v=20261214i"></script>
-  <script src="js/cockpit.js?v=20261214i"></script>
-  <script src="js/multiplayer.js?v=20261214i"></script>
-  <script src="js/cow_darts.js?v=20261214i"></script>
-  <script src="js/game.js?v=20261214i"></script>
+  <script src="js/audio.js?v=20261214j"></script>
+  <script src="js/world.js?v=20261214j"></script>
+  <script src="js/helicopter.js?v=20261214j"></script>
+  <script src="js/cockpit.js?v=20261214j"></script>
+  <script src="js/multiplayer.js?v=20261214j"></script>
+  <script src="js/cow_darts.js?v=20261214j"></script>
+  <script src="js/game.js?v=20261214j"></script>
 </body>
 </html>
