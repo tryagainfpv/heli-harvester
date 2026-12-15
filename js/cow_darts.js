@@ -84,21 +84,34 @@
       this.landingMarkers = [];
     }
 
+    getTerrainY(x, z) {
+      // Flat valley floor inside corridor & farm pasture; smooth rolling Cascade foothills & snow-capped mountains outside!
+      const rx = Math.abs(x) / 145;
+      const rz = Math.abs(z - 40) / 260;
+      const ellDist = Math.hypot(rx, rz);
+      if (ellDist <= 1.0) return 0;
+      const rise = Math.min(1.0, (ellDist - 1.0) / 2.6);
+      const ridgeA = Math.abs(Math.sin(x * 0.0038 + z * 0.0029 + 0.4));
+      const ridgeB = Math.abs(Math.cos(x * 0.0078 - z * 0.0058));
+      const peak = Math.pow(ridgeA * 0.62 + ridgeB * 0.38, 1.3);
+      return rise * rise * (72 + peak * 255) + Math.sin(x * 0.014) * Math.cos(z * 0.013) * 14 * rise;
+    }
+
     ensureBuilt() {
       if (this.root) return;
       const g = new THREE.Group();
       g.name = 'cow_darts_arena';
       g.position.set(ARENA_X, 0, 0);
 
-      const mGrass = new THREE.MeshLambertMaterial({ color: 0x4d7c3f });
-      const mCorridor = new THREE.MeshLambertMaterial({ color: 0x65a34e });
-      const mDirt = new THREE.MeshLambertMaterial({ color: 0x926842 });
+      const mDirt = new THREE.MeshLambertMaterial({ color: 0x6c5136 });
       const mConcrete = new THREE.MeshLambertMaterial({ color: 0x475569 });
-      const mRedBarn = new THREE.MeshLambertMaterial({ color: 0xb91c1c });
-      const mWhite = new THREE.MeshLambertMaterial({ color: 0xf8fafc });
+      const mRedBarn = new THREE.MeshLambertMaterial({ color: 0x991b1b });
+      const mWhite = new THREE.MeshLambertMaterial({ color: 0xe7dec8 });
       const mRoof = new THREE.MeshLambertMaterial({ color: 0x334155 });
       const mSilo = new THREE.MeshLambertMaterial({ color: 0xcbd5e1 });
-      const mFence = new THREE.MeshLambertMaterial({ color: 0x854d0e });
+      const mFence = new THREE.MeshLambertMaterial({ color: 0x7c4a1d });
+      const mHay = new THREE.MeshLambertMaterial({ color: 0xd9a116 });
+      const mWin = new THREE.MeshBasicMaterial({ color: 0xfef08a });
       const mYellow = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
       const mRedLine = new THREE.MeshBasicMaterial({ color: 0xef4444 });
       const mGreenGlow = new THREE.MeshBasicMaterial({ color: 0x22ff66, transparent: true, opacity: 0.85, side: THREE.DoubleSide });
@@ -111,20 +124,102 @@
         return m;
       };
 
-      // 1. Flat lush valley ground & brighter launch fairway corridor
-      const ground = new THREE.Mesh(new THREE.PlaneGeometry(1400, 1400), mGrass);
-      ground.rotation.x = -Math.PI / 2;
-      ground.position.set(0, 0, 20);
-      ground.receiveShadow = true;
-      ground.userData._noCelOutline = true;
-      g.add(ground);
+      // 1. Unified Textured Grass Valley + Rolling Forested Foothills + Snow-Capped Cascade Mountains (matching normal maps!)
+      let grassTex = this.world && this.world._terrainDetailTex ? this.world._terrainDetailTex.clone() : null;
+      if (!grassTex) {
+        const dtCanvas = document.createElement('canvas');
+        dtCanvas.width = 512;
+        dtCanvas.height = 512;
+        const dctx = dtCanvas.getContext('2d');
+        dctx.fillStyle = '#c5c0b2';
+        dctx.fillRect(0, 0, 512, 512);
+        for (let i = 0; i < 240; i++) {
+          const bx = Math.random() * 512;
+          const by = Math.random() * 512;
+          const br = 12 + Math.random() * 34;
+          const gr = dctx.createRadialGradient(bx, by, 2, bx, by, br);
+          gr.addColorStop(0, i % 2 === 0 ? 'rgba(84, 78, 58, 0.22)' : 'rgba(215, 208, 184, 0.18)');
+          gr.addColorStop(1, 'rgba(0,0,0,0)');
+          dctx.fillStyle = gr;
+          dctx.fillRect(bx - br, by - br, br * 2, br * 2);
+        }
+        for (let i = 0; i < 14000; i++) {
+          const tx = Math.random() * 512;
+          const ty = Math.random() * 512;
+          const v = 148 + Math.floor(Math.random() * 78);
+          dctx.fillStyle = `rgb(${v},${v - 2},${v - 10})`;
+          dctx.fillRect(tx, ty, 1.5 + Math.random() * 2.5, 2 + Math.random() * 5);
+        }
+        grassTex = new THREE.CanvasTexture(dtCanvas);
+        grassTex.encoding = THREE.sRGBEncoding;
+      }
+      grassTex.wrapS = THREE.RepeatWrapping;
+      grassTex.wrapT = THREE.RepeatWrapping;
+      grassTex.repeat.set(170, 170);
+      grassTex.anisotropy = 8;
+      grassTex.needsUpdate = true;
 
-      const fairway = new THREE.Mesh(new THREE.PlaneGeometry(46, 390), mCorridor);
-      fairway.rotation.x = -Math.PI / 2;
-      fairway.position.set(0, 0.02, 72);
-      fairway.receiveShadow = true;
-      fairway.userData._noCelOutline = true;
-      g.add(fairway);
+      const terrGeo = new THREE.PlaneGeometry(2900, 2900, 150, 150);
+      terrGeo.rotateX(-Math.PI / 2);
+      const tPos = terrGeo.attributes.position;
+      const tCols = new Float32Array(tPos.count * 3);
+      const colGrass = new THREE.Color(0x52692c);
+      const colMoss = new THREE.Color(0x3f5422);
+      const colDry = new THREE.Color(0x7c6a3c);
+      const colFairway = new THREE.Color(0x637d35);
+      const colForestFloor = new THREE.Color(0x2a2614);
+      const colFoothill = new THREE.Color(0x374c28);
+      const colRock = new THREE.Color(0x5b697a);
+      const colSnow = new THREE.Color(0xe6edf5);
+      const tmpC = new THREE.Color();
+
+      for (let i = 0; i < tPos.count; i++) {
+        const vx = tPos.getX(i);
+        const vz = tPos.getZ(i) + 40;
+        const h = this.getTerrainY(vx, vz);
+        tPos.setY(i, h);
+
+        const inFairway = vz <= 252 && vz >= -26 && Math.abs(vx) < 25.5;
+        const inPasture = vz < -26 && vz >= -126 && Math.abs(vx) < 47.5;
+        const patchA = Math.sin(vx * 0.045 + Math.cos(vz * 0.04)) * Math.cos(vz * 0.048 - vx * 0.022);
+        const patchB = Math.sin((vx + vz) * 0.088) * Math.cos((vx - vz) * 0.076);
+
+        if (h > 135) {
+          tmpC.copy(colRock).lerp(colSnow, Math.min(1, (h - 135) / 58));
+        } else if (h > 68) {
+          tmpC.copy(colFoothill).lerp(colRock, (h - 68) / 67);
+        } else if (h > 12) {
+          tmpC.copy(colForestFloor).lerp(colFoothill, Math.min(1, (h - 12) / 56));
+        } else if (inFairway) {
+          tmpC.copy(colFairway).lerp(colGrass, Math.max(0, patchB) * 0.45);
+          if (patchA < -0.25) tmpC.lerp(colMoss, 0.35);
+        } else if (inPasture) {
+          tmpC.copy(colGrass).lerp(colDry, Math.max(0, patchA) * 0.42);
+        } else {
+          tmpC.copy(colForestFloor).lerp(colMoss, Math.max(0, patchB) * 0.35);
+        }
+
+        const n = Math.sin(vx * 0.11) * Math.cos(vz * 0.13) * 0.036;
+        tCols[i * 3] = THREE.MathUtils.clamp(tmpC.r + n, 0, 1);
+        tCols[i * 3 + 1] = THREE.MathUtils.clamp(tmpC.g + n, 0, 1);
+        tCols[i * 3 + 2] = THREE.MathUtils.clamp(tmpC.b + n * 0.6, 0, 1);
+      }
+      terrGeo.setAttribute('color', new THREE.BufferAttribute(tCols, 3));
+      terrGeo.computeVertexNormals();
+
+      const terrMat = new THREE.MeshStandardMaterial({
+        map: grassTex,
+        bumpMap: grassTex,
+        bumpScale: 0.26,
+        vertexColors: true,
+        roughness: 0.94,
+        metalness: 0.02
+      });
+      const terrainMesh = new THREE.Mesh(terrGeo, terrMat);
+      terrainMesh.position.set(0, 0, 40);
+      terrainMesh.receiveShadow = true;
+      terrainMesh.userData._noCelOutline = true;
+      g.add(terrainMesh);
 
       // 2. Launch Helipad at local (0, 0, +150)
       const pad = new THREE.Group();
@@ -303,92 +398,86 @@
         g.add(nfzBanner);
       }
 
-      // 6. Scenic Classic Red Barn, Twin Silos & Farmhouse behind the dartboard (z = -114)
+      // 6. Handcrafted Classic Red Gambrel Barn, Twin Silos, Hay Bales & Farmhouse behind the dartboard (z = -114)
       const barn = new THREE.Group();
       barn.position.set(-14, 0, -114);
-      addBox(barn, 18, 9.5, 13, mRedBarn, 0, 4.75, 0);
-      addBox(barn, 19.2, 2.2, 14.2, mRoof, 0, 10.6, 0);
-      addBox(barn, 5.4, 5.2, 0.3, mWhite, 0, 2.6, 6.6); // white barn doors
-      // Silo beside barn
+      addBox(barn, 18, 7.6, 13, mRedBarn, 0, 3.8, 0);
+      const bRoofShape = new THREE.Shape();
+      bRoofShape.moveTo(-9.8, 0);
+      bRoofShape.lineTo(-6.6, 3.8);
+      bRoofShape.lineTo(0, 5.8);
+      bRoofShape.lineTo(6.6, 3.8);
+      bRoofShape.lineTo(9.8, 0);
+      bRoofShape.closePath();
+      const bRoofGeo = new THREE.ExtrudeGeometry(bRoofShape, { depth: 14.2, bevelEnabled: false });
+      bRoofGeo.translate(0, 0, -7.1);
+      const bRoof = new THREE.Mesh(bRoofGeo, mRoof);
+      bRoof.position.set(0, 7.55, 0);
+      barn.add(bRoof);
+      addBox(barn, 2.4, 2.0, 2.4, mWhite, 0, 13.8, 0); // barn cupola
+      // White X-braced double barn doors
+      addBox(barn, 5.8, 5.2, 0.24, mWhite, 0, 2.6, 6.55);
+      addBox(barn, 5.0, 4.5, 0.30, mRedBarn, 0, 2.6, 6.58);
+      addBox(barn, 0.32, 5.4, 0.36, mWhite, 0, 2.6, 6.62, 0, 0, 0.72);
+      addBox(barn, 0.32, 5.4, 0.36, mWhite, 0, 2.6, 6.62, 0, 0, -0.72);
+      // Twin Silos beside barn
       const silo = new THREE.Mesh(new THREE.CylinderGeometry(3.1, 3.1, 14.5, 14), mSilo);
       silo.position.set(12.2, 7.25, -1);
       const siloCap = new THREE.Mesh(new THREE.SphereGeometry(3.15, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), mRedBarn);
       siloCap.position.set(12.2, 14.5, -1);
-      barn.add(silo, siloCap);
+      const silo2 = new THREE.Mesh(new THREE.CylinderGeometry(2.4, 2.4, 11.2, 14), mSilo);
+      silo2.position.set(12.2, 5.6, 5.2);
+      const siloCap2 = new THREE.Mesh(new THREE.SphereGeometry(2.45, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), mRedBarn);
+      siloCap2.position.set(12.2, 11.2, 5.2);
+      barn.add(silo, siloCap, silo2, siloCap2);
       g.add(barn);
 
       const house = new THREE.Group();
-      house.position.set(20, 0, -112);
+      house.position.set(22, 0, -112);
       addBox(house, 12, 6.4, 9.5, mWhite, 0, 3.2, 0);
-      addBox(house, 13.2, 2.0, 10.6, mRoof, 0, 7.4, 0);
+      const hRoofShape = new THREE.Shape();
+      hRoofShape.moveTo(-6.8, 0);
+      hRoofShape.lineTo(0, 3.6);
+      hRoofShape.lineTo(6.8, 0);
+      hRoofShape.closePath();
+      const hRoofGeo = new THREE.ExtrudeGeometry(hRoofShape, { depth: 10.6, bevelEnabled: false });
+      hRoofGeo.translate(0, 0, -5.3);
+      const hRoof = new THREE.Mesh(hRoofGeo, mRoof);
+      hRoof.position.set(0, 6.35, 0);
+      house.add(hRoof);
+      for (const wx of [-3.4, 0, 3.4]) {
+        addBox(house, 1.5, 1.4, 0.25, mWin, wx, 4.4, 4.78);
+        if (wx !== 0) addBox(house, 1.5, 1.4, 0.25, mWin, wx, 2.1, 4.78);
+      }
       g.add(house);
 
-      // 7. Panoramic Cascade Mountain Ring, Rolling Foothills & Sunlit Cumulus Clouds (matching normal game modes!)
-      const mtnGeo = new THREE.PlaneGeometry(2800, 2800, 110, 110);
-      mtnGeo.rotateX(-Math.PI / 2);
-      const mPos = mtnGeo.attributes.position;
-      const mCols = new Float32Array(mPos.count * 3);
-      const cLow = new THREE.Color(0x3f6234);
-      const cMid = new THREE.Color(0x4a5d4e);
-      const cRock = new THREE.Color(0x64748b);
-      const cSnow = new THREE.Color(0xf1f5f9);
-      const tmpC = new THREE.Color();
-      for (let i = 0; i < mPos.count; i++) {
-        const vx = mPos.getX(i);
-        const vz = mPos.getZ(i) + 50; // center ring around corridor midpoint
-        const rx = Math.abs(vx) / 210;
-        const rz = Math.abs(vz - 40) / 310;
-        const ellDist = Math.hypot(rx, rz);
-        let h = -0.35;
-        if (ellDist > 1.0) {
-          const rise = Math.min(1.0, (ellDist - 1.0) / 2.2);
-          const ridgeA = Math.abs(Math.sin(vx * 0.0042 + vz * 0.0031));
-          const ridgeB = Math.abs(Math.cos(vx * 0.0085 - vz * 0.0064));
-          const peak = Math.pow(ridgeA * 0.65 + ridgeB * 0.35, 1.35);
-          h = rise * rise * (65 + peak * 225) + Math.sin(vx * 0.015) * Math.cos(vz * 0.014) * 14 * rise;
-        }
-        mPos.setY(i, h);
-        if (h < 22) {
-          tmpC.copy(cLow);
-        } else if (h < 78) {
-          tmpC.copy(cLow).lerp(cMid, (h - 22) / 56);
-        } else if (h < 145) {
-          tmpC.copy(cMid).lerp(cRock, (h - 78) / 67);
-        } else {
-          tmpC.copy(cRock).lerp(cSnow, Math.min(1, (h - 145) / 55));
-        }
-        mCols[i * 3] = tmpC.r;
-        mCols[i * 3 + 1] = tmpC.g;
-        mCols[i * 3 + 2] = tmpC.b;
+      // Scattered golden hay bales near barn & fence
+      for (const [hx, hz, ry] of [[-26, -98, 0.3], [-23.5, -96.5, -0.5], [-25, -94, 0.8], [32, -96, 0.2], [35, -94.5, -0.4]]) {
+        const bale = new THREE.Mesh(new THREE.CylinderGeometry(1.0, 1.0, 1.6, 10), mHay);
+        bale.rotation.z = Math.PI / 2;
+        bale.rotation.y = ry;
+        bale.position.set(hx, 1.0, hz);
+        g.add(bale);
       }
-      mtnGeo.setAttribute('color', new THREE.BufferAttribute(mCols, 3));
-      mtnGeo.computeVertexNormals();
-      const mtnMesh = new THREE.Mesh(
-        mtnGeo,
-        new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true })
-      );
-      mtnMesh.position.set(0, 0, 50);
-      mtnMesh.userData._noCelOutline = true;
-      g.add(mtnMesh);
 
-      // Sunlit puffy cel-shaded cumulus clouds high over the valley
-      const cloudMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc, transparent: true, opacity: 0.88 });
-      for (let ci = 0; ci < 18; ci++) {
-        const ang = (ci / 18) * Math.PI * 2 + 0.3;
-        const rad = 260 + (ci % 4) * 155;
+      // 7. Sunlit puffy cel-shaded cumulus clouds high over the Cascade valley
+      const cloudMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc, transparent: true, opacity: 0.86 });
+      for (let ci = 0; ci < 22; ci++) {
+        const ang = (ci / 22) * Math.PI * 2 + 0.3;
+        const rad = 280 + (ci % 4) * 165;
         const cg = new THREE.Group();
-        cg.position.set(Math.cos(ang) * rad, 155 + (ci % 3) * 28, 40 + Math.sin(ang) * rad);
+        cg.position.set(Math.cos(ang) * rad, 155 + (ci % 3) * 30, 40 + Math.sin(ang) * rad);
         for (let p = 0; p < 4; p++) {
-          const puff = new THREE.Mesh(new THREE.DodecahedronGeometry(18 + (p % 2) * 9, 0), cloudMat);
-          puff.position.set((p - 1.5) * 16, (p % 2) * 5, ((p * 7) % 5 - 2) * 6);
-          puff.scale.set(1.4, 0.65, 1.0);
+          const puff = new THREE.Mesh(new THREE.DodecahedronGeometry(19 + (p % 2) * 9, 0), cloudMat);
+          puff.position.set((p - 1.5) * 17, (p % 2) * 5, ((p * 7) % 5 - 2) * 6);
+          puff.scale.set(1.45, 0.65, 1.0);
           puff.userData._noCelOutline = true;
           cg.add(puff);
         }
         g.add(cg);
       }
 
-      // 8. Dense Cel-Shaded Forest Corridor using the exact Low-Poly Forest Pack GLB assets from normal maps!
+      // 8. Dense Cel-Shaded Forest Corridor extending all the way out to the mountains!
       this.forestGroup = new THREE.Group();
       this.forestGroup.name = 'cow_darts_forest';
       g.add(this.forestGroup);
@@ -472,18 +561,36 @@
         }
       }
 
-      // Ring B: Deep continuous outer woodland blanket on both flanks & wrapping behind the farm/pad
+      // Ring B: Deep continuous mid-valley forest blanket on both flanks & wrapping behind the farm/pad
       let tries = 0;
-      while (treePositions.length < 1380 && tries < 11500) {
+      while (treePositions.length < 1550 && tries < 13000) {
         tries++;
-        const x = (rand() - 0.5) * 340;
-        const z = -225 + rand() * 525;
+        const x = (rand() - 0.5) * 420;
+        const z = -260 + rand() * 590;
         if (isClearZone(x, z)) continue;
         const distOut = Math.max(0, Math.abs(x) - 55);
-        const cell = distOut > 40 ? 9.5 : 7.0;
+        const cell = distOut > 50 ? 9.8 : 7.0;
         if (!claim(x, z, cell)) continue;
-        const scale = (distOut > 40 ? 2.4 : 1.9) + rand() * 1.45;
-        treePositions.push({ x, z, scale, kind: rand() < 0.48 ? 'con' : 'dec' });
+        const scale = (distOut > 50 ? 2.4 : 1.9) + rand() * 1.45;
+        treePositions.push({ x, y: this.getTerrainY(x, z), z, scale, kind: rand() < 0.48 ? 'con' : 'dec' });
+      }
+
+      // Ring C: Vast outer forest carpet climbing all the way up the foothills into the Cascade mountains!
+      let outerTries = 0;
+      const outerCells = new Set();
+      while (treePositions.length < 2750 && outerTries < 16000) {
+        outerTries++;
+        const x = (rand() - 0.5) * 1180;
+        const z = -580 + rand() * 1240;
+        if (isClearZone(x, z)) continue;
+        if (Math.abs(x) < 195 && z > -245 && z < 315) continue; // already densely covered by Ring A/B
+        const ty = this.getTerrainY(x, z);
+        if (ty > 105) continue; // timberline stops naturally below rocky alpine snow peaks!
+        const ck = `${Math.floor(x / 17)},${Math.floor(z / 17)}`;
+        if (outerCells.has(ck)) continue;
+        outerCells.add(ck);
+        const scale = 3.2 + rand() * 2.2;
+        treePositions.push({ x, y: ty, z, scale, kind: rand() < 0.55 ? 'con' : 'dec' });
       }
 
       const regularVariants = pack.filter((m) => !m.isSnow);
@@ -530,7 +637,7 @@
             const p = list[j];
             const hScale = (p.scale || 1.8) * (p.kind === 'con' ? 6.4 : 5.4) * (0.88 + ((j * 37) % 100) / 360);
             const wScale = hScale * (0.92 + ((j * 19) % 100) / 480);
-            dummy.position.set(p.x, -0.15, p.z);
+            dummy.position.set(p.x, (p.y || 0) - 0.25, p.z);
             dummy.rotation.set(
               ((j % 7) - 3) * 0.012,
               (j * 2.39996) % (Math.PI * 2),
@@ -565,7 +672,7 @@
             const p = list[j];
             const hScale = (p.scale || 1.8) * (p.kind === 'con' ? 6.4 : 5.4) * (0.88 + ((j * 37) % 100) / 360);
             const wScale = hScale * (0.92 + ((j * 19) % 100) / 480);
-            dummy.position.set(p.x, -0.15, p.z);
+            dummy.position.set(p.x, (p.y || 0) - 0.25, p.z);
             dummy.rotation.set(
               ((j % 7) - 3) * 0.012,
               (j * 2.39996) % (Math.PI * 2),
@@ -688,7 +795,7 @@
       if (Math.abs(x - PAD_POS.x) <= 6.5 && Math.abs(z - PAD_POS.z) <= 6.5) {
         return PAD_POS.y;
       }
-      return 0;
+      return this.getTerrainY(x - ARENA_X, z);
     }
   }
 

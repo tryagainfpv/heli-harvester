@@ -4849,3 +4849,24 @@ kbd {
   font-weight: 800;
   color: #334155;
 }
+
+/* ============================================================================
+ * XBOX / USB CONTROLLER UNIVERSAL MENU FOCUS RING & INLINE DIALOGUE EMBLEMS
+ * ==========================================================================*/
+.gp-focused {
+  outline: 3px solid #facc15 !important;
+  outline-offset: 2px !important;
+  box-shadow: 0 0 0 5px rgba(250, 204, 21, 0.32), 0 6px 18px rgba(0, 0, 0, 0.45) !important;
+  transform: translateY(-1px);
+  position: relative;
+  z-index: 4;
+}
+
+#radio-caption-text .xb-icon,
+#cd-hud-sub .xb-icon,
+#btn-radio-skip .xb-icon {
+  vertical-align: middle;
+  margin: 0 2px;
+  font-size: 10.5px;
+  padding: 1px 6px;
+}

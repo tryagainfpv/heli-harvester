@@ -434,6 +434,11 @@
 
       this.keys = {};
       this.mouseDragging = false;
+      this.freeLookEnabled = localStorage.getItem('hh_freelook_enabled') !== '0';
+      this.gamepadEnabled = localStorage.getItem('hh_gamepad_enabled') !== '0';
+      this._gpNavCooldown = 0;
+      this._gpFocusedEl = null;
+      this._radioRawCaption = '';
       this.started = false;
       this.readyToLaunch = false;
       this.paused = false;
@@ -1615,6 +1620,41 @@
       this.elGpTabReg = document.getElementById('gp-tab-regular');
       this.elGpTabKid = document.getElementById('gp-tab-kid');
 
+      const btnPauseFreeCam = document.getElementById('btn-pause-freecam');
+      if (btnPauseFreeCam) {
+        btnPauseFreeCam.addEventListener('click', (e) => {
+          e.stopPropagation();
+          this.freeLookEnabled = !this.freeLookEnabled;
+          try { localStorage.setItem('hh_freelook_enabled', this.freeLookEnabled ? '1' : '0'); } catch (_) {}
+          if (!this.freeLookEnabled) {
+            this.mouseDragging = false;
+            this.wasPointerLocked = false;
+            if (this.elCamHint) this.elCamHint.classList.add('hidden');
+            if (document.pointerLockElement === this.canvas && document.exitPointerLock) {
+              try { document.exitPointerLock(); } catch (_) {}
+            }
+          }
+          this._syncPauseToggleLabels();
+        });
+      }
+      const btnPauseXbox = document.getElementById('btn-pause-xbox');
+      if (btnPauseXbox) {
+        btnPauseXbox.addEventListener('click', (e) => {
+          e.stopPropagation();
+          this.gamepadEnabled = !this.gamepadEnabled;
+          try { localStorage.setItem('hh_gamepad_enabled', this.gamepadEnabled ? '1' : '0'); } catch (_) {}
+          if (!this.gamepadEnabled) {
+            this.gpConnected = false;
+            this._clearGpMenuFocus();
+          }
+          this._syncPauseToggleLabels();
+          this._syncControlsLegendUi();
+          this._syncKidModeUi();
+          this._refreshRadioCaptionDisplay();
+        });
+      }
+      this._syncPauseToggleLabels();
+
       const btnGpBindings = document.getElementById('btn-gp-bindings');
       if (btnGpBindings) {
         btnGpBindings.addEventListener('click', (e) => {
@@ -2634,7 +2674,7 @@
         if (this.tutorialPending && !this.tutorialActive) {
           this._startTutorial();
         }
-        if (e.button === 0 || e.button === 2) {
+        if (this.freeLookEnabled && (e.button === 0 || e.button === 2)) {
           this.mouseDragging = true;
           this._requestCanvasPointerLock();
         }
@@ -2644,7 +2684,7 @@
         if (!this.started || this.paused || this.tutorialModalOpen || this.tutorialFrozen || this.replayActive) return;
         this.cameraEnabledOnce = true;
         if (this.elCamHint) this.elCamHint.classList.add('hidden');
-        this._requestCanvasPointerLock();
+        if (this.freeLookEnabled) this._requestCanvasPointerLock();
       });
 
       this.canvas.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -2772,6 +2812,7 @@
     }
 
     _requestCanvasPointerLock() {
+      if (!this.freeLookEnabled) return;
       if (!this.canvas || !this.canvas.requestPointerLock) return;
       if (document.pointerLockElement === this.canvas) return;
       try {
@@ -2781,9 +2822,17 @@
     }
 
     _relockCameraIfEnabled() {
+      if (!this.freeLookEnabled) return;
       if (this.cameraEnabledOnce && !this.paused && !this.tutorialFrozen && !this.tutorialModalOpen && !this.replayActive) {
         this._requestCanvasPointerLock();
       }
+    }
+
+    _syncPauseToggleLabels() {
+      const btnFc = document.getElementById('btn-pause-freecam');
+      if (btnFc) btnFc.textContent = `Free Cam: ${this.freeLookEnabled ? 'ON' : 'OFF'}`;
+      const btnXb = document.getElementById('btn-pause-xbox');
+      if (btnXb) btnXb.textContent = `Xbox Controls: ${this.gamepadEnabled ? 'ON' : 'OFF'}`;
     }
 
     async _lockKeyboardForFlight() {
@@ -3590,9 +3639,16 @@
         elTurn.classList.toggle('spectate', !isMyTurn);
       }
       if (elSub) {
-        elSub.textContent = isMyTurn
-          ? 'Hook the cow ahead & swing-launch into the farm before the red NO-FLY ZONE!'
-          : 'Drag mouse to orbit · Scroll wheel to zoom';
+        if (this.gpConnected && this.gamepadEnabled) {
+          const dropIco = renderXboxIconHtml(this.gpBinds && this.gpBinds.regular ? this.gpBinds.regular.ropeDrop : { type: 'btn', index: 0 });
+          elSub.innerHTML = isMyTurn
+            ? `Hook the cow ahead &amp; press ${dropIco} to launch before the red NO-FLY ZONE!`
+            : `<span class="xb-icon xb-stick">RS</span> Orbit &middot; <span class="xb-icon xb-trigger">LT</span>/<span class="xb-icon xb-trigger">RT</span> Zoom`;
+        } else {
+          elSub.textContent = isMyTurn
+            ? 'Hook the cow ahead & swing-launch into the farm before the red NO-FLY ZONE!'
+            : 'Drag mouse to orbit · Scroll wheel to zoom';
+        }
       }
 
       if (this.heli) {
@@ -4290,7 +4346,194 @@
       }
     }
 
+    _clearGpMenuFocus() {
+      if (this._gpFocusedEl) {
+        this._gpFocusedEl.classList.remove('gp-focused');
+        this._gpFocusedEl = null;
+      }
+    }
+
+    _getActiveGpMenuRoot() {
+      const isVis = (el) => {
+        if (!el) return false;
+        if (el.classList.contains('hidden') || el.classList.contains('fade-out')) return false;
+        const st = window.getComputedStyle(el);
+        return st.display !== 'none' && st.visibility !== 'hidden' && parseFloat(st.opacity || '1') > 0.05;
+      };
+      const priorityIds = [
+        'gamepad-modal',
+        'options-modal',
+        'pause-menu',
+        'tutorial-modal',
+        'tutorial-popup',
+        'fs-prompt-popup',
+        'profile-delete-modal',
+        'profile-create-modal',
+        'profile-select-modal',
+        'mp-results-modal',
+        'day-summary-modal',
+        'wildfire-result-modal',
+        'cow-result-modal',
+        'supply-result-modal',
+        'mp-overlay',
+        'hangar-overlay',
+        'loading-screen'
+      ];
+      for (const id of priorityIds) {
+        const el = document.getElementById(id);
+        if (isVis(el)) return el;
+      }
+      return null;
+    }
+
+    _updateGamepadMenuNav(dt, btns, axes, justPressed) {
+      const menuRoot = this._getActiveGpMenuRoot();
+      if (!menuRoot) {
+        this._clearGpMenuFocus();
+        return false;
+      }
+
+      const candidates = Array.from(
+        menuRoot.querySelectorAll('button, input[type="checkbox"], input[type="range"], select')
+      ).filter((el) => {
+        if (el.disabled) return false;
+        if (el.closest('.hidden')) return false;
+        const st = window.getComputedStyle(el);
+        if (st.display === 'none' || st.visibility === 'hidden' || st.pointerEvents === 'none') return false;
+        const r = el.getBoundingClientRect();
+        return r.width > 4 && r.height > 4;
+      });
+
+      if (candidates.length === 0) {
+        this._clearGpMenuFocus();
+        return true;
+      }
+
+      let curIdx = this._gpFocusedEl ? candidates.indexOf(this._gpFocusedEl) : -1;
+      if (curIdx < 0) {
+        curIdx = 0;
+        this._clearGpMenuFocus();
+        this._gpFocusedEl = candidates[0];
+        this._gpFocusedEl.classList.add('gp-focused');
+      }
+
+      if (this._gpNavCooldown > 0) this._gpNavCooldown -= dt;
+      const ly = axes[1] || 0;
+      const lx = axes[0] || 0;
+      const up = justPressed(12) || (ly < -0.58 && this._gpNavCooldown <= 0);
+      const down = justPressed(13) || (ly > 0.58 && this._gpNavCooldown <= 0);
+      const left = justPressed(14) || (lx < -0.58 && this._gpNavCooldown <= 0);
+      const right = justPressed(15) || (lx > 0.58 && this._gpNavCooldown <= 0);
+
+      const focused = candidates[curIdx];
+      const isSelect = focused.tagName === 'SELECT';
+      const isRange = focused.tagName === 'INPUT' && focused.type === 'range';
+
+      if (up || down) {
+        const nextIdx = (curIdx + (down ? 1 : -1) + candidates.length) % candidates.length;
+        this._clearGpMenuFocus();
+        this._gpFocusedEl = candidates[nextIdx];
+        this._gpFocusedEl.classList.add('gp-focused');
+        try { this._gpFocusedEl.scrollIntoView({ block: 'nearest' }); } catch (_) {}
+        this._gpNavCooldown = 0.22;
+      } else if (left || right) {
+        const dir = right ? 1 : -1;
+        if (isSelect && focused.options.length > 0) {
+          focused.selectedIndex = (focused.selectedIndex + dir + focused.options.length) % focused.options.length;
+          focused.dispatchEvent(new Event('change', { bubbles: true }));
+        } else if (isRange) {
+          const step = Number(focused.step) || 5;
+          const min = Number(focused.min) || 0;
+          const max = Number(focused.max) || 100;
+          focused.value = String(Math.max(min, Math.min(max, (Number(focused.value) || 0) + dir * Math.max(5, step))));
+          focused.dispatchEvent(new Event('input', { bubbles: true }));
+        } else {
+          const nextIdx = (curIdx + dir + candidates.length) % candidates.length;
+          this._clearGpMenuFocus();
+          this._gpFocusedEl = candidates[nextIdx];
+          this._gpFocusedEl.classList.add('gp-focused');
+          try { this._gpFocusedEl.scrollIntoView({ block: 'nearest' }); } catch (_) {}
+        }
+        this._gpNavCooldown = 0.22;
+      }
+
+      // LB / RB quick-cycle aircraft in Hangar showroom!
+      if (menuRoot.id === 'hangar-overlay') {
+        if (justPressed(4)) {
+          const prevBtn = document.getElementById('btn-hangar-prev');
+          if (prevBtn) prevBtn.click();
+        } else if (justPressed(5)) {
+          const nextBtn = document.getElementById('btn-hangar-next');
+          if (nextBtn) nextBtn.click();
+        }
+      }
+
+      // A button confirms / activates focused control
+      if (justPressed(0) && this._gpFocusedEl) {
+        const el = this._gpFocusedEl;
+        if (el.tagName === 'SELECT' && el.options.length > 0) {
+          el.selectedIndex = (el.selectedIndex + 1) % el.options.length;
+          el.dispatchEvent(new Event('change', { bubbles: true }));
+        } else if (el.tagName === 'INPUT' && el.type === 'checkbox') {
+          el.checked = !el.checked;
+          el.dispatchEvent(new Event('change', { bubbles: true }));
+        } else {
+          el.click();
+        }
+        this._gpNavCooldown = 0.22;
+      }
+
+      // B button goes Back / Closes active modal / Resumes pause menu
+      if (justPressed(1)) {
+        const rid = menuRoot.id;
+        if (rid === 'gamepad-modal') this._closeGamepadModal();
+        else if (rid === 'options-modal') this._closeOptionsModal();
+        else if (rid === 'pause-menu') this.setPaused(false);
+        else if (rid === 'hangar-overlay') this._closeHangar();
+        else if (rid === 'fs-prompt-popup') {
+          const b = document.getElementById('btn-fs-prompt-close');
+          if (b) b.click();
+        } else if (rid === 'mp-overlay') {
+          const waitV = document.getElementById('mp-waiting-view');
+          const b = waitV && !waitV.classList.contains('hidden')
+            ? document.getElementById('btn-mp-leave')
+            : document.getElementById('btn-mp-back');
+          if (b) b.click();
+        } else if (rid === 'profile-select-modal') {
+          const b = document.getElementById('btn-profile-close');
+          if (b) b.click();
+        } else if (rid === 'profile-create-modal') {
+          const b = document.getElementById('btn-profile-create-cancel');
+          if (b) b.click();
+        } else if (rid === 'profile-delete-modal') {
+          const b = document.getElementById('btn-profile-del-cancel');
+          if (b) b.click();
+        } else if (rid === 'tutorial-modal') {
+          const b = document.getElementById('btn-tut-skip');
+          if (b) b.click();
+        } else if (rid === 'tutorial-popup') {
+          this._onTutorialPopupNext();
+        }
+        this._gpNavCooldown = 0.22;
+      }
+
+      return true;
+    }
+
     _pollGamepad(dt) {
+      if (!this.gamepadEnabled) {
+        if (this.gpConnected) {
+          this.gpConnected = false;
+          this._clearGpMenuFocus();
+          this._syncControlsLegendUi();
+          this._syncKidModeUi();
+          this._refreshRadioCaptionDisplay();
+        }
+        const g0 = this.gpInput;
+        g0.pitch = 0; g0.roll = 0; g0.yaw = 0; g0.coll = 0;
+        g0.camX = 0; g0.camY = 0; g0.kidFwd = 0; g0.kidTurn = 0;
+        return;
+      }
       const pads = navigator.getGamepads ? navigator.getGamepads() : [];
       let pad = null;
       // Prefer the gamepad that is actively sending input (prevents phantom virtual controllers at slot 0 from shadowing the real Xbox pad!)
@@ -4352,6 +4595,7 @@
         }
         this._syncControlsLegendUi();
         this._syncKidModeUi();
+        this._refreshRadioCaptionDisplay();
       }
 
       const g = this.gpInput;
@@ -4469,6 +4713,57 @@
         } else {
           this.setPaused(!this.paused);
         }
+        this.gpPrevBtns = btns.map((b) => (typeof b.value === 'number' ? b.value > 0.5 : b.pressed));
+        return;
+      }
+
+      // Universal Controller Menu Navigation (works on Title, Hangar, MP Lobby/Waiting Room, Pause, Options, Profiles, Results!)
+      if (this._updateGamepadMenuNav(dt, btns, axes, justPressed)) {
+        this.gpPrevBtns = btns.map((b) => (typeof b.value === 'number' ? b.value > 0.5 : b.pressed));
+        return;
+      }
+
+      // Skip active Radio / Tutorial dialogue or Intro Cutscene with B or X on controller!
+      if ((this._radioPlaying || this.introCutsceneActive) && (justPressed(1) || justPressed(2))) {
+        if (this.introCutsceneActive && this.introCutsceneKind) {
+          this.introCutsceneActive = false;
+          this.introCutsceneKind = null;
+          this._hideRadioCaption();
+        } else if (this.elRadioCapSkip && !this.elRadioCapSkip.classList.contains('hidden')) {
+          this.elRadioCapSkip.click();
+        } else if (this._radioPlaying) {
+          this._hideRadioCaption();
+        }
+        this.gpPrevBtns = btns.map((b) => (typeof b.value === 'number' ? b.value > 0.5 : b.pressed));
+        return;
+      }
+
+      // Multiplayer Crash Respawn with A button!
+      if (this.mp && this.mp.active && this.mp.inShift && this.heli && this.heli.crashed && justPressed(0)) {
+        this._respawnAtMpPad();
+        this.gpPrevBtns = btns.map((b) => (typeof b.value === 'number' ? b.value > 0.5 : b.pressed));
+        return;
+      }
+
+      // Cow Darts Spectator Free-Orbit (Right Stick) & Zoom (LT/RT) with controller!
+      if (
+        this.cowDartsMode &&
+        this.mp &&
+        this.cdPhase === 'flying' &&
+        this.cdActivePlayerId &&
+        this.cdActivePlayerId !== this.mp.localId
+      ) {
+        const rsX = dz(axes[2] || 0, 0.14);
+        const rsY = dz(axes[3] || 0, 0.14);
+        if (rsX !== 0) this.cdSpecYaw -= rsX * 2.2 * dt;
+        if (rsY !== 0) this.cdSpecPitch = THREE.MathUtils.clamp(this.cdSpecPitch + rsY * 1.6 * dt, 0.05, 1.25);
+        const zIn = btnVal(7);
+        const zOut = btnVal(6);
+        if (zIn > 0.1 || zOut > 0.1) {
+          this.cdSpecDist = THREE.MathUtils.clamp(this.cdSpecDist + (zOut - zIn) * 24.0 * dt, 6.0, 55.0);
+        }
+        this.gpPrevBtns = btns.map((b) => (typeof b.value === 'number' ? b.value > 0.5 : b.pressed));
+        return;
       }
 
       if (this.freeCamActive && this.started && !this.paused) {
@@ -7341,8 +7636,8 @@
       const basePitch = this.cameraMode === 0 ? 0.28 : 0.42;
       const orbitPitch = THREE.MathUtils.clamp(basePitch + this.camPitchOffset, -0.45, 1.35);
 
-      // Only auto-chase behind heli for Xbox controller when NOT using mouse pointer-lock / drag free-cam!
-      if (this.gpConnected && document.pointerLockElement !== this.canvas && !this.mouseDragging) {
+      // Auto-chase behind heli when Free Cam is OFF OR when using Xbox controller without mouse drag/pointer-lock!
+      if ((!this.freeLookEnabled || this.gpConnected) && document.pointerLockElement !== this.canvas && !this.mouseDragging) {
         const targetYaw = this.kidMode ? this.kidYaw : Math.atan2(fwd.x, fwd.z);
         let diff = targetYaw - this.camWorldYaw;
         while (diff > Math.PI) diff -= Math.PI * 2;
@@ -8729,6 +9024,44 @@
       this._startRadioTransmissionNow(clipKey, captionText, onEnded, onStart, speaker);
     }
 
+    _formatCaptionHtml(rawText) {
+      const esc = String(rawText || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+      if (!this.gpConnected || !this.gamepadEnabled) return esc;
+      const rb = (this.gpBinds && this.gpBinds.regular) || DEFAULT_GAMEPAD_BINDS.regular;
+      const iCollUp = renderXboxIconHtml(rb.collUp);
+      const iCollDn = renderXboxIconHtml(rb.collDown);
+      const iYawL = renderXboxIconHtml(rb.yawLeft);
+      const iYawR = renderXboxIconHtml(rb.yawRight);
+      const iRope = renderXboxIconHtml(rb.ropeDrop);
+      const iStick = '<span class="xb-icon xb-stick">LS</span>';
+      return esc
+        .replace(/\bthe Shift key\b/gi, iCollUp)
+        .replace(/\bShift key\b/gi, iCollUp)
+        .replace(/\byour Control key\b/gi, iCollDn)
+        .replace(/\bControl key\b/gi, iCollDn)
+        .replace(/\byour W, A, S, and D keys\b/gi, iStick)
+        .replace(/\bW, A, S, and D keys\b/gi, iStick)
+        .replace(/\byour Q and E keys\b/gi, `${iYawL} and ${iYawR}`)
+        .replace(/\bQ and E keys\b/gi, `${iYawL} and ${iYawR}`)
+        .replace(/\bthe Spacebar\b/gi, iRope)
+        .replace(/\bSpacebar\b/gi, iRope)
+        .replace(/\bSPACE\b/g, iRope);
+    }
+
+    _refreshRadioCaptionDisplay() {
+      if (this.elRadioCapText && this._radioRawCaption) {
+        this.elRadioCapText.innerHTML = this._formatCaptionHtml(this._radioRawCaption);
+      }
+      if (this.elRadioCapSkip) {
+        this.elRadioCapSkip.innerHTML = (this.gpConnected && this.gamepadEnabled)
+          ? '<span class="xb-icon xb-b">B</span> Skip'
+          : 'Skip Tutorial <kbd>K</kbd>';
+      }
+    }
+
     _startRadioTransmissionNow(clipKey, captionText, onEnded, onStart, speaker = 'FLIGHT CONTROLLER') {
       if (this._radioCapHideTimer) {
         clearTimeout(this._radioCapHideTimer);
@@ -8741,10 +9074,11 @@
       const token = ++this._radioCapToken;
       this._radioPlaying = true;
       this._radioCurrentClip = clipKey;
+      this._radioRawCaption = captionText || '';
 
       if (typeof onStart === 'function') onStart();
       if (this.elRadioCapChan) this.elRadioCapChan.textContent = `VHF 122.80 · ${speaker || 'FLIGHT CONTROLLER'}`;
-      if (this.elRadioCapText) this.elRadioCapText.textContent = captionText || '';
+      this._refreshRadioCaptionDisplay();
       const isTutClip = [
         'welcome',
         'takeoff',
@@ -10539,11 +10873,11 @@
                 ? this.cdLandedPos
                 : this.heli.position)
           : this.heli.position;
-        this.world.update(dt, timeSec, worldLightPos, this.cowDartsMode ? 0.52 : dayProgress);
+        this.world.update(dt, timeSec, worldLightPos, this.cowDartsMode ? 0.76 : dayProgress);
         if (this.cowDartsMode && this.world && this.world.skyDome) {
           this.world.skyDome.position.set(worldLightPos.x, 0, worldLightPos.z);
         }
-        this.heli.updateVisuals(dt, timeSec, groundY, hookSurfaceY, this.cowDartsMode ? 0.08 : this.world.lowLightFactor);
+        this.heli.updateVisuals(dt, timeSec, groundY, hookSurfaceY, this.cowDartsMode ? 0.18 : this.world.lowLightFactor);
         if (this.mp) this.mp.update(dt, this.heli);
 
         // Multiplayer mid-air helicopter-to-helicopter collision check (disabled in turn-based Cow Darts)
