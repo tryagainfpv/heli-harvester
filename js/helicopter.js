@@ -487,6 +487,7 @@
       this._buildUH60Airframe();
       this._buildService1AAirframe();
       this._buildPhoenixAirframe();
+      this._buildGullAirframe();
       if (window.applyGlobalCelShading) {
         window.applyGlobalCelShading(this.root, { outlineWidth: 0.012, addCreases: true });
       }
@@ -3367,6 +3368,8 @@
         this._loadPhoenixVariant(lid, url || 'assets/liveries/phoenix_skycrane.glb');
       } else if (modelId === 'uh60') {
         this._loadRavenVariant(lid, url || 'assets/liveries/raven_forestry_huey.glb');
+      } else if (modelId === 'gull') {
+        this._loadGullVariant(lid, url || 'assets/liveries/gull_coastal_utility.glb');
       }
     }
 
@@ -3398,7 +3401,9 @@
               ? (4.8 / 4.2) / variant.scale
               : modelId === 'uh60'
                 ? (7.3 / 4.2) / variant.scale
-                : 1 / variant.scale;
+                : modelId === 'gull'
+                  ? (6.6 / 4.2) / variant.scale
+                  : 1 / variant.scale;
           const bY = modelId === 'littlebird' ? 0.06 : modelId === 'uh60' ? 12.0 : 0.08;
           blurDisc.scale.setScalar(bScale);
           blurDisc.position.set(0, bY, 0);
@@ -4659,6 +4664,194 @@
     }
 
     /**
+     * Gull (HAL ALH Dhruv twin-turbine heavy utility helicopter, assets/liveries/gull_*.glb)
+     * 1:1 real-world 13.20m main rotor diameter, skids grounded flush on y = -1.22,
+     * opaque conforming slate-grey glazing, cel shading, and centered 4-blade main/tail rotors.
+     */
+    _buildGullAirframe() {
+      const gullGroup = new THREE.Group();
+      gullGroup.visible = false;
+      this.bodyTiltGroup.add(gullGroup);
+
+      const blurGeo = new THREE.CircleGeometry(4.2, 40);
+      blurGeo.rotateX(-Math.PI / 2);
+      const blurMat = new THREE.MeshBasicMaterial({
+        color: 0x111827,
+        transparent: true,
+        opacity: 0.0,
+        side: THREE.DoubleSide,
+        depthWrite: false
+      });
+      const gullBlurDisc = new THREE.Mesh(blurGeo, blurMat);
+      gullBlurDisc.userData._noCelOutline = true;
+      gullBlurDisc.userData._noCelCrease = true;
+
+      const fallbackMainRotor = new THREE.Group();
+      const fallbackTailRotor = new THREE.Group();
+      gullGroup.add(fallbackMainRotor, fallbackTailRotor);
+
+      this._gullGroup = gullGroup;
+      this.models.gull = {
+        group: gullGroup,
+        mainRotor: fallbackMainRotor,
+        rotorBlurDisc: gullBlurDisc,
+        tailRotor: fallbackTailRotor,
+        bladeAssemblies: [],
+        strobePos: new THREE.Vector3(0, 1.4, -6.0),
+        beaconPos: new THREE.Vector3(0, 3.8, -10.4),
+        searchPos: new THREE.Vector3(0, -0.5, 4.8),
+        hookMountY: -0.92
+      };
+
+      this._liveryVariants = this._liveryVariants || {};
+      this._liveryVariants.gull = this._liveryVariants.gull || {};
+      this.activeLiveries = this.activeLiveries || {};
+      if (!this.activeLiveries.gull) this.activeLiveries.gull = 'stock';
+      this._loadGullVariant('stock', 'assets/liveries/gull_coastal_utility.glb');
+    }
+
+    _loadGullVariant(liveryId, url) {
+      if (typeof THREE.GLTFLoader === 'undefined') return;
+      const gullGroup = this._gullGroup || (this.models.gull && this.models.gull.group);
+      if (!gullGroup) return;
+      this._liveryVariants = this._liveryVariants || {};
+      this._liveryVariants.gull = this._liveryVariants.gull || {};
+      this._liveryLoading = this._liveryLoading || {};
+      const key = `gull:${liveryId}`;
+      if (this._liveryVariants.gull[liveryId] || this._liveryLoading[key]) return;
+      this._liveryLoading[key] = true;
+
+      const loader = new THREE.GLTFLoader();
+      const clearGlassMat = new THREE.MeshToonMaterial({
+        color: 0x475569,
+        transparent: false,
+        opacity: 1.0,
+        depthWrite: true,
+        side: THREE.DoubleSide
+      });
+
+      loader.load(
+        url,
+        (gltf) => {
+          delete this._liveryLoading[key];
+          const root = gltf.scene;
+          let foundMain = null;
+          let foundTail = null;
+
+          root.traverse((obj) => {
+            if (obj.name === 'MainRotor') foundMain = obj;
+            if (obj.name === 'TailRotor') foundTail = obj;
+            if (obj.isMesh) {
+              const nm = (obj.name || '').toLowerCase();
+              if (nm === 'glass' || nm.includes('window')) {
+                obj.material = clearGlassMat;
+                obj.castShadow = false;
+                obj.receiveShadow = true;
+                obj.userData._noCelOutline = true;
+                return;
+              }
+              obj.castShadow = true;
+              obj.receiveShadow = true;
+              if (obj.material) {
+                const mapMat = (m) => {
+                  if (!m) return m;
+                  const mn = (m.name || '').toLowerCase();
+                  if (mn.includes('glass')) return clearGlassMat;
+                  m.side = THREE.DoubleSide;
+                  return m;
+                };
+                obj.material = Array.isArray(obj.material) ? obj.material.map(mapMat) : mapMat(obj.material);
+              }
+            }
+          });
+
+          const wrap = new THREE.Group();
+          wrap.add(root);
+          wrap.updateMatrixWorld(true);
+
+          // Exact 1:1 HAL ALH Dhruv scale vs R22 (7.67m): 13.20m main rotor diameter
+          let scale = 1.1796;
+          if (foundMain) {
+            const mBox = new THREE.Box3().setFromObject(foundMain);
+            const mSize = new THREE.Vector3();
+            mBox.getSize(mSize);
+            const rawRotorDia = Math.max(mSize.x, mSize.z);
+            if (rawRotorDia > 1.0) scale = 13.20 / rawRotorDia;
+          }
+          wrap.scale.setScalar(scale);
+          wrap.updateMatrixWorld(true);
+
+          // Ground exact lowest skid vertex flush on y = -1.22 & center (x=0, z=0) on MainRotor mast
+          const tmpV = new THREE.Vector3();
+          let trueMinY = Infinity;
+          root.traverse((obj) => {
+            if (!obj.isMesh || !obj.geometry || !obj.geometry.attributes.position) return;
+            if (obj.name === 'MainRotor' || obj.name === 'TailRotor') return;
+            const pos = obj.geometry.attributes.position;
+            const mat = obj.matrixWorld;
+            for (let i = 0; i < pos.count; i++) {
+              tmpV.fromBufferAttribute(pos, i).applyMatrix4(mat);
+              if (tmpV.y < trueMinY) trueMinY = tmpV.y;
+            }
+          });
+          const scaledBox = new THREE.Box3().setFromObject(wrap);
+          if (!isFinite(trueMinY)) trueMinY = scaledBox.min.y;
+
+          let cgX = 0;
+          let cgZ = 0;
+          if (foundMain) {
+            const mastPos = new THREE.Vector3();
+            foundMain.getWorldPosition(mastPos);
+            cgX = mastPos.x;
+            cgZ = mastPos.z;
+          }
+
+          wrap.position.set(-cgX, -1.22 - trueMinY, -cgZ);
+          wrap.updateMatrixWorld(true);
+
+          // Measure flush light mounts from final world-space fuselage bounds
+          const finalBox = new THREE.Box3().setFromObject(wrap);
+          this.models.gull.searchPos.set(0, -0.45, Math.min(5.8, finalBox.max.z - 0.15));
+          this.models.gull.portNavPos = new THREE.Vector3(1.38, 0.25, 0.40);
+          this.models.gull.stbdNavPos = new THREE.Vector3(-1.38, 0.25, 0.40);
+          this.models.gull.aftNavPos = new THREE.Vector3(0, 1.55, finalBox.min.z + 0.10);
+          this.models.gull.beaconPos.set(0, finalBox.max.y - 0.22, finalBox.min.z + 0.65);
+          this.models.gull.strobePos.set(0, 1.75, -6.2);
+          this.models.gull.hookMountY = -0.92;
+
+          wrap.name = `gull_livery_${liveryId}`;
+          wrap.visible = false;
+          gullGroup.add(wrap);
+          if (window.applyGlobalCelShading) {
+            window.applyGlobalCelShading(wrap, { outlineWidth: 0.015, addCreases: false });
+          }
+
+          this._liveryVariants.gull[liveryId] = {
+            wrap,
+            mainRotor: foundMain,
+            tailRotor: foundTail,
+            scale
+          };
+          if ((this.activeLiveries && this.activeLiveries.gull) === liveryId) {
+            this._activateFleetVariant('gull', liveryId);
+          }
+
+          console.log(
+            `[GLB] Loaded Gull ALH (${liveryId}):`,
+            'scale=', +scale.toFixed(4),
+            'mainRotor=', Boolean(foundMain),
+            'tailRotor=', Boolean(foundTail)
+          );
+        },
+        undefined,
+        (err) => {
+          delete this._liveryLoading[key];
+          console.error(`[GLB] Failed to load Gull (${liveryId}):`, err);
+        }
+      );
+    }
+
+    /**
      * Phoenix (Cel-Shaded / Toon-Textured Twin-Turbine Utility Helicopter: assets/phoenix.glb)
      * Uses Three.js MeshToonMaterial with a crisp 4-band NearestFilter stepped gradientMap,
      * a blazing Phoenix vermilion/sunset-orange/gold/cream comic livery, cel-shaded cobalt canopy glass,
@@ -5218,8 +5411,8 @@
         this.ropeMaxLen = 15.5;
         this.smartLineMagnet = false;
       } else {
-        this.maxCapacity = id === 'uh60' ? 3 : id === 'phoenix' ? 2 : 1;
-        this.ropeMaxLen = id === 'md500' || id === 'littlebird' || id === 'phoenix' ? 21.5 : 15.5;
+        this.maxCapacity = (id === 'uh60' || id === 'gull') ? 3 : id === 'phoenix' ? 2 : 1;
+        this.ropeMaxLen = id === 'md500' || id === 'littlebird' || id === 'phoenix' || id === 'gull' ? 21.5 : 15.5;
         this.smartLineMagnet = id === 'md500' || id === 'littlebird';
       }
     }

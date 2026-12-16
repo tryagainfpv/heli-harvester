@@ -11,7 +11,8 @@
     md500: 10.69,
     littlebird: 10.31,
     phoenix: 14.02,
-    uh60: 14.63
+    uh60: 14.63,
+    gull: 13.20
   };
 
   function makeNametagSprite(label, accentHex) {
@@ -158,6 +159,7 @@
         heliId === 'md500' ? 'assets/liveries/sparrow_alpine_med.glb' :
         heliId === 'littlebird' ? 'assets/liveries/peregrine_pacific_charter.glb' :
         heliId === 'phoenix' ? 'assets/liveries/phoenix_skycrane.glb' :
+        heliId === 'gull' ? 'assets/liveries/gull_coastal_utility.glb' :
         'assets/liveries/raven_forestry_huey.glb'
       );
 
@@ -184,7 +186,7 @@
             if (obj.isMesh) {
               obj.castShadow = true;
               obj.receiveShadow = true;
-              if (nm === 'grass' || nm.includes('window')) {
+              if (nm === 'grass' || nm === 'glass' || nm.includes('window')) {
                 obj.material = glassMat;
                 obj.castShadow = false;
                 obj.userData._noCelOutline = true;

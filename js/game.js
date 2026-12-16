@@ -119,6 +119,22 @@
       maxCapacity: 3,
       handlingMult: 0.68,
       isLarge: true
+    },
+    {
+      id: 'gull',
+      name: 'Gull',
+      price: 135000,
+      speed: 96,
+      load: 100,
+      handling: 84,
+      abilityTitle: 'Twin-Turbine Apex',
+      abilityDesc: 'Modern twin-turbine heavy lifter capable of bundling up to 3 trees at once with agile handling and +20% shift payout.',
+      fuelBurnMult: 0.72,
+      payoutMult: 1.20,
+      speedMult: 1.16,
+      maxCapacity: 3,
+      handlingMult: 0.90,
+      isLarge: true
     }
   ];
 
@@ -221,6 +237,15 @@
       { id: 'retro_rally',    name: 'Retro Rally',      price: 7000, flagship: true, colors: ['#f8fafc', '#1d4ed8', '#dc2626'], url: 'assets/liveries/raven_retro_rally.glb' },
       { id: 'lava_cracks',    name: 'Volcanic Magma',   price: 7500, flagship: true, colors: ['#141317', '#ff5500', '#fef08a'], url: 'assets/liveries/raven_lava_cracks.glb' },
       { id: 'timber_ridge',   name: 'Timber Ridge',     price: 8500, flagship: true, colors: ['#14532d', '#f59e0b', '#1e3a5f'], url: 'assets/liveries/raven_timber_ridge.glb' }
+    ],
+    gull: [
+      { id: 'stock',           name: 'Coastal Utility',  price: 0,    colors: ['#f4f7fa', '#142d55', '#0284c7'], url: 'assets/liveries/gull_coastal_utility.glb' },
+      { id: 'timber_warden',   name: 'Timber Warden',    price: 3800, colors: ['#1b4332', '#f3ead8', '#ea580c'], url: 'assets/liveries/gull_timber_warden.glb' },
+      { id: 'origami_prism',   name: 'Geometric Prism',  price: 5800, flagship: true, colors: ['#1e3a8a', '#22d3ee', '#f43f5e'], url: 'assets/liveries/gull_origami_prism.glb' },
+      { id: 'gilded_deco',     name: 'Gilded Art Deco',  price: 6800, flagship: true, colors: ['#064e3b', '#0d1117', '#eab308'], url: 'assets/liveries/gull_gilded_deco.glb' },
+      { id: 'pacific_horizon', name: 'Pacific Horizon',  price: 7400, flagship: true, colors: ['#e11d48', '#fbbf24', '#0d9488'], url: 'assets/liveries/gull_pacific_horizon.glb' },
+      { id: 'seagull_racing',  name: 'Seagull Aero 88',  price: 8000, flagship: true, colors: ['#faf5e8', '#dc2626', '#0f172a'], url: 'assets/liveries/gull_seagull_racing.glb' },
+      { id: 'solstice_mosaic', name: 'Solstice Mosaic',  price: 9000, flagship: true, colors: ['#c2410c', '#0d9488', '#f5efe0'], url: 'assets/liveries/gull_solstice_mosaic.glb' }
     ]
   };
 
@@ -231,8 +256,8 @@
       totalTrees: 0,
       ownedHelis: ['r22'],
       selectedHeli: 'r22',
-      ownedLiveries: { r22: ['stock'], service1a: ['stock'], md500: ['stock'], littlebird: ['stock'], phoenix: ['stock'], uh60: ['stock'] },
-      selectedLiveries: { r22: 'stock', service1a: 'stock', md500: 'stock', littlebird: 'stock', phoenix: 'stock', uh60: 'stock' },
+      ownedLiveries: { r22: ['stock'], service1a: ['stock'], md500: ['stock'], littlebird: ['stock'], phoenix: ['stock'], uh60: ['stock'], gull: ['stock'] },
+      selectedLiveries: { r22: 'stock', service1a: 'stock', md500: 'stock', littlebird: 'stock', phoenix: 'stock', uh60: 'stock', gull: 'stock' },
       debugUnlockAll: false,
       debugAuthed: false,
       tutorialCompleted: false,

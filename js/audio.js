@@ -143,6 +143,29 @@
       whineFreq: 2440,
       whineGain: 0.0050,
       masterScale: 1.28
+    },
+    gull: {
+      // Gull (HAL ALH Dhruv 4-blade twin-turbine utility): smooth modern 4-blade 314 RPM (20.9 Hz) + crisp twin-turboshaft whine & 4-blade tail rotor
+      useSample: false,
+      bpf: 20.9,
+      washFreq: 265,
+      washQ: 0.78,
+      washGain: 0.29,
+      washDepth: 0.44,
+      thumpFreq: 86,
+      thumpGain: 0.34,
+      thumpDepth: 0.48,
+      pistonFreq: 0,
+      pistonGain: 0,
+      exhaustFreq: 315,
+      exhaustGain: 0.115,
+      tailFreq: 66,
+      tailBandFreq: 650,
+      tailGain: 0.036,
+      notarGain: 0,
+      whineFreq: 2680,
+      whineGain: 0.0056,
+      masterScale: 1.12
     }
   };
 

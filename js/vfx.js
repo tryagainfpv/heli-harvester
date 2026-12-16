@@ -35,6 +35,10 @@
     uh60: [
       { pos: [0.24, 2.18, -3.32], dir: [0.06, 0.22, -0.97], radius: 0.26, isPiston: false },
       { pos: [-0.24, 2.18, -3.32], dir: [-0.06, 0.22, -0.97], radius: 0.26, isPiston: false }
+    ],
+    gull: [
+      { pos: [0.87, 2.17, -3.36], dir: [0.32, 0.08, -0.94], radius: 0.28, isPiston: false },
+      { pos: [-0.87, 2.17, -3.36], dir: [-0.32, 0.08, -0.94], radius: 0.28, isPiston: false }
     ]
   };
 
