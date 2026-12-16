@@ -7119,12 +7119,14 @@
         const invertBtnHtml = isAxis
           ? `<button class="btn-gp-invert${isInverted ? ' inverted' : ''}" title="Reverse stick axis direction">${isInverted ? 'Reversed' : 'Reverse'}</button>`
           : '';
+        const chanTag = isAxis ? `AX ${b.index}` : `B${b.index}`;
         const row = document.createElement('div');
         row.className = `gp-bind-row${isListening ? ' listening' : ''}`;
+        row.dataset.action = actionKey;
         row.innerHTML = `
           <span class="gp-bind-label">${b.label}</span>
           <div class="gp-bind-right">
-            ${isListening ? '<span style="color:#38bdf8;font-size:11px;font-weight:800;">Press input...</span>' : renderXboxIconHtml(b)}
+            ${isListening ? '<span style="color:#b45309;font-size:11px;font-weight:900;">Move/Press...</span>' : `<span class="gp-bind-chan">${chanTag}</span>${renderXboxIconHtml(b)}`}
             ${invertBtnHtml}
             <button class="btn-gp-rebind">${isListening ? 'Cancel' : 'Rebind'}</button>
           </div>
@@ -7143,7 +7145,13 @@
           if (isListening) {
             this.gpListening = null;
           } else {
-            this.gpListening = { mode: this.gpModalTab, action: actionKey, armDelay: 0.2 };
+            const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+            let activePad = null;
+            for (let i = 0; i < pads.length; i++) {
+              if (pads[i] && pads[i].connected) { activePad = pads[i]; break; }
+            }
+            const baseAxes = activePad && activePad.axes ? Array.from(activePad.axes) : [];
+            this.gpListening = { mode: this.gpModalTab, action: actionKey, armDelay: 0.2, baselineAxes: baseAxes };
           }
           this._renderGamepadBindList();
         });
@@ -7151,8 +7159,139 @@
       }
       if (this.elGpListenNote) {
         this.elGpListenNote.innerHTML = this.gpListening
-          ? '<strong>Listening...</strong> Press any Xbox button, trigger, D-Pad direction, or move a stick.'
-          : 'Click <strong>Rebind</strong> on any action, then press a button, trigger, or move a stick on your Xbox controller.';
+          ? '<strong>Listening...</strong> Press any button, move any stick/axis, or click a live channel on the right.'
+          : 'Click <strong>Rebind</strong> on any action, then press a button, move a stick, or click any live channel on the right.';
+      }
+    }
+
+    _assignGpCapture(captured) {
+      if (!this.gpListening || !captured) return;
+      const target = this.gpBinds[this.gpListening.mode][this.gpListening.action];
+      if (!target) return;
+      target.type = captured.type;
+      target.index = captured.index;
+      if (captured.dir !== undefined) target.dir = captured.dir;
+      localStorage.setItem(GAMEPAD_BINDS_STORAGE, JSON.stringify(this.gpBinds));
+      this.gpListening = null;
+      this._renderGamepadBindList();
+      this._syncControlsLegendUi();
+      this._syncKidModeUi();
+    }
+
+    _updateGamepadLiveMonitor(axes, btns) {
+      const axesWrap = document.getElementById('gp-live-axes');
+      const btnsWrap = document.getElementById('gp-live-buttons');
+      if (!axesWrap || !btnsWrap) return;
+
+      // 1. Live Axis Sliders (rebuild DOM only when axis count changes)
+      if (axes.length === 0) {
+        if (this._gpLiveAxisEls && this._gpLiveAxisEls.length > 0) {
+          this._gpLiveAxisEls = [];
+          axesWrap.innerHTML = '<div class="gp-live-empty">Connect a controller &amp; move any stick or trigger to inspect live channels.</div>';
+        }
+      } else {
+        if (!this._gpLiveAxisEls || this._gpLiveAxisEls.length !== axes.length) {
+          axesWrap.innerHTML = '';
+          this._gpLiveAxisEls = [];
+          for (let a = 0; a < axes.length; a++) {
+            const row = document.createElement('div');
+            row.className = 'gp-axis-row';
+            row.title = `Click while rebinding to assign Axis ${a}`;
+            row.innerHTML = `
+              <span class="gp-axis-tag">AX ${a}</span>
+              <div class="gp-axis-track">
+                <div class="gp-axis-center"></div>
+                <div class="gp-axis-fill"></div>
+              </div>
+              <span class="gp-axis-val">+0.00</span>
+            `;
+            row.addEventListener('click', (e) => {
+              e.stopPropagation();
+              if (this.gpListening) {
+                this._assignGpCapture({ type: 'axis', index: a, dir: 1 });
+              }
+            });
+            axesWrap.appendChild(row);
+            this._gpLiveAxisEls.push({
+              row,
+              fill: row.querySelector('.gp-axis-fill'),
+              val: row.querySelector('.gp-axis-val')
+            });
+          }
+        }
+        for (let a = 0; a < axes.length; a++) {
+          const v = Math.max(-1, Math.min(1, Number(axes[a]) || 0));
+          const el = this._gpLiveAxisEls[a];
+          if (!el) continue;
+          const pct = Math.abs(v) * 50;
+          if (v >= 0) {
+            el.fill.style.left = '50%';
+            el.fill.style.width = `${pct.toFixed(1)}%`;
+          } else {
+            el.fill.style.left = `${(50 - pct).toFixed(1)}%`;
+            el.fill.style.width = `${pct.toFixed(1)}%`;
+          }
+          el.val.textContent = `${v >= 0 ? '+' : ''}${v.toFixed(2)}`;
+          el.row.classList.toggle('hot', Math.abs(v) > 0.16);
+        }
+      }
+
+      // 2. Live Button Press Indicators (supports digital + analog 0..1 trigger fill!)
+      if (btns.length === 0) {
+        if (this._gpLiveBtnEls && this._gpLiveBtnEls.length > 0) {
+          this._gpLiveBtnEls = [];
+          btnsWrap.innerHTML = '<div class="gp-live-empty">Press any button to light up its channel.</div>';
+        }
+      } else {
+        if (!this._gpLiveBtnEls || this._gpLiveBtnEls.length !== btns.length) {
+          btnsWrap.innerHTML = '';
+          this._gpLiveBtnEls = [];
+          for (let b = 0; b < btns.length; b++) {
+            const pill = document.createElement('div');
+            pill.className = 'gp-btn-pill';
+            pill.title = `Click while rebinding to assign Button ${b}`;
+            pill.innerHTML = `<div class="gp-btn-pill-fill"></div><span>B${b}</span>`;
+            pill.addEventListener('click', (e) => {
+              e.stopPropagation();
+              if (this.gpListening) {
+                this._assignGpCapture({ type: 'btn', index: b });
+              }
+            });
+            btnsWrap.appendChild(pill);
+            this._gpLiveBtnEls.push({
+              pill,
+              fill: pill.querySelector('.gp-btn-pill-fill')
+            });
+          }
+        }
+        for (let b = 0; b < btns.length; b++) {
+          const btnObj = btns[b];
+          const val = btnObj ? (typeof btnObj.value === 'number' ? btnObj.value : (btnObj.pressed ? 1 : 0)) : 0;
+          const pressed = Boolean(btnObj && (btnObj.pressed || val > 0.25));
+          const el = this._gpLiveBtnEls[b];
+          if (!el) continue;
+          el.pill.classList.toggle('pressed', pressed);
+          el.fill.style.height = `${Math.round(Math.max(0, Math.min(1, val)) * 100)}%`;
+        }
+      }
+
+      // 3. Highlight currently active bound rows in the Action Bindings list!
+      if (this.elGpBindList && this.gpBinds && this.gpBinds[this.gpModalTab]) {
+        const modeBinds = this.gpBinds[this.gpModalTab];
+        const rows = this.elGpBindList.querySelectorAll('.gp-bind-row');
+        rows.forEach((row) => {
+          const act = row.dataset.action;
+          const b = modeBinds[act];
+          if (!b) return;
+          let active = false;
+          if (b.type === 'axis') {
+            active = Math.abs(axes[b.index] || 0) > 0.22;
+          } else if (b.type === 'btn') {
+            const bo = btns[b.index];
+            active = Boolean(bo && (bo.pressed || (typeof bo.value === 'number' && bo.value > 0.35)));
+          }
+          row.classList.toggle('active-input', active);
+        });
       }
     }
 
@@ -7465,6 +7604,11 @@
         return justPressed(bind.index);
       };
 
+      // Live Input Telemetry (axes sliders + button press LEDs) whenever Controller Bindings modal is open!
+      if (this.gpModalOpen) {
+        this._updateGamepadLiveMonitor(axes, btns);
+      }
+
       // Live Rebinding Capture inside Controller Bindings Modal!
       if (this.gpModalOpen && this.gpListening) {
         if (this.gpListening.armDelay > 0) {
@@ -7478,23 +7622,20 @@
             }
           }
           if (!captured) {
+            const base = this.gpListening.baselineAxes || [];
             for (let a = 0; a < axes.length; a++) {
-              if (Math.abs(axes[a]) > 0.65) {
-                captured = { type: 'axis', index: a, dir: axes[a] > 0 ? 1 : -1 };
+              const cur = axes[a] || 0;
+              const prev = typeof base[a] === 'number' ? base[a] : 0;
+              const delta = cur - prev;
+              // Delta-based detection prevents resting RC/HOTAS throttles at -1.0 from false-triggering!
+              if (Math.abs(delta) > 0.45) {
+                captured = { type: 'axis', index: a, dir: delta > 0 ? 1 : -1 };
                 break;
               }
             }
           }
           if (captured) {
-            const target = this.gpBinds[this.gpListening.mode][this.gpListening.action];
-            target.type = captured.type;
-            target.index = captured.index;
-            if (captured.dir !== undefined) target.dir = captured.dir;
-            localStorage.setItem(GAMEPAD_BINDS_STORAGE, JSON.stringify(this.gpBinds));
-            this.gpListening = null;
-            this._renderGamepadBindList();
-            this._syncControlsLegendUi();
-            this._syncKidModeUi();
+            this._assignGpCapture(captured);
           }
         }
         this.gpPrevBtns = btns.map((b) => (typeof b.value === 'number' ? b.value > 0.5 : b.pressed));

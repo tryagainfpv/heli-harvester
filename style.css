@@ -5220,3 +5220,422 @@ kbd {
   font-weight: 800;
   color: #475569;
 }
+
+/* ==========================================================================
+ * OPTIONS & CONTROLLER BINDINGS — WORK ORDER CLIPBOARD THEME + LIVE TELEMETRY
+ * ========================================================================== */
+#options-modal .options-wo-card {
+  width: min(520px, calc(100vw - 36px)) !important;
+  max-width: none !important;
+  text-align: left;
+  padding: 20px 18px 14px !important;
+}
+
+#options-modal .work-order-card h2,
+#gamepad-modal .work-order-card h2 {
+  color: #0f172a;
+  font-size: 18px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  margin: 0 0 6px;
+  padding-bottom: 6px;
+  border-bottom: 2px solid #1e293b;
+}
+
+#options-modal .setting-row {
+  background: rgba(255, 253, 247, 0.85);
+  border: 1.5px solid rgba(30, 41, 59, 0.25);
+  border-radius: 4px;
+  padding: 5px 10px;
+  margin-bottom: 4px;
+  color: #0f172a;
+}
+
+#options-modal .setting-row label {
+  color: #1e293b;
+  font-weight: 800;
+  font-size: 12.5px;
+}
+
+#options-modal .vol-val-label {
+  color: #0f172a;
+  font-weight: 900;
+}
+
+#options-modal .setting-select {
+  background: #fffdf7;
+  color: #0f172a;
+  border: 1.5px solid #1e293b;
+  border-radius: 4px;
+  font-family: 'Consolas', 'Courier New', ui-monospace, monospace;
+  font-weight: 700;
+}
+
+#options-modal input[type='checkbox'] {
+  accent-color: #15803d;
+  width: 17px;
+  height: 17px;
+  cursor: pointer;
+}
+
+#options-modal input[type='range'] {
+  accent-color: #d97706;
+}
+
+#options-modal .controls-mini-box {
+  background: rgba(30, 41, 59, 0.06);
+  border: 1.5px dashed rgba(30, 41, 59, 0.35);
+  border-radius: 4px;
+  color: #334155;
+  font-size: 11px;
+  margin: 8px 0 11px;
+}
+
+#options-modal .controls-mini-box kbd {
+  background: #fffdf7;
+  color: #0f172a;
+  border: 1.5px solid #1e293b;
+  border-radius: 3px;
+  padding: 1px 5px;
+  font-weight: 800;
+  box-shadow: 1px 1px 0 #1e293b;
+}
+
+#options-modal .btn-gp-bindings {
+  width: 100%;
+  background: linear-gradient(180deg, #1e293b 0%, #0f172a 100%);
+  color: #f8fafc;
+  border: 2px solid #0f172a;
+  border-radius: 5px;
+  font-family: 'Consolas', 'Courier New', ui-monospace, monospace;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  box-shadow: 0 2px 0 #0f172a;
+}
+
+#options-modal .btn-gp-bindings:hover {
+  background: linear-gradient(180deg, #334155 0%, #1e293b 100%);
+}
+
+#options-modal .btn-secondary,
+#gamepad-modal .btn-secondary {
+  background: #fffdf7;
+  color: #0f172a;
+  border: 2px solid #1e293b;
+  border-radius: 5px;
+  font-family: 'Consolas', 'Courier New', ui-monospace, monospace;
+  font-weight: 800;
+  text-transform: uppercase;
+  font-size: 12px;
+  box-shadow: 0 2px 0 #1e293b;
+}
+
+#options-modal .btn-secondary:hover,
+#gamepad-modal .btn-secondary:hover {
+  background: #f1e8d2;
+}
+
+#options-modal .btn-primary,
+#gamepad-modal .btn-primary {
+  background: linear-gradient(180deg, #f59e0b 0%, #d97706 100%);
+  color: #0f172a;
+  border: 2px solid #1e293b;
+  border-radius: 5px;
+  font-family: 'Consolas', 'Courier New', ui-monospace, monospace;
+  font-weight: 900;
+  text-transform: uppercase;
+  box-shadow: 0 2px 0 #1e293b;
+}
+
+/* Controller Bindings & Live Telemetry Clipboard */
+#gamepad-modal .gp-modal-card {
+  width: min(880px, calc(100vw - 36px)) !important;
+  max-width: none !important;
+  max-height: calc(100vh - 54px);
+  text-align: left;
+  padding: 22px 20px 15px !important;
+}
+
+#gamepad-modal .gp-modal-status {
+  color: #334155;
+  font-weight: 700;
+  font-size: 11.5px;
+  margin-top: 2px;
+}
+
+#gamepad-modal .gp-mode-tabs {
+  margin-bottom: 10px;
+}
+
+#gamepad-modal .gp-tab {
+  background: #fffdf7;
+  border: 2px solid #1e293b;
+  color: #334155;
+  border-radius: 4px;
+  font-family: 'Consolas', 'Courier New', ui-monospace, monospace;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+#gamepad-modal .gp-tab.active {
+  background: #1e293b;
+  border-color: #0f172a;
+  color: #facc15;
+}
+
+.gp-layout-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.95fr);
+  gap: 14px;
+  min-height: 0;
+  flex: 1;
+}
+
+@media (max-width: 720px) {
+  .gp-layout-split {
+    grid-template-columns: 1fr;
+    overflow-y: auto;
+  }
+}
+
+.gp-col-binds,
+.gp-col-live {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.gp-section-hdr {
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.12em;
+  color: #475569;
+  text-transform: uppercase;
+  margin-bottom: 6px;
+  padding-bottom: 3px;
+  border-bottom: 1.5px dashed rgba(30, 41, 59, 0.28);
+}
+
+#gamepad-modal .gp-bind-list {
+  max-height: 360px;
+  gap: 5px;
+}
+
+#gamepad-modal .gp-bind-row {
+  background: rgba(255, 253, 247, 0.92);
+  border: 1.5px solid rgba(30, 41, 59, 0.26);
+  border-radius: 4px;
+  padding: 6px 9px;
+}
+
+#gamepad-modal .gp-bind-row.listening {
+  border-color: #d97706;
+  background: #fef3c7;
+  box-shadow: 0 0 0 2px rgba(217, 119, 6, 0.35);
+}
+
+#gamepad-modal .gp-bind-row.active-input {
+  border-color: #16a34a;
+  background: #dcfce7;
+}
+
+#gamepad-modal .gp-bind-label {
+  color: #0f172a;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.gp-bind-chan {
+  font-size: 10px;
+  font-weight: 900;
+  color: #475569;
+  background: rgba(15, 23, 42, 0.08);
+  border: 1px solid rgba(30, 41, 59, 0.22);
+  border-radius: 3px;
+  padding: 2px 5px;
+  white-space: nowrap;
+}
+
+#gamepad-modal .btn-gp-rebind {
+  background: #1e293b;
+  color: #f8fafc;
+  border: 1.5px solid #0f172a;
+  border-radius: 4px;
+  font-family: 'Consolas', 'Courier New', ui-monospace, monospace;
+}
+
+#gamepad-modal .btn-gp-rebind:hover {
+  background: #d97706;
+  color: #0f172a;
+  border-color: #0f172a;
+}
+
+#gamepad-modal .btn-gp-invert {
+  background: #fffdf7;
+  color: #334155;
+  border: 1.5px solid rgba(30, 41, 59, 0.45);
+  border-radius: 4px;
+  font-family: 'Consolas', 'Courier New', ui-monospace, monospace;
+}
+
+#gamepad-modal .btn-gp-invert.inverted {
+  background: #fef08a;
+  border-color: #b45309;
+  color: #78350f;
+}
+
+/* Live Axis Sliders & Button Press Indicators */
+.gp-live-axes {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  background: rgba(30, 41, 59, 0.05);
+  border: 1.5px solid rgba(30, 41, 59, 0.22);
+  border-radius: 4px;
+  padding: 8px;
+  max-height: 205px;
+  overflow-y: auto;
+}
+
+.gp-live-empty {
+  font-size: 11px;
+  color: #64748b;
+  font-style: italic;
+  padding: 6px 2px;
+}
+
+.gp-axis-row {
+  display: grid;
+  grid-template-columns: 44px 1fr 48px;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 6px;
+  border-radius: 4px;
+  background: rgba(255, 253, 247, 0.88);
+  border: 1px solid rgba(30, 41, 59, 0.18);
+  transition: background 0.08s, border-color 0.08s;
+  cursor: pointer;
+}
+
+.gp-axis-row:hover {
+  border-color: #d97706;
+}
+
+.gp-axis-row.hot {
+  background: #fef3c7;
+  border-color: #d97706;
+}
+
+.gp-axis-tag {
+  font-size: 10.5px;
+  font-weight: 900;
+  color: #1e293b;
+}
+
+.gp-axis-track {
+  position: relative;
+  height: 11px;
+  background: #e2e8f0;
+  border: 1px solid #475569;
+  border-radius: 3px;
+  overflow: hidden;
+}
+
+.gp-axis-center {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  bottom: 0;
+  width: 1.5px;
+  background: #334155;
+  z-index: 2;
+}
+
+.gp-axis-fill {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 0%;
+  background: #16a34a;
+  transition: none;
+}
+
+.gp-axis-row.hot .gp-axis-fill {
+  background: #d97706;
+}
+
+.gp-axis-val {
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #0f172a;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.gp-live-buttons {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(46px, 1fr));
+  gap: 5px;
+  background: rgba(30, 41, 59, 0.05);
+  border: 1.5px solid rgba(30, 41, 59, 0.22);
+  border-radius: 4px;
+  padding: 8px;
+  max-height: 145px;
+  overflow-y: auto;
+}
+
+.gp-btn-pill {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 30px;
+  background: #fffdf7;
+  border: 1.5px solid rgba(30, 41, 59, 0.32);
+  border-radius: 4px;
+  font-size: 10px;
+  font-weight: 900;
+  color: #334155;
+  overflow: hidden;
+  cursor: pointer;
+  user-select: none;
+}
+
+.gp-btn-pill:hover {
+  border-color: #d97706;
+}
+
+.gp-btn-pill-fill {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 0%;
+  background: rgba(34, 197, 94, 0.55);
+  pointer-events: none;
+}
+
+.gp-btn-pill span {
+  position: relative;
+  z-index: 1;
+}
+
+.gp-btn-pill.pressed {
+  border-color: #15803d;
+  background: #bbf7d0;
+  color: #052e16;
+  box-shadow: 0 0 8px rgba(34, 197, 94, 0.55);
+}
+
+#gamepad-modal .gp-listen-note {
+  color: #334155;
+  background: rgba(30, 41, 59, 0.06);
+  border: 1px dashed rgba(30, 41, 59, 0.28);
+  border-radius: 4px;
+  padding: 6px 10px;
+  margin-top: 9px;
+  font-size: 11px;
+}

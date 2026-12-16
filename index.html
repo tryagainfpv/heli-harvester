@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@600;700;800&family=Oswald:wght@700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=20261215k" />
+  <link rel="stylesheet" href="style.css?v=20261216a" />
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/libs/fflate.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/loaders/FBXLoader.js"></script>
@@ -480,9 +480,10 @@
     </div>
   </div>
 
-  <!-- Options Sub-Menu Modal -->
+  <!-- Options Sub-Menu Modal (Work Order Clipboard) -->
   <div id="options-modal" class="pause-overlay hidden">
-    <div class="pause-card">
+    <div class="pause-card work-order-card options-wo-card">
+      <div class="wo-kicker">HELI-HARVEST LLC &middot; FLIGHT OPTIONS</div>
       <h2>Options</h2>
 
       <div class="setting-row vol-setting-row">
@@ -531,7 +532,7 @@
       <div class="pause-actions" style="margin-bottom: 10px;">
         <button id="btn-gp-bindings" class="btn-gp-bindings">
           <span id="gp-status-dot" class="gp-dot"></span>
-          <span>Xbox Controller Bindings</span>
+          <span>Controller Bindings</span>
         </button>
       </div>
 
@@ -546,11 +547,12 @@
     </div>
   </div>
 
-  <!-- Xbox Controller Bindings Modal -->
+  <!-- Controller Bindings & Live Input Monitor Modal (Work Order Clipboard) -->
   <div id="gamepad-modal" class="pause-overlay hidden">
-    <div class="pause-card gp-modal-card">
+    <div class="pause-card work-order-card gp-modal-card">
+      <div class="wo-kicker">HELI-HARVEST LLC &middot; FLIGHT CONTROLS</div>
       <div class="gp-modal-header">
-        <h2>Xbox Controller Bindings</h2>
+        <h2>Controller Bindings</h2>
         <div id="gp-modal-status" class="gp-modal-status">
           <span id="gp-modal-dot" class="gp-dot"></span>
           <span id="gp-modal-name">No controller detected — press any button</span>
@@ -562,13 +564,28 @@
         <button id="gp-tab-kid" class="gp-tab">Kid Mode</button>
       </div>
 
-      <div id="gp-bind-list" class="gp-bind-list"></div>
-
-      <div class="gp-listen-note" id="gp-listen-note">
-        Click <strong>Rebind</strong> on any action, then press a button, trigger, or move a stick on your Xbox controller.
+      <div class="gp-layout-split">
+        <div class="gp-col-binds">
+          <div class="gp-section-hdr">ACTION BINDINGS</div>
+          <div id="gp-bind-list" class="gp-bind-list"></div>
+        </div>
+        <div class="gp-col-live">
+          <div class="gp-section-hdr">LIVE AXES &amp; CHANNELS</div>
+          <div id="gp-live-axes" class="gp-live-axes">
+            <div class="gp-live-empty">Connect a controller &amp; move any stick or trigger to inspect live channels.</div>
+          </div>
+          <div class="gp-section-hdr" style="margin-top: 8px;">LIVE BUTTONS</div>
+          <div id="gp-live-buttons" class="gp-live-buttons">
+            <div class="gp-live-empty">Press any button to light up its channel.</div>
+          </div>
+        </div>
       </div>
 
-      <div class="pause-actions" style="margin-top: 12px;">
+      <div class="gp-listen-note" id="gp-listen-note">
+        Click <strong>Rebind</strong> on any action, then press a button, move a stick, or click any live channel on the right.
+      </div>
+
+      <div class="pause-actions" style="margin-top: 10px;">
         <button id="btn-gp-reset" class="btn-secondary">Reset Defaults</button>
         <button id="btn-gp-close" class="btn-primary">Done</button>
       </div>
@@ -1067,6 +1084,6 @@
   <script src="js/tower_stack.js?v=20261215b"></script>
   <script src="js/musical_pads.js?v=20261216a"></script>
   <script src="js/hangar.js?v=20261215b"></script>
-  <script src="js/game.js?v=20261216f"></script>
+  <script src="js/game.js?v=20261216g"></script>
 </body>
 </html>
