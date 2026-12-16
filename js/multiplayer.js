@@ -160,7 +160,7 @@
         heliId === 'md500' ? 'assets/liveries/sparrow_alpine_med.glb' :
         heliId === 'littlebird' ? 'assets/liveries/peregrine_pacific_charter.glb' :
         heliId === 'phoenix' ? 'assets/liveries/phoenix_skycrane.glb' :
-        heliId === 'gull' ? 'assets/liveries/gull_coastal_utility.glb' :
+        heliId === 'gull' ? 'assets/liveries/gull_coastal_utility.glb?v=2' :
         heliId === 'bluejay' ? 'assets/liveries/bluejay_bluejay_classic.glb?v=2' :
         'assets/liveries/raven_forestry_huey.glb'
       );

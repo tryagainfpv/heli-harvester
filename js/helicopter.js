@@ -3393,7 +3393,7 @@
       } else if (modelId === 'uh60') {
         this._loadRavenVariant(lid, url || 'assets/liveries/raven_forestry_huey.glb');
       } else if (modelId === 'gull') {
-        this._loadGullVariant(lid, url || 'assets/liveries/gull_coastal_utility.glb');
+        this._loadGullVariant(lid, url || 'assets/liveries/gull_coastal_utility.glb?v=2');
       } else if (modelId === 'bluejay') {
         this._loadBlueJayVariant(lid, url || 'assets/liveries/bluejay_bluejay_classic.glb?v=2');
       }
@@ -4907,7 +4907,7 @@
       this._liveryVariants.gull = this._liveryVariants.gull || {};
       this.activeLiveries = this.activeLiveries || {};
       if (!this.activeLiveries.gull) this.activeLiveries.gull = 'stock';
-      this._loadGullVariant('stock', 'assets/liveries/gull_coastal_utility.glb');
+      this._loadGullVariant('stock', 'assets/liveries/gull_coastal_utility.glb?v=2');
     }
 
     _loadGullVariant(liveryId, url) {
