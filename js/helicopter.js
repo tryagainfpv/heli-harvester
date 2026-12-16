@@ -3402,9 +3402,9 @@
               : modelId === 'uh60'
                 ? (7.3 / 4.2) / variant.scale
                 : modelId === 'gull'
-                  ? (6.6 / 4.2) / variant.scale
+                  ? ((variant.rawTipRadius || 7.9) / 4.2)
                   : 1 / variant.scale;
-          const bY = modelId === 'littlebird' ? 0.06 : modelId === 'uh60' ? 12.0 : 0.08;
+          const bY = modelId === 'littlebird' ? 0.06 : modelId === 'uh60' ? 12.0 : modelId === 'gull' ? -0.14 : 0.08;
           blurDisc.scale.setScalar(bScale);
           blurDisc.position.set(0, bY, 0);
           variant.mainRotor.add(blurDisc);
@@ -4769,14 +4769,24 @@
           wrap.add(root);
           wrap.updateMatrixWorld(true);
 
-          // Exact 1:1 HAL ALH Dhruv scale vs R22 (7.67m): 13.20m main rotor diameter
+          // Exact 1:1 HAL ALH Dhruv scale vs R22 (7.67m) + exact radial tip distance for full-length rotor blur disc!
           let scale = 1.1796;
+          let rawTipRadius = 7.9;
           if (foundMain) {
             const mBox = new THREE.Box3().setFromObject(foundMain);
             const mSize = new THREE.Vector3();
             mBox.getSize(mSize);
             const rawRotorDia = Math.max(mSize.x, mSize.z);
             if (rawRotorDia > 1.0) scale = 13.20 / rawRotorDia;
+            if (foundMain.geometry && foundMain.geometry.attributes.position) {
+              const mPos = foundMain.geometry.attributes.position;
+              let maxR = 0;
+              for (let i = 0; i < mPos.count; i++) {
+                const r = Math.hypot(mPos.getX(i), mPos.getZ(i));
+                if (r > maxR) maxR = r;
+              }
+              if (maxR > 1.0) rawTipRadius = maxR;
+            }
           }
           wrap.scale.setScalar(scale);
           wrap.updateMatrixWorld(true);
@@ -4830,7 +4840,8 @@
             wrap,
             mainRotor: foundMain,
             tailRotor: foundTail,
-            scale
+            scale,
+            rawTipRadius
           };
           if ((this.activeLiveries && this.activeLiveries.gull) === liveryId) {
             this._activateFleetVariant('gull', liveryId);
