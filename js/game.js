@@ -559,7 +559,8 @@
         camX: 0,
         camY: 0,
         kidFwd: 0,
-        kidTurn: 0
+        kidTurn: 0,
+        kidAlt: 0
       };
       this.keyOverlayEls = {};
 
@@ -7488,7 +7489,7 @@
         }
         const g0 = this.gpInput;
         g0.pitch = 0; g0.roll = 0; g0.yaw = 0; g0.coll = 0;
-        g0.camX = 0; g0.camY = 0; g0.kidFwd = 0; g0.kidTurn = 0; g0.dropHeld = false;
+        g0.camX = 0; g0.camY = 0; g0.kidFwd = 0; g0.kidTurn = 0; g0.kidAlt = 0; g0.dropHeld = false;
         return;
       }
       const pads = navigator.getGamepads ? navigator.getGamepads() : [];
@@ -7572,6 +7573,7 @@
       g.camY = 0;
       g.kidFwd = 0;
       g.kidTurn = 0;
+      g.kidAlt = 0;
       g.dropHeld = false;
       if (!pad) return;
 
@@ -7776,6 +7778,7 @@
           const kb = this.gpBinds.kid;
           g.kidFwd = readAnalog(kb.fwdBack);
           g.kidTurn = readAnalog(kb.turn);
+          g.kidAlt = btnVal(7) - btnVal(6); // RT climbs (+20 ft), LT dips (-20 ft) in Kid Mode!
           g.dropHeld = readAnalog(kb.ropeDrop) > 0.45;
           if (readActionJustPressed(kb.takeoffLand)) {
             this._toggleKidTakeoff();
@@ -10560,10 +10563,17 @@
         -1,
         1
       );
+      const altInput = THREE.MathUtils.clamp(
+        (k['ShiftLeft'] || k['ShiftRight'] || k['KeyE'] || k['PageUp'] ? 1 : 0) -
+          (k['ControlLeft'] || k['ControlRight'] || k['KeyZ'] || k['KeyQ'] || k['PageDown'] ? 1 : 0) +
+          (this.gpInput.kidAlt || 0),
+        -1,
+        1
+      );
       this.heli.pitchInput = fwdInput;
       this.heli.rollInput = -turnInput;
       this.heli.yawInput = turnInput;
-      this.heli.collInput = 0;
+      this.heli.collInput = altInput;
 
       const groundY = this._getGroundSurfaceHeight(this.heli.position.x, this.heli.position.z);
       const skidOffset = 1.22;
@@ -10574,25 +10584,25 @@
 
       if (wantFly) {
         this.heli.onGround = false;
-        this.heli.collective = THREE.MathUtils.lerp(this.heli.collective, 0.64, Math.min(1, dt * 4));
+        this.heli.collective = THREE.MathUtils.lerp(this.heli.collective, 0.64 + altInput * 0.16, Math.min(1, dt * 4));
         this.heli.rotorRpm = THREE.MathUtils.lerp(this.heli.rotorRpm, 0.96, Math.min(1, dt * 3));
 
-        // Coordinated banking turn with Left / Right arrow keys (respects heavy-heli handlingMult)
+        // Coordinated banking turn + punchier forward tilt & speed so slung trees get a fun, responsive swing!
         const hMult = this._getActiveHeliSpec().handlingMult || 1.0;
-        this.kidYaw += turnInput * 1.48 * hMult * dt;
-        const targetRoll = -turnInput * 0.34;
-        const targetPitch = fwdInput * 0.24;
-        this.kidRoll = THREE.MathUtils.lerp(this.kidRoll, targetRoll, 1 - Math.exp(-6.5 * hMult * dt));
-        this.kidPitch = THREE.MathUtils.lerp(this.kidPitch, targetPitch, 1 - Math.exp(-6.5 * dt));
+        this.kidYaw += turnInput * 1.55 * hMult * dt;
+        const targetRoll = -turnInput * 0.42;
+        const targetPitch = fwdInput > 0 ? fwdInput * 0.38 : fwdInput * 0.28;
+        this.kidRoll = THREE.MathUtils.lerp(this.kidRoll, targetRoll, 1 - Math.exp(-7.0 * hMult * dt));
+        this.kidPitch = THREE.MathUtils.lerp(this.kidPitch, targetPitch, 1 - Math.exp(-7.5 * dt));
 
-        // Smooth forward / backward velocity aligned to heading (clean coordinated turn arc!)
+        // Snappy forward / backward velocity aligned to heading (builds satisfying pendulum tree swing!)
         const sinY = Math.sin(this.kidYaw);
         const cosY = Math.cos(this.kidYaw);
         const isThiefCarrier = Boolean(this.treeThiefMode && this.mp && this.thiefHolderId === this.mp.localId);
-        const desiredSpd = (fwdInput > 0 ? 19.5 : fwdInput < 0 ? -9.5 : 0) * (isThiefCarrier ? 0.85 : 1.0);
+        const desiredSpd = (fwdInput > 0 ? 28.5 : fwdInput < 0 ? -13.5 : 0) * (isThiefCarrier ? 0.85 : 1.0);
         const targetVx = sinY * desiredSpd;
         const targetVz = cosY * desiredSpd;
-        const hLerp = 1 - Math.exp(-(fwdInput !== 0 ? 3.2 : 2.6) * dt);
+        const hLerp = 1 - Math.exp(-(fwdInput !== 0 ? 4.2 : 3.4) * dt);
         vel.x = THREE.MathUtils.lerp(vel.x, targetVx, hLerp);
         vel.z = THREE.MathUtils.lerp(vel.z, targetVz, hLerp);
 
@@ -10606,13 +10616,18 @@
           vel.z += this._activeWindVec.z * 0.08 * dt;
         }
 
-        // Maintain PERFECT height above ground for long-line tree pickup & trailer drops (18.2 m AGL!)
-        const idealAgl = 18.2;
+        // Adjustable altitude within ±20 ft (±6.1 m) around ideal 18.2 m AGL (12.1 m .. 24.3 m AGL)
+        if (typeof this.kidAltOffset !== 'number') this.kidAltOffset = 0;
+        if (Math.abs(altInput) > 0.05) {
+          this.kidAltOffset = THREE.MathUtils.clamp(this.kidAltOffset + altInput * 7.5 * dt, -6.1, 6.1);
+        }
+        const idealAgl = 18.2 + this.kidAltOffset;
         const targetY = groundY + idealAgl;
         const altErr = targetY - this.heli.position.y;
-        const targetVy = THREE.MathUtils.clamp(altErr * 2.1, -7.0, 9.0);
-        vel.y = THREE.MathUtils.lerp(vel.y, targetVy, 1 - Math.exp(-5.0 * dt));
+        const targetVy = THREE.MathUtils.clamp(altErr * 2.4, -8.5, 10.0);
+        vel.y = THREE.MathUtils.lerp(vel.y, targetVy, 1 - Math.exp(-5.5 * dt));
       } else {
+        this.kidAltOffset = 0;
         // Gentle automatic landing & soft touchdown (works cleanly on the Fuel Truck helipad too!)
         this.kidRoll = THREE.MathUtils.lerp(this.kidRoll, 0, 1 - Math.exp(-7.0 * dt));
         this.kidPitch = THREE.MathUtils.lerp(this.kidPitch, 0, 1 - Math.exp(-7.0 * dt));
