@@ -2846,19 +2846,21 @@
         uhBlades.push({ holder: arm, baseRotY: ang, innerGroup, outerGroup });
       }
 
-      // Main rotor motion blur disc (radius 5.05m)
+      // Main rotor motion blur disc (radius 5.05m — bake -90° X into geometry so rotation=(0,0,0) is flat horizontal!)
+      const uhBlurGeo = new THREE.CircleGeometry(5.05, 48);
+      uhBlurGeo.rotateX(-Math.PI / 2);
       const uhBlurDisc = new THREE.Mesh(
-        new THREE.CircleGeometry(5.05, 48),
+        uhBlurGeo,
         new THREE.MeshBasicMaterial({
-          map: createMD500RotorBlurTexture(),
+          map: createFleetRotorBlurTexture(4),
           transparent: true,
           opacity: 0.44,
           side: THREE.DoubleSide,
           depthWrite: false
         })
       );
-      uhBlurDisc.rotation.x = -Math.PI / 2;
       uhBlurDisc.position.set(0, 0.02, 0);
+      uhBlurDisc.userData._isRotorBlurDisc = true;
       uhMainRotor.add(uhBlurDisc);
 
       // =====================================================================
@@ -3313,11 +3315,7 @@
           };
           const activeKestrel = (this.activeLiveries && this.activeLiveries.service1a) || 'stock';
           if (activeKestrel === 'stock') {
-            if (foundMain) this.models.service1a.mainRotor = foundMain;
-            if (foundTail) this.models.service1a.tailRotor = foundTail;
-            if (this.modelId === 'service1a') {
-              this.setModel('service1a');
-            }
+            this._activateFleetVariant('service1a', 'stock');
           } else {
             wrap.visible = false;
             if (this._liveryVariants.service1a[activeKestrel]) {
@@ -3427,90 +3425,122 @@
       });
 
       if (maxR < 0.05) return null;
-      let hubYSum = 0, hubYCnt = 0;
-      let tipYSum = 0, tipYCnt = 0;
+
+      // Measure the true blade-root plane Y (using outer-root band r in [0.22*R, 0.38*R] so lower mast shafts don't bias hubY!)
+      // and build a 36-azimuth x 10-radius blade centerline height map so BOTH droop AND baked blade tilt flatten dead-level!
+      const N_ANG = 36;
+      const N_RAD = 10;
+      const binSum = new Float32Array(N_ANG * N_RAD);
+      const binCnt = new Uint32Array(N_ANG * N_RAD);
+      let rootSum = 0, rootCnt = 0;
+      let tipMinY = Infinity, tipMaxY = -Infinity;
+
       for (const { obj, toMr } of meshes) {
         if (obj.userData && obj.userData._isCelOutline) continue;
         const pos = obj.geometry.attributes.position;
         for (let i = 0; i < pos.count; i++) {
           v.fromBufferAttribute(pos, i).applyMatrix4(toMr);
           const r = Math.hypot(v.x, v.z);
-          if (r >= maxR * 0.14 && r <= maxR * 0.30) {
-            hubYSum += v.y;
-            hubYCnt++;
-          } else if (r >= maxR * 0.80) {
-            tipYSum += v.y;
-            tipYCnt++;
+          if (r >= maxR * 0.22 && r <= maxR * 0.38) {
+            rootSum += v.y;
+            rootCnt++;
+          }
+          if (r >= maxR * 0.85) {
+            if (v.y < tipMinY) tipMinY = v.y;
+            if (v.y > tipMaxY) tipMaxY = v.y;
+          }
+          if (r > maxR * 0.12) {
+            const ang = (Math.atan2(v.z, v.x) + Math.PI * 2) % (Math.PI * 2);
+            const ai = Math.min(N_ANG - 1, Math.floor((ang / (Math.PI * 2)) * N_ANG));
+            const ri = Math.min(N_RAD - 1, Math.floor((r / maxR) * N_RAD));
+            const bi = ai * N_RAD + ri;
+            binSum[bi] += v.y;
+            binCnt[bi]++;
           }
         }
       }
-      const hubY = hubYCnt > 0 ? hubYSum / hubYCnt : 0;
-      const tipY = tipYCnt > 0 ? tipYSum / tipYCnt : hubY;
-      const droop = hubY - tipY; // > 0 when stationary blades sag downward below the hub plane!
 
-      // Precompute per-vertex lift deltas for any blades that droop when stationary (including cel outlines so they stay locked!)
-      const hasDroop = droop > maxR * 0.014;
+      const planeY = rootCnt > 0 ? rootSum / rootCnt : 0;
+      const binMean = new Float32Array(N_ANG * N_RAD);
+      for (let i = 0; i < N_ANG * N_RAD; i++) {
+        binMean[i] = binCnt[i] > 0 ? binSum[i] / binCnt[i] : planeY;
+      }
+
+      const hubR = maxR * 0.16;
+      const rampR = maxR * 0.32;
       const droopTargets = [];
-      if (hasDroop) {
-        const hubR = maxR * 0.13;
-        const spanR = Math.max(0.01, maxR - hubR);
-        for (const { obj, toMr } of meshes) {
-          const pos = obj.geometry.attributes.position;
-          const origY = new Float32Array(pos.count);
-          const liftDelta = new Float32Array(pos.count);
-          // Map mainRotor +Y lift into each child mesh's local Y axis
-          const invToMr = new THREE.Matrix4().copy(toMr).invert();
-          const upInLocal = new THREE.Vector3(0, 1, 0).transformDirection(invToMr);
-          // Scale factor along local Y (handles uniform scale on child meshes cleanly)
-          const p0 = new THREE.Vector3(0, 0, 0).applyMatrix4(invToMr);
-          const p1 = new THREE.Vector3(0, 1, 0).applyMatrix4(invToMr);
-          const localYPerMrY = p1.y - p0.y;
-          let anyNonZero = false;
-          for (let i = 0; i < pos.count; i++) {
-            const ly = pos.getY(i);
-            origY[i] = ly;
-            v.fromBufferAttribute(pos, i).applyMatrix4(toMr);
-            const r = Math.hypot(v.x, v.z);
-            if (r > hubR) {
-              const t = Math.min(1.0, (r - hubR) / spanR);
-              // Smooth quadratic-ish centrifugal straightening from static gravity droop up to level spinning plane!
-              const liftMrY = droop * Math.pow(t, 1.35);
-              liftDelta[i] = liftMrY * localYPerMrY;
-              if (Math.abs(liftDelta[i]) > 1e-5) anyNonZero = true;
-            }
+      for (const { obj, toMr } of meshes) {
+        const pos = obj.geometry.attributes.position;
+        const origArr = new Float32Array(pos.array);
+        const liftScalar = new Float32Array(pos.count);
+        const coneScalar = new Float32Array(pos.count);
+        // Full 3D local-space up vector corresponding to +1 unit along mainRotor +Y
+        const invToMr = new THREE.Matrix4().copy(toMr).invert();
+        const p0 = new THREE.Vector3(0, 0, 0).applyMatrix4(invToMr);
+        const p1 = new THREE.Vector3(0, 1, 0).applyMatrix4(invToMr);
+        const upX = p1.x - p0.x;
+        const upY = p1.y - p0.y;
+        const upZ = p1.z - p0.z;
+        let anyNonZero = false;
+        for (let i = 0; i < pos.count; i++) {
+          v.fromBufferAttribute(pos, i).applyMatrix4(toMr);
+          const r = Math.hypot(v.x, v.z);
+          if (r > hubR) {
+            const ang = (Math.atan2(v.z, v.x) + Math.PI * 2) % (Math.PI * 2);
+            const ai = Math.min(N_ANG - 1, Math.floor((ang / (Math.PI * 2)) * N_ANG));
+            const ri = Math.min(N_RAD - 1, Math.floor((r / maxR) * N_RAD));
+            const bi = ai * N_RAD + ri;
+            const localCenterY = binCnt[bi] > 0 ? binMean[bi] : v.y;
+            // Smooth blend from 0 at hubR to 1.0 past rampR so root transitions seamlessly with zero kink!
+            const blend = THREE.MathUtils.smoothstep(r, hubR, rampR);
+            const liftMrY = (planeY - localCenterY) * blend;
+            const coneMrY = maxR * 0.018 * Math.pow(Math.min(1, (r - hubR) / Math.max(0.01, maxR - hubR)), 1.3);
+            liftScalar[i] = liftMrY;
+            coneScalar[i] = coneMrY;
+            if (Math.abs(liftMrY) > 1e-5 || Math.abs(coneMrY) > 1e-5) anyNonZero = true;
           }
-          if (anyNonZero) {
-            droopTargets.push({ pos, origY, liftDelta });
-          }
+        }
+        if (anyNonZero) {
+          droopTargets.push({ pos, origArr, liftScalar, coneScalar, upX, upY, upZ });
         }
       }
 
       const metrics = {
         rawTipRadius: maxR,
-        hubY,
-        tipY,
-        droop,
+        hubY: planeY,
+        tipMinY: isFinite(tipMinY) ? tipMinY : planeY,
+        tipMaxY: isFinite(tipMaxY) ? tipMaxY : planeY,
+        droop: planeY - (isFinite(tipMinY) ? tipMinY : planeY),
         droopTargets,
-        lastLift: -1
+        lastLift: -1,
+        lastCone: -1
       };
       mainRotor.userData = mainRotor.userData || {};
       mainRotor.userData._rotorMetrics = metrics;
       return metrics;
     }
 
-    _updateMainRotorDroopLift(mainRotor, liftFactor) {
+    _updateMainRotorDroopLift(mainRotor, liftFactor, coneFactor = 0) {
       if (!mainRotor || !mainRotor.userData || !mainRotor.userData._rotorMetrics) return;
       const m = mainRotor.userData._rotorMetrics;
       if (!m.droopTargets || m.droopTargets.length === 0) return;
-      const clamped = THREE.MathUtils.clamp(liftFactor, 0, 1.18);
-      if (Math.abs(clamped - m.lastLift) < 0.004) return;
-      m.lastLift = clamped;
+      const cl = THREE.MathUtils.clamp(liftFactor, 0, 1.0);
+      const cc = THREE.MathUtils.clamp(coneFactor, 0, 1.0);
+      if (Math.abs(cl - m.lastLift) < 0.004 && Math.abs(cc - m.lastCone) < 0.01) return;
+      m.lastLift = cl;
+      m.lastCone = cc;
       for (const t of m.droopTargets) {
         const arr = t.pos.array;
-        const orig = t.origY;
-        const delta = t.liftDelta;
-        for (let i = 0; i < orig.length; i++) {
-          arr[i * 3 + 1] = orig[i] + delta[i] * clamped;
+        const orig = t.origArr;
+        const ls = t.liftScalar;
+        const cs = t.coneScalar;
+        const ux = t.upX, uy = t.upY, uz = t.upZ;
+        for (let i = 0; i < ls.length; i++) {
+          const s = ls[i] * cl + cs[i] * cc;
+          const j = i * 3;
+          arr[j]     = orig[j]     + s * ux;
+          arr[j + 1] = orig[j + 1] + s * uy;
+          arr[j + 2] = orig[j + 2] + s * uz;
         }
         t.pos.needsUpdate = true;
       }
@@ -3537,7 +3567,11 @@
 
       const blurDisc = this.models[modelId].rotorBlurDisc;
       if (variant.mainRotor) {
-        // Measure true radial tip length, hub plane Y & static blade droop (so blur disc + dynamic lift work identically across ALL helis!)
+        // Zero any baked X/Z shaft tilt on MainRotor AND its direct wrapper so spinning around Y NEVER wobbles!
+        variant.mainRotor.rotation.x = 0;
+        variant.mainRotor.rotation.z = 0;
+        variant.mainRotor.rotation.order = 'YXZ';
+        // Measure true radial tip length, level blade plane Y & per-sector droop/tilt leveling!
         const metrics = this._measureAndPrepMainRotor(variant.mainRotor);
         if (blurDisc) {
           if (blurDisc.parent) blurDisc.parent.remove(blurDisc);
@@ -3550,16 +3584,29 @@
             blurDisc.material.depthWrite = false;
             blurDisc.material.needsUpdate = true;
           }
+          // Mount blurDisc on a guaranteed-horizontal level child of group at exact world-projected mast & blade-plane Y (0.0000m wobble!)
+          group.updateMatrixWorld(true);
+          variant.mainRotor.updateMatrixWorld(true);
+          const worldScale = new THREE.Vector3();
+          variant.mainRotor.getWorldScale(worldScale);
+          const groupScale = new THREE.Vector3();
+          group.getWorldScale(groupScale);
+          const relScale = (worldScale.x || 1) / (groupScale.x || 1);
+          const planeLocalPos = new THREE.Vector3(0, (metrics && Number.isFinite(metrics.hubY)) ? metrics.hubY : 0, 0);
+          const planeWorld = planeLocalPos.applyMatrix4(variant.mainRotor.matrixWorld);
+          const invGroup = new THREE.Matrix4().copy(group.matrixWorld).invert();
+          const discPosInGroup = planeWorld.applyMatrix4(invGroup);
+
           const baseRadius = (blurDisc.geometry && blurDisc.geometry.parameters && blurDisc.geometry.parameters.radius) || 4.2;
-          const bScale = (metrics && metrics.rawTipRadius > 0.1)
-            ? (metrics.rawTipRadius / baseRadius)
-            : (1 / (variant.scale || 1));
-          const bY = (metrics && Number.isFinite(metrics.hubY))
-            ? (metrics.hubY + metrics.rawTipRadius * 0.012)
-            : (modelId === 'littlebird' ? 0.06 : modelId === 'uh60' ? 12.0 : 0.08);
-          blurDisc.scale.setScalar(bScale);
-          blurDisc.position.set(0, bY, 0);
-          variant.mainRotor.add(blurDisc);
+          const trueRadiusInGroup = (metrics && metrics.rawTipRadius > 0.1)
+            ? (metrics.rawTipRadius * relScale)
+            : 4.2;
+          blurDisc.rotation.set(0, 0, 0);
+          blurDisc.scale.setScalar(trueRadiusInGroup / baseRadius);
+          blurDisc.position.copy(discPosInGroup);
+          blurDisc.position.y += 0.02;
+          blurDisc.userData.persistAcrossLiveries = true;
+          group.add(blurDisc);
         }
         this.models[modelId].mainRotor = variant.mainRotor;
       }
@@ -6354,13 +6401,17 @@
         const rotorSpeed = (22 + this.collective * 18) * this.rotorRpm;
         this.mainRotor.rotation.y += dt * rotorSpeed;
         this.tailRotor.rotation.x += dt * (rotorSpeed * 1.6);
+        if (this.rotorBlurDisc && this.rotorBlurDisc.parent !== this.mainRotor) {
+          this.rotorBlurDisc.rotation.y += dt * rotorSpeed;
+        }
       }
 
-      // Dynamic centrifugal blade lift: drooped stationary blades smoothly rise onto a level spinning plane as RPM climbs!
-      const targetLift = (this._hangarStatic || this.bladesBroken)
+      // Dynamic centrifugal blade lift: drooped/tilted stationary blades smoothly rise onto a dead-level spinning plane as RPM climbs!
+      const spinLift = (this._hangarStatic || this.bladesBroken)
         ? 0.0
-        : THREE.MathUtils.smoothstep(this.rotorRpm || 0, 0.12, 0.82) * (1.0 + Math.max(0, this.collective || 0) * 0.14);
-      this._updateMainRotorDroopLift(this.mainRotor, targetLift);
+        : THREE.MathUtils.smoothstep(this.rotorRpm || 0, 0.12, 0.80);
+      const coneLift = spinLift * Math.max(0, this.collective || 0);
+      this._updateMainRotorDroopLift(this.mainRotor, spinLift, coneLift);
 
       if (this.rotorBlurDisc) {
         if (this._hangarStatic || this._silhouetteActive || this.bladesBroken) {
