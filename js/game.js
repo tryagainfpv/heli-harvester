@@ -242,10 +242,10 @@
       { id: 'stock',           name: 'Coastal Utility',  price: 0,    colors: ['#f4f7fa', '#142d55', '#0284c7'], url: 'assets/liveries/gull_coastal_utility.glb' },
       { id: 'timber_warden',   name: 'Timber Warden',    price: 3800, colors: ['#1b4332', '#f3ead8', '#ea580c'], url: 'assets/liveries/gull_timber_warden.glb' },
       { id: 'origami_prism',   name: 'Geometric Prism',  price: 5800, flagship: true, colors: ['#1e3a8a', '#22d3ee', '#f43f5e'], url: 'assets/liveries/gull_origami_prism.glb' },
-      { id: 'gilded_deco',     name: 'Gilded Art Deco',  price: 6800, flagship: true, colors: ['#064e3b', '#0d1117', '#eab308'], url: 'assets/liveries/gull_gilded_deco.glb' },
+      { id: 'velocity_stripe', name: 'Velocity Stripe',  price: 6800, flagship: true, colors: ['#eef2f6', '#84cc16', '#7c3aed'], url: 'assets/liveries/gull_velocity_stripe.glb' },
       { id: 'pacific_horizon', name: 'Pacific Horizon',  price: 7400, flagship: true, colors: ['#e11d48', '#fbbf24', '#0d9488'], url: 'assets/liveries/gull_pacific_horizon.glb' },
       { id: 'seagull_racing',  name: 'Seagull Aero 88',  price: 8000, flagship: true, colors: ['#faf5e8', '#dc2626', '#0f172a'], url: 'assets/liveries/gull_seagull_racing.glb' },
-      { id: 'solstice_mosaic', name: 'Solstice Mosaic',  price: 9000, flagship: true, colors: ['#c2410c', '#0d9488', '#f5efe0'], url: 'assets/liveries/gull_solstice_mosaic.glb' }
+      { id: 'kinetic_vector',  name: 'Kinetic Vector',   price: 9000, flagship: true, colors: ['#cbd5e1', '#db2777', '#f59e0b'], url: 'assets/liveries/gull_kinetic_vector.glb' }
     ]
   };
 
