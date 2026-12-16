@@ -3436,10 +3436,10 @@
           const decalMeshes = [];
 
           const glassMat = new THREE.MeshToonMaterial({
-            color: 0x93c5fd,
-            transparent: true,
-            opacity: 0.30,
-            depthWrite: false,
+            color: 0x475569,
+            transparent: false,
+            opacity: 1.0,
+            depthWrite: true,
             side: THREE.DoubleSide
           });
 
@@ -3626,14 +3626,11 @@
           let foundTail = null;
           const decalMeshes = [];
 
-          const r22GlassMat = new THREE.MeshPhysicalMaterial({
-            color: 0x10202e,
-            roughness: 0.05,
-            metalness: 0.18,
-            clearcoat: 1.0,
-            clearcoatRoughness: 0.04,
-            transparent: true,
-            opacity: 0.84,
+          const r22GlassMat = new THREE.MeshToonMaterial({
+            color: 0x475569,
+            transparent: false,
+            opacity: 1.0,
+            depthWrite: true,
             side: THREE.DoubleSide
           });
 
@@ -3919,10 +3916,10 @@
           let foundTail = null;
 
           const glassMat = new THREE.MeshToonMaterial({
-            color: 0x93c5fd,
-            transparent: true,
-            opacity: 0.28,
-            depthWrite: false,
+            color: 0x475569,
+            transparent: false,
+            opacity: 1.0,
+            depthWrite: true,
             side: THREE.DoubleSide
           });
 
@@ -4181,10 +4178,10 @@
           let foundTail = null;
 
           const glassMat = new THREE.MeshToonMaterial({
-            color: 0x93c5fd,
-            transparent: true,
-            opacity: 0.28,
-            depthWrite: false,
+            color: 0x475569,
+            transparent: false,
+            opacity: 1.0,
+            depthWrite: true,
             side: THREE.DoubleSide
           });
 
@@ -4433,17 +4430,17 @@
       const loader = new THREE.GLTFLoader();
 
       const clearGlassMat = new THREE.MeshToonMaterial({
-        color: 0x93c5fd,
-        transparent: true,
-        opacity: 0.28,
-        depthWrite: false,
+        color: 0x475569,
+        transparent: false,
+        opacity: 1.0,
+        depthWrite: true,
         side: THREE.DoubleSide
       });
       const greenRoofGlassMat = new THREE.MeshToonMaterial({
-        color: 0x10b981,
-        transparent: true,
-        opacity: 0.48,
-        depthWrite: false,
+        color: 0x3b4d4a,
+        transparent: false,
+        opacity: 1.0,
+        depthWrite: true,
         side: THREE.DoubleSide
       });
 
@@ -4752,10 +4749,10 @@
         );
 
       const matRotor = makeToon(0x334155);
-      const matGlass = makeToon(0xbae6fd, {
-        transparent: true,
-        opacity: 0.22,
-        depthWrite: false
+      const matGlass = makeToon(0x475569, {
+        transparent: false,
+        opacity: 1.0,
+        depthWrite: true
       });
       const inkLineMat = new THREE.LineBasicMaterial({
         color: 0x090d14,

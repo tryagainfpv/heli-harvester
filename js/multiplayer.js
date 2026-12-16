@@ -170,10 +170,10 @@
           let foundMain = null;
           let foundTail = null;
           const glassMat = new THREE.MeshToonMaterial({
-            color: 0x93c5fd,
-            transparent: true,
-            opacity: 0.30,
-            depthWrite: false,
+            color: 0x475569,
+            transparent: false,
+            opacity: 1.0,
+            depthWrite: true,
             side: THREE.DoubleSide
           });
 
