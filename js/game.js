@@ -10175,9 +10175,9 @@
 
       this.heli.position.addScaledVector(vel, dt);
 
-      // Valley boundary soft pushback (centered on the 5x orchard valley; skipped in Cow Darts Arena!)
+      // Valley boundary soft pushback (centered on the full valley + outer farms/ranches; skipped in Cow Darts Arena!)
       if (!this.cowDartsMode) {
-        const cx = this.heli.position.x - 120;
+        const cx = this.heli.position.x - 260;
         const cz = this.heli.position.z;
         const distFromCenter = Math.hypot(cx, cz);
         if (distFromCenter > WORLD_RADIUS - 35) {
@@ -10640,11 +10640,13 @@
       // Integrate position & enforce world bounds + safe floor
       this.heli.position.addScaledVector(vel, dt);
       if (!this.cowDartsMode) {
-        const rDist = Math.hypot(this.heli.position.x, this.heli.position.z);
+        const kcx = this.heli.position.x - 260;
+        const kcz = this.heli.position.z;
+        const rDist = Math.hypot(kcx, kcz);
         if (rDist > WORLD_RADIUS - 14) {
           const s = (WORLD_RADIUS - 14) / rDist;
-          this.heli.position.x *= s;
-          this.heli.position.z *= s;
+          this.heli.position.x = 260 + kcx * s;
+          this.heli.position.z = kcz * s;
         }
       }
       const groundAfter = this._getGroundSurfaceHeight(this.heli.position.x, this.heli.position.z);
@@ -10996,9 +10998,9 @@
     }
 
     _buildTopoMapCanvas() {
-      // Pre-render an aerial USGS-style topographic chart of the valley (contour lines, river, highway, seasonal orchard)
-      this.topoBounds = { minX: -140, maxX: 740, minZ: -420, maxZ: 420 };
-      const size = 400;
+      // Pre-render an aerial USGS-style topographic chart of the ENTIRE valley (orchard, farmland, outer farms/ranches, river, highway & foothills)
+      this.topoBounds = { minX: -800, maxX: 1700, minZ: -1250, maxZ: 1250 };
+      const size = 640;
       const c = document.createElement('canvas');
       c.width = size;
       c.height = size;

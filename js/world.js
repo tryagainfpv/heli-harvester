@@ -197,7 +197,7 @@
     }
   };
 
-  const WORLD_RADIUS = 1100;
+  const WORLD_RADIUS = 1600;
   const HIGHWAY_X = -16;
   const TRUCK_POS = new THREE.Vector3(-8.8, 0, -22);
   const TRUCK_DROP_POS = new THREE.Vector3(-8.8, 0, -26.9);
