@@ -1203,6 +1203,188 @@ void main() {
         g.userData.animColl = coll;
         g.userData.animPedals = pedals;
       }
+    },
+
+    // ========================================================================
+    // 7. GULL (gull) — HAL ALH Dhruv Modern Twin-Turbine Glass Cockpit
+    //    - Wide sculpted dark-slate composite glareshield w/ sky-blue accent
+    //    - Center twin-turbine engine-tape column splitting dual 4:5 MFDs
+    //    - Dual-post sloped canopy frame + overhead turbine fire/switch panel
+    // ========================================================================
+    gull: {
+      eye: [-0.46, 0.88, 3.35],
+      fov: 76,
+      hide: (mesh) => {
+        const nm = (mesh.name || '').toLowerCase();
+        return nm === 'glass' || nm.includes('window') || Boolean(mesh.material && mesh.material.transparent);
+      },
+      cuts: [{ min: [-1.55, -0.85, 1.75], max: [1.55, 2.35, 5.95] }],
+      build: (g, heli, mgr) => {
+        const slateMat = toonMat(0x1e293b);
+        const browMat = toonMat(0x0f172a);
+        const trimMat = toonMat(0x38bdf8);
+        const panelMat = toonMat(0x273449);
+
+        // Wide lower chin/floor viewport for clean longline visibility
+        addFloorWindow(g, [0, -0.22, 4.05], [1.46, 0.012, 1.06], 0x1e293b, mgr.floorGlassMat);
+        addBox(g, 0.16, 0.12, 1.78, [-0.82, -0.14, 3.78], slateMat, { ink: 0.007 });
+        addBox(g, 0.16, 0.12, 1.78, [0.82, -0.14, 3.78], slateMat, { ink: 0.007 });
+
+        // Wide HAL Dhruv contoured composite glareshield & glass instrument bay
+        const dash = new THREE.Group();
+        dash.position.set(-0.04, 0.56, 4.10);
+        dash.rotation.set(0.11, 0.04, 0);
+
+        const brow = new THREE.Shape();
+        brow.moveTo(-0.66, -0.20);
+        brow.lineTo(0.66, -0.20);
+        brow.lineTo(0.70, 0.08);
+        brow.lineTo(0.56, 0.21);
+        brow.lineTo(-0.56, 0.21);
+        brow.lineTo(-0.70, 0.08);
+        brow.closePath();
+        addExtrude(dash, brow, 0.26, [0, 0, 0.02], panelMat, { bevelSize: 0.014, ink: 0.007 });
+
+        // Padded dark-navy composite glare-shield lip + sky-blue accent molding
+        addBox(dash, 1.38, 0.055, 0.34, [0, 0.225, 0.12], browMat, { ink: 0.006 });
+        addBox(dash, 1.32, 0.018, 0.03, [0, 0.195, -0.005], trimMat, { ink: 0.003 });
+
+        // Annunciator bar + Dual 4:5 portrait MFDs split by twin-turbine engine tape column!
+        const ann = new THREE.Mesh(new THREE.PlaneGeometry(0.54, 0.042), new THREE.MeshBasicMaterial({ map: getAnnunTex() }));
+        ann.position.set(-0.14, 0.158, 0.001);
+        ann.rotation.y = Math.PI;
+        dash.add(ann);
+
+        const engCol = new THREE.Mesh(new THREE.PlaneGeometry(0.115, 0.23), new THREE.MeshBasicMaterial({ map: getEngTapeTex() }));
+        engCol.position.set(-0.14, -0.01, 0.001);
+        engCol.rotation.y = Math.PI;
+        dash.add(engCol);
+
+        addSingleMfd(dash, heli.cockpitGpsTex, { pos: [0.06, -0.01, -0.001], scrH: 0.23, bezelPad: 0.014, bezelColor: 0x0b111c });
+        addSingleMfd(dash, heli.cockpitFuelTex, { pos: [-0.34, -0.01, -0.001], scrH: 0.23, bezelPad: 0.014, bezelColor: 0x0b111c });
+        addAnalogDial(dash, [0.34, 0.055, 0.001], 0.048, 'ASI', '#38bdf8', browMat);
+        addAnalogDial(dash, [0.34, -0.06, 0.001], 0.048, 'ALT', '#38bdf8', browMat);
+        addAnalogDial(dash, [0.50, 0.0, 0.001], 0.052, 'TRQ', '#22c55e', browMat);
+
+        // Center twin-turbine avionics & radio pedestal
+        addCenterPedestal(dash, {
+          pos: [0.06, -0.49, 0.05],
+          rotX: -0.20,
+          width: 0.38,
+          height: 0.52,
+          depth: 0.36,
+          bodyMat: slateMat,
+          accentColor: 0x38bdf8,
+          switchColor: 0x38bdf8,
+          switches: 8
+        });
+        g.add(dash);
+
+        // Sloped ALH Dhruv canopy pillars, slim center windscreen divider & overhead turbine console
+        addPillar(g, [-0.82, -0.08, 4.58], [-0.68, 1.46, 3.72], 0.040, slateMat, 6, 0.008);
+        addPillar(g, [0.82, -0.08, 4.58], [0.68, 1.46, 3.72], 0.040, slateMat, 6, 0.008);
+        addPillar(g, [0.0, 0.76, 4.44], [0.0, 1.46, 3.72], 0.022, browMat, 6, 0.006);
+        addPillar(g, [-0.82, -0.08, 3.40], [-0.70, 1.46, 3.12], 0.038, slateMat, 6, 0.008);
+        addPillar(g, [0.82, -0.08, 3.40], [0.70, 1.46, 3.12], 0.038, slateMat, 6, 0.008);
+        addPillar(g, [-0.68, 1.46, 3.72], [0.68, 1.46, 3.72], 0.042, slateMat, 6, 0.008);
+        addBox(g, 0.44, 0.10, 0.66, [0, 1.48, 3.44], browMat, { ink: 0.007 });
+
+        // Live-Animated Cyclic, Collective, Rudder Pedals & Co-Pilot Seat
+        const cyclic = addCyclicStick(g, [-0.46, -0.14, 3.76], 1.12, 'modern', 0x38bdf8);
+        const coll = addCollective(g, [-0.05, -0.02, 3.26], 1.06, 0x38bdf8);
+        const pedals = addRudderPedals(g, [-0.46, -0.14, 4.30], 0.34, 1.06);
+        addCopilotSeat(g, [0.46, 0.04, 3.18], 1.10, 0x1e293b, 0x38bdf8);
+
+        g.userData.animCyclic = cyclic;
+        g.userData.animColl = coll;
+        g.userData.animPedals = pedals;
+      }
+    },
+
+    // ========================================================================
+    // 8. BLUE JAY (bluejay) — Bell 47G Vintage Goldfish-Bowl Bubble Cockpit
+    //    - Ultra-open panoramic 270° bubble view with slim overhead tubular bow
+    //    - Compact vintage center pedestal console (4 classic analog dials +
+    //      dual 4:5 portrait MFDs) leaving massive downward/side visibility
+    //    - Curved vintage gooseneck cyclic, tubular pedals & canvas bench seat
+    // ========================================================================
+    bluejay: {
+      eye: [-0.34, 0.44, 0.72],
+      fov: 80,
+      hide: (mesh) => {
+        const nm = (mesh.name || '').toLowerCase();
+        return nm === 'glass' || nm.includes('window') || Boolean(mesh.material && mesh.material.transparent);
+      },
+      cuts: [{ min: [-1.15, -0.95, -0.35], max: [1.15, 1.35, 2.45] }],
+      build: (g, heli, mgr) => {
+        const steelMat = toonMat(0x283240);
+        const consoleMat = toonMat(0x161d26);
+        const jayMat = toonMat(0x1d63b8);
+        const brassMat = toonMat(0xd97706);
+
+        // Expansive panoramic goldfish-bowl floor/chin glass (best downward hook view!)
+        addFloorWindow(g, [0, -0.58, 1.36], [1.24, 0.010, 1.02], 0x283240, mgr.floorGlassMat);
+        // Slim lower tubular steel chin rails framing the bubble floor
+        addPillar(g, [-0.66, -0.54, 0.65], [-0.54, -0.54, 1.82], 0.022, steelMat, 8, 0.005);
+        addPillar(g, [0.66, -0.54, 0.65], [0.54, -0.54, 1.82], 0.022, steelMat, 8, 0.005);
+        addPillar(g, [-0.54, -0.54, 1.82], [0.54, -0.54, 1.82], 0.024, jayMat, 8, 0.005);
+
+        // Compact Bell 47G Vintage Center Pedestal Instrument Pod (low profile -> huge bubble visibility!)
+        const pod = new THREE.Group();
+        pod.position.set(-0.04, -0.02, 1.48);
+        pod.rotation.set(0.18, 0.14, 0);
+
+        const podShape = new THREE.Shape();
+        podShape.moveTo(-0.30, -0.22);
+        podShape.lineTo(0.30, -0.22);
+        podShape.lineTo(0.32, 0.14);
+        podShape.lineTo(0.22, 0.24);
+        podShape.lineTo(-0.22, 0.24);
+        podShape.lineTo(-0.32, 0.14);
+        podShape.closePath();
+        addExtrude(pod, podShape, 0.20, [0, 0, 0.02], consoleMat, { bevelSize: 0.012, ink: 0.006 });
+
+        // Vintage aluminum top bezel cap + annunciator strip
+        addBox(pod, 0.56, 0.028, 0.22, [0, 0.245, 0.10], steelMat, { ink: 0.005 });
+        const ann = new THREE.Mesh(new THREE.PlaneGeometry(0.38, 0.036), new THREE.MeshBasicMaterial({ map: getAnnunTex() }));
+        ann.position.set(0, 0.185, 0.001);
+        ann.rotation.y = Math.PI;
+        pod.add(ann);
+
+        // Compact Dual 4:5 Portrait MFDs + Vintage Analog Dials
+        addSingleMfd(pod, heli.cockpitGpsTex, { pos: [0.115, 0.025, -0.001], scrH: 0.195, bezelPad: 0.011, bezelColor: 0x0b1017 });
+        addSingleMfd(pod, heli.cockpitFuelTex, { pos: [-0.115, 0.025, -0.001], scrH: 0.195, bezelPad: 0.011, bezelColor: 0x0b1017 });
+        addAnalogDial(pod, [0.18, -0.145, 0.001], 0.044, 'ASI', '#60a5fa', steelMat);
+        addAnalogDial(pod, [0.06, -0.145, 0.001], 0.044, 'ALT', '#60a5fa', steelMat);
+        addAnalogDial(pod, [-0.06, -0.145, 0.001], 0.044, 'TRQ', '#22c55e', steelMat);
+        addAnalogDial(pod, [-0.18, -0.145, 0.001], 0.044, 'RPM', '#f59e0b', steelMat);
+
+        // Slim tubular pedestal support leg down to the floor + vintage toggle switch box
+        addBox(pod, 0.24, 0.36, 0.18, [0, -0.39, 0.06], steelMat, { ink: 0.005 });
+        addBox(pod, 0.26, 0.024, 0.03, [0, -0.23, -0.005], jayMat, { ink: 0.003 });
+        g.add(pod);
+
+        // Iconic slim Bell 47G overhead bubble hoop & hanging vintage spherical wet compass (zero bulky pillars!)
+        addPillar(g, [-0.66, -0.54, 0.65], [-0.56, 0.96, 0.72], 0.022, jayMat, 8, 0.005);
+        addPillar(g, [0.66, -0.54, 0.65], [0.56, 0.96, 0.72], 0.022, jayMat, 8, 0.005);
+        addPillar(g, [-0.56, 0.96, 0.72], [0.56, 0.96, 0.72], 0.024, steelMat, 8, 0.005);
+        addPillar(g, [0.0, 0.96, 0.72], [0.0, 0.86, 1.38], 0.016, steelMat, 8, 0.004);
+        // Hanging wet compass on overhead tube
+        const comp = new THREE.Mesh(new THREE.SphereGeometry(0.042, 12, 10), consoleMat);
+        comp.position.set(0.0, 0.80, 1.38);
+        g.add(comp);
+        addBox(g, 0.03, 0.05, 0.03, [0.0, 0.84, 1.38], brassMat, { ink: 0.003 });
+
+        // Vintage Gooseneck Cyclic, Collective, Exposed Rudder Pedals & Co-Pilot Bench Seat
+        const cyclic = addCyclicStick(g, [-0.34, -0.54, 1.16], 1.02, 'curved', 0x1d63b8);
+        const coll = addCollective(g, [-0.02, -0.44, 0.76], 0.96, 0x1d63b8);
+        const pedals = addRudderPedals(g, [-0.34, -0.54, 1.66], 0.30, 0.96);
+        addCopilotSeat(g, [0.34, -0.34, 0.68], 0.96, 0x2a3441, 0x1d63b8);
+
+        g.userData.animCyclic = cyclic;
+        g.userData.animColl = coll;
+        g.userData.animPedals = pedals;
+      }
     }
   };
 
