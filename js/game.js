@@ -425,7 +425,9 @@
     constructor() {
       this.canvas = document.getElementById('game-canvas');
       this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, powerPreference: 'high-performance' });
-      this.gfxQuality = localStorage.getItem('hh_gfx_quality') || 'high';
+      const savedQ = localStorage.getItem('hh_gfx_quality');
+      this._gfxUserPinned = Boolean(savedQ);
+      this.gfxQuality = savedQ || this._detectOptimalQuality();
       this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.25));
       this.renderer.setSize(window.innerWidth, window.innerHeight);
       this.renderer.shadowMap.enabled = true;
@@ -1686,7 +1688,7 @@
         selGfxQuality.value = this.gfxQuality || 'high';
         selGfxQuality.addEventListener('change', (e) => {
           e.stopPropagation();
-          this._applyGraphicsQuality(selGfxQuality.value);
+          this._applyGraphicsQuality(selGfxQuality.value, true);
         });
       }
       this._applyGraphicsQuality(this.gfxQuality || 'high');
@@ -5336,18 +5338,43 @@
       }
     }
 
-    _applyGraphicsQuality(level) {
-      const q = (level === 'low' || level === 'medium' || level === 'high') ? level : 'high';
+    _detectOptimalQuality() {
+      try {
+        const gl = this.renderer && this.renderer.getContext ? this.renderer.getContext() : null;
+        let gpu = '';
+        if (gl) {
+          const dbg = gl.getExtension('WEBGL_debug_renderer_info');
+          if (dbg) gpu = String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) || '').toLowerCase();
+        }
+        const cores = navigator.hardwareConcurrency || 4;
+        const dpr = window.devicePixelRatio || 1;
+        // Software / virtual GPUs -> Low for playable FPS
+        if (/swiftshader|llvmpipe|software|microsoft basic render|mesa offscreen/.test(gpu)) return 'low';
+        // Discrete gaming GPUs -> High
+        if (/nvidia|geforce|rtx|gtx|radeon rx|arc a\d|apple m[2-9] (pro|max|ultra)/.test(gpu)) return 'high';
+        // Integrated laptop GPUs (Intel UHD/HD/Iris, AMD Radeon Graphics, older Macs, low-core CPUs) -> Medium
+        if (/intel|uhd|iris|hd graphics|radeon\(tm\)|vega|mali|adreno|apple gpu/.test(gpu) || cores <= 4 || dpr >= 2) {
+          return 'medium';
+        }
+      } catch (_) {}
+      return 'medium';
+    }
+
+    _applyGraphicsQuality(level, fromUser = false) {
+      const q = (level === 'low' || level === 'medium' || level === 'high') ? level : 'medium';
       this.gfxQuality = q;
-      try { localStorage.setItem('hh_gfx_quality', q); } catch (_) {}
+      if (fromUser) {
+        this._gfxUserPinned = true;
+        try { localStorage.setItem('hh_gfx_quality', q); } catch (_) {}
+      }
 
       const dpr = window.devicePixelRatio || 1;
       if (this.renderer) {
         if (q === 'low') {
-          this.renderer.setPixelRatio(Math.max(0.5, Math.min(dpr, 1.0) * 0.5));
+          this.renderer.setPixelRatio(Math.max(0.5, Math.min(dpr, 1.0) * 0.55));
           this.renderer.shadowMap.enabled = false;
         } else if (q === 'medium') {
-          this.renderer.setPixelRatio(Math.max(0.65, Math.min(dpr, 1.0) * 0.75));
+          this.renderer.setPixelRatio(Math.max(0.7, Math.min(dpr, 1.0) * 0.8));
           this.renderer.shadowMap.enabled = true;
           this.renderer.shadowMap.type = THREE.BasicShadowMap;
         } else {
@@ -5357,13 +5384,23 @@
         }
         this.renderer.shadowMap.needsUpdate = true;
       }
+      if (this.camera) {
+        this.camera.far = q === 'low' ? 5800 : q === 'medium' ? 7800 : 9500;
+        this.camera.updateProjectionMatrix();
+      }
+      const sel = document.getElementById('sel-gfx-quality');
+      if (sel && sel.value !== q) sel.value = q;
 
-      // Toggle distant background forest cel-outline hulls on Medium/Low (saves ~2.5M tris while keeping orchard & hero outlines crisp!)
+      // Toggle distant/background cel-outline hulls on Medium/Low (hero helicopters & orchard trees ALWAYS keep crisp outlines!)
       const showDistantOutlines = (q === 'high');
+      const showBgOutlines = (q === 'high');
       if (this.scene) {
         this.scene.traverse((o) => {
-          if (o.userData && o.userData._isDistantFoliageOutline) {
+          if (!o.userData) return;
+          if (o.userData._isDistantFoliageOutline) {
             o.visible = showDistantOutlines;
+          } else if (o.userData._isBgCelOutline) {
+            o.visible = showBgOutlines;
           }
         });
       }

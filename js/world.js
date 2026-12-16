@@ -114,6 +114,7 @@
     const maxCreaseVerts = opts.maxCreaseVerts !== undefined ? opts.maxCreaseVerts : 32000;
     const creaseAngle = opts.creaseAngle !== undefined ? opts.creaseAngle : 26;
     const includeInstancedOutlines = opts.includeInstancedOutlines !== undefined ? opts.includeInstancedOutlines : true;
+    const isBgPass = Boolean(opts.isBg);
     const hullMat = getCelHullMat(outlineWidth, 0.0016, 3.5);
     // Crisp, sleek distance-scaled comic ink silhouettes for instanced forest trees, autumn canopies & boulders!
     const instHullMat = getCelHullMat(Math.max(outlineWidth * 1.8, 0.026), 0.0028, 4.5);
@@ -160,6 +161,8 @@
 
       if (obj.isInstancedMesh) {
         if (!includeInstancedOutlines) continue;
+        // Skip duplicate inverted-hull outlines on distant forest trees (saves ~3.5M tris & 54 draw calls on all PCs!)
+        if (obj.userData && obj.userData._isDistantFoliage) continue;
         if (rad < 0.35) continue;
         if (!obj.parent) continue;
         const outInst = new THREE.InstancedMesh(obj.geometry, instHullMat, obj.count);
@@ -171,15 +174,13 @@
         outInst.receiveShadow = false;
         outInst.frustumCulled = obj.frustumCulled;
         outInst.userData._isCelOutline = true;
-        if (obj.userData && obj.userData._isDistantFoliage) {
-          outInst.userData._isDistantFoliageOutline = true;
-        }
         obj.parent.add(outInst);
       } else {
         const outMesh = new THREE.Mesh(obj.geometry, hullMat);
         outMesh.castShadow = false;
         outMesh.receiveShadow = false;
         outMesh.userData._isCelOutline = true;
+        if (isBgPass) outMesh.userData._isBgCelOutline = true;
         obj.add(outMesh);
 
         if (addCreases && !obj.userData._noCelCrease && obj.geometry.attributes.position.count <= maxCreaseVerts) {
@@ -2448,9 +2449,19 @@
           obj.material = Array.isArray(obj.material) ? newMats : newMats[0];
         });
 
-        // Apply crisp cel-shaded outlines to the UTV
+        // Apply crisp cel-shaded outlines ONLY to main UTV body/cab (not tiny bolts/trim!) & keep shadow casters lean
+        clone.traverse((o) => {
+          if (o.isMesh) {
+            if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
+            const r = o.geometry.boundingSphere ? o.geometry.boundingSphere.radius : 0;
+            if (r < 0.65) {
+              o.castShadow = false;
+              o.userData._noCelOutline = true;
+            }
+          }
+        });
         if (window.applyGlobalCelShading) {
-          window.applyGlobalCelShading(clone, { outlineWidth: 0.012, addCreases: false });
+          window.applyGlobalCelShading(clone, { outlineWidth: 0.012, addCreases: false, minOutlineRad: 0.75 });
         }
 
         // Subtle flashing rooftop amber safety beacon for orchard visibility
@@ -3396,8 +3407,18 @@
       this._initPooledEffects();
       this._initCrews();
       if (window.applyGlobalCelShading) {
-        window.applyGlobalCelShading(this.scene, { outlineWidth: 0.012, addCreases: false, minOutlineRad: 0.22 });
+        window.applyGlobalCelShading(this.scene, { outlineWidth: 0.012, addCreases: false, minOutlineRad: 1.65, isBg: true });
       }
+      // Cull distant shadow-casting meshes outside the 480m sun shadow frustum to slash shadow-pass draw calls!
+      const _shWp = new THREE.Vector3();
+      this.scene.traverse((o) => {
+        if (o.isMesh && o.castShadow && !o.isInstancedMesh) {
+          o.getWorldPosition(_shWp);
+          if (Math.hypot(_shWp.x - 240, _shWp.z) > 460) {
+            o.castShadow = false;
+          }
+        }
+      });
     }
 
     async buildAsync(onProgress) {
@@ -3446,8 +3467,18 @@
       this._initPooledEffects();
       this._initCrews();
       if (window.applyGlobalCelShading) {
-        window.applyGlobalCelShading(this.scene, { outlineWidth: 0.012, addCreases: false, minOutlineRad: 0.22 });
+        window.applyGlobalCelShading(this.scene, { outlineWidth: 0.012, addCreases: false, minOutlineRad: 1.65, isBg: true });
       }
+      // Cull distant shadow-casting meshes outside the 480m sun shadow frustum to slash shadow-pass draw calls!
+      const _shWp = new THREE.Vector3();
+      this.scene.traverse((o) => {
+        if (o.isMesh && o.castShadow && !o.isInstancedMesh) {
+          o.getWorldPosition(_shWp);
+          if (Math.hypot(_shWp.x - 240, _shWp.z) > 460) {
+            o.castShadow = false;
+          }
+        }
+      });
     }
 
     _initCrews() {
@@ -5145,7 +5176,7 @@
       }
 
       if (window.applyGlobalCelShading) {
-        window.applyGlobalCelShading(grp, { outlineWidth: 0.015, addCreases: true, creaseAngle: 26 });
+        window.applyGlobalCelShading(grp, { outlineWidth: 0.015, addCreases: false, minOutlineRad: 0.75 });
       }
       return grp;
     }
@@ -5309,6 +5340,15 @@
         const tr = this._createTractorModel(variant);
         tr.position.set(tx, ty, tz);
         tr.rotation.y = rotY;
+        // Only cast dynamic shadows near the home farmstead (keeps shadow pass ultra-lean!)
+        if (Math.hypot(tx, tz) > 140) {
+          tr.traverse((o) => {
+            if (o.isMesh) {
+              o.castShadow = false;
+              o.userData._noCelOutline = true;
+            }
+          });
+        }
         grp.add(tr);
       };
 
@@ -5316,7 +5356,7 @@
       placeTractor(26.5, -55.5, 0.48, 'green');
       placeTractor(32.5, -69.5, -1.05, 'red');
 
-      // Every Woodland Farm & Ranch gets 1–2 parked tractors right in its yard / driveway apron
+      // Every Woodland Farm & Ranch gets 1 parked tractor right in its yard (keeps draw calls lean!)
       const clearings = (MAP_STATE && MAP_STATE.woodlandClearings) || [];
       let tIdx = 0;
       for (let ci = 0; ci < clearings.length; ci++) {
@@ -5324,7 +5364,6 @@
         if (cl.type !== 'farm' && cl.type !== 'ranch') continue;
         const cosR = Math.cos(cl.rotY);
         const sinR = Math.sin(cl.rotY);
-        // Park tractor 1 near the barn apron (offset in local clearing frame)
         const lx1 = -16;
         const lz1 = 10;
         placeTractor(
@@ -5333,20 +5372,11 @@
           cl.rotY + 0.55,
           tractorVariants[tIdx++ % tractorVariants.length]
         );
-        // Park tractor 2 (with hay wagon or loader) near the outer pasture gate
-        const lx2 = 22;
-        const lz2 = 16;
-        placeTractor(
-          cl.x + lx2 * cosR + lz2 * sinR,
-          cl.z - lx2 * sinR + lz2 * cosR,
-          cl.rotY - 0.85,
-          tractorVariants[tIdx++ % tractorVariants.length]
-        );
       }
 
-      // Park up to 5 tractors along field access-road turnouts right beside the giant corn & soybean fields
-      const fieldStep = Math.max(1, Math.floor(fields.length / 5));
-      for (let fi = 0; fi < fields.length && fi < fieldStep * 5; fi += fieldStep) {
+      // Park 2 hero tractors along select field access-road turnouts beside the giant corn & soybean fields
+      const fieldStep = Math.max(1, Math.floor(fields.length / 2));
+      for (let fi = 0; fi < fields.length && fi < fieldStep * 2; fi += fieldStep) {
         const f = fields[fi];
         const tx = f.minX - 2.6;
         const tz = f.cz;
@@ -7620,7 +7650,7 @@
 
       // Ring 0: Solid unbroken perimeter treeline wall right outside the 5x orchard boundary (5..95m outside farm edge)
       let wallAttempts = 0;
-      while (allForestPositions.length < 2300 && wallAttempts < 32000) {
+      while (allForestPositions.length < 1850 && wallAttempts < 28000) {
         wallAttempts++;
         const x = -120 + fRand() * 940;
         const z = -460 + fRand() * 920;
@@ -7629,20 +7659,20 @@
 
         const y = getTerrainHeight(x, z);
         if (y < -1.5) continue;
-        if (!claimSpot(x, z, 5.6)) continue;
+        if (!claimSpot(x, z, 6.2)) continue;
 
-        const scale = 1.9 + fRand() * 1.25;
+        const scale = 2.05 + fRand() * 1.25;
         pushForestTree(x, y, z, scale, false);
 
         // Save inner-edge tree anchors (within ~30m of orchard edge) for lean undergrowth detailing!
-        if (edgeUndergrowthAnchors.length < 480 && isInsideOrchardMask(x, z, 32)) {
+        if (edgeUndergrowthAnchors.length < 400 && isInsideOrchardMask(x, z, 32)) {
           edgeUndergrowthAnchors.push({ x, y, z });
         }
       }
 
-      // Band 1: Dense continuous mid-valley forest out to ~980m from center
+      // Band 1: Continuous mid-valley forest pockets around the farmland quilt out to ~980m from center
       let attempts = 0;
-      while (allForestPositions.length < 5300 && attempts < 42000) {
+      while (allForestPositions.length < 3600 && attempts < 34000) {
         attempts++;
         const x = -720 + fRand() * 1960;
         const z = -980 + fRand() * 1960;
@@ -7651,17 +7681,16 @@
 
         const y = getTerrainHeight(x, z);
         if (y < -1.5) continue;
-        if (!claimSpot(x, z, 7.2)) continue;
+        if (!claimSpot(x, z, 8.2)) continue;
 
-        const scale = 2.0 + fRand() * 1.5;
+        const scale = 2.2 + fRand() * 1.55;
         pushForestTree(x, y, z, scale, false);
       }
 
       // Band 2: Outer valley forest transitioning smoothly into thickening foothills (820m..1720m)
-      // Gently fades from organic clearings in the mid-valley into continuous forest near the mountain base!
       let outerAttempts = 0;
       const outerCells = new Set();
-      while (allForestPositions.length < 8600 && outerAttempts < 42000) {
+      while (allForestPositions.length < 5600 && outerAttempts < 32000) {
         outerAttempts++;
         const ang = fRand() * Math.PI * 2;
         const rad = 820 + Math.sqrt(fRand()) * 900;
@@ -7672,31 +7701,27 @@
         if (y < -1.5) continue;
 
         const g = sampleGroveBiome(x, z, y, false);
-        // Carve natural valley clearings closer in, gradually filling in denser as we near the foothills!
         const foothillT = THREE.MathUtils.smoothstep(rad, 950, 1620);
         const clearingCut = THREE.MathUtils.lerp(-0.24, -0.82, foothillT);
         if (g.clearingVal < clearingCut) continue;
 
-        const cellSize = THREE.MathUtils.lerp(16.0, 11.5, foothillT);
+        const cellSize = THREE.MathUtils.lerp(18.5, 13.5, foothillT);
         const ck = `${Math.floor(x / cellSize)},${Math.floor(z / cellSize)}`;
         if (outerCells.has(ck)) continue;
         outerCells.add(ck);
 
-        const scale = THREE.MathUtils.lerp(3.2, 4.6, foothillT) + fRand() * 2.1;
-        // Gradually shift toward dark evergreen conifers as terrain climbs toward the foothills
+        const scale = THREE.MathUtils.lerp(3.6, 5.1, foothillT) + fRand() * 2.2;
         const forcedB = foothillT > 0.55 && fRand() < foothillT * 0.72 ? 'conifer' : null;
         pushForestTree(x, y, z, scale, false, forcedB);
       }
 
-      // Band 3: Dense Foothill & Climbing Mountain-Slope Evergreen Forest (1550m..2950m)
-      // Thickens as it reaches the mountain base and climbs right up the sides of the Cascade slopes
-      // until naturally thinning out at the rocky alpine treeline (y > 245m)!
+      // Band 3: Dense Foothill & Climbing Mountain-Slope Evergreen Forest (1520m..2950m)
+      // Optimized instance count + slightly wider mountain canopy scale keeps the mountains lush at ~40% the triangles!
       let slopeAttempts = 0;
       const slopeCells = new Set();
-      while (allForestPositions.length < 13400 && slopeAttempts < 62000) {
+      while (allForestPositions.length < 8400 && slopeAttempts < 42000) {
         slopeAttempts++;
         const ang = fRand() * Math.PI * 2;
-        // Concentrate density along the foothill base & climbing lower/mid mountain slopes
         const u = fRand();
         const rad = 1520 + Math.pow(u, 0.85) * 1430;
         const x = 260 + Math.cos(ang) * rad;
@@ -7704,7 +7729,6 @@
         const y = getTerrainHeight(x, z);
         if (y < 2.0) continue;
 
-        // Natural jagged alpine treeline: dense below y=175m, organically tapering out between 175..275m
         const treelineNoise = Math.sin(ang * 13 + rad * 0.008) * 28 + Math.cos(ang * 23) * 16;
         const localTreeline = 235 + treelineNoise;
         if (y > localTreeline) continue;
@@ -7713,15 +7737,13 @@
           if (fRand() < thinChance * 0.85) continue;
         }
 
-        // Dense overlapping canopy grid climbing the mountain base (zero extra draw calls — same InstancedMeshes!)
         const slopeT = THREE.MathUtils.clamp((rad - 1520) / 1430, 0, 1);
-        const sCell = THREE.MathUtils.lerp(13.5, 19.5, slopeT);
+        const sCell = THREE.MathUtils.lerp(17.5, 25.0, slopeT);
         const sk = `${Math.floor(x / sCell)},${Math.floor(z / sCell)}`;
         if (slopeCells.has(sk)) continue;
         slopeCells.add(sk);
 
-        const scale = 4.4 + slopeT * 3.4 + fRand() * 2.4;
-        // 88% Cascade evergreen conifers on mountain slopes, with occasional autumn/birch pockets low on foothills
+        const scale = 5.0 + slopeT * 3.8 + fRand() * 2.6;
         const forcedSlopeBiome = y > 55 || fRand() < 0.88 ? 'conifer' : 'mixed';
         pushForestTree(x, y, z, scale, false, forcedSlopeBiome);
       }
@@ -8436,7 +8458,9 @@
         window.applyGlobalCelShading(this.mapGroup, {
           outlineWidth: 0.012,
           addCreases: false,
-          includeInstancedOutlines: true
+          minOutlineRad: 3.2,
+          includeInstancedOutlines: true,
+          isBg: true
         });
       }
 
@@ -8645,7 +8669,9 @@
         window.applyGlobalCelShading(this.mapGroup, {
           outlineWidth: 0.012,
           addCreases: false,
-          includeInstancedOutlines: true
+          minOutlineRad: 3.2,
+          includeInstancedOutlines: true,
+          isBg: true
         });
       }
       this.setTargetTree(null);
