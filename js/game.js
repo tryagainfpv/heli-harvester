@@ -1167,6 +1167,14 @@
             this._startTowerStackMode({ slotIdx: 0, isSolo: true });
           });
         }
+        const btnDbgCowDarts = document.getElementById('btn-dbg-cow-darts');
+        if (btnDbgCowDarts) {
+          btnDbgCowDarts.addEventListener('click', (e) => {
+            e.stopPropagation();
+            if (debugModal) debugModal.classList.add('hidden');
+            this._startSoloCowDartsMode();
+          });
+        }
         const btnWfAlertOk = document.getElementById('btn-wf-alert-ok');
         if (btnWfAlertOk) {
           btnWfAlertOk.addEventListener('click', (e) => {
@@ -2727,8 +2735,8 @@
         }
 
         if (code === 'Space' && !e.repeat) {
-          // In Multiplayer, pressing Space while crashed respawns you cleanly at your own helipad!
-          if (this.mp && this.mp.active && this.mp.inShift && this.heli && this.heli.crashed) {
+          // In Multiplayer (or Solo Cow Darts), pressing Space while crashed respawns you cleanly at your helipad!
+          if (((this.mp && this.mp.active && this.mp.inShift) || this.cowDartsSolo) && this.heli && this.heli.crashed) {
             this._respawnAtMpPad();
             return;
           }
@@ -4028,6 +4036,7 @@
 
     _exitCowDartsMode() {
       this.cowDartsMode = false;
+      this.cowDartsSolo = false;
       this.cdPhase = 'idle';
       this.cdActivePlayerId = null;
       if (this._cdNextTurnTimer) {
@@ -5198,8 +5207,80 @@
       }
     }
 
+    _startSoloCowDartsMode() {
+      if (!this.cowDarts && typeof window.CowDartsArena !== 'undefined') {
+        this.cowDarts = new window.CowDartsArena(this.scene, this.world);
+      }
+      if (!this.cowDarts) return;
+
+      this._teardownAllMinigames();
+      this.paused = false;
+      this.started = true;
+      this.dayComplete = false;
+      if (this.world && this.world.clearDeliveredVisuals) this.world.clearDeliveredVisuals();
+      this.padOrbitActive = false;
+      this.hangarActive = false;
+      this.tutorialActive = false;
+      this.tutorialPending = false;
+      this.tutorialModalOpen = false;
+      this.tutorialFrozen = false;
+      this.introCutsceneActive = false;
+      if (this.elPauseMenu) this.elPauseMenu.classList.add('hidden');
+      if (this.elLoading) this.elLoading.classList.add('fade-out');
+      if (this.elMfdWrap) this.elMfdWrap.classList.remove('hidden');
+      if (this.elFuelWrap) this.elFuelWrap.classList.add('hidden');
+      if (this.elScoreWrap) this.elScoreWrap.classList.add('hidden');
+      const wfHud = document.getElementById('wildfire-hud');
+      if (wfHud) wfHud.classList.add('hidden');
+      if (this.audio) {
+        this.audio.init();
+        if (this.audio.stopTitleMusic) this.audio.stopTitleMusic(350);
+        if (this.audio.stopRadioVoice) this.audio.stopRadioVoice();
+        if (this.audio.setMenuSilent) this.audio.setMenuSilent(false);
+      }
+
+      this.cowDartsMode = true;
+      this.cowDartsSolo = true;
+      this.cdSoloTotalScore = 0;
+      this.cdSoloBestShot = 0;
+      if (this.world && this.world.mapGroup) this.world.mapGroup.visible = false;
+      if (this.world && this.world.civilianFuelTruck) this.world.civilianFuelTruck.visible = false;
+      if (this.world && this.world.militaryFuelTruck) this.world.militaryFuelTruck.visible = false;
+      this.cowDarts.setActive(true);
+      this._resetFlight();
+      if (this.world) {
+        this.world.setTargetTree(null);
+        this.world.setTruckTargetVisible(false);
+      }
+      this._handleCowDartsTurn({ turnIdx: 0, round: 1, activeId: 'solo' });
+    }
+
     _advanceCowDartsTurn(turnIdx) {
-      if (!this.mp || this.mp.role !== 'host' || !this.cowDartsMode) return;
+      if (!this.cowDartsMode) return;
+      if (this.cowDartsSolo) {
+        if (turnIdx >= 3) {
+          const cdBan = document.getElementById('cow-darts-score-banner');
+          const elLbl = document.getElementById('cd-sb-label');
+          const elPts = document.getElementById('cd-sb-pts');
+          const elMeta = document.getElementById('cd-sb-meta');
+          if (elLbl) elLbl.textContent = '3-ROUND SET COMPLETE!';
+          if (elPts) elPts.textContent = `${(this.cdSoloTotalScore || 0).toLocaleString()} PTS`;
+          if (elMeta) elMeta.textContent = `Best Shot: ${(this.cdSoloBestShot || 0).toLocaleString()} PTS · Starting new set...`;
+          if (cdBan) cdBan.classList.remove('hidden');
+          if (this._cdNextTurnTimer) clearTimeout(this._cdNextTurnTimer);
+          this._cdNextTurnTimer = setTimeout(() => {
+            this._cdNextTurnTimer = null;
+            if (!this.cowDartsMode || !this.cowDartsSolo) return;
+            this.cdSoloTotalScore = 0;
+            this.cdSoloBestShot = 0;
+            this._handleCowDartsTurn({ turnIdx: 0, round: 1, activeId: 'solo' });
+          }, 3600);
+          return;
+        }
+        this._handleCowDartsTurn({ turnIdx, round: turnIdx + 1, activeId: 'solo' });
+        return;
+      }
+      if (!this.mp || this.mp.role !== 'host') return;
       const ordered = Array.from(this.mp.players.values()).sort((a, b) => (a.slotIdx || 0) - (b.slotIdx || 0));
       if (ordered.length === 0) return;
       const totalTurns = ordered.length * 3;
@@ -5213,7 +5294,7 @@
     }
 
     _handleCowDartsTurn(msg) {
-      if (!msg || !this.mp) return;
+      if (!msg || (!this.mp && !this.cowDartsSolo)) return;
       if (!this.cowDartsMode || !this.cowDarts) {
         this._pendingCowDartsTurn = msg;
         return;
@@ -5229,18 +5310,22 @@
       const cdBan = document.getElementById('cow-darts-score-banner');
       if (cdBan) cdBan.classList.add('hidden');
 
-      const isMyTurn = activeId === this.mp.localId;
-      const activeP = this.mp.players.get(activeId);
-      const activeName = activeP ? activeP.name : 'Pilot';
+      const isMyTurn = this.cowDartsSolo || (this.mp && activeId === this.mp.localId);
+      const activeP = (!this.cowDartsSolo && this.mp) ? this.mp.players.get(activeId) : null;
+      const activeName = this.cowDartsSolo
+        ? (this.career && this.career.name ? this.career.name : 'Solo Pilot')
+        : (activeP ? activeP.name : 'Pilot');
 
       const cdHud = document.getElementById('cow-darts-hud');
       const elTurn = document.getElementById('cd-hud-turn');
       const elSub = document.getElementById('cd-hud-sub');
       if (cdHud) cdHud.classList.remove('hidden');
       if (elTurn) {
-        elTurn.textContent = isMyTurn
-          ? `YOUR TURN · ROUND ${round}/3`
-          : `SPECTATING: ${activeName.toUpperCase()} · ROUND ${round}/3`;
+        elTurn.textContent = this.cowDartsSolo
+          ? `COW DARTS (SOLO) · ROUND ${round}/3 · ${(this.cdSoloTotalScore || 0).toLocaleString()} PTS`
+          : (isMyTurn
+            ? `YOUR TURN · ROUND ${round}/3`
+            : `SPECTATING: ${activeName.toUpperCase()} · ROUND ${round}/3`);
         elTurn.classList.toggle('spectate', !isMyTurn);
       }
       if (elSub) {
@@ -5279,7 +5364,7 @@
           this.cdSpecDist = 18.0;
         }
       }
-      this._renderMpScoreboardHud();
+      if (!this.cowDartsSolo) this._renderMpScoreboardHud();
     }
 
     _handleCowDartsPickup(msg) {
@@ -5327,9 +5412,9 @@
       } else if (this.audio && this.audio.playThud) {
         this.audio.playThud();
       }
-      this._renderMpScoreboardHud();
+      if (!this.cowDartsSolo) this._renderMpScoreboardHud();
 
-      if (this.mp && this.mp.role === 'host') {
+      if (this.cowDartsSolo || (this.mp && this.mp.role === 'host')) {
         if (this._cdNextTurnTimer) clearTimeout(this._cdNextTurnTimer);
         this._cdNextTurnTimer = setTimeout(() => {
           this._cdNextTurnTimer = null;
@@ -5959,6 +6044,7 @@
       }
       if (this._clearThiefLooseTree) this._clearThiefLooseTree();
       if (this._exitCourseMode) this._exitCourseMode();
+      if (this.cowDartsMode && this._exitCowDartsMode) this._exitCowDartsMode();
       this.shiftCrashReason = '';
       this.introCutsceneActive = false;
       this.introCutsceneKind = null;
@@ -6720,8 +6806,8 @@
         return;
       }
 
-      // Multiplayer Crash Respawn with A button!
-      if (this.mp && this.mp.active && this.mp.inShift && this.heli && this.heli.crashed && justPressed(0)) {
+      // Multiplayer (or Solo Cow Darts) Crash Respawn with A button!
+      if (((this.mp && this.mp.active && this.mp.inShift) || this.cowDartsSolo) && this.heli && this.heli.crashed && justPressed(0)) {
         this._respawnAtMpPad();
         this.gpPrevBtns = btns.map((b) => (typeof b.value === 'number' ? b.value > 0.5 : b.pressed));
         return;
@@ -6939,9 +7025,9 @@
         }, 850);
         return;
       }
-      // In Multiplayer, crashing NEVER ends the shift — pilot simply presses Spacebar to respawn at their own pad!
-      if (this.mp && this.mp.active && this.mp.inShift) {
-        if (this.treeThiefMode && this.thiefHolderId === this.mp.localId) {
+      // In Multiplayer (or Solo Cow Darts), crashing NEVER ends the shift — pilot simply presses Spacebar to respawn at their pad!
+      if ((this.mp && this.mp.active && this.mp.inShift) || this.cowDartsSolo) {
+        if (this.treeThiefMode && this.mp && this.thiefHolderId === this.mp.localId) {
           // Crash while carrying -> tree stays RIGHT WHERE IT DROPPED on the ground!
           const dropPos = this.heli ? this.heli.hookPos.clone() : new THREE.Vector3();
           this.mp.sendTreeThiefEvent({
@@ -6994,7 +7080,7 @@
     }
 
     _respawnAtMpPad() {
-      if (!this.mp || !this.mp.active || !this.mp.inShift || !this.heli) return;
+      if (!this.heli || (!this.cowDartsSolo && (!this.mp || !this.mp.active || !this.mp.inShift))) return;
       if (this.cowDartsMode && this.cowDarts && window.CowDartsArena) {
         if (this._cdNfzResetTimer) {
           clearTimeout(this._cdNfzResetTimer);
@@ -7008,7 +7094,7 @@
         }
         if (this.cdPhase === 'flying') {
           this.cowDarts.resetForTurn();
-          this.mp.sendCowDartsPickup(false);
+          if (!this.cowDartsSolo && this.mp) this.mp.sendCowDartsPickup(false);
         }
         const pad = window.CowDartsArena.PAD_POS;
         this.heli.reset(new THREE.Vector3(pad.x, pad.y + 1.24, pad.z), Math.PI);
@@ -7343,8 +7429,8 @@
     }
 
     _updateCowDartsGameplay(dt, timeSec) {
-      if (!this.cowDarts || !this.mp) return;
-      const isMyTurn = this.cdActivePlayerId === this.mp.localId;
+      if (!this.cowDarts || (!this.mp && !this.cowDartsSolo)) return;
+      const isMyTurn = this.cowDartsSolo || (this.mp && this.cdActivePlayerId === this.mp.localId);
 
       if (isMyTurn && this.cdPhase === 'flying' && this.heli && !this.heli.crashed) {
         // 1. Hook the cow from the corridor pen!
@@ -7358,7 +7444,7 @@
             if (this.cowDarts.pickupRing) this.cowDarts.pickupRing.visible = false;
             const cowMesh = window.CowDartsArena.buildCelCowMesh();
             this.heli.attachTree({ key: 'cow', label: 'Cow', weight: 1.0, value: 0 }, cowMesh);
-            this.mp.sendCowDartsPickup(true);
+            if (!this.cowDartsSolo && this.mp) this.mp.sendCowDartsPickup(true);
             if (this.audio && this.audio.playHarvestPop) this.audio.playHarvestPop();
             if (this._showDropToast) {
               this._showDropToast('COW HOOKED! SWING & PRESS SPACE BEFORE THE RED LINE!', 'bullseye');
@@ -7382,7 +7468,7 @@
             }
           }
           this.cowDarts.resetForTurn();
-          this.mp.sendCowDartsPickup(false);
+          if (!this.cowDartsSolo && this.mp) this.mp.sendCowDartsPickup(false);
           this._triggerExplosion('NO-FLY ZONE CRASH!');
           if (this._cdNfzResetTimer) clearTimeout(this._cdNfzResetTimer);
           this._cdNfzResetTimer = setTimeout(() => {
@@ -7404,14 +7490,27 @@
         }
         if (isMyTurn) {
           const sc = this.cowDarts.evaluateScore(res.x, res.z, this.cdLaunchFoul);
-          const me = this.mp.players.get(this.mp.localId);
-          this.mp.sendCowDartsScore(
-            this.mp.localId,
-            me ? me.name : 'Pilot',
-            sc.points,
-            sc.label,
-            sc.dist
-          );
+          if (this.cowDartsSolo) {
+            this.cdSoloTotalScore = (this.cdSoloTotalScore || 0) + sc.points;
+            this.cdSoloBestShot = Math.max(this.cdSoloBestShot || 0, sc.points);
+            const pilotName = (this.career && this.career.name) ? this.career.name : 'Solo Pilot';
+            this._handleCowDartsScore({
+              pilotName,
+              points: sc.points,
+              label: sc.label,
+              dist: sc.dist,
+              totalScore: this.cdSoloTotalScore
+            });
+          } else if (this.mp) {
+            const me = this.mp.players.get(this.mp.localId);
+            this.mp.sendCowDartsScore(
+              this.mp.localId,
+              me ? me.name : 'Pilot',
+              sc.points,
+              sc.label,
+              sc.dist
+            );
+          }
         }
       }
     }
@@ -8348,7 +8447,7 @@
     }
 
     _dropCarriedTree() {
-      if (this.cowDartsMode && this.cdPhase === 'flying' && this.mp && this.cdActivePlayerId === this.mp.localId) {
+      if (this.cowDartsMode && this.cdPhase === 'flying' && (this.cowDartsSolo || (this.mp && this.cdActivePlayerId === this.mp.localId))) {
         const launchPos = this.heli.hookPos.clone();
         const launchVel = this.heli.hookVel.clone();
         const droppedList = this.heli.detachAllCarriedTrees();
@@ -8356,7 +8455,19 @@
         const d = droppedList[0];
         if (d.mesh && d.mesh.parent) d.mesh.parent.remove(d.mesh);
         this.dropCooldown = 0.5;
-        this.mp.sendCowDartsLaunch(launchPos, launchVel, false);
+        if (this.cowDartsSolo) {
+          this._handleCowDartsLaunch({
+            px: launchPos.x,
+            py: launchPos.y,
+            pz: launchPos.z,
+            vx: launchVel.x,
+            vy: launchVel.y,
+            vz: launchVel.z,
+            nfzFoul: false
+          });
+        } else if (this.mp) {
+          this.mp.sendCowDartsLaunch(launchPos, launchVel, false);
+        }
         return;
       }
       if (this.cowRoundupMode) {
@@ -9697,7 +9808,7 @@
     }
 
     _updateCamera(dt) {
-      if (this.cowDartsMode && this.cowDarts && this.mp) {
+      if (this.cowDartsMode && this.cowDarts && (this.mp || this.cowDartsSolo)) {
         this.camera.fov = 56;
         this.camera.near = 0.25;
         this.camera.updateProjectionMatrix();
@@ -9724,7 +9835,7 @@
         }
 
         // 3. Spectator Free-Orbit + Scroll-Zoom Camera around the active pilot's helicopter!
-        if (this.cdActivePlayerId && this.cdActivePlayerId !== this.mp.localId) {
+        if (!this.cowDartsSolo && this.mp && this.cdActivePlayerId && this.cdActivePlayerId !== this.mp.localId) {
           const vis = this.mp.remoteVisuals.get(this.cdActivePlayerId);
           const target = vis && vis.root ? vis.root.position : window.CowDartsArena.PAD_POS;
           const hd = Math.cos(this.cdSpecPitch) * this.cdSpecDist;
@@ -13183,8 +13294,7 @@
 
         const isCdSpectating = Boolean(
           this.cowDartsMode &&
-          this.mp &&
-          (this.cdActivePlayerId !== this.mp.localId || this.cdPhase !== 'flying')
+          (this.cdPhase !== 'flying' || (!this.cowDartsSolo && this.mp && this.cdActivePlayerId !== this.mp.localId))
         );
         const isCourseFrozen = Boolean(
           this.courseMode &&
