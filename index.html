@@ -4,7 +4,10 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Heli-Harvest</title>
-  <link rel="stylesheet" href="style.css?v=20261215i" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=Montserrat:wght@500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css?v=20261215j" />
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/libs/fflate.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/loaders/FBXLoader.js"></script>
@@ -18,22 +21,77 @@
     <div class="splash-stage">
       <div class="drone-vignette"></div>
       <div class="menu-title-lockup">
-        <div class="title-rotor" aria-hidden="true">
-          <div class="title-rotor-blade"></div>
-          <div class="title-rotor-hub"></div>
+        <div class="title-crest" aria-hidden="true">
+          <span class="title-crest-line left"></span>
+          <svg class="title-heli-emblem" viewBox="0 0 116 42" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <rect x="6" y="4" width="104" height="2.4" rx="1.2" fill="url(#hhGold)"/>
+            <rect x="55" y="5" width="4.4" height="6" rx="1" fill="url(#hhGold)"/>
+            <path d="M57 10 C67 10 77 14 82 21 C84 24 83 28 79 29 L48 29 C45 29 43 27 42 24 L20 20 L13 13 L17 13 L21 17 L44 17 C47 12.5 51.5 10 57 10 Z" fill="url(#hhGold)"/>
+            <path d="M60 13.5 C67 13.8 73.5 16.8 77.2 21.5 L60 21.5 Z" fill="#102518"/>
+            <rect x="50" y="14.5" width="7.5" height="6.8" rx="1" fill="#102518"/>
+            <path d="M12 10 L12 24" stroke="url(#hhGold)" stroke-width="2" stroke-linecap="round"/>
+            <path d="M47 29 L45 35 M72 29 L74 35 M39 35 L80 35 C83 35 84.5 33.5 85.5 32" stroke="url(#hhGold)" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>
+            <defs>
+              <linearGradient id="hhGold" x1="0" y1="0" x2="116" y2="42" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#f7e7ad"/>
+                <stop offset="50%" stop-color="#d8b563"/>
+                <stop offset="100%" stop-color="#b9913d"/>
+              </linearGradient>
+            </defs>
+          </svg>
+          <span class="title-crest-line right"></span>
         </div>
         <div class="title-plate">
-          <h1 class="menu-title">HELI-<span>HARVEST</span></h1>
-          <div class="title-sub">AERIAL TREE HARVESTING</div>
+          <svg class="title-plate-frame" viewBox="0 0 760 176" preserveAspectRatio="none" aria-hidden="true">
+            <polygon points="1,1 759,1 759,161 744,175 16,175 1,161" fill="url(#hhPlateBg)" stroke="url(#hhPlateGold)" stroke-width="2"/>
+            <defs>
+              <linearGradient id="hhPlateBg" x1="0" y1="0" x2="0" y2="176" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#173322" stop-opacity="0.93"/>
+                <stop offset="100%" stop-color="#0b1c12" stop-opacity="0.96"/>
+              </linearGradient>
+              <linearGradient id="hhPlateGold" x1="0" y1="0" x2="760" y2="176" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#c9a959"/>
+                <stop offset="50%" stop-color="#f3df9b"/>
+                <stop offset="100%" stop-color="#b89242"/>
+              </linearGradient>
+            </defs>
+          </svg>
+          <div class="title-plate-inner">
+            <h1 class="menu-title">HELI-<span>HARVEST</span></h1>
+            <div class="title-sub">
+              <span class="title-sub-line"></span>
+              <span class="title-sub-text">AERIAL TREE HARVESTING</span>
+              <span class="title-sub-line"></span>
+            </div>
+          </div>
         </div>
       </div>
       <div id="title-main-controls" class="loading-controls-center">
         <button id="btn-play-launch" class="btn-launch" disabled>
-          <span class="btn-launch-icon">&#9654;</span>
+          <span class="btn-gold-glimmer" aria-hidden="true"></span>
+          <span class="btn-launch-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="currentColor"><polygon points="6,4 20,12 6,20"/></svg>
+          </span>
           <span id="btn-play-label">Loading...</span>
         </button>
-        <button id="btn-select-pilot" class="btn-title-hangar hidden">Select Pilot &middot; <span id="title-pilot-name">Pilot 1</span></button>
-        <button id="btn-multiplayer" class="btn-title-mp hidden">Multiplayer (Co-op)</button>
+        <button id="btn-select-pilot" class="btn-title-hangar hidden">
+          <span class="btn-gold-glimmer" aria-hidden="true"></span>
+          <span class="btn-splash-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="currentColor">
+              <path d="M12 3a6 6 0 0 0-6 6v2.5a1.5 1.5 0 0 0 1.5 1.5H8v-4a4 4 0 0 1 8 0v4h.5a1.5 1.5 0 0 0 1.5-1.5V9a6 6 0 0 0-6-6zm0 4a3.2 3.2 0 1 0 0 6.4A3.2 3.2 0 0 0 12 7zm0 7.8c-3.4 0-6.2 1.8-6.8 4.2a1 1 0 0 0 1 1.2h11.6a1 1 0 0 0 1-1.2c-.6-2.4-3.4-4.2-6.8-4.2z"/>
+            </svg>
+          </span>
+          <span class="btn-splash-text">SELECT PILOT &ndash; <span id="title-pilot-name">Pilot 1</span></span>
+        </button>
+        <button id="btn-multiplayer" class="btn-title-mp hidden">
+          <span class="btn-gold-glimmer" aria-hidden="true"></span>
+          <span class="btn-splash-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="currentColor">
+              <path d="M16 11a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zm-8 0a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zm4 1a3 3 0 1 0 0-6 3 3 0 0 0 0 6zm0 1.5c-2.6 0-5 1.3-5.4 3.5a.8.8 0 0 0 .8 1h9.2a.8.8 0 0 0 .8-1c-.4-2.2-2.8-3.5-5.4-3.5zm5.8.6c1.6.5 2.8 1.5 3.1 2.9a.7.7 0 0 1-.7.9h-2.8a4.8 4.8 0 0 0-.6-2.7l1-1.1zm-11.6 0 1 1.1a4.8 4.8 0 0 0-.6 2.7H3.8a.7.7 0 0 1-.7-.9c.3-1.4 1.5-2.4 3.1-2.9z"/>
+            </svg>
+          </span>
+          <span class="btn-splash-text">MULTIPLAYER (CO-OP)</span>
+        </button>
       </div>
       <div id="title-profile-controls" class="profile-select-panel hidden">
         <div class="profile-panel-title">SELECT PILOT PROFILE</div>
