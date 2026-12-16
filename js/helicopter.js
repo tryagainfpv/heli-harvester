@@ -4949,8 +4949,8 @@
               const nm = (obj.name || '').toLowerCase();
               if (nm === 'glass' || nm.includes('window')) {
                 obj.material = clearGlassMat;
-                obj.castShadow = true;
-                obj.receiveShadow = true;
+                obj.castShadow = false;
+                obj.receiveShadow = false;
                 return;
               }
               obj.castShadow = true;
