@@ -3399,6 +3399,43 @@
       }
     }
 
+    _ensureLevelMainRotorPivot(group, variant) {
+      if (!group || !variant || !variant.mainRotor || !variant.wrap) return variant && variant.mainRotor;
+      if (variant.mainRotor.userData && variant.mainRotor.userData._isLevelMainRotorPivot) {
+        return variant.mainRotor;
+      }
+      const mr = variant.mainRotor;
+      mr.rotation.x = 0;
+      mr.rotation.z = 0;
+      mr.rotation.order = 'YXZ';
+      group.updateMatrixWorld(true);
+      mr.updateMatrixWorld(true);
+
+      // Compare MainRotor's true world spin axis (+Y) against the helicopter group's true world up (+Y).
+      // Some GLBs (e.g. MD-902 Peregrine via Sketchfab_model + FBX root) have an ancestor baked pitch/roll tilt!
+      const mrOriginW = new THREE.Vector3(0, 0, 0).applyMatrix4(mr.matrixWorld);
+      const mrUpW = new THREE.Vector3(0, 1, 0).applyMatrix4(mr.matrixWorld).sub(mrOriginW).normalize();
+      const grpOriginW = new THREE.Vector3(0, 0, 0).applyMatrix4(group.matrixWorld);
+      const grpUpW = new THREE.Vector3(0, 1, 0).applyMatrix4(group.matrixWorld).sub(grpOriginW).normalize();
+
+      if (mrUpW.dot(grpUpW) < 0.99999) {
+        const levelPivot = new THREE.Group();
+        levelPivot.name = 'MainRotorLevelPivot';
+        levelPivot.userData._isLevelMainRotorPivot = true;
+        levelPivot.rotation.order = 'YXZ';
+        const mrPosInWrap = mrOriginW.clone();
+        variant.wrap.worldToLocal(mrPosInWrap);
+        levelPivot.position.copy(mrPosInWrap);
+        levelPivot.rotation.set(0, 0, 0);
+        levelPivot.scale.set(1, 1, 1);
+        variant.wrap.add(levelPivot);
+        variant.wrap.updateMatrixWorld(true);
+        levelPivot.attach(mr);
+        variant.mainRotor = levelPivot;
+      }
+      return variant.mainRotor;
+    }
+
     _measureAndPrepMainRotor(mainRotor) {
       if (!mainRotor) return null;
       if (mainRotor.userData && mainRotor.userData._rotorMetrics) {
@@ -3407,16 +3444,16 @@
       mainRotor.updateMatrixWorld(true);
       const invMr = new THREE.Matrix4().copy(mainRotor.matrixWorld).invert();
       const v = new THREE.Vector3();
-      const meshes = [];
+      const drawables = [];
       let maxR = 0;
 
       mainRotor.traverse((obj) => {
-        if (!obj.isMesh || !obj.geometry || !obj.geometry.attributes.position) return;
+        if (!(obj.isMesh || obj.isLineSegments || obj.isLine) || !obj.geometry || !obj.geometry.attributes.position) return;
         if (obj.userData && (obj.userData._isRotorBlurDisc || obj.name === '__menuBlurDisc')) return;
         const pos = obj.geometry.attributes.position;
         const toMr = new THREE.Matrix4().multiplyMatrices(invMr, obj.matrixWorld);
-        meshes.push({ obj, toMr });
-        if (obj.userData && obj.userData._isCelOutline) return;
+        drawables.push({ obj, toMr });
+        if (!obj.isMesh || (obj.userData && obj.userData._isCelOutline)) return;
         for (let i = 0; i < pos.count; i++) {
           v.fromBufferAttribute(pos, i).applyMatrix4(toMr);
           const r = Math.hypot(v.x, v.z);
@@ -3427,16 +3464,16 @@
       if (maxR < 0.05) return null;
 
       // Measure the true blade-root plane Y (using outer-root band r in [0.22*R, 0.38*R] so lower mast shafts don't bias hubY!)
-      // and build a 36-azimuth x 10-radius blade centerline height map so BOTH droop AND baked blade tilt flatten dead-level!
+      // and build a fine 36-azimuth x 24-radius linearly-interpolated blade centerline height map so BOTH droop AND baked blade tilt flatten laser-straight with zero tip kink!
       const N_ANG = 36;
-      const N_RAD = 10;
+      const N_RAD = 24;
       const binSum = new Float32Array(N_ANG * N_RAD);
       const binCnt = new Uint32Array(N_ANG * N_RAD);
       let rootSum = 0, rootCnt = 0;
       let tipMinY = Infinity, tipMaxY = -Infinity;
 
-      for (const { obj, toMr } of meshes) {
-        if (obj.userData && obj.userData._isCelOutline) continue;
+      for (const { obj, toMr } of drawables) {
+        if (!obj.isMesh || (obj.userData && obj.userData._isCelOutline)) continue;
         const pos = obj.geometry.attributes.position;
         for (let i = 0; i < pos.count; i++) {
           v.fromBufferAttribute(pos, i).applyMatrix4(toMr);
@@ -3452,7 +3489,7 @@
           if (r > maxR * 0.12) {
             const ang = (Math.atan2(v.z, v.x) + Math.PI * 2) % (Math.PI * 2);
             const ai = Math.min(N_ANG - 1, Math.floor((ang / (Math.PI * 2)) * N_ANG));
-            const ri = Math.min(N_RAD - 1, Math.floor((r / maxR) * N_RAD));
+            const ri = Math.min(N_RAD - 1, Math.round((r / maxR) * (N_RAD - 1)));
             const bi = ai * N_RAD + ri;
             binSum[bi] += v.y;
             binCnt[bi]++;
@@ -3466,11 +3503,42 @@
         binMean[i] = binCnt[i] > 0 ? binSum[i] / binCnt[i] : planeY;
       }
 
+      const lookupBinY = (ai, ri, fallbackY) => {
+        const bi = ai * N_RAD + ri;
+        if (binCnt[bi] > 0) return binMean[bi];
+        for (let dist = 1; dist <= 2; dist++) {
+          for (let dr = -dist; dr <= dist; dr++) {
+            const nr = ri + dr;
+            if (nr < 0 || nr >= N_RAD) continue;
+            for (let da = -1; da <= 1; da++) {
+              const na = (ai + da + N_ANG) % N_ANG;
+              const nb = na * N_RAD + nr;
+              if (binCnt[nb] > 0) return binMean[nb];
+            }
+          }
+        }
+        return fallbackY;
+      };
+
+      const lookupSmoothY = (ai, r, fallbackY) => {
+        const rf = THREE.MathUtils.clamp((r / maxR) * (N_RAD - 1), 0, N_RAD - 1);
+        const r0 = Math.floor(rf);
+        const r1 = Math.min(N_RAD - 1, r0 + 1);
+        const t = rf - r0;
+        const y0 = lookupBinY(ai, r0, fallbackY);
+        const y1 = lookupBinY(ai, r1, fallbackY);
+        return y0 + (y1 - y0) * t;
+      };
+
       const hubR = maxR * 0.16;
       const rampR = maxR * 0.32;
       const droopTargets = [];
-      for (const { obj, toMr } of meshes) {
+      const seenPos = new Set();
+      for (const { obj, toMr } of drawables) {
         const pos = obj.geometry.attributes.position;
+        // Deduplicate shared BufferGeometries (e.g. blade mesh + its cel-outline mesh) while STILL lifting unique crease LineSegments!
+        if (seenPos.has(pos)) continue;
+        seenPos.add(pos);
         const origArr = new Float32Array(pos.array);
         const liftScalar = new Float32Array(pos.count);
         const coneScalar = new Float32Array(pos.count);
@@ -3488,9 +3556,7 @@
           if (r > hubR) {
             const ang = (Math.atan2(v.z, v.x) + Math.PI * 2) % (Math.PI * 2);
             const ai = Math.min(N_ANG - 1, Math.floor((ang / (Math.PI * 2)) * N_ANG));
-            const ri = Math.min(N_RAD - 1, Math.floor((r / maxR) * N_RAD));
-            const bi = ai * N_RAD + ri;
-            const localCenterY = binCnt[bi] > 0 ? binMean[bi] : v.y;
+            const localCenterY = lookupSmoothY(ai, r, v.y);
             // Smooth blend from 0 at hubR to 1.0 past rampR so root transitions seamlessly with zero kink!
             const blend = THREE.MathUtils.smoothstep(r, hubR, rampR);
             const liftMrY = (planeY - localCenterY) * blend;
@@ -3567,12 +3633,10 @@
 
       const blurDisc = this.models[modelId].rotorBlurDisc;
       if (variant.mainRotor) {
-        // Zero any baked X/Z shaft tilt on MainRotor AND its direct wrapper so spinning around Y NEVER wobbles!
-        variant.mainRotor.rotation.x = 0;
-        variant.mainRotor.rotation.z = 0;
-        variant.mainRotor.rotation.order = 'YXZ';
-        // Measure true radial tip length, level blade plane Y & per-sector droop/tilt leveling!
-        const metrics = this._measureAndPrepMainRotor(variant.mainRotor);
+        // Ensure MainRotor spins around a guaranteed dead-vertical +Y axis in group space (eliminating ancestor pitch/roll tilt wobble!)
+        const activeMainRotor = this._ensureLevelMainRotorPivot(group, variant);
+        // Measure true radial tip length, level blade plane Y & per-sector droop/tilt leveling (including crease LineSegments)!
+        const metrics = this._measureAndPrepMainRotor(activeMainRotor);
         if (blurDisc) {
           if (blurDisc.parent) blurDisc.parent.remove(blurDisc);
           blurDisc.userData._isRotorBlurDisc = true;
