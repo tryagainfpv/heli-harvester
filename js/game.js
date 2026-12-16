@@ -263,13 +263,13 @@
       { id: 'kinetic_vector',  name: 'Kinetic Vector',   price: 9000, flagship: true, colors: ['#cbd5e1', '#db2777', '#f59e0b'], url: 'assets/liveries/gull_kinetic_vector.glb' }
     ],
     bluejay: [
-      { id: 'stock',         name: 'Blue Jay Classic', price: 0,    colors: ['#1d63b8', '#f8fafc', '#111827'], url: 'assets/liveries/bluejay_bluejay_classic.glb' },
-      { id: 'mash_olive',    name: 'Field Medic 47',   price: 1200, colors: ['#536337', '#f4efe0', '#dc2626'], url: 'assets/liveries/bluejay_mash_olive.glb' },
-      { id: 'malibu_surf',   name: 'Malibu Surf',      price: 2800, flagship: true, colors: ['#fef3c7', '#14b8a6', '#f43f5e'], url: 'assets/liveries/bluejay_malibu_surf.glb' },
-      { id: 'airshow_stunt', name: 'Airshow Stunt',    price: 3400, flagship: true, colors: ['#1e3a8a', '#facc15', '#0f172a'], url: 'assets/liveries/bluejay_airshow_stunt.glb' },
-      { id: 'riveted_brass', name: 'Riveted Brass',    price: 4000, flagship: true, colors: ['#b45309', '#eab308', '#1f2937'], url: 'assets/liveries/bluejay_riveted_brass.glb' },
-      { id: 'nordic_frost',  name: 'Fjord Geometric',  price: 4600, flagship: true, colors: ['#f8fafc', '#2563eb', '#be123c'], url: 'assets/liveries/bluejay_nordic_frost.glb' },
-      { id: 'neon_mirage',   name: 'Neon Mirage',      price: 5200, flagship: true, colors: ['#2e1065', '#c084fc', '#34d399'], url: 'assets/liveries/bluejay_neon_mirage.glb' }
+      { id: 'stock',         name: 'Blue Jay Classic', price: 0,    colors: ['#1d63b8', '#f8fafc', '#111827'], url: 'assets/liveries/bluejay_bluejay_classic.glb?v=2' },
+      { id: 'mash_olive',    name: 'Field Medic 47',   price: 1200, colors: ['#536337', '#f4efe0', '#dc2626'], url: 'assets/liveries/bluejay_mash_olive.glb?v=2' },
+      { id: 'malibu_surf',   name: 'Malibu Surf',      price: 2800, flagship: true, colors: ['#fef3c7', '#14b8a6', '#f43f5e'], url: 'assets/liveries/bluejay_malibu_surf.glb?v=2' },
+      { id: 'airshow_stunt', name: 'Airshow Stunt',    price: 3400, flagship: true, colors: ['#1e3a8a', '#facc15', '#0f172a'], url: 'assets/liveries/bluejay_airshow_stunt.glb?v=2' },
+      { id: 'riveted_brass', name: 'Riveted Brass',    price: 4000, flagship: true, colors: ['#b45309', '#eab308', '#1f2937'], url: 'assets/liveries/bluejay_riveted_brass.glb?v=2' },
+      { id: 'nordic_frost',  name: 'Fjord Geometric',  price: 4600, flagship: true, colors: ['#f8fafc', '#2563eb', '#be123c'], url: 'assets/liveries/bluejay_nordic_frost.glb?v=2' },
+      { id: 'neon_mirage',   name: 'Neon Mirage',      price: 5200, flagship: true, colors: ['#2e1065', '#c084fc', '#34d399'], url: 'assets/liveries/bluejay_neon_mirage.glb?v=2' }
     ]
   };
 

@@ -3372,7 +3372,7 @@
       } else if (modelId === 'gull') {
         this._loadGullVariant(lid, url || 'assets/liveries/gull_coastal_utility.glb');
       } else if (modelId === 'bluejay') {
-        this._loadBlueJayVariant(lid, url || 'assets/liveries/bluejay_bluejay_classic.glb');
+        this._loadBlueJayVariant(lid, url || 'assets/liveries/bluejay_bluejay_classic.glb?v=2');
       }
     }
 
@@ -4911,7 +4911,7 @@
       this._liveryVariants.bluejay = this._liveryVariants.bluejay || {};
       this.activeLiveries = this.activeLiveries || {};
       if (!this.activeLiveries.bluejay) this.activeLiveries.bluejay = 'stock';
-      this._loadBlueJayVariant('stock', 'assets/liveries/bluejay_bluejay_classic.glb');
+      this._loadBlueJayVariant('stock', 'assets/liveries/bluejay_bluejay_classic.glb?v=2');
     }
 
     _loadBlueJayVariant(liveryId, url) {
