@@ -5352,12 +5352,12 @@
         if (/swiftshader|llvmpipe|software|microsoft basic render|mesa offscreen/.test(gpu)) return 'low';
         // Discrete gaming GPUs -> High
         if (/nvidia|geforce|rtx|gtx|radeon rx|arc a\d|apple m[2-9] (pro|max|ultra)/.test(gpu)) return 'high';
-        // Integrated laptop GPUs (Intel UHD/HD/Iris, AMD Radeon Graphics, older Macs, low-core CPUs) -> Medium
-        if (/intel|uhd|iris|hd graphics|radeon\(tm\)|vega|mali|adreno|apple gpu/.test(gpu) || cores <= 4 || dpr >= 2) {
+        // Explicitly detected integrated laptop / mobile GPUs -> Medium
+        if (/intel|uhd|iris|hd graphics|radeon\(tm\)|vega|mali|adreno/.test(gpu) || cores <= 4) {
           return 'medium';
         }
       } catch (_) {}
-      return 'medium';
+      return 'high';
     }
 
     _applyGraphicsQuality(level, fromUser = false) {
@@ -5391,9 +5391,9 @@
       const sel = document.getElementById('sel-gfx-quality');
       if (sel && sel.value !== q) sel.value = q;
 
-      // Toggle distant/background cel-outline hulls on Medium/Low (hero helicopters & orchard trees ALWAYS keep crisp outlines!)
+      // Keep crisp cel-shaded outlines on High & Medium (only strip background prop outlines on Low!)
       const showDistantOutlines = (q === 'high');
-      const showBgOutlines = (q === 'high');
+      const showBgOutlines = (q !== 'low');
       if (this.scene) {
         this.scene.traverse((o) => {
           if (!o.userData) return;

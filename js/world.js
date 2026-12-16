@@ -161,8 +161,6 @@
 
       if (obj.isInstancedMesh) {
         if (!includeInstancedOutlines) continue;
-        // Skip duplicate inverted-hull outlines on distant forest trees (saves ~3.5M tris & 54 draw calls on all PCs!)
-        if (obj.userData && obj.userData._isDistantFoliage) continue;
         if (rad < 0.35) continue;
         if (!obj.parent) continue;
         const outInst = new THREE.InstancedMesh(obj.geometry, instHullMat, obj.count);
@@ -174,6 +172,9 @@
         outInst.receiveShadow = false;
         outInst.frustumCulled = obj.frustumCulled;
         outInst.userData._isCelOutline = true;
+        if (obj.userData && obj.userData._isDistantFoliage) {
+          outInst.userData._isDistantFoliageOutline = true;
+        }
         obj.parent.add(outInst);
       } else {
         const outMesh = new THREE.Mesh(obj.geometry, hullMat);
@@ -3407,7 +3408,7 @@
       this._initPooledEffects();
       this._initCrews();
       if (window.applyGlobalCelShading) {
-        window.applyGlobalCelShading(this.scene, { outlineWidth: 0.012, addCreases: false, minOutlineRad: 1.65, isBg: true });
+        window.applyGlobalCelShading(this.scene, { outlineWidth: 0.012, addCreases: false, minOutlineRad: 0.22, isBg: true });
       }
       // Cull distant shadow-casting meshes outside the 480m sun shadow frustum to slash shadow-pass draw calls!
       const _shWp = new THREE.Vector3();
@@ -3467,7 +3468,7 @@
       this._initPooledEffects();
       this._initCrews();
       if (window.applyGlobalCelShading) {
-        window.applyGlobalCelShading(this.scene, { outlineWidth: 0.012, addCreases: false, minOutlineRad: 1.65, isBg: true });
+        window.applyGlobalCelShading(this.scene, { outlineWidth: 0.012, addCreases: false, minOutlineRad: 0.22, isBg: true });
       }
       // Cull distant shadow-casting meshes outside the 480m sun shadow frustum to slash shadow-pass draw calls!
       const _shWp = new THREE.Vector3();
@@ -8458,7 +8459,7 @@
         window.applyGlobalCelShading(this.mapGroup, {
           outlineWidth: 0.012,
           addCreases: false,
-          minOutlineRad: 3.2,
+          minOutlineRad: 0.22,
           includeInstancedOutlines: true,
           isBg: true
         });
@@ -8669,7 +8670,7 @@
         window.applyGlobalCelShading(this.mapGroup, {
           outlineWidth: 0.012,
           addCreases: false,
-          minOutlineRad: 3.2,
+          minOutlineRad: 0.22,
           includeInstancedOutlines: true,
           isBg: true
         });
