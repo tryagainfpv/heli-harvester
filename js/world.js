@@ -4199,14 +4199,18 @@
         mesh.position.set(centerX, 0, centerZ);
         mesh.userData._celOutlined = true;
 
-        // Subtle alpine ridge ink lines fading naturally with fog
+        // Crisp cel-shaded comic silhouette hull + alpine ridge/facet ink lines!
+        const mtHull = new THREE.Mesh(geo, getCelHullMat(1.0, 0.0026, 4.5));
+        mtHull.userData._isCelOutline = true;
+        mesh.add(mtHull);
+
         const mtRidgeMat = new THREE.LineBasicMaterial({
-          color: 0x16222c,
+          color: 0x0f1722,
           transparent: true,
-          opacity: 0.34,
+          opacity: 0.72,
           fog: true
         });
-        const ridgeLines = new THREE.LineSegments(new THREE.EdgesGeometry(geo, 18), mtRidgeMat);
+        const ridgeLines = new THREE.LineSegments(new THREE.EdgesGeometry(geo, 14), mtRidgeMat);
         ridgeLines.userData._isCelOutline = true;
         mesh.add(ridgeLines);
         return mesh;
@@ -4289,12 +4293,12 @@
         m.add(peakHull);
 
         const peakRidgeMat = new THREE.LineBasicMaterial({
-          color: 0x16222c,
+          color: 0x0f1722,
           transparent: true,
-          opacity: 0.38,
+          opacity: 0.75,
           fog: true
         });
-        const peakLines = new THREE.LineSegments(new THREE.EdgesGeometry(g, 16), peakRidgeMat);
+        const peakLines = new THREE.LineSegments(new THREE.EdgesGeometry(g, 14), peakRidgeMat);
         peakLines.userData._isCelOutline = true;
         m.add(peakLines);
 
