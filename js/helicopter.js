@@ -5880,16 +5880,21 @@
       const tensionScale = hasHeavyLoad ? 0.34 : 1.0;
       const lenScale = THREE.MathUtils.clamp((len - 1.5) / 14.0, 0, 1.25);
 
-      // 1) Airstream bow opposite horizontal airspeed + slight whip inertia between heli and hook
+      // 1) Realistic helicopter longline catenary droop + aerodynamic flex (purely visual — hook physics untouched!)
+      // When trailing diagonally behind a moving heli, gravity & cable inertia make the midpoint
+      // sag BELOW the belly-to-hook chord (concave-up catenary) rather than arching upward.
       const avgVx = (this.velocity.x + this.hookVel.x) * 0.5;
       const avgVz = (this.velocity.z + this.hookVel.z) * 0.5;
       const relVx = this.hookVel.x - this.velocity.x;
       const relVz = this.hookVel.z - this.velocity.z;
+      const horizTrail = Math.hypot(belly.x - this.hookPos.x, belly.z - this.hookPos.z);
+      const airSpd = Math.hypot(avgVx, avgVz);
       const bow = this._ropeBowTarget;
+      const catenarySag = (horizTrail * 0.11 + airSpd * 0.035) * lenScale * tensionScale;
       bow.set(
-        (-avgVx * 0.055 + relVx * 0.032) * lenScale * tensionScale,
-        0,
-        (-avgVz * 0.055 + relVz * 0.032) * lenScale * tensionScale
+        (avgVx * 0.036 - relVx * 0.028) * lenScale * tensionScale,
+        -catenarySag,
+        (avgVz * 0.036 - relVz * 0.028) * lenScale * tensionScale
       );
 
       // 2) Storm crosswind downwind bow when gusts hit
@@ -5909,9 +5914,8 @@
       }
 
       // 4) Subtle live aerodynamic ripple along the midpoint when flying fast
-      const airSpd = Math.hypot(avgVx, avgVz);
       if (airSpd > 3.5 && len > 2.5) {
-        const flutter = Math.min(0.22, airSpd * 0.008) * lenScale * tensionScale;
+        const flutter = Math.min(0.18, airSpd * 0.0065) * lenScale * tensionScale;
         bow.x += Math.sin(timeSec * 8.5) * flutter;
         bow.z += Math.cos(timeSec * 7.2) * flutter;
       }
