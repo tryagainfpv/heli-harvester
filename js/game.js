@@ -1224,6 +1224,14 @@
             this._startSoloCowDartsMode();
           });
         }
+        const btnDbgMusicalPads = document.getElementById('btn-dbg-musical-pads');
+        if (btnDbgMusicalPads) {
+          btnDbgMusicalPads.addEventListener('click', (e) => {
+            e.stopPropagation();
+            if (debugModal) debugModal.classList.add('hidden');
+            this._startMusicalPadsMode({ slotIdx: 0, extraLives: 2, isSolo: true });
+          });
+        }
         const btnWfAlertOk = document.getElementById('btn-wf-alert-ok');
         if (btnWfAlertOk) {
           btnWfAlertOk.addEventListener('click', (e) => {
@@ -3247,6 +3255,9 @@
       const lapsField = document.getElementById('mp-laps-field');
       const lapsSelect = document.getElementById('mp-laps-select');
       const lapsHint = document.getElementById('mp-laps-hint');
+      const livesField = document.getElementById('mp-lives-field');
+      const livesSelect = document.getElementById('mp-lives-select');
+      const livesHint = document.getElementById('mp-lives-hint');
       const btnReady = document.getElementById('btn-mp-ready');
       const btnLeave = document.getElementById('btn-mp-leave');
       const chatWrap = document.getElementById('mp-chat-wrap');
@@ -3558,12 +3569,19 @@
           e.stopPropagation();
           this.mp.setGameMode(modeSelect.value);
           if (lapsField) lapsField.classList.toggle('hidden', modeSelect.value !== 'race');
+          if (livesField) livesField.classList.toggle('hidden', modeSelect.value !== 'musical_pads');
         });
       }
       if (lapsSelect) {
         lapsSelect.addEventListener('change', (e) => {
           e.stopPropagation();
           this.mp.setRaceLaps(Number(lapsSelect.value) || 3);
+        });
+      }
+      if (livesSelect) {
+        livesSelect.addEventListener('change', (e) => {
+          e.stopPropagation();
+          this.mp.setExtraLives(Number(livesSelect.value) || 0);
         });
       }
 
@@ -3618,6 +3636,16 @@
         }
         if (lapsHint) {
           lapsHint.textContent = isHost ? '(You Choose)' : '(Host Selects)';
+        }
+        if (livesField) {
+          livesField.classList.toggle('hidden', (snap.gameMode || 'normal') !== 'musical_pads');
+        }
+        if (livesSelect) {
+          livesSelect.value = String(this.mp.extraLives || 0);
+          livesSelect.disabled = !isHost;
+        }
+        if (livesHint) {
+          livesHint.textContent = isHost ? '(You Choose)' : '(Host Selects)';
         }
         if (playerList) {
           playerList.innerHTML = '';
@@ -4027,6 +4055,13 @@
           const wfHud = document.getElementById('wildfire-hud');
           if (wfHud) wfHud.classList.add('hidden');
           this._startTowerStackMode({ slotIdx });
+        } else if (mode === 'musical_pads') {
+          this._exitCowDartsMode();
+          this._exitCourseMode();
+          this._teardownAllMinigames();
+          const wfHud = document.getElementById('wildfire-hud');
+          if (wfHud) wfHud.classList.add('hidden');
+          this._startMusicalPadsMode({ slotIdx, extraLives: this.mp.extraLives || 0 });
         } else {
           this._exitCowDartsMode();
           this._exitCourseMode();
@@ -4076,7 +4111,8 @@
             race: `OBSTACLE RACE (${raceLaps || this.mp.raceLaps || 3} LAPS)`,
             tree_thief: 'TREE THIEF (FIRST TO 5)',
             storm_coop: 'STORM SUPPLY CONVOY (CO-OP)',
-            tower_stack: 'PRECISION TOWER STACK (3 MIN VS)'
+            tower_stack: 'PRECISION TOWER STACK (3 MIN VS)',
+            musical_pads: `MUSICAL HELIPADS (${(this.mp.extraLives || 0) + 1} ${(this.mp.extraLives || 0) === 0 ? 'LIFE' : 'LIVES'})`
           };
           this._showDropToast(`${modeLabels[mode] || 'MULTIPLAYER SHIFT'} · WO #${this.mp.roomCode}`, 'bullseye');
         }
@@ -5256,6 +5292,661 @@
       }
     }
 
+    // ==================== MUSICAL HELIPADS (ELIMINATION VS + SOLO DEBUG) ====================
+    _exitMusicalPadsMode() {
+      this.musicalPadsMode = false;
+      this.musicalPadsSolo = false;
+      this.mpadsPhase = 'idle';
+      this.mpadsLocalLocked = false;
+      this.mpadsLocalLockedPad = -1;
+      this.mpadsLocalEliminated = false;
+      this.mpadsLandHoldSec = 0;
+      if (this._mpadsRoundTimer) {
+        clearTimeout(this._mpadsRoundTimer);
+        this._mpadsRoundTimer = null;
+      }
+      if (this._mpadsCrashTimer) {
+        clearTimeout(this._mpadsCrashTimer);
+        this._mpadsCrashTimer = null;
+      }
+      if (this._mpadsBannerTimer) {
+        clearTimeout(this._mpadsBannerTimer);
+        this._mpadsBannerTimer = null;
+      }
+      if (this.audio && this.audio.stopMusicalPadsMusic) {
+        this.audio.stopMusicalPadsMusic(false);
+      }
+      if (this.musicalPads) this.musicalPads.clear();
+      if (this.heli && this.heli.root) this.heli.root.visible = true;
+      if (this.heli && this.heli.ropeGroup) this.heli.ropeGroup.visible = true;
+      const cHud = document.getElementById('course-hud');
+      if (cHud) cHud.classList.add('hidden');
+      const cBanner = document.getElementById('course-banner');
+      if (cBanner) cBanner.classList.add('hidden');
+      if (this.freeCamActive) this._toggleFreeCam(false);
+    }
+
+    _startMusicalPadsMode({ slotIdx = 0, extraLives = 0, isSolo = false } = {}) {
+      if (!this.musicalPads && typeof window.MusicalPadsArena !== 'undefined') {
+        this.musicalPads = new window.MusicalPadsArena(this.scene, getTerrainHeight);
+      }
+      if (!this.musicalPads) return;
+
+      this._teardownAllMinigames();
+      this.started = true;
+      this.paused = false;
+      this.dayComplete = false;
+      this.musicalPadsMode = true;
+      this.musicalPadsSolo = Boolean(isSolo);
+      this.mpadsExtraLives = Math.max(0, Math.min(3, Number(extraLives) || 0));
+      this.mpadsRound = 1;
+      this.mpadsPhase = 'countdown';
+      this.mpadsLocalLocked = false;
+      this.mpadsLocalLockedPad = -1;
+      this.mpadsLocalEliminated = false;
+      this.mpadsLandHoldSec = 0;
+      this.mpadsBounceCooldown = 0;
+      this.mpadsNfzBuzzCooldown = 0;
+      this.mpadsPadOwners = {};
+      this.mpadsElimOrder = [];
+      this.mpadsLives = {};
+
+      const isMp = !isSolo && Boolean(this.mp && this.mp.active && this.mp.inShift);
+      const totalLives = this.mpadsExtraLives + 1;
+      if (isMp) {
+        for (const p of this.mp.players.values()) {
+          this.mpadsLives[p.id] = totalLives;
+          p.score = totalLives * 100;
+          p.trees = 0;
+        }
+      } else {
+        this.mpadsLives.solo = totalLives;
+      }
+
+      // Fixed non-procedural Tree Orchard Map with leveled center clearing (identical every match!)
+      const cfg = window.MusicalPadsArena.CONFIG;
+      if (this.world && this.world.regenerateMap) {
+        this.world.regenerateMap({
+          seed: cfg.fixedSeed,
+          season: 'autumn',
+          forceNoOrchardClusters: true,
+          forceNoPonds: true,
+          musicalPadsArena: { x: cfg.x, z: cfg.z, y: cfg.y, radius: cfg.flatRadius }
+        });
+        this._buildTopoMapCanvas();
+      }
+      if (this.world && this.world._setHarvestPropsVisible) {
+        this.world._setHarvestPropsVisible(false);
+      }
+      if (this.world && this.world.setTargetTree) {
+        this.world.setTargetTree(null);
+      }
+
+      if (this.elFuelWrap) this.elFuelWrap.classList.add('hidden');
+      if (this.elScoreWrap) this.elScoreWrap.classList.add('hidden');
+      if (this.elTitleOverlay) this.elTitleOverlay.classList.add('hidden');
+      if (this.elPauseOverlay) this.elPauseOverlay.classList.add('hidden');
+
+      if (isMp) {
+        this.mp.onMusicalPadsEvent = (msg) => this._mpadsHandleEvent(msg);
+        this.mp.onPlayerRemoved = (pid) => {
+          if (!this.musicalPadsMode || !this.mp || this.mp.role !== 'host') return;
+          if (this.mpadsLives && typeof this.mpadsLives[pid] === 'number' && this.mpadsLives[pid] > 0) {
+            this.mpadsLives[pid] = 0;
+            if (!this.mpadsElimOrder.includes(pid)) this.mpadsElimOrder.push(pid);
+            const alive = this._mpadsGetAliveIds();
+            if (alive.length <= 1 && this.mpadsPhase !== 'match_over') {
+              this._mpadsResolveRoundFromHost(true);
+            }
+          }
+        };
+        if (this.mp.role === 'host') {
+          this._mpadsBroadcastRoundStart(1);
+        } else {
+          // Wait for host's round_start broadcast; place cleanly on start pad in the meantime
+          const padCount = Math.max(1, this.mp.players.size - 1);
+          this._mpadsApplyRoundStart(1, padCount, this.mpadsLives, []);
+        }
+      } else {
+        // Solo Debug Practice: 3 pads inside the NFZ so David can test the full loop solo!
+        this._mpadsApplyRoundStart(1, 3, { solo: totalLives }, []);
+        this._showDropToast('SOLO MUSICAL HELIPADS · CIRCLE OUTSIDE RED NFZ UNTIL MUSIC STOPS!', 'bullseye');
+      }
+    }
+
+    _mpadsGetAliveIds() {
+      if (this.musicalPadsSolo) return ['solo'];
+      if (!this.mp) return [];
+      const out = [];
+      for (const p of this.mp.players.values()) {
+        if ((this.mpadsLives[p.id] || 0) > 0) out.push(p.id);
+      }
+      return out;
+    }
+
+    _mpadsShowBanner(label, timeTxt, metaTxt, durationMs = 0) {
+      const bn = document.getElementById('course-banner');
+      if (!bn) return;
+      const elL = document.getElementById('course-bn-label');
+      const elT = document.getElementById('course-bn-time');
+      const elM = document.getElementById('course-bn-meta');
+      if (elL) elL.textContent = label || '';
+      if (elT) elT.textContent = timeTxt || '';
+      if (elM) elM.textContent = metaTxt || '';
+      bn.classList.remove('hidden');
+      if (this._mpadsBannerTimer) {
+        clearTimeout(this._mpadsBannerTimer);
+        this._mpadsBannerTimer = null;
+      }
+      if (durationMs > 0) {
+        this._mpadsBannerTimer = setTimeout(() => {
+          this._mpadsBannerTimer = null;
+          if (bn) bn.classList.add('hidden');
+        }, durationMs);
+      }
+    }
+
+    _mpadsBroadcastRoundStart(roundNum) {
+      if (!this.mp || this.mp.role !== 'host') return;
+      const alive = this._mpadsGetAliveIds();
+      const padCount = Math.max(1, alive.length - 1);
+      this.mp.sendMusicalPadsEvent({
+        kind: 'round_start',
+        round: roundNum,
+        padCount,
+        livesMap: Object.assign({}, this.mpadsLives),
+        elimOrder: this.mpadsElimOrder.slice()
+      });
+    }
+
+    _mpadsApplyRoundStart(roundNum, padCount, livesMap, elimOrder) {
+      if (!this.musicalPadsMode || !this.musicalPads) return;
+      if (this._mpadsRoundTimer) {
+        clearTimeout(this._mpadsRoundTimer);
+        this._mpadsRoundTimer = null;
+      }
+      this.mpadsRound = roundNum || 1;
+      this.mpadsLives = Object.assign({}, livesMap || this.mpadsLives);
+      this.mpadsElimOrder = Array.isArray(elimOrder) ? elimOrder.slice() : [];
+      this.mpadsPadOwners = {};
+      this.mpadsLocalLocked = false;
+      this.mpadsLocalLockedPad = -1;
+      this.mpadsLandHoldSec = 0;
+      this.mpadsPhase = 'countdown';
+      this.mpadsCountdownSec = 3.2;
+      this.mpadsScrambleSec = 28.0;
+      this.mpadsMusicStopInSec = 8.5 + Math.random() * 11.5; // Random 8.5s..20s interval
+
+      if (this.audio && this.audio.stopMusicalPadsMusic) {
+        this.audio.stopMusicalPadsMusic(false);
+      }
+      this.musicalPads.build(padCount);
+      this.musicalPads.setNfzActive(true);
+      for (let i = 0; i < this.musicalPads.pads.length; i++) {
+        this.musicalPads.setPadState(i, 'standby');
+      }
+
+      const isMp = !this.musicalPadsSolo && Boolean(this.mp && this.mp.active && this.mp.inShift);
+      const localId = isMp ? this.mp.localId : 'solo';
+      const myLives = this.mpadsLives[localId] || 0;
+      this.mpadsLocalEliminated = myLives <= 0;
+
+      // Update remote heli visibility for eliminated players
+      if (isMp && this.mp.remoteVisuals) {
+        for (const [pid, rv] of this.mp.remoteVisuals.entries()) {
+          const alive = (this.mpadsLives[pid] || 0) > 0;
+          if (rv && rv.root) rv.root.visible = alive;
+        }
+      }
+
+      const mySlot = isMp ? this.mp.getLocalSlotIndex() : 0;
+      const startTr = this.musicalPads.getStartTransform(mySlot);
+
+      if (this.mpadsLocalEliminated) {
+        if (this.heli && this.heli.root) this.heli.root.visible = false;
+        if (this.heli && this.heli.ropeGroup) this.heli.ropeGroup.visible = false;
+        if (!this.freeCamActive) {
+          this._toggleFreeCam(true);
+          const cfg = window.MusicalPadsArena.CONFIG;
+          if (this.freeCamPos) {
+            this.freeCamPos.set(cfg.x + 110, cfg.y + 52, cfg.z + 110);
+            const v = new THREE.Vector3(cfg.x - this.freeCamPos.x, cfg.y - this.freeCamPos.y, cfg.z - this.freeCamPos.z);
+            this.freeCamYaw = Math.atan2(-v.x, -v.z);
+            this.freeCamPitch = Math.atan2(v.y, Math.hypot(v.x, v.z));
+          }
+        }
+      } else {
+        if (this.freeCamActive) this._toggleFreeCam(false);
+        if (this.heli) {
+          if (this.heli.root) this.heli.root.visible = true;
+          this.heli.reset(startTr.pos, startTr.yaw);
+          this.heli.setBambiBucketMode(false);
+          this.heli.fuel = 100;
+          this.heli.fuelEmpty = false;
+          if (this.heli.ropeGroup) this.heli.ropeGroup.visible = false;
+          if (this.heli.hoverReticle) this.heli.hoverReticle.visible = true;
+        }
+      }
+
+      if (isMp) this._renderMpScoreboardHud();
+      this._mpadsUpdateHud();
+    }
+
+    _mpadsRespawnLocalAtStart() {
+      if (!this.musicalPadsMode || !this.musicalPads || !this.heli || this.mpadsLocalEliminated || this.mpadsLocalLocked) return;
+      const isMp = !this.musicalPadsSolo && Boolean(this.mp && this.mp.active && this.mp.inShift);
+      const mySlot = isMp ? this.mp.getLocalSlotIndex() : 0;
+      const startTr = this.musicalPads.getStartTransform(mySlot);
+      if (this.elCrashOverlay) this.elCrashOverlay.classList.add('hidden');
+      this.heli.reset(startTr.pos, startTr.yaw);
+      this.heli.fuel = 100;
+      this.heli.fuelEmpty = false;
+      if (this.heli.ropeGroup) this.heli.ropeGroup.visible = false;
+      this.mpadsLandHoldSec = 0;
+      this._showDropToast('RESET TO STARTING PAD — GET BACK IN THE AIR!', 'warn');
+    }
+
+    _mpadsHandleEvent(msg) {
+      if (!this.musicalPadsMode || !msg) return;
+      const isMp = !this.musicalPadsSolo && Boolean(this.mp && this.mp.active && this.mp.inShift);
+      const isHost = !isMp || (this.mp && this.mp.role === 'host');
+
+      if (msg.kind === 'round_start') {
+        this._mpadsApplyRoundStart(msg.round, msg.padCount, msg.livesMap, msg.elimOrder);
+        return;
+      }
+
+      if (msg.kind === 'music_stop') {
+        if (msg.round !== this.mpadsRound || this.mpadsPhase !== 'music') return;
+        this.mpadsPhase = 'scramble';
+        this.mpadsScrambleSec = 28.0;
+        this.mpadsLandHoldSec = 0;
+        if (this.audio && this.audio.stopMusicalPadsMusic) {
+          this.audio.stopMusicalPadsMusic(true);
+        }
+        if (this.musicalPads) {
+          this.musicalPads.setNfzActive(false);
+          for (let i = 0; i < this.musicalPads.pads.length; i++) {
+            if (!this.mpadsPadOwners[i]) {
+              this.musicalPads.setPadState(i, 'open');
+            }
+          }
+        }
+        this._mpadsShowBanner('MUSIC STOPPED!', 'LAND NOW!', 'Land normally on any glowing GREEN helipad!', 2100);
+        if (isMp) this._renderMpScoreboardHud();
+        this._mpadsUpdateHud();
+        return;
+      }
+
+      if (msg.kind === 'claim_req' && isHost) {
+        if (msg.round !== this.mpadsRound || this.mpadsPhase !== 'scramble') return;
+        const padIdx = Number(msg.padIdx);
+        if (!Number.isInteger(padIdx) || !this.musicalPads || !this.musicalPads.pads[padIdx]) return;
+        if (this.mpadsPadOwners[padIdx]) return; // Already claimed!
+        const alreadyClaimed = Object.values(this.mpadsPadOwners).some((o) => o && o.id === msg.pilotId);
+        if (alreadyClaimed) return;
+        if ((this.mpadsLives[msg.pilotId] || 0) <= 0) return;
+
+        if (isMp) {
+          this.mp.sendMusicalPadsEvent({
+            kind: 'pad_claimed',
+            round: this.mpadsRound,
+            padIdx,
+            pilotId: msg.pilotId,
+            pilotName: msg.pilotName || 'Pilot'
+          });
+        } else {
+          this._mpadsHandleEvent({
+            kind: 'pad_claimed',
+            round: this.mpadsRound,
+            padIdx,
+            pilotId: msg.pilotId,
+            pilotName: msg.pilotName || 'Pilot'
+          });
+        }
+        return;
+      }
+
+      if (msg.kind === 'pad_claimed') {
+        if (msg.round !== this.mpadsRound) return;
+        const padIdx = Number(msg.padIdx);
+        this.mpadsPadOwners[padIdx] = { id: msg.pilotId, name: msg.pilotName || 'Pilot' };
+        if (this.musicalPads) {
+          this.musicalPads.setPadState(padIdx, 'claimed', msg.pilotName || 'Pilot', msg.pilotId);
+        }
+        if (isMp) {
+          const p = this.mp.players.get(msg.pilotId);
+          if (p) p.trees = (p.trees || 0) + 1;
+        }
+        const localId = isMp ? this.mp.localId : 'solo';
+        if (msg.pilotId === localId) {
+          this.mpadsLocalLocked = true;
+          this.mpadsLocalLockedPad = padIdx;
+          const pad = this.musicalPads && this.musicalPads.pads[padIdx];
+          if (pad && this.heli) {
+            this.heli.position.set(pad.x, pad.y + 1.24, pad.z);
+            this.heli.velocity.set(0, 0, 0);
+            this.heli.angularVelocity.set(0, 0, 0);
+            this.heli.onGround = true;
+          }
+          if (this.audio && this.audio.playPadClaimChime) this.audio.playPadClaimChime();
+          this._showDropToast(`PAD ${padIdx + 1} CLAIMED — YOU ARE SAFE!`, 'bullseye');
+        } else {
+          if (this.audio && this.audio.playBump) this.audio.playBump();
+          this._showDropToast(`${msg.pilotName || 'Pilot'} CLAIMED PAD ${padIdx + 1}!`, 'good');
+        }
+        if (isMp) this._renderMpScoreboardHud();
+        this._mpadsUpdateHud();
+
+        // Check if all pads are now claimed!
+        const totalPads = this.musicalPads ? this.musicalPads.pads.length : 1;
+        const claimedCount = Object.keys(this.mpadsPadOwners).length;
+        if (this.musicalPadsSolo) {
+          // Solo debug practice: claiming any pad finishes the practice round cleanly!
+          this.mpadsPhase = 'round_over';
+          this._mpadsShowBanner('PAD CLAIMED!', 'SAFE!', 'Starting next practice round...', 2400);
+          this._mpadsRoundTimer = setTimeout(() => {
+            if (this.musicalPadsMode && this.musicalPadsSolo) {
+              this._mpadsApplyRoundStart(this.mpadsRound + 1, 3, this.mpadsLives, []);
+            }
+          }, 2600);
+        } else if (isHost && claimedCount >= totalPads && this.mpadsPhase === 'scramble') {
+          this._mpadsResolveRoundFromHost(false);
+        }
+        return;
+      }
+
+      if (msg.kind === 'round_end') {
+        this.mpadsPhase = msg.matchOver ? 'match_over' : 'round_over';
+        this.mpadsLives = Object.assign({}, msg.livesMap || this.mpadsLives);
+        this.mpadsElimOrder = Array.isArray(msg.elimOrder) ? msg.elimOrder.slice() : this.mpadsElimOrder;
+        if (this.audio && this.audio.stopMusicalPadsMusic) {
+          this.audio.stopMusicalPadsMusic(false);
+        }
+
+        // Update player scores for ranked standings (winner highest, then reverse elim order)
+        if (isMp) {
+          for (const p of this.mp.players.values()) {
+            const lv = this.mpadsLives[p.id] || 0;
+            if (lv > 0) {
+              p.score = 1000 + lv * 100 + (p.trees || 0);
+            } else {
+              const eIdx = this.mpadsElimOrder.indexOf(p.id);
+              p.score = eIdx >= 0 ? (eIdx + 1) * 10 : 0;
+            }
+            const rv = this.mp.remoteVisuals && this.mp.remoteVisuals.get(p.id);
+            if (rv && rv.root) rv.root.visible = lv > 0;
+          }
+          const myLv = this.mpadsLives[this.mp.localId] || 0;
+          if (myLv <= 0 && !this.mpadsLocalEliminated) {
+            this.mpadsLocalEliminated = true;
+            if (this.heli && this.heli.root) this.heli.root.visible = false;
+            if (this.heli && this.heli.ropeGroup) this.heli.ropeGroup.visible = false;
+            if (!this.freeCamActive) this._toggleFreeCam(true);
+            this._showDropToast('YOU ARE ELIMINATED — FREE CAM SPECTATING ENABLED!', 'warn');
+          }
+          this._renderMpScoreboardHud();
+        }
+
+        const losers = msg.losers || [];
+        const loserSummary = losers.length > 0
+          ? losers.map((l) => l.eliminated ? `${l.name} ELIMINATED!` : `${l.name} (-1 LIFE, ${l.livesLeft} LEFT)`).join(' · ')
+          : 'ROUND COMPLETE';
+
+        if (msg.matchOver) {
+          this._mpadsShowBanner('MATCH COMPLETE!', `${msg.winnerName || 'WINNER'} WINS!`, loserSummary, 2800);
+          if (isMp) {
+            this._mpadsRoundTimer = setTimeout(() => {
+              if (this.musicalPadsMode) this._showMpResultsModal();
+            }, 2200);
+          }
+        } else {
+          this._mpadsShowBanner(`ROUND ${msg.round} OVER`, loserSummary, 'Next round starting shortly...', 3000);
+          if (isHost && isMp) {
+            this._mpadsRoundTimer = setTimeout(() => {
+              if (this.musicalPadsMode && this.mp && this.mp.active && this.mp.inShift) {
+                this._mpadsBroadcastRoundStart(this.mpadsRound + 1);
+              }
+            }, 3300);
+          }
+        }
+        this._mpadsUpdateHud();
+      }
+    }
+
+    _mpadsResolveRoundFromHost(forcedByDisconnect = false) {
+      if (!this.mp || this.mp.role !== 'host') return;
+      const aliveBefore = this._mpadsGetAliveIds();
+      const claimedIds = new Set(Object.values(this.mpadsPadOwners).map((o) => o && o.id).filter(Boolean));
+      const losers = [];
+
+      if (!forcedByDisconnect) {
+        const unlanded = aliveBefore.filter((id) => !claimedIds.has(id));
+        // Prevent rare simultaneous wipeout on timeout: if EVERY alive player would hit 0 lives, spare the first one
+        const wouldWipeAll = unlanded.length === aliveBefore.length &&
+          unlanded.every((id) => (this.mpadsLives[id] || 0) <= 1);
+        for (let i = 0; i < unlanded.length; i++) {
+          const pid = unlanded[i];
+          if (wouldWipeAll && i === 0) continue;
+          const nextLives = Math.max(0, (this.mpadsLives[pid] || 1) - 1);
+          this.mpadsLives[pid] = nextLives;
+          const p = this.mp.players.get(pid);
+          const elim = nextLives <= 0;
+          if (elim && !this.mpadsElimOrder.includes(pid)) {
+            this.mpadsElimOrder.push(pid);
+          }
+          losers.push({
+            id: pid,
+            name: (p && p.name) || 'Pilot',
+            livesLeft: nextLives,
+            eliminated: elim
+          });
+        }
+      }
+
+      const aliveAfter = this._mpadsGetAliveIds();
+      const matchOver = aliveAfter.length <= 1;
+      const winnerId = aliveAfter.length > 0 ? aliveAfter[0] : (this.mpadsElimOrder[this.mpadsElimOrder.length - 1] || this.mp.localId);
+      const winnerPlayer = this.mp.players.get(winnerId);
+
+      this.mp.sendMusicalPadsEvent({
+        kind: 'round_end',
+        round: this.mpadsRound,
+        losers,
+        livesMap: Object.assign({}, this.mpadsLives),
+        elimOrder: this.mpadsElimOrder.slice(),
+        matchOver,
+        winnerId,
+        winnerName: (winnerPlayer && winnerPlayer.name) || 'Pilot'
+      });
+    }
+
+    _mpadsUpdateHud() {
+      const hud = document.getElementById('course-hud');
+      if (!hud) return;
+      if (!this.musicalPadsMode) {
+        hud.classList.add('hidden');
+        return;
+      }
+      hud.classList.remove('hidden');
+      const elMode = document.getElementById('course-hud-mode');
+      const elGate = document.getElementById('course-hud-gate');
+      const elTimer = document.getElementById('course-hud-timer');
+      const elBest = document.getElementById('course-hud-best');
+
+      const openCnt = (this.musicalPads && this.musicalPads.pads)
+        ? this.musicalPads.pads.filter((p) => p.state === 'open').length
+        : 0;
+      const totalPads = (this.musicalPads && this.musicalPads.pads) ? this.musicalPads.pads.length : 1;
+      const localId = (!this.musicalPadsSolo && this.mp && this.mp.active) ? this.mp.localId : 'solo';
+      const myLives = this.mpadsLives[localId] || 0;
+      const hearts = myLives > 0 ? '♥'.repeat(Math.min(4, myLives)) : 'OUT';
+
+      if (elMode) elMode.textContent = `MUSICAL HELIPADS · ROUND ${this.mpadsRound}`;
+      if (elGate) {
+        elGate.textContent = this.mpadsLocalEliminated
+          ? 'SPECTATING (FREE CAM)'
+          : this.mpadsLocalLocked
+            ? 'PAD CLAIMED · SAFE!'
+            : `LIVES: ${hearts} · PADS: ${this.mpadsPhase === 'scramble' ? openCnt : totalPads}`;
+      }
+      if (elTimer) {
+        if (this.mpadsPhase === 'countdown') {
+          elTimer.textContent = `START IN ${Math.max(1, Math.ceil(this.mpadsCountdownSec))}`;
+        } else if (this.mpadsPhase === 'music') {
+          elTimer.textContent = 'MUSIC PLAYING';
+        } else if (this.mpadsPhase === 'scramble') {
+          elTimer.textContent = `LAND NOW! ${Math.ceil(this.mpadsScrambleSec)}s`;
+        } else {
+          elTimer.textContent = 'ROUND OVER';
+        }
+      }
+      if (elBest) {
+        elBest.textContent = this.mpadsPhase === 'music'
+          ? 'STAY OUTSIDE RED NFZ'
+          : this.mpadsPhase === 'scramble'
+            ? (this.mpadsLocalLocked ? 'LOCKED & INVULNERABLE' : 'LAND NORMALLY ON GREEN PAD')
+            : (this.mpadsLocalEliminated ? 'WASD + MOUSE TO FLY CAM' : 'PREPARE FOR TAKEOFF');
+      }
+    }
+
+    _updateMusicalPadsGameplay(dt, timeSec) {
+      if (!this.musicalPadsMode || !this.musicalPads) return;
+      this.musicalPads.update(dt, timeSec);
+      if (this.mpadsBounceCooldown > 0) this.mpadsBounceCooldown = Math.max(0, this.mpadsBounceCooldown - dt);
+      if (this.mpadsNfzBuzzCooldown > 0) this.mpadsNfzBuzzCooldown = Math.max(0, this.mpadsNfzBuzzCooldown - dt);
+
+      const isMp = !this.musicalPadsSolo && Boolean(this.mp && this.mp.active && this.mp.inShift);
+      const isHost = !isMp || (this.mp && this.mp.role === 'host');
+
+      // 1. Pre-round 3-2-1 countdown
+      if (this.mpadsPhase === 'countdown') {
+        this.mpadsCountdownSec -= dt;
+        const sec = Math.max(1, Math.ceil(this.mpadsCountdownSec));
+        this._mpadsShowBanner(`ROUND ${this.mpadsRound}`, String(sec), 'Take off when music starts · Stay OUTSIDE the red No-Fly Zone!', 0);
+        if (this.mpadsCountdownSec <= 0) {
+          this.mpadsPhase = 'music';
+          this._mpadsShowBanner('MUSIC ON!', 'FLY!', 'Circle outside the red NFZ until the music stops!', 1800);
+          if (this.audio && this.audio.startMusicalPadsMusic) {
+            this.audio.startMusicalPadsMusic();
+          }
+        }
+        this._mpadsUpdateHud();
+        return;
+      }
+
+      // 2. Music playing phase: enforce full-height NFZ bounce barrier + host random stop timer
+      if (this.mpadsPhase === 'music') {
+        if (!this.mpadsLocalEliminated && !this.mpadsLocalLocked && this.heli && !this.heli.crashed) {
+          const hitNfz = this.musicalPads.enforceNfzBarrier(this.heli);
+          if (hitNfz && this.mpadsNfzBuzzCooldown <= 0) {
+            this.mpadsNfzBuzzCooldown = 0.65;
+            if (this.audio && this.audio.playBump) this.audio.playBump();
+            this._showDropToast('NO-FLY ZONE ACTIVE — STAY OUTSIDE UNTIL MUSIC STOPS!', 'warn');
+          }
+        }
+        if (isHost) {
+          this.mpadsMusicStopInSec -= dt;
+          if (this.mpadsMusicStopInSec <= 0) {
+            if (isMp) {
+              this.mp.sendMusicalPadsEvent({ kind: 'music_stop', round: this.mpadsRound });
+            } else {
+              this._mpadsHandleEvent({ kind: 'music_stop', round: this.mpadsRound });
+            }
+          }
+        }
+      }
+
+      // 3. Scramble phase: detect normal landing on an open pad + scramble timeout
+      if (this.mpadsPhase === 'scramble') {
+        this.mpadsScrambleSec = Math.max(0, this.mpadsScrambleSec - dt);
+        if (!this.mpadsLocalEliminated && !this.mpadsLocalLocked && this.heli && !this.heli.crashed) {
+          const padIdx = this.musicalPads.findOpenPadUnder(this.heli.position);
+          const horizSpd = Math.hypot(this.heli.velocity.x, this.heli.velocity.z);
+          const vertSpd = Math.abs(this.heli.velocity.y);
+          // True normal landing required (skids down on pad, gentle speed, held 0.25s — skimming won't count!)
+          if (padIdx >= 0 && this.heli.onGround && horizSpd < 2.8 && vertSpd < 2.2) {
+            this.mpadsLandHoldSec += dt;
+            if (this.mpadsLandHoldSec >= 0.25) {
+              this.mpadsLandHoldSec = 0;
+              const me = isMp ? this.mp.players.get(this.mp.localId) : null;
+              const req = {
+                kind: 'claim_req',
+                round: this.mpadsRound,
+                padIdx,
+                pilotId: isMp ? this.mp.localId : 'solo',
+                pilotName: (me && me.name) || 'Pilot'
+              };
+              if (isMp) this.mp.sendMusicalPadsEvent(req);
+              else this._mpadsHandleEvent(req);
+            }
+          } else {
+            this.mpadsLandHoldSec = Math.max(0, this.mpadsLandHoldSec - dt * 2.0);
+          }
+        }
+        if (isHost && this.mpadsScrambleSec <= 0) {
+          if (this.musicalPadsSolo) {
+            this._showDropToast('TIME UP! STARTING NEXT PRACTICE ROUND...', 'warn');
+            this._mpadsApplyRoundStart(this.mpadsRound + 1, 3, this.mpadsLives, []);
+          } else {
+            this._mpadsResolveRoundFromHost(false);
+          }
+        }
+      }
+
+      // 4. Strong elastic bounce on airborne heli-to-heli impacts (locked/claimed helis are pass-through ghosted!)
+      if (isMp && !this.mpadsLocalEliminated && !this.mpadsLocalLocked && this.heli && !this.heli.crashed && this.mpadsBounceCooldown <= 0 && (this.mpadsPhase === 'music' || this.mpadsPhase === 'scramble')) {
+        const claimedIds = new Set(Object.values(this.mpadsPadOwners).map((o) => o && o.id).filter(Boolean));
+        if (this.mp.remoteVisuals) {
+          for (const [pid, rv] of this.mp.remoteVisuals.entries()) {
+            if (!rv || !rv.root || !rv.root.visible) continue;
+            if ((this.mpadsLives[pid] || 0) <= 0) continue;
+            if (claimedIds.has(pid)) continue; // Claimed helis are locked, invulnerable & pass-through!
+            const rPos = rv.root.position;
+            const dx = this.heli.position.x - rPos.x;
+            const dy = this.heli.position.y - rPos.y;
+            const dz = this.heli.position.z - rPos.z;
+            const dist = Math.hypot(dx, dy, dz);
+            if (dist < 5.4 && dist > 0.01) {
+              const inv = 1 / dist;
+              const nx = dx * inv;
+              const ny = dy * inv;
+              const nz = dz * inv;
+              this.heli.velocity.x = nx * 15.5;
+              this.heli.velocity.y = Math.max(3.5, ny * 6.5 + 3.5);
+              this.heli.velocity.z = nz * 15.5;
+              this.heli.position.x += nx * (5.6 - dist);
+              this.heli.position.z += nz * (5.6 - dist);
+              this.mpadsBounceCooldown = 0.45;
+              if (this.audio && this.audio.playBump) this.audio.playBump();
+              if (this.vfx && this.vfx.spawnHeliBumpSparks) {
+                const mid = new THREE.Vector3(
+                  (this.heli.position.x + rPos.x) * 0.5,
+                  (this.heli.position.y + rPos.y) * 0.5,
+                  (this.heli.position.z + rPos.z) * 0.5
+                );
+                this.vfx.spawnHeliBumpSparks(mid, 1.35);
+              }
+              break;
+            }
+          }
+        }
+      }
+
+      // Keep locked helicopter rock-steady & invulnerable on its claimed pad
+      if (this.mpadsLocalLocked && this.mpadsLocalLockedPad >= 0 && this.heli) {
+        const pad = this.musicalPads.pads[this.mpadsLocalLockedPad];
+        if (pad) {
+          this.heli.position.set(pad.x, pad.y + 1.24, pad.z);
+          this.heli.velocity.set(0, 0, 0);
+          this.heli.angularVelocity.set(0, 0, 0);
+          this.heli.onGround = true;
+        }
+      }
+
+      this._mpadsUpdateHud();
+    }
+
     _startSoloCowDartsMode() {
       if (!this.cowDarts && typeof window.CowDartsArena !== 'undefined') {
         this.cowDarts = new window.CowDartsArena(this.scene, this.world);
@@ -5557,9 +6248,10 @@
       const isTreeThief = gm === 'tree_thief';
       const isStormCoop = gm === 'storm_coop';
       const isTowerStack = gm === 'tower_stack';
+      const isMusicalPads = gm === 'musical_pads';
       const isCourseMp = isTimeTrial || isRace;
       const isWfMp = isTeamWf || isFirestorm;
-      const isVs = gm === 'timber_rush' || isCowDarts || isFirestorm || isCourseMp || isTreeThief || isTowerStack;
+      const isVs = gm === 'timber_rush' || isCowDarts || isFirestorm || isCourseMp || isTreeThief || isTowerStack || isMusicalPads;
       const elMode = document.getElementById('mp-sb-mode');
       const elRoom = document.getElementById('mp-sb-room');
       const elRows = document.getElementById('mp-sb-rows');
@@ -5569,7 +6261,9 @@
         const tsStr = `${Math.floor(tsRem / 60)}:${String(tsRem % 60).padStart(2, '0')}`;
         elMode.textContent = isCowDarts
           ? `COW DARTS · R${this.cdRound || 1}/3`
-          : isTowerStack
+          : isMusicalPads
+            ? `MUSICAL PADS · R${this.mpadsRound || 1}`
+            : isTowerStack
             ? `TOWER STACK · ${tsStr}`
             : isStormCoop
               ? 'STORM SUPPLY · CO-OP'
@@ -5613,7 +6307,15 @@
           pay.className = 'mp-sb-pay';
           pay.textContent = isCowDarts
             ? `${(p.score || 0).toLocaleString()} PTS`
-            : isTowerStack
+            : isMusicalPads
+              ? (() => {
+                  const lv = (this.mpadsLives && typeof this.mpadsLives[p.id] === 'number') ? this.mpadsLives[p.id] : 0;
+                  if (lv <= 0) return 'OUT';
+                  const claimed = this.mpadsPadOwners && Object.values(this.mpadsPadOwners).some((o) => o && o.id === p.id);
+                  const hearts = '♥'.repeat(Math.min(4, lv));
+                  return claimed ? `${hearts} SAFE` : hearts;
+                })()
+              : isTowerStack
               ? `${p.score || 0} HIGH`
               : isStormCoop
                 ? `${p.trees || 0} CRATES`
@@ -5641,6 +6343,14 @@
           } else {
             elFoot.innerHTML = `<span>FARMS SUPPLIED</span><span>${this.supplyDelivered || 0} / ${this.supplyTotal || 8}</span>`;
           }
+        } else if (isMusicalPads) {
+          const openCnt = (this.musicalPads && this.musicalPads.pads)
+            ? this.musicalPads.pads.filter((pad) => pad.state === 'open').length
+            : 0;
+          elFoot.classList.remove('hidden');
+          elFoot.innerHTML = this.mpadsPhase === 'scramble'
+            ? `<span>OPEN PADS: ${openCnt}</span><span>${Math.ceil(this.mpadsScrambleSec || 0)}s LEFT</span>`
+            : `<span>ROUND ${this.mpadsRound || 1}</span><span>${this.mpadsPhase === 'music' ? 'MUSIC PLAYING' : 'GET READY'}</span>`;
         } else if (isTowerStack) {
           const tsRem = Math.ceil(this.towerTimerSec || 0);
           elFoot.classList.remove('hidden');
@@ -5706,9 +6416,10 @@
       const isTreeThief = gm === 'tree_thief';
       const isStormCoop = gm === 'storm_coop';
       const isTowerStack = gm === 'tower_stack';
+      const isMusicalPads = gm === 'musical_pads';
       const isCourseMp = isTimeTrial || isRace;
       const isWfMp = isTeamWf || isFirestorm;
-      const isVs = gm === 'timber_rush' || isCowDarts || isFirestorm || isCourseMp || isTreeThief || isTowerStack;
+      const isVs = gm === 'timber_rush' || isCowDarts || isFirestorm || isCourseMp || isTreeThief || isTowerStack || isMusicalPads;
       const ranked = this.mp.getRankedStandings();
       const elKicker = document.getElementById('mp-res-kicker');
       const elTitle = document.getElementById('mp-res-title');
@@ -5722,7 +6433,9 @@
       if (elKicker) {
         elKicker.textContent = isCowDarts
           ? `HELI-HARVEST LLC · COW DARTS · WO #${this.mp.roomCode}`
-          : isTowerStack
+          : isMusicalPads
+            ? `HELI-HARVEST LLC · MUSICAL HELIPADS · WO #${this.mp.roomCode}`
+            : isTowerStack
             ? `HELI-HARVEST LLC · PRECISION TOWER STACK · WO #${this.mp.roomCode}`
             : isStormCoop
               ? `HELI-HARVEST LLC · STORM SUPPLY CONVOY · WO #${this.mp.roomCode}`
@@ -5746,7 +6459,9 @@
         } else {
           elTitle.textContent = isCowDarts
             ? 'COW DARTS RESULTS'
-            : isTowerStack
+            : isMusicalPads
+              ? 'MUSICAL HELIPADS RESULTS'
+              : isTowerStack
               ? 'TOWER STACK RESULTS'
               : isStormCoop
                 ? 'STORM CONVOY COMPLETE!'
@@ -5797,7 +6512,10 @@
 
       if (elWinner) {
         elWinner.className = 'mp-res-winner' + (isVs ? ' vs' : '');
-        if (isTowerStack && ranked.length > 0) {
+        if (isMusicalPads && ranked.length > 0) {
+          const top = ranked[0];
+          elWinner.textContent = `WINNER: ${top.name || 'Pilot'} — LAST PILOT STANDING!`;
+        } else if (isTowerStack && ranked.length > 0) {
           const top = ranked[0];
           const tied = ranked.length > 1 && (ranked[1].score || 0) === (top.score || 0);
           const htM = ((top.score || 0) * (window.TowerStackArena ? window.TowerStackArena.CRATE_H : 2.2)).toFixed(1);
@@ -5869,7 +6587,9 @@
           const sPay = document.createElement('strong');
           sPay.textContent = isCowDarts
             ? `${(p.score || 0).toLocaleString()} PTS`
-            : isTowerStack
+            : isMusicalPads
+              ? (idx === 0 ? 'WINNER' : `ELIMINATED`)
+              : isTowerStack
               ? `${p.score || 0} CRATES`
               : isStormCoop
                 ? `${p.trees || 0} CRATES`
@@ -5885,7 +6605,9 @@
           const sTrees = document.createElement('span');
           sTrees.textContent = isCowDarts
             ? `${p.trees || 0} throw${(p.trees || 0) === 1 ? '' : 's'}`
-            : isTowerStack
+            : isMusicalPads
+              ? `${p.trees || 0} pad${(p.trees || 0) === 1 ? '' : 's'} claimed`
+              : isTowerStack
               ? `${((p.score || 0) * (window.TowerStackArena ? window.TowerStackArena.CRATE_H : 2.2)).toFixed(1)}m · peak ${p.trees || 0}`
               : isStormCoop
                 ? 'delivered in storm'
@@ -6094,6 +6816,7 @@
       if (this._clearThiefLooseTree) this._clearThiefLooseTree();
       if (this._exitCourseMode) this._exitCourseMode();
       if (this.cowDartsMode && this._exitCowDartsMode) this._exitCowDartsMode();
+      if (this.musicalPadsMode && this._exitMusicalPadsMode) this._exitMusicalPadsMode();
       this.shiftCrashReason = '';
       this.introCutsceneActive = false;
       this.introCutsceneKind = null;
@@ -7057,6 +7780,19 @@
     }
 
     _scheduleCrashShiftEnd(reason = 'AIRCRAFT CRASH') {
+      // In Musical Helipads, crashing resets your helicopter cleanly to your dedicated outer starting pad!
+      if (this.musicalPadsMode) {
+        const elSub = document.getElementById('crash-sub');
+        if (elSub) elSub.textContent = 'RESETTING TO STARTING PAD...';
+        if (this._mpadsCrashTimer) clearTimeout(this._mpadsCrashTimer);
+        this._mpadsCrashTimer = setTimeout(() => {
+          this._mpadsCrashTimer = null;
+          if (this.musicalPadsMode && !this.dayComplete) {
+            this._mpadsRespawnLocalAtStart();
+          }
+        }, 850);
+        return;
+      }
       // In Obstacle Course modes (SP Time Trial, MP Time Trial, MP Race), reset cleanly to the last ring passed!
       if (this.courseMode) {
         const elSub = document.getElementById('crash-sub');
@@ -13352,17 +14088,23 @@
             this.coursePhase === 'finished' ||
             (this.courseMode === 'time_trial' && this.mp && this.courseActivePlayerId !== this.mp.localId))
         );
-        const physRes = (isCdSpectating || isCourseFrozen)
+        const isMusicalFrozen = Boolean(
+          this.musicalPadsMode &&
+          (this.mpadsPhase === 'countdown' || this.mpadsLocalLocked || this.mpadsLocalEliminated || this.mpadsPhase === 'round_over' || this.mpadsPhase === 'match_over')
+        );
+        const physRes = (isCdSpectating || isCourseFrozen || isMusicalFrozen)
           ? { groundY: 0, totalSpeed: 0, collInput: 0 }
           : this._updatePhysics(dt, ropeTensionVec);
         const { groundY, totalSpeed, collInput } = physRes;
-        if (!this.cowDartsMode && !this.courseMode && !this.treeThiefMode && !this.towerStackMode) {
+        if (!this.cowDartsMode && !this.courseMode && !this.treeThiefMode && !this.towerStackMode && !this.musicalPadsMode) {
           this._updateFuel(dt, timeSec);
         }
         if (this.cowDartsMode && this.cowDarts) {
           this._updateCowDartsGameplay(dt, timeSec);
         } else if (this.courseMode && this.course) {
           this._updateCourseGameplay(dt, timeSec);
+        } else if (this.musicalPadsMode && this.musicalPads) {
+          this._updateMusicalPadsGameplay(dt, timeSec);
         } else if (this.towerStackMode && this.towerStack) {
           this._updateTowerStackGameplay(dt);
         } else if (this.treeThiefMode) {
@@ -13444,6 +14186,7 @@
         // In Tree Thief mode: helicopters BOUNCE off each other (NO explosion!) and steal the tree!
         if (
           !this.cowDartsMode &&
+          !this.musicalPadsMode &&
           this.courseMode !== 'time_trial' &&
           !((this._courseRespawnGrace || 0) > 0) &&
           this.mp &&

@@ -422,6 +422,7 @@
       this.localId = 'p_' + Math.random().toString(36).slice(2, 9);
       this.gameMode = 'normal'; // 'normal' | 'timber_rush' | 'cow_darts' | 'team_wildfire' | 'firestorm' | 'time_trial' | 'race'
       this.raceLaps = 3;
+      this.extraLives = 0;
 
       this.peer = null;
       this.hostConn = null;
@@ -809,6 +810,7 @@
         type: 'lobby_state',
         gameMode: this.gameMode,
         raceLaps: this.raceLaps || 3,
+        extraLives: this.extraLives || 0,
         players: Array.from(this.players.values())
       });
       this._emitLobby();
@@ -824,6 +826,7 @@
       if (this.game && this.game.vfx && typeof this.game.vfx.removeAircraftExhaust === 'function') {
         this.game.vfx.removeAircraftExhaust(pid);
       }
+      if (this.onPlayerRemoved) this.onPlayerRemoved(pid);
       if (this.role === 'host') this._broadcastLobbyFromHost();
       else this._emitLobby();
     }
@@ -854,6 +857,7 @@
       if (msg.type === 'lobby_state' && this.role === 'client') {
         this.gameMode = msg.gameMode || 'normal';
         if (msg.raceLaps) this.raceLaps = Number(msg.raceLaps) || 3;
+        if (typeof msg.extraLives === 'number') this.extraLives = Math.max(0, Math.min(3, msg.extraLives));
         this.players.clear();
         for (const p of (msg.players || [])) {
           this.players.set(p.id, p);
@@ -880,6 +884,7 @@
       if (msg.type === 'start_shift') {
         this.gameMode = msg.mode || 'normal';
         if (msg.raceLaps) this.raceLaps = Number(msg.raceLaps) || 3;
+        if (typeof msg.extraLives === 'number') this.extraLives = Math.max(0, Math.min(3, msg.extraLives));
         this.inShift = true;
         this.claimedTargets.clear();
         for (const p of this.players.values()) {
@@ -900,7 +905,8 @@
             season: msg.season,
             slotIdx: this.getLocalSlotIndex(),
             initialTurn: msg.initialTurn || null,
-            raceLaps: this.raceLaps
+            raceLaps: this.raceLaps,
+            extraLives: this.extraLives || 0
           });
         }
         return;
@@ -1267,6 +1273,18 @@
         if (this.onTowerEvent) this.onTowerEvent(msg);
         return;
       }
+
+      if (msg.type === 'mpads_ev') {
+        if (this.role === 'host' && !fromBC) {
+          for (const [pid, conn] of this.clientConns.entries()) {
+            if (pid !== msg.from && conn && conn.open) {
+              try { conn.send(msg); } catch (_) {}
+            }
+          }
+        }
+        if (this.onMusicalPadsEvent) this.onMusicalPadsEvent(msg);
+        return;
+      }
     }
 
     setLocalSelection(heliId, heliName, liveryId, liveryUrl) {
@@ -1298,6 +1316,12 @@
       this._broadcastLobbyFromHost();
     }
 
+    setExtraLives(lives) {
+      if (this.role !== 'host' || this.inShift) return;
+      this.extraLives = Math.max(0, Math.min(3, Number(lives) || 0));
+      this._broadcastLobbyFromHost();
+    }
+
     toggleReady() {
       if (!this.active || this.inShift) return;
       const me = this.players.get(this.localId);
@@ -1318,6 +1342,8 @@
       if (modeEl && modeEl.value) this.gameMode = modeEl.value;
       const lapsEl = document.getElementById('mp-laps-select');
       if (lapsEl && lapsEl.value) this.raceLaps = Math.max(1, Math.min(10, Number(lapsEl.value) || 3));
+      const livesEl = document.getElementById('mp-lives-select');
+      if (livesEl && livesEl.value !== undefined) this.extraLives = Math.max(0, Math.min(3, Number(livesEl.value) || 0));
       const mapSeed = Math.floor(100000 + Math.random() * 899999);
       const season = 'autumn';
       this.inShift = true;
@@ -1345,7 +1371,8 @@
         mode: this.gameMode,
         season,
         initialTurn,
-        raceLaps: this.raceLaps
+        raceLaps: this.raceLaps,
+        extraLives: this.extraLives || 0
       });
       this._spawnRemoteVisuals();
       if (this.onStartShift) {
@@ -1355,7 +1382,8 @@
           season,
           slotIdx: this.getLocalSlotIndex(),
           initialTurn,
-          raceLaps: this.raceLaps
+          raceLaps: this.raceLaps,
+          extraLives: this.extraLives || 0
         });
       }
     }
@@ -1917,6 +1945,13 @@
       }
       if (this.onReturnToLobby) this.onReturnToLobby();
       this._emitLobby();
+    }
+
+    sendMusicalPadsEvent(payload) {
+      if (!this.active || !this.inShift) return;
+      const pkt = Object.assign({ type: 'mpads_ev', from: this.localId }, payload || {});
+      this._sendToAll(pkt);
+      if (this.onMusicalPadsEvent) this.onMusicalPadsEvent(pkt);
     }
 
     requestReturnToLobby() {

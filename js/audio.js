@@ -1913,6 +1913,89 @@
       return this.setTitleMusicMuted(!this.titleMusicMuted);
     }
 
+    startMusicalPadsMusic() {
+      this._titleMusicActive = true;
+      if (this._titleMusicFadeTimer) {
+        clearInterval(this._titleMusicFadeTimer);
+        this._titleMusicFadeTimer = null;
+      }
+      if (this.titleMusicMuted || this.muted) return;
+      const el = this._ensureTitleMusicEl();
+      el.muted = false;
+      el.volume = 0.44 * this.masterVolume;
+      const p = el.play();
+      if (p && typeof p.catch === 'function') p.catch(() => {});
+    }
+
+    stopMusicalPadsMusic(playCutCue = true) {
+      this._titleMusicActive = false;
+      if (this._titleMusicFadeTimer) {
+        clearInterval(this._titleMusicFadeTimer);
+        this._titleMusicFadeTimer = null;
+      }
+      const el = this._titleMusic;
+      if (el && !el.paused) {
+        el.pause();
+      }
+      if (playCutCue) {
+        this.playMusicalPadsStopCue();
+      }
+    }
+
+    playMusicalPadsStopCue() {
+      if (this.muted || this.menuSilent || !this.ctx) return;
+      const t = this.ctx.currentTime;
+      // Crisp record-stop downward chirp + bold dual-tone airhorn so even music-muted players hear the instant stop!
+      const scratch = this.ctx.createOscillator();
+      const sGain = this.ctx.createGain();
+      scratch.type = 'sawtooth';
+      scratch.frequency.setValueAtTime(520, t);
+      scratch.frequency.exponentialRampToValueAtTime(95, t + 0.14);
+      sGain.gain.setValueAtTime(0.18, t);
+      sGain.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
+      scratch.connect(sGain);
+      sGain.connect(this.masterGain || this.ctx.destination);
+      scratch.start(t);
+      scratch.stop(t + 0.17);
+
+      [440, 554.37].forEach((freq) => {
+        const osc = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(freq, t + 0.08);
+        const lp = this.ctx.createBiquadFilter();
+        lp.type = 'lowpass';
+        lp.frequency.setValueAtTime(1600, t + 0.08);
+        g.gain.setValueAtTime(0.001, t + 0.08);
+        g.gain.linearRampToValueAtTime(0.14, t + 0.11);
+        g.gain.setValueAtTime(0.14, t + 0.42);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 0.56);
+        osc.connect(lp);
+        lp.connect(g);
+        g.connect(this.masterGain || this.ctx.destination);
+        osc.start(t + 0.08);
+        osc.stop(t + 0.58);
+      });
+    }
+
+    playPadClaimChime() {
+      if (this.muted || this.menuSilent || !this.ctx) return;
+      const t = this.ctx.currentTime;
+      [523.25, 659.25, 783.99, 1046.5].forEach((freq, idx) => {
+        const osc = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        osc.type = 'triangle';
+        const st = t + idx * 0.055;
+        osc.frequency.setValueAtTime(freq, st);
+        g.gain.setValueAtTime(0.18, st);
+        g.gain.exponentialRampToValueAtTime(0.001, st + 0.24);
+        osc.connect(g);
+        g.connect(this.masterGain || this.ctx.destination);
+        osc.start(st);
+        osc.stop(st + 0.25);
+      });
+    }
+
     playWaterSplash(volume = 0.24) {
       if (this.muted || this.menuSilent || !this.ctx) return;
       const t = this.ctx.currentTime;

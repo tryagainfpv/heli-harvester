@@ -335,7 +335,8 @@
       roadFarWaveFreq: 0.0021 + rng() * 0.0011,
       wavePhA: rng() * Math.PI * 2,
       wavePhB: rng() * Math.PI * 2,
-      nurseryMaxX: 165
+      nurseryMaxX: 165,
+      musicalPadsArena: opts.musicalPadsArena || null
     };
 
     // 1. Build ONE full Main Dirt Road Circuit branching off the highway (north) -> looping N/E/S around orchard -> back to highway (south)!
@@ -920,6 +921,15 @@
           const padBlend = 1.0 - THREE.MathUtils.smoothstep(dc, c.radius * 0.65, c.radius + 14);
           h = THREE.MathUtils.lerp(h, c.y, padBlend);
         }
+      }
+    }
+    // Musical Helipads Mode: guaranteed dead-flat leveled clearing in the center of the fixed orchard!
+    if (m.musicalPadsArena) {
+      const a = m.musicalPadsArena;
+      const da = Math.hypot(x - a.x, z - a.z);
+      if (da < a.radius + 44) {
+        const arenaBlend = 1.0 - THREE.MathUtils.smoothstep(da, a.radius + 8, a.radius + 44);
+        h = THREE.MathUtils.lerp(h, a.y, arenaBlend);
       }
     }
     // Carve smooth riverbed down to y = -5.5 (water surface sits at y = -1.8)
@@ -6867,6 +6877,10 @@
             if (!isInsideOrchardMask(x, z, 0)) continue;
             if (isInsideOrchardPond(x, z, 5.5)) continue;
             if (isInsideOrchardCluster(x, z, 4.5)) continue;
+            if (MAP_STATE && MAP_STATE.musicalPadsArena) {
+              const ma = MAP_STATE.musicalPadsArena;
+              if (Math.hypot(x - ma.x, z - ma.z) < ma.radius + 12) continue;
+            }
             if (Math.hypot(x - 12, z + 55) < 22) continue;
             if (Math.hypot(x - TRUCK_POS.x, z - TRUCK_POS.z) < 28) continue;
             if (Math.hypot(x - FUEL_TRUCK_POS.x, z - FUEL_TRUCK_POS.z) < 26) continue;
@@ -11959,6 +11973,7 @@
         // Never spawn grass tufts underwater (river, orchard ponds, or wildfire lake basin!)
         if (ty < -1.15) continue;
         if (isInsideOrchardPond(tx, tz, 4.0)) continue;
+        if (MAP_STATE && MAP_STATE.musicalPadsArena && Math.hypot(tx - MAP_STATE.musicalPadsArena.x, tz - MAP_STATE.musicalPadsArena.z) < MAP_STATE.musicalPadsArena.radius + 10) continue;
         if (MAP_STATE && MAP_STATE.wildfireLake) {
           const lk = MAP_STATE.wildfireLake;
           if (Math.hypot((tx - lk.x) / (lk.rx * 1.15), (tz - lk.z) / (lk.rz * 1.15)) < 1.0) continue;
@@ -12329,7 +12344,7 @@
               const step = Math.min(dist, c.speed * dt);
               const nx = c.x + (dx / dist) * step;
               const nz = c.z + (dz / dist) * step;
-              if (isInsideOrchardMask(nx, nz, -8) && !isInsideOrchardPond(nx, nz, 4) && !isInsideOrchardCluster(nx, nz, 2)) {
+              if (isInsideOrchardMask(nx, nz, -8) && !isInsideOrchardPond(nx, nz, 4) && !isInsideOrchardCluster(nx, nz, 2) && !(MAP_STATE && MAP_STATE.musicalPadsArena && Math.hypot(nx - MAP_STATE.musicalPadsArena.x, nz - MAP_STATE.musicalPadsArena.z) < MAP_STATE.musicalPadsArena.radius + 10)) {
                 c.x = nx;
                 c.z = nz;
               } else {
@@ -12357,7 +12372,7 @@
               for (let tries = 0; tries < 10; tries++) {
                 const ntx = c.x + (Math.random() - 0.5) * 50;
                 const ntz = c.z + (Math.random() - 0.5) * 50;
-                if (isInsideOrchardMask(ntx, ntz, -12) && !isInsideOrchardPond(ntx, ntz, 5) && !isInsideOrchardCluster(ntx, ntz, 3)) {
+                if (isInsideOrchardMask(ntx, ntz, -12) && !isInsideOrchardPond(ntx, ntz, 5) && !isInsideOrchardCluster(ntx, ntz, 3) && !(MAP_STATE && MAP_STATE.musicalPadsArena && Math.hypot(ntx - MAP_STATE.musicalPadsArena.x, ntz - MAP_STATE.musicalPadsArena.z) < MAP_STATE.musicalPadsArena.radius + 10)) {
                   c.tx = ntx;
                   c.tz = ntz;
                   break;
