@@ -166,6 +166,29 @@
       whineFreq: 2680,
       whineGain: 0.0056,
       masterScale: 1.12
+    },
+    bluejay: {
+      // Blue Jay (Bell 47G Sioux 2-blade Lycoming flat-6 piston): iconic slow 360 RPM (12.0 Hz) deep 2-blade blade-slap + vintage piston rumble
+      useSample: false,
+      bpf: 12.0,
+      washFreq: 240,
+      washQ: 0.80,
+      washGain: 0.25,
+      washDepth: 0.56,
+      thumpFreq: 68,
+      thumpGain: 0.34,
+      thumpDepth: 0.64,
+      pistonFreq: 64,
+      pistonGain: 0.14,
+      exhaustFreq: 210,
+      exhaustGain: 0.095,
+      tailFreq: 48,
+      tailBandFreq: 540,
+      tailGain: 0.028,
+      notarGain: 0,
+      whineFreq: 0,
+      whineGain: 0,
+      masterScale: 0.96
     }
   };
 

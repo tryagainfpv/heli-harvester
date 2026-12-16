@@ -44,6 +44,21 @@
       handlingMult: 1.0
     },
     {
+      id: 'bluejay',
+      name: 'Blue Jay',
+      price: 0,
+      speed: 68,
+      load: 66,
+      handling: 84,
+      abilityTitle: 'Vintage Stabilizer Bar',
+      abilityDesc: 'Classic Bell 47G twin-saddle piston workhorse with steady gyro-stabilized hover precision.',
+      fuelBurnMult: 0.98,
+      payoutMult: 1.0,
+      speedMult: 1.0,
+      maxCapacity: 1,
+      handlingMult: 1.02
+    },
+    {
       id: 'service1a',
       name: 'Kestrel',
       price: 20000,
@@ -246,6 +261,15 @@
       { id: 'pacific_horizon', name: 'Pacific Horizon',  price: 7400, flagship: true, colors: ['#e11d48', '#fbbf24', '#0d9488'], url: 'assets/liveries/gull_pacific_horizon.glb' },
       { id: 'seagull_racing',  name: 'Seagull Aero 88',  price: 8000, flagship: true, colors: ['#faf5e8', '#dc2626', '#0f172a'], url: 'assets/liveries/gull_seagull_racing.glb' },
       { id: 'kinetic_vector',  name: 'Kinetic Vector',   price: 9000, flagship: true, colors: ['#cbd5e1', '#db2777', '#f59e0b'], url: 'assets/liveries/gull_kinetic_vector.glb' }
+    ],
+    bluejay: [
+      { id: 'stock',         name: 'Blue Jay Classic', price: 0,    colors: ['#1d63b8', '#f8fafc', '#111827'], url: 'assets/liveries/bluejay_bluejay_classic.glb' },
+      { id: 'mash_olive',    name: 'Field Medic 47',   price: 1200, colors: ['#536337', '#f4efe0', '#dc2626'], url: 'assets/liveries/bluejay_mash_olive.glb' },
+      { id: 'malibu_surf',   name: 'Malibu Surf',      price: 2800, flagship: true, colors: ['#fef3c7', '#14b8a6', '#f43f5e'], url: 'assets/liveries/bluejay_malibu_surf.glb' },
+      { id: 'airshow_stunt', name: 'Airshow Stunt',    price: 3400, flagship: true, colors: ['#1e3a8a', '#facc15', '#0f172a'], url: 'assets/liveries/bluejay_airshow_stunt.glb' },
+      { id: 'riveted_brass', name: 'Riveted Brass',    price: 4000, flagship: true, colors: ['#b45309', '#eab308', '#1f2937'], url: 'assets/liveries/bluejay_riveted_brass.glb' },
+      { id: 'nordic_frost',  name: 'Fjord Geometric',  price: 4600, flagship: true, colors: ['#f8fafc', '#2563eb', '#be123c'], url: 'assets/liveries/bluejay_nordic_frost.glb' },
+      { id: 'neon_mirage',   name: 'Neon Mirage',      price: 5200, flagship: true, colors: ['#2e1065', '#c084fc', '#34d399'], url: 'assets/liveries/bluejay_neon_mirage.glb' }
     ]
   };
 
@@ -254,10 +278,10 @@
       bank: 0,
       totalEarnings: 0,
       totalTrees: 0,
-      ownedHelis: ['r22'],
+      ownedHelis: ['r22', 'bluejay'],
       selectedHeli: 'r22',
-      ownedLiveries: { r22: ['stock'], service1a: ['stock'], md500: ['stock'], littlebird: ['stock'], phoenix: ['stock'], uh60: ['stock'], gull: ['stock'] },
-      selectedLiveries: { r22: 'stock', service1a: 'stock', md500: 'stock', littlebird: 'stock', phoenix: 'stock', uh60: 'stock', gull: 'stock' },
+      ownedLiveries: { r22: ['stock'], bluejay: ['stock'], service1a: ['stock'], md500: ['stock'], littlebird: ['stock'], phoenix: ['stock'], uh60: ['stock'], gull: ['stock'] },
+      selectedLiveries: { r22: 'stock', bluejay: 'stock', service1a: 'stock', md500: 'stock', littlebird: 'stock', phoenix: 'stock', uh60: 'stock', gull: 'stock' },
       debugUnlockAll: false,
       debugAuthed: false,
       tutorialCompleted: false,
@@ -279,7 +303,7 @@
       if (typeof saved.totalEarnings === 'number') def.totalEarnings = Math.max(0, Math.round(saved.totalEarnings));
       if (typeof saved.totalTrees === 'number') def.totalTrees = Math.max(0, Math.round(saved.totalTrees));
       if (Array.isArray(saved.ownedHelis) && saved.ownedHelis.length > 0) {
-        def.ownedHelis = Array.from(new Set(['r22', ...saved.ownedHelis]));
+        def.ownedHelis = Array.from(new Set(['r22', 'bluejay', ...saved.ownedHelis]));
       }
       if (saved.ownedLiveries && typeof saved.ownedLiveries === 'object') {
         for (const heliId of Object.keys(LIVERY_CATALOG)) {

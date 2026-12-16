@@ -12,7 +12,8 @@
     littlebird: 10.31,
     phoenix: 14.02,
     uh60: 14.63,
-    gull: 13.20
+    gull: 13.20,
+    bluejay: 11.32
   };
 
   function makeNametagSprite(label, accentHex) {
@@ -160,6 +161,7 @@
         heliId === 'littlebird' ? 'assets/liveries/peregrine_pacific_charter.glb' :
         heliId === 'phoenix' ? 'assets/liveries/phoenix_skycrane.glb' :
         heliId === 'gull' ? 'assets/liveries/gull_coastal_utility.glb' :
+        heliId === 'bluejay' ? 'assets/liveries/bluejay_bluejay_classic.glb' :
         'assets/liveries/raven_forestry_huey.glb'
       );
 

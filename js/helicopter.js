@@ -488,6 +488,7 @@
       this._buildService1AAirframe();
       this._buildPhoenixAirframe();
       this._buildGullAirframe();
+      this._buildBlueJayAirframe();
       if (window.applyGlobalCelShading) {
         window.applyGlobalCelShading(this.root, { outlineWidth: 0.012, addCreases: true });
       }
@@ -3370,6 +3371,8 @@
         this._loadRavenVariant(lid, url || 'assets/liveries/raven_forestry_huey.glb');
       } else if (modelId === 'gull') {
         this._loadGullVariant(lid, url || 'assets/liveries/gull_coastal_utility.glb');
+      } else if (modelId === 'bluejay') {
+        this._loadBlueJayVariant(lid, url || 'assets/liveries/bluejay_bluejay_classic.glb');
       }
     }
 
@@ -3403,8 +3406,10 @@
                 ? (7.3 / 4.2) / variant.scale
                 : modelId === 'gull'
                   ? ((variant.rawTipRadius || 7.9) / 4.2)
-                  : 1 / variant.scale;
-          const bY = modelId === 'littlebird' ? 0.06 : modelId === 'uh60' ? 12.0 : modelId === 'gull' ? -0.14 : 0.08;
+                  : modelId === 'bluejay'
+                    ? ((variant.rawTipRadius || 5.66) / 4.2)
+                    : 1 / variant.scale;
+          const bY = modelId === 'littlebird' ? 0.06 : modelId === 'uh60' ? 12.0 : modelId === 'gull' ? -0.14 : modelId === 'bluejay' ? -0.06 : 0.08;
           blurDisc.scale.setScalar(bScale);
           blurDisc.position.set(0, bY, 0);
           variant.mainRotor.add(blurDisc);
@@ -4858,6 +4863,199 @@
         (err) => {
           delete this._liveryLoading[key];
           console.error(`[GLB] Failed to load Gull (${liveryId}):`, err);
+        }
+      );
+    }
+
+    /**
+     * Blue Jay (Westland-Bell 47G Sioux AH.1, assets/liveries/bluejay_*.glb)
+     * Free starter helicopter alongside Robin. 1:1 11.32m main rotor + Bell stabilizer bar,
+     * welded steel-tube truss tail boom, twin saddle fuel tanks, and opaque slate-grey bubble canopy.
+     */
+    _buildBlueJayAirframe() {
+      const bjGroup = new THREE.Group();
+      bjGroup.visible = false;
+      this.bodyTiltGroup.add(bjGroup);
+
+      const blurGeo = new THREE.CircleGeometry(4.2, 40);
+      blurGeo.rotateX(-Math.PI / 2);
+      const blurMat = new THREE.MeshBasicMaterial({
+        color: 0x111827,
+        transparent: true,
+        opacity: 0.0,
+        side: THREE.DoubleSide,
+        depthWrite: false
+      });
+      const bjBlurDisc = new THREE.Mesh(blurGeo, blurMat);
+      bjBlurDisc.userData._noCelOutline = true;
+      bjBlurDisc.userData._noCelCrease = true;
+
+      const fallbackMainRotor = new THREE.Group();
+      const fallbackTailRotor = new THREE.Group();
+      bjGroup.add(fallbackMainRotor, fallbackTailRotor);
+
+      this._blueJayGroup = bjGroup;
+      this.models.bluejay = {
+        group: bjGroup,
+        mainRotor: fallbackMainRotor,
+        rotorBlurDisc: bjBlurDisc,
+        tailRotor: fallbackTailRotor,
+        bladeAssemblies: [],
+        strobePos: new THREE.Vector3(0, 0.55, -2.96),
+        beaconPos: new THREE.Vector3(0, 0.88, -6.55),
+        searchPos: new THREE.Vector3(0, -0.88, 1.78),
+        hookMountY: -0.92
+      };
+
+      this._liveryVariants = this._liveryVariants || {};
+      this._liveryVariants.bluejay = this._liveryVariants.bluejay || {};
+      this.activeLiveries = this.activeLiveries || {};
+      if (!this.activeLiveries.bluejay) this.activeLiveries.bluejay = 'stock';
+      this._loadBlueJayVariant('stock', 'assets/liveries/bluejay_bluejay_classic.glb');
+    }
+
+    _loadBlueJayVariant(liveryId, url) {
+      if (typeof THREE.GLTFLoader === 'undefined') return;
+      const bjGroup = this._blueJayGroup || (this.models.bluejay && this.models.bluejay.group);
+      if (!bjGroup) return;
+      this._liveryVariants = this._liveryVariants || {};
+      this._liveryVariants.bluejay = this._liveryVariants.bluejay || {};
+      this._liveryLoading = this._liveryLoading || {};
+      const key = `bluejay:${liveryId}`;
+      if (this._liveryVariants.bluejay[liveryId] || this._liveryLoading[key]) return;
+      this._liveryLoading[key] = true;
+
+      const loader = new THREE.GLTFLoader();
+      const clearGlassMat = new THREE.MeshToonMaterial({
+        color: 0x475569,
+        transparent: false,
+        opacity: 1.0,
+        depthWrite: true,
+        side: THREE.DoubleSide
+      });
+
+      loader.load(
+        url,
+        (gltf) => {
+          delete this._liveryLoading[key];
+          const root = gltf.scene;
+          let foundMain = null;
+          let foundTail = null;
+
+          root.traverse((obj) => {
+            if (obj.name === 'MainRotor') foundMain = obj;
+            if (obj.name === 'TailRotor') foundTail = obj;
+            if (obj.isMesh) {
+              const nm = (obj.name || '').toLowerCase();
+              if (nm === 'glass' || nm.includes('window')) {
+                obj.material = clearGlassMat;
+                obj.castShadow = true;
+                obj.receiveShadow = true;
+                return;
+              }
+              obj.castShadow = true;
+              obj.receiveShadow = true;
+              if (obj.material) {
+                const mapMat = (m) => {
+                  if (!m) return m;
+                  const mn = (m.name || '').toLowerCase();
+                  if (mn.includes('glass')) return clearGlassMat;
+                  m.side = THREE.DoubleSide;
+                  return m;
+                };
+                obj.material = Array.isArray(obj.material) ? obj.material.map(mapMat) : mapMat(obj.material);
+              }
+            }
+          });
+
+          const wrap = new THREE.Group();
+          wrap.add(root);
+          wrap.updateMatrixWorld(true);
+
+          // Exact 1:1 Bell 47G Sioux scale (11.32m true tip-to-tip rotor diameter) + exact radial tip distance for full-length blur disc!
+          let scale = 1.0;
+          let rawTipRadius = 5.66;
+          if (foundMain && foundMain.geometry && foundMain.geometry.attributes.position) {
+            const mPos = foundMain.geometry.attributes.position;
+            let maxR = 0;
+            for (let i = 0; i < mPos.count; i++) {
+              const r = Math.hypot(mPos.getX(i), mPos.getZ(i));
+              if (r > maxR) maxR = r;
+            }
+            if (maxR > 1.0) {
+              rawTipRadius = maxR;
+              scale = 5.66 / maxR;
+            }
+          }
+          wrap.scale.setScalar(scale);
+          wrap.updateMatrixWorld(true);
+
+          // Ground exact lowest skid vertex flush on y = -1.22 & center (x=0, z=0) on MainRotor mast
+          const tmpV = new THREE.Vector3();
+          let trueMinY = Infinity;
+          root.traverse((obj) => {
+            if (!obj.isMesh || !obj.geometry || !obj.geometry.attributes.position) return;
+            if (obj.name === 'MainRotor' || obj.name === 'TailRotor') return;
+            const pos = obj.geometry.attributes.position;
+            const mat = obj.matrixWorld;
+            for (let i = 0; i < pos.count; i++) {
+              tmpV.fromBufferAttribute(pos, i).applyMatrix4(mat);
+              if (tmpV.y < trueMinY) trueMinY = tmpV.y;
+            }
+          });
+          const scaledBox = new THREE.Box3().setFromObject(wrap);
+          if (!isFinite(trueMinY)) trueMinY = scaledBox.min.y;
+
+          let cgX = 0;
+          let cgZ = 0;
+          if (foundMain) {
+            const mastPos = new THREE.Vector3();
+            foundMain.getWorldPosition(mastPos);
+            cgX = mastPos.x;
+            cgZ = mastPos.z;
+          }
+          wrap.position.set(-cgX, -1.22 - trueMinY, -cgZ);
+          wrap.updateMatrixWorld(true);
+
+          // Flush light mounts for Bell 47G
+          this.models.bluejay.searchPos.set(0.04, -0.89, 1.78);
+          this.models.bluejay.portNavPos = new THREE.Vector3(0.84, 0.72, -0.10);
+          this.models.bluejay.stbdNavPos = new THREE.Vector3(-0.84, 0.72, -0.10);
+          this.models.bluejay.aftNavPos = new THREE.Vector3(0, 0.62, -6.55);
+          this.models.bluejay.beaconPos.set(0, 0.56, -2.96);
+          this.models.bluejay.strobePos.set(0, 0.78, -6.55);
+          this.models.bluejay.hookMountY = -0.92;
+
+          wrap.name = `bluejay_livery_${liveryId}`;
+          wrap.visible = false;
+          bjGroup.add(wrap);
+          if (window.applyGlobalCelShading) {
+            window.applyGlobalCelShading(wrap, { outlineWidth: 0.013, addCreases: false });
+          }
+
+          this._liveryVariants.bluejay[liveryId] = {
+            wrap,
+            mainRotor: foundMain,
+            tailRotor: foundTail,
+            scale,
+            rawTipRadius
+          };
+          if ((this.activeLiveries && this.activeLiveries.bluejay) === liveryId) {
+            this._activateFleetVariant('bluejay', liveryId);
+          }
+
+          console.log(
+            `[GLB] Loaded Blue Jay Bell 47G (${liveryId}):`,
+            'scale=', +scale.toFixed(4),
+            'rawTipRadius=', +rawTipRadius.toFixed(3),
+            'mainRotor=', Boolean(foundMain),
+            'tailRotor=', Boolean(foundTail)
+          );
+        },
+        undefined,
+        (err) => {
+          delete this._liveryLoading[key];
+          console.error(`[GLB] Failed to load Blue Jay (${liveryId}):`, err);
         }
       );
     }

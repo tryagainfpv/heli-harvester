@@ -39,6 +39,9 @@
     gull: [
       { pos: [0.87, 2.17, -3.36], dir: [0.32, 0.08, -0.94], radius: 0.28, isPiston: false },
       { pos: [-0.87, 2.17, -3.36], dir: [-0.32, 0.08, -0.94], radius: 0.28, isPiston: false }
+    ],
+    bluejay: [
+      { pos: [0.06, -0.76, -0.82], dir: [0.08, -0.26, -0.96], radius: 0.18, isPiston: true }
     ]
   };
 
