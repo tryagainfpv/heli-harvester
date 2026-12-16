@@ -322,6 +322,7 @@
       hills,
       ponds: [],
       orchardClusters: [],
+      farmFields: [],
       woodlandClearings: [],
       dirtRoads: [],
       roadCurved: q.get('road') === 'straight' ? false : q.get('road') === 'curved' ? true : rng() < 0.70,
@@ -535,7 +536,129 @@
       }
     }
 
+    // =========================================================================
+    // LARGE VALLEY FARMLAND QUILT (GRID-LIKE CORNFIELDS & SOYBEAN FIELDS)
+    // Replaces much of the middle scattered forest between the dense orchard
+    // perimeter forest and the dense exterior foothill/mountain forest, with
+    // dirt/gravel access roads running cleanly between every adjacent parcel!
+    // =========================================================================
+    if (!opts.forceNoFarmland) {
+      const cellW = 168;
+      const cellH = 148;
+      const roadInset = 5.2; // 10.4m total dirt access road between adjacent parcels
+      const gridOriginX = -820;
+      const gridOriginZ = -1040;
+      const cols = 13; // x: -820 .. +1364
+      const rows = 14; // z: -1040 .. +1032
+
+      const parcelPointValid = (px, pz) => {
+        // Stay inside the flat-to-gently-rolling middle valley (keep exterior foothill/mountain forest dense!)
+        const distC = Math.hypot(px - 260, pz);
+        if (distC > 1340) return false;
+        // Preserve the dense forest wall surrounding the orchard (fades naturally out to ~105m from orchard edge)
+        if (isInsideOrchardMask(px, pz, 102)) return false;
+        // Keep clear of highway, staging yard, barn/sawmill apron & river riparian belt
+        if (Math.abs(px - getRoadX(pz)) < 22) return false;
+        if (px > -65 && px < 48 && pz > -105 && pz < 62) return false;
+        if (Math.abs(pz - getRiverZ(px)) < getRiverHalfWidth(px) + 28) return false;
+        // Keep clear of woodland farm/ranch/cabin building yards so fields extend right up to them!
+        for (let i = 0; i < MAP_STATE.woodlandClearings.length; i++) {
+          const c = MAP_STATE.woodlandClearings[i];
+          const pad = c.type === 'cabin' ? 14 : 10;
+          if (Math.hypot(px - c.x, pz - c.z) < c.radius + pad) return false;
+        }
+        const h = getTerrainHeight(px, pz);
+        if (h < 0.2 || h > 30) return false;
+        return true;
+      };
+
+      for (let gx = 0; gx < cols; gx++) {
+        for (let gz = 0; gz < rows; gz++) {
+          const x0 = gridOriginX + gx * cellW + roadInset;
+          const x1 = gridOriginX + (gx + 1) * cellW - roadInset;
+          const z0 = gridOriginZ + gz * cellH + roadInset;
+          const z1 = gridOriginZ + (gz + 1) * cellH - roadInset;
+          const cx = (x0 + x1) * 0.5;
+          const cz = (z0 + z1) * 0.5;
+
+          // Check 5 sample points (center + 4 inset corners) so every parcel sits cleanly in valley farmland
+          if (
+            !parcelPointValid(cx, cz) ||
+            !parcelPointValid(x0 + 12, z0 + 12) ||
+            !parcelPointValid(x1 - 12, z0 + 12) ||
+            !parcelPointValid(x0 + 12, z1 - 12) ||
+            !parcelPointValid(x1 - 12, z1 - 12)
+          ) {
+            continue;
+          }
+          // Leave ~10% natural wooded pockets scattered organically between farm blocks
+          const pocketHash = Math.sin((gx + 1.3) * 12.9898 + (gz + 2.7) * 78.233 + MAP_STATE.seed * 0.01) * 43758.5453;
+          const pocketRnd = pocketHash - Math.floor(pocketHash);
+          if (pocketRnd < 0.10) continue;
+
+          const crop = ((gx + gz + Math.floor(pocketRnd * 3)) % 2 === 0) ? 'corn' : 'soybean';
+          const rowAxis = ((gx * 3 + gz) % 2 === 0) ? 'z' : 'x';
+          const shade = Math.floor(pocketRnd * 3); // 0, 1, or 2 ripeness variation
+
+          MAP_STATE.farmFields.push({
+            gx,
+            gz,
+            minX: x0,
+            maxX: x1,
+            minZ: z0,
+            maxZ: z1,
+            cx,
+            cz,
+            crop,
+            rowAxis,
+            shade,
+            roadInset
+          });
+        }
+      }
+    }
+
     return MAP_STATE;
+  }
+
+  function getFarmFieldAt(x, z, pad = 0) {
+    if (!MAP_STATE || !MAP_STATE.farmFields || MAP_STATE.farmFields.length === 0) return null;
+    const fields = MAP_STATE.farmFields;
+    for (let i = 0; i < fields.length; i++) {
+      const f = fields[i];
+      if (x >= f.minX - pad && x <= f.maxX + pad && z >= f.minZ - pad && z <= f.maxZ + pad) {
+        return f;
+      }
+    }
+    return null;
+  }
+
+  function isOnFarmAccessRoad(x, z, pad = 0) {
+    if (!MAP_STATE || !MAP_STATE.farmFields || MAP_STATE.farmFields.length === 0) return false;
+    const fields = MAP_STATE.farmFields;
+    for (let i = 0; i < fields.length; i++) {
+      const f = fields[i];
+      const rPad = f.roadInset + 1.0 + pad;
+      if (x >= f.minX - rPad && x <= f.maxX + rPad && z >= f.minZ - rPad && z <= f.maxZ + rPad) {
+        if (x < f.minX - pad || x > f.maxX + pad || z < f.minZ - pad || z > f.maxZ + pad) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  function isInsideFarmlandZone(x, z, pad = 0) {
+    if (!MAP_STATE || !MAP_STATE.farmFields || MAP_STATE.farmFields.length === 0) return false;
+    const fields = MAP_STATE.farmFields;
+    for (let i = 0; i < fields.length; i++) {
+      const f = fields[i];
+      const m = f.roadInset + pad;
+      if (x >= f.minX - m && x <= f.maxX + m && z >= f.minZ - m && z <= f.maxZ + m) {
+        return true;
+      }
+    }
+    return false;
   }
 
   function isInsideOrchardCluster(x, z, margin = 0) {
@@ -3305,6 +3428,7 @@
       this._buildRiverDockAndBridgeTruss();
       this._buildGroundClutterAndSigns();
       this._buildWoodlandSettlements();
+      this._buildFarmlandAndTractors();
       this._buildAtmosphericLife();
       this._buildHighwayTraffic();
 
@@ -4275,6 +4399,12 @@
       const colForestFloor = new THREE.Color(isWinter ? 0xc0d2e2 : isSummer ? 0x1b3316 : 0x2e2614);
       const colFoothillPine = new THREE.Color(isWinter ? 0x9fb6cb : 0x1b301f); // lush evergreen slope carpet matching mountain timberline
       const colAlpineScree = new THREE.Color(isWinter ? 0xcbd8e6 : 0x454a52);
+      const colFarmAccess = new THREE.Color(isWinter ? 0xaab7c4 : 0x8a7152);
+      const colCornSoil = new THREE.Color(isWinter ? 0xb8c6d4 : 0x4e3c24);
+      const colCornA = new THREE.Color(isWinter ? 0xd3dfe9 : isSummer ? 0x3b7a28 : 0xb89638);
+      const colCornB = new THREE.Color(isWinter ? 0xc6d5e3 : isSummer ? 0x4f8f32 : 0x9b8736);
+      const colSoyA = new THREE.Color(isWinter ? 0xc9d7e4 : isSummer ? 0x5ca032 : 0x708b36);
+      const colSoyB = new THREE.Color(isWinter ? 0xbfd0df : isSummer ? 0x7ab43c : 0x9ea342);
       const tmpCol = new THREE.Color();
 
       for (let i = 0; i < pos.count; i++) {
@@ -4313,6 +4443,20 @@
           } else {
             c = tmpCol.copy(colGrass).lerp(colDry, Math.max(0, patchB) * 0.48);
           }
+        } else if (!inOrchard && isOnFarmAccessRoad(x, z, 1.0)) {
+          c = colFarmAccess;
+        } else if (!inOrchard && getFarmFieldAt(x, z)) {
+          const ff = getFarmFieldAt(x, z);
+          const rowCoord = ff.rowAxis === 'z' ? x : z;
+          const stripe = Math.sin(rowCoord * 0.58) * 0.5 + 0.5;
+          if (ff.crop === 'corn') {
+            const baseCrop = ff.shade === 0 ? colCornA : colCornB;
+            tmpCol.copy(colCornSoil).lerp(baseCrop, 0.45 + stripe * 0.55);
+          } else {
+            const baseSoy = ff.shade === 0 ? colSoyA : colSoyB;
+            tmpCol.copy(colCornSoil).lerp(baseSoy, 0.55 + stripe * 0.45);
+          }
+          c = tmpCol;
         } else {
           // Smoothly transition valley forest floor -> deep evergreen foothills -> alpine rock high on mountain slopes
           const distC = Math.hypot(x - 260, z);
@@ -4831,6 +4975,379 @@
         const mesh = new THREE.Mesh(geo, dirtMat);
         mesh.receiveShadow = true;
         grp.add(mesh);
+      }
+
+      this.mapGroup.add(grp);
+    }
+
+    /**
+     * Builds a cel-shaded 1:1 farm tractor (variants: 'green' cab row-crop,
+     * 'red' utility with front loader, 'blue' cab tractor + hay wagon).
+     * Bottom of tires sits cleanly at y = 0.
+     */
+    _createTractorModel(variant = 'green') {
+      const grp = new THREE.Group();
+      const grad = getCelGradientTex();
+      const bodyHex = variant === 'red' ? 0xc62828 : variant === 'blue' ? 0x1d4ed8 : 0x2b7a2b;
+      const accentHex = variant === 'red' ? 0xe5e7eb : variant === 'blue' ? 0xf8fafc : 0xfacc15;
+      const mBody = new THREE.MeshToonMaterial({ color: bodyHex, gradientMap: grad });
+      const mAccent = new THREE.MeshToonMaterial({ color: accentHex, gradientMap: grad });
+      const mDark = new THREE.MeshToonMaterial({ color: 0x22262c, gradientMap: grad });
+      const mTire = new THREE.MeshToonMaterial({ color: 0x17191d, gradientMap: grad });
+      const mGlass = new THREE.MeshToonMaterial({
+        color: 0x7dd3fc,
+        transparent: true,
+        opacity: 0.42,
+        gradientMap: grad
+      });
+
+      // Lower chassis frame
+      const chassis = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.48, 3.25), mDark);
+      chassis.position.set(0, 0.88, 0.05);
+      chassis.castShadow = true;
+      grp.add(chassis);
+
+      // Engine hood (front +Z)
+      const hood = new THREE.Mesh(new THREE.BoxGeometry(1.06, 0.84, 1.92), mBody);
+      hood.position.set(0, 1.44, 0.72);
+      hood.castShadow = true;
+      grp.add(hood);
+
+      // Signature side accent stripe along hood
+      const stripe = new THREE.Mesh(new THREE.BoxGeometry(1.10, 0.14, 1.84), mAccent);
+      stripe.position.set(0, 1.56, 0.72);
+      grp.add(stripe);
+
+      // Front radiator grille + headlights
+      const grille = new THREE.Mesh(new THREE.BoxGeometry(0.94, 0.68, 0.08), mDark);
+      grille.position.set(0, 1.40, 1.69);
+      grp.add(grille);
+      const mLamp = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+      for (const sx of [-0.34, 0.34]) {
+        const hl = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.14, 0.08), mLamp);
+        hl.position.set(sx, 1.56, 1.71);
+        grp.add(hl);
+      }
+
+      // Vertical exhaust stack
+      const stack = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.07, 1.35, 8), mDark);
+      stack.position.set(0.42, 2.25, 0.88);
+      grp.add(stack);
+
+      // Rear fenders over massive rear wheels
+      for (const sx of [-0.94, 0.94]) {
+        const fender = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.16, 1.48), mBody);
+        fender.position.set(sx, 1.88, -0.82);
+        grp.add(fender);
+      }
+
+      if (variant === 'red') {
+        // Open operator station + ROPS rollbar + front hydraulic loader bucket!
+        const seat = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.52, 0.48), mDark);
+        seat.position.set(0, 1.62, -0.86);
+        grp.add(seat);
+        const ropsL = new THREE.Mesh(new THREE.BoxGeometry(0.09, 1.25, 0.09), mDark);
+        ropsL.position.set(-0.62, 2.38, -1.25);
+        grp.add(ropsL);
+        const ropsR = ropsL.clone();
+        ropsR.position.x = 0.62;
+        grp.add(ropsR);
+        const ropsTop = new THREE.Mesh(new THREE.BoxGeometry(1.34, 0.09, 0.09), mDark);
+        ropsTop.position.set(0, 2.98, -1.25);
+        grp.add(ropsTop);
+
+        // Dual front loader arms + steel scoop bucket
+        for (const sx of [-0.66, 0.66]) {
+          const arm = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.16, 2.25), mBody);
+          arm.position.set(sx, 1.22, 1.48);
+          arm.rotation.x = 0.24;
+          grp.add(arm);
+        }
+        const bucket = new THREE.Mesh(new THREE.BoxGeometry(1.88, 0.62, 0.72), mDark);
+        bucket.position.set(0, 0.56, 2.66);
+        bucket.castShadow = true;
+        grp.add(bucket);
+      } else {
+        // Enclosed glass cab + roof canopy
+        const cabGlass = new THREE.Mesh(new THREE.BoxGeometry(1.34, 1.18, 1.32), mGlass);
+        cabGlass.position.set(0, 2.22, -0.74);
+        cabGlass.userData._noCelOutline = true;
+        grp.add(cabGlass);
+        // 4 corner cab pillars
+        for (const sx of [-0.65, 0.65]) {
+          for (const sz of [-1.36, -0.12]) {
+            const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.09, 1.20, 0.09), mDark);
+            pillar.position.set(sx, 2.22, sz);
+            grp.add(pillar);
+          }
+        }
+        const roof = new THREE.Mesh(new THREE.BoxGeometry(1.54, 0.18, 1.56), variant === 'blue' ? mAccent : mBody);
+        roof.position.set(0, 2.86, -0.74);
+        roof.castShadow = true;
+        grp.add(roof);
+      }
+
+      // Helper for chunky lugged tractor wheels (bottom touches y = 0)
+      const addWheel = (x, r, width, z) => {
+        const wGeo = new THREE.CylinderGeometry(r, r, width, 14);
+        wGeo.rotateZ(Math.PI / 2);
+        const tire = new THREE.Mesh(wGeo, mTire);
+        tire.position.set(x, r, z);
+        tire.castShadow = true;
+        grp.add(tire);
+
+        const rimGeo = new THREE.CylinderGeometry(r * 0.56, r * 0.56, width + 0.04, 12);
+        rimGeo.rotateZ(Math.PI / 2);
+        const rim = new THREE.Mesh(rimGeo, mAccent);
+        rim.position.set(x, r, z);
+        grp.add(rim);
+      };
+      // Massive rear lug tires (r = 0.88m) + smaller front steer tires (r = 0.56m)
+      addWheel(-0.96, 0.88, 0.52, -0.82);
+      addWheel(0.96, 0.88, 0.52, -0.82);
+      addWheel(-0.84, 0.56, 0.34, 1.24);
+      addWheel(0.84, 0.56, 0.34, 1.24);
+
+      // Variant 'blue': hitched flatbed hay wagon behind the tractor!
+      if (variant === 'blue') {
+        const hitch = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.12, 1.35), mDark);
+        hitch.position.set(0, 0.68, -2.15);
+        grp.add(hitch);
+
+        const mWood = new THREE.MeshToonMaterial({ color: 0x8b5a2b, gradientMap: grad });
+        const mHay = new THREE.MeshToonMaterial({ color: 0xd9a742, gradientMap: grad });
+        const bed = new THREE.Mesh(new THREE.BoxGeometry(2.15, 0.22, 3.85), mWood);
+        bed.position.set(0, 0.86, -4.55);
+        bed.castShadow = true;
+        grp.add(bed);
+        // 4 wagon wheels
+        addWheel(-0.96, 0.44, 0.28, -3.25);
+        addWheel(0.96, 0.44, 0.28, -3.25);
+        addWheel(-0.96, 0.44, 0.28, -5.85);
+        addWheel(0.96, 0.44, 0.28, -5.85);
+        // Stacked golden hay bales on the trailer
+        const balePositions = [
+          [-0.50, 1.30, -3.55], [0.50, 1.30, -3.55],
+          [-0.50, 1.30, -4.55], [0.50, 1.30, -4.55],
+          [-0.50, 1.30, -5.55], [0.50, 1.30, -5.55],
+          [0.0, 1.92, -4.05], [0.0, 1.92, -5.05]
+        ];
+        for (const [bx, by, bz] of balePositions) {
+          const bale = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.62, 0.92), mHay);
+          bale.position.set(bx, by, bz);
+          bale.castShadow = true;
+          grp.add(bale);
+        }
+      }
+
+      if (window.applyGlobalCelShading) {
+        window.applyGlobalCelShading(grp, { outlineWidth: 0.015, addCreases: true, creaseAngle: 26 });
+      }
+      return grp;
+    }
+
+    /**
+     * Builds the large valley Cornfields & Soybean Fields (instanced 3D cel-shaded crop rows,
+     * 2 draw calls total!) plus parked cel-shaded farm tractors at barns, farms & field edges.
+     */
+    _buildFarmlandAndTractors() {
+      const fields = (MAP_STATE && MAP_STATE.farmFields) || [];
+      const season = (MAP_STATE && MAP_STATE.season) || 'autumn';
+      const isSummer = season === 'summer';
+      const isWinter = season === 'winter';
+      const grp = new THREE.Group();
+      grp.name = 'ValleyFarmlandAndTractors';
+
+      // 1. Procedural cel-friendly crop row textures (cached once)
+      if (!this._cornRowTex) {
+        const mkCropTex = (isCorn) => {
+          const cv = document.createElement('canvas');
+          cv.width = 128;
+          cv.height = 64;
+          const ctx = cv.getContext('2d');
+          ctx.fillStyle = isCorn ? '#b8c47a' : '#a8c274';
+          ctx.fillRect(0, 0, 128, 64);
+          // Vertical stalk / leafy row texture
+          for (let i = 0; i < 420; i++) {
+            const x = Math.random() * 128;
+            const y = Math.random() * 64;
+            const v = 130 + Math.floor(Math.random() * 95);
+            ctx.fillStyle = isCorn
+              ? `rgb(${v},${Math.min(255, v + 18)},${Math.max(0, v - 38)})`
+              : `rgb(${Math.max(0, v - 12)},${Math.min(255, v + 22)},${Math.max(0, v - 30)})`;
+            ctx.fillRect(x, y, isCorn ? 1.5 : 3.2, isCorn ? 10 + Math.random() * 16 : 4 + Math.random() * 6);
+          }
+          // Bright golden tassel band along the top edge of cornstalks
+          if (isCorn) {
+            ctx.fillStyle = 'rgba(248, 224, 130, 0.72)';
+            ctx.fillRect(0, 0, 128, 12);
+          }
+          const tex = new THREE.CanvasTexture(cv);
+          tex.wrapS = THREE.RepeatWrapping;
+          tex.wrapT = THREE.ClampToEdgeWrapping;
+          tex.repeat.set(3, 1);
+          tex.encoding = THREE.sRGBEncoding;
+          return tex;
+        };
+        this._cornRowTex = mkCropTex(true);
+        this._soyRowTex = mkCropTex(false);
+      }
+
+      // 2. Collect 3D crop row placements across all large corn & soybean fields
+      const cornRows = [];
+      const soyRows = [];
+      const segLen = 24.0;
+      const cornRowStep = 6.8;
+      const soyRowStep = 6.2;
+
+      for (let fi = 0; fi < fields.length; fi++) {
+        const f = fields[fi];
+        const isCorn = f.crop === 'corn';
+        const step = isCorn ? cornRowStep : soyRowStep;
+        const margin = 4.5;
+        const targetArr = isCorn ? cornRows : soyRows;
+
+        if (f.rowAxis === 'z') {
+          // Rows run north-south (along Z)
+          for (let rx = f.minX + margin; rx <= f.maxX - margin; rx += step) {
+            for (let rz = f.minZ + margin + segLen * 0.5; rz <= f.maxZ - margin - segLen * 0.35; rz += segLen) {
+              const y = getTerrainHeight(rx, rz);
+              if (y < 0.0) continue;
+              targetArr.push({ x: rx, y, z: rz, rotY: 0, shade: f.shade });
+            }
+          }
+        } else {
+          // Rows run east-west (along X)
+          for (let rz = f.minZ + margin; rz <= f.maxZ - margin; rz += step) {
+            for (let rx = f.minX + margin + segLen * 0.5; rx <= f.maxX - margin - segLen * 0.35; rx += segLen) {
+              const y = getTerrainHeight(rx, rz);
+              if (y < 0.0) continue;
+              targetArr.push({ x: rx, y, z: rz, rotY: Math.PI * 0.5, shade: f.shade });
+            }
+          }
+        }
+      }
+
+      const dummy = new THREE.Object3D();
+      const grad = getCelGradientTex();
+
+      // Build 1 single InstancedMesh for ALL Cornfield 3D rows
+      if (cornRows.length > 0) {
+        const cH = isWinter ? 0.52 : 2.25;
+        const cornGeo = new THREE.BoxGeometry(2.5, cH, segLen - 0.8);
+        cornGeo.translate(0, cH * 0.5, 0);
+        const cornMat = new THREE.MeshToonMaterial({
+          color: 0xffffff,
+          map: this._cornRowTex,
+          gradientMap: grad
+        });
+        const cornInst = new THREE.InstancedMesh(cornGeo, cornMat, cornRows.length);
+        cornInst.castShadow = false;
+        cornInst.receiveShadow = false;
+        cornInst.userData._noCelOutline = true;
+        const cornPalette = isWinter
+          ? [new THREE.Color(0xc5b496), new THREE.Color(0xb8a88c), new THREE.Color(0xd2c4aa)]
+          : isSummer
+            ? [new THREE.Color(0x3f8a28), new THREE.Color(0x4d9932), new THREE.Color(0x367a22)]
+            : [new THREE.Color(0xd9b048), new THREE.Color(0xc49c3c), new THREE.Color(0xb4a442)];
+        for (let i = 0; i < cornRows.length; i++) {
+          const r = cornRows[i];
+          dummy.position.set(r.x, r.y - 0.18, r.z);
+          dummy.rotation.set(0, r.rotY, 0);
+          dummy.scale.set(1, 0.92 + ((i * 19) % 10) * 0.018, 1);
+          dummy.updateMatrix();
+          cornInst.setMatrixAt(i, dummy.matrix);
+          cornInst.setColorAt(i, cornPalette[(r.shade + (i % 2)) % cornPalette.length]);
+        }
+        cornInst.instanceMatrix.needsUpdate = true;
+        if (cornInst.instanceColor) cornInst.instanceColor.needsUpdate = true;
+        grp.add(cornInst);
+      }
+
+      // Build 1 single InstancedMesh for ALL Soybean 3D rows
+      if (soyRows.length > 0) {
+        const sH = isWinter ? 0.28 : 0.96;
+        const soyGeo = new THREE.BoxGeometry(2.7, sH, segLen - 0.8);
+        soyGeo.translate(0, sH * 0.5, 0);
+        const soyMat = new THREE.MeshToonMaterial({
+          color: 0xffffff,
+          map: this._soyRowTex,
+          gradientMap: grad
+        });
+        const soyInst = new THREE.InstancedMesh(soyGeo, soyMat, soyRows.length);
+        soyInst.castShadow = false;
+        soyInst.receiveShadow = false;
+        soyInst.userData._noCelOutline = true;
+        const soyPalette = isWinter
+          ? [new THREE.Color(0xa6b4c2), new THREE.Color(0x9aa8b8), new THREE.Color(0xb4c0cc)]
+          : isSummer
+            ? [new THREE.Color(0x63ad34), new THREE.Color(0x76bf3e), new THREE.Color(0x529c2c)]
+            : [new THREE.Color(0x88a83e), new THREE.Color(0xb5b844), new THREE.Color(0x729636)];
+        for (let i = 0; i < soyRows.length; i++) {
+          const r = soyRows[i];
+          dummy.position.set(r.x, r.y - 0.14, r.z);
+          dummy.rotation.set(0, r.rotY, 0);
+          dummy.scale.set(1, 0.90 + ((i * 13) % 10) * 0.02, 1);
+          dummy.updateMatrix();
+          soyInst.setMatrixAt(i, dummy.matrix);
+          soyInst.setColorAt(i, soyPalette[(r.shade + (i % 2)) % soyPalette.length]);
+        }
+        soyInst.instanceMatrix.needsUpdate = true;
+        if (soyInst.instanceColor) soyInst.instanceColor.needsUpdate = true;
+        grp.add(soyInst);
+      }
+
+      // 3. Park cel-shaded Tractors at the Home Barn, every Woodland Farm/Ranch & select Field Access Turnouts!
+      const tractorVariants = ['green', 'red', 'blue'];
+      const placeTractor = (tx, tz, rotY, variant) => {
+        const ty = getTerrainHeight(tx, tz);
+        if (ty < -0.2) return;
+        const tr = this._createTractorModel(variant);
+        tr.position.set(tx, ty, tz);
+        tr.rotation.y = rotY;
+        grp.add(tr);
+      };
+
+      // Home Farmstead / Red Barn yard (visible right near spawn & fuel pad, clear of silo!)
+      placeTractor(26.5, -55.5, 0.48, 'green');
+      placeTractor(32.5, -69.5, -1.05, 'red');
+
+      // Every Woodland Farm & Ranch gets 1–2 parked tractors right in its yard / driveway apron
+      const clearings = (MAP_STATE && MAP_STATE.woodlandClearings) || [];
+      let tIdx = 0;
+      for (let ci = 0; ci < clearings.length; ci++) {
+        const cl = clearings[ci];
+        if (cl.type !== 'farm' && cl.type !== 'ranch') continue;
+        const cosR = Math.cos(cl.rotY);
+        const sinR = Math.sin(cl.rotY);
+        // Park tractor 1 near the barn apron (offset in local clearing frame)
+        const lx1 = -16;
+        const lz1 = 10;
+        placeTractor(
+          cl.x + lx1 * cosR + lz1 * sinR,
+          cl.z - lx1 * sinR + lz1 * cosR,
+          cl.rotY + 0.55,
+          tractorVariants[tIdx++ % tractorVariants.length]
+        );
+        // Park tractor 2 (with hay wagon or loader) near the outer pasture gate
+        const lx2 = 22;
+        const lz2 = 16;
+        placeTractor(
+          cl.x + lx2 * cosR + lz2 * sinR,
+          cl.z - lx2 * sinR + lz2 * cosR,
+          cl.rotY - 0.85,
+          tractorVariants[tIdx++ % tractorVariants.length]
+        );
+      }
+
+      // Park up to 5 tractors along field access-road turnouts right beside the giant corn & soybean fields
+      const fieldStep = Math.max(1, Math.floor(fields.length / 5));
+      for (let fi = 0; fi < fields.length && fi < fieldStep * 5; fi += fieldStep) {
+        const f = fields[fi];
+        const tx = f.minX - 2.6;
+        const tz = f.cz;
+        const rotY = f.rowAxis === 'z' ? 0 : Math.PI * 0.5;
+        placeTractor(tx, tz, rotY, tractorVariants[tIdx++ % tractorVariants.length]);
       }
 
       this.mapGroup.add(grp);
@@ -7008,6 +7525,8 @@
         }
         // Keep main backcountry dirt road loop & all settlement driveways clear of clipping trees!
         if (isOnDirtRoad(x, z, 4.2)) return true;
+        // Keep large valley cornfields, soybean fields & their dirt access roads clear of scattered forest trees!
+        if (isInsideFarmlandZone(x, z, 4.0)) return true;
         // Keep river water channel clear
         if (Math.abs(z - getRiverZ(x)) < getRiverHalfWidth(x) + 5.5) return true;
         // Wild forest tightly hugs EVERY irregular bay, cove, peninsula & split divider of the 5x orchard!
@@ -7903,6 +8422,7 @@
       this._buildOrchardPonds();
       this._buildGroundClutterAndSigns();
       this._buildWoodlandSettlements();
+      this._buildFarmlandAndTractors();
       this._populateOrchardTrees();
       this._buildDenseAutumnForest();
       this._buildWinterSnow();
@@ -8067,6 +8587,7 @@
       this._buildHighwayRoadSurface();
       this._buildGroundClutterAndSigns();
       this._buildWoodlandSettlements();
+      this._buildFarmlandAndTractors();
       this._buildDenseAutumnForest();
       this._buildWildfireLake(lakeX, lakeZ, lakeRx, lakeRz, waterY);
 
