@@ -5143,7 +5143,7 @@
         }
       }
 
-      const playerCount = isMp ? this.mp.players.size : 1;
+      const playerCount = isMp ? Math.max(4, this.mp.players.size) : 1;
       this.towerStackMode = true;
       this.towerSoloMode = !isMp;
       this.towerTimerSec = 180;
@@ -5245,6 +5245,35 @@
             this.heli.attachTree({ key: 'tower_crate', label: 'Tower Crate', weight: 1.25, value: 0 }, mesh);
             this.audio.playHarvestPop();
             this.world.spawnBurst(new THREE.Vector3(sc.x, sc.y + 1.0, sc.z), 0x38bdf8, 12);
+          }
+        }
+      }
+
+      // 1b. Live carried-crate physical collision with stack (rest cleanly on top before release, or side-bump / knock over!)
+      if (this.heli.carriedTrees.length > 0 && !this.heli.crashed && myPad) {
+        const carried = this.heli.carriedTrees[0];
+        if (carried && carried.mesh) {
+          this.heli.bundleGroup.updateMatrixWorld(true);
+          const crateWorld = new THREE.Vector3();
+          carried.mesh.getWorldPosition(crateWorld);
+          const colRes = this.towerStack.resolveCarriedCrateCollision(
+            mySlot,
+            crateWorld,
+            this.heli.hookPos,
+            this.heli.hookVel
+          );
+          if (colRes && colRes.toppledCount > 0) {
+            if (this.audio && this.audio.playBump) this.audio.playBump();
+            this.world.spawnBurst(crateWorld.clone(), 0xef4444, 22);
+            this._showDropToast(`SIDE IMPACT! KNOCKED OVER ${colRes.toppledCount} BOX${colRes.toppledCount === 1 ? '' : 'ES'}!`, 'warn');
+            if (isMp) {
+              const me = this.mp.players.get(this.mp.localId);
+              this.mp.sendTowerEvent(mySlot, colRes.stackData, colRes.height, colRes.peak, {
+                toppledCount: colRes.toppledCount,
+                pilotName: me ? me.name : 'Pilot'
+              });
+              this._renderMpScoreboardHud();
+            }
           }
         }
       }
@@ -6516,15 +6545,28 @@
       }
       // Team / Co-op modes credit earnings back to the active profile's singleplayer bank (VS modes do NOT)
       let bankDeposited = 0;
+      let payoutBreakdown = '';
       if (!isVs && this.career) {
         if (isStormCoop) {
           bankDeposited = 5000;
+          payoutBreakdown = `Co-op Mission Reward: +$${bankDeposited.toLocaleString()}`;
         } else if (isTeamWf) {
           bankDeposited = this._wfMpWon === false ? 0 : 5000;
+          payoutBreakdown = bankDeposited > 0 ? `Co-op Wildfire Reward: +$${bankDeposited.toLocaleString()}` : '';
         } else {
-          // Team Harvest (normal): credit crew payout
-          const totalScore = ranked.reduce((acc, p) => acc + (p.score || 0), 0);
-          bankDeposited = Math.max(0, totalScore);
+          // Team Harvest (normal): Personal earnings + Team Share Bonus (2P=10%, 3P=15%, 4P=20% of equal split of total!)
+          const myEntry = ranked.find((p) => p.id === this.mp.localId);
+          const myPersonal = myEntry ? Math.max(0, myEntry.score || 0) : 0;
+          const totalTeam = ranked.reduce((acc, p) => acc + Math.max(0, p.score || 0), 0);
+          const pCount = Math.max(1, ranked.length);
+          const bonusRate = pCount >= 4 ? 0.20 : pCount === 3 ? 0.15 : pCount === 2 ? 0.10 : 0;
+          const equalShare = totalTeam / pCount;
+          const teamBonus = Math.round(equalShare * bonusRate);
+          bankDeposited = myPersonal + teamBonus;
+          const pctLabel = Math.round(bonusRate * 100);
+          payoutBreakdown = bonusRate > 0
+            ? `Your Earnings: $${myPersonal.toLocaleString()} + ${pctLabel}% Crew Bonus ($${teamBonus.toLocaleString()}) = +$${bankDeposited.toLocaleString()}`
+            : `Your Earnings: +$${bankDeposited.toLocaleString()}`;
         }
         if (!this._mpBankCreditedThisShift) {
           this._mpBankCreditedThisShift = true;
@@ -6542,9 +6584,19 @@
           this._syncBankLabels();
         }
       }
-      const bankNote = (!isVs && bankDeposited > 0 && this.career)
-        ? ` · +$${bankDeposited.toLocaleString()} TO BANK ($${(this.career.bank || 0).toLocaleString()})`
-        : '';
+      const bankNote = '';
+      const elBankLine = document.getElementById('mp-res-bank-line');
+      const elPayoutDetail = document.getElementById('mp-res-payout-detail');
+      const elBankVal = document.getElementById('mp-res-bank-val');
+      if (elBankLine) {
+        if (!isVs && bankDeposited > 0 && this.career) {
+          elBankLine.classList.remove('hidden');
+          if (elPayoutDetail) elPayoutDetail.textContent = payoutBreakdown;
+          if (elBankVal) elBankVal.textContent = `$${(this.career.bank || 0).toLocaleString()}`;
+        } else {
+          elBankLine.classList.add('hidden');
+        }
+      }
 
       if (elWinner) {
         elWinner.className = 'mp-res-winner' + (isVs ? ' vs' : '');
@@ -8250,9 +8302,11 @@
       const elTitlePilot = document.getElementById('title-pilot-name');
       const elPauseBank = document.getElementById('pause-bank-val');
       const elHangarBank = document.getElementById('hangar-bank-val');
+      const elMpHangarBank = document.getElementById('mp-hangar-bank-val');
       if (elTitlePilot) elTitlePilot.textContent = this._getActiveProfileName();
       if (elPauseBank) elPauseBank.textContent = bankStr;
       if (elHangarBank) elHangarBank.textContent = bankStr;
+      if (elMpHangarBank) elMpHangarBank.textContent = bankStr;
     }
 
     _isMultiplayerShift() {

@@ -11142,28 +11142,28 @@
       }
 
       const targetCount = Math.max(4, Math.min(12, Number(opts.maxCabins) || 4));
-      // 1. Pick snowed-in Farms & Ranches as supply drop targets (scale up to 8-12 for Storm Supply Co-op!)
+      // 1. Pick ONLY real snowed-in outer Farms, Ranches, and Woodland Cabins (never random orchard spots!)
       const clearings = (MAP_STATE && MAP_STATE.woodlandClearings) || [];
-      const farms = clearings.filter((c) => c.type === 'farm' || c.type === 'ranch');
-      const selected = farms.slice(0, Math.min(targetCount, farms.length));
-      // Add deterministic snowy valley outpost clearings if we need more drop zones for Co-op!
-      const extraSpots = [
-        { type: 'farm', x: 260, z: -210, rotY: 0.4 },
-        { type: 'ranch', x: 430, z: -165, rotY: -0.6 },
-        { type: 'farm', x: 520, z: 45, rotY: -1.4 },
-        { type: 'ranch', x: 390, z: 225, rotY: 2.3 },
-        { type: 'farm', x: 195, z: 245, rotY: 1.9 },
-        { type: 'ranch', x: 640, z: -260, rotY: -0.9 },
-        { type: 'farm', x: 680, z: 240, rotY: 2.6 },
-        { type: 'ranch', x: 310, z: -340, rotY: 0.2 },
-        { type: 'farm', x: 560, z: -320, rotY: -0.4 },
-        { type: 'ranch', x: 480, z: 360, rotY: 2.8 }
-      ];
-      let exIdx = 0;
-      while (selected.length < targetCount && exIdx < extraSpots.length) {
-        const cand = extraSpots[exIdx++];
-        const tooClose = selected.some((s) => Math.hypot(s.x - cand.x, s.z - cand.z) < 85);
-        if (!tooClose) selected.push(cand);
+      const farmsAndRanches = clearings.filter((c) => c.type === 'farm' || c.type === 'ranch');
+      const outerCabins = clearings.filter((c) => c.type === 'cabin');
+      const realSettlements = farmsAndRanches.concat(outerCabins);
+      const selected = realSettlements.slice(0, Math.min(targetCount, realSettlements.length));
+
+      // If Co-op needs more drops than unique settlements (e.g. 10-12 crates for 3-4 players),
+      // stage additional drop pads at the opposite yard of the large outer Farms & Ranches!
+      let extraPass = 0;
+      const anchorFarms = farmsAndRanches.length > 0 ? farmsAndRanches : realSettlements;
+      while (selected.length < targetCount && anchorFarms.length > 0 && extraPass < anchorFarms.length * 2) {
+        const base = anchorFarms[extraPass % anchorFarms.length];
+        const sideSign = extraPass < anchorFarms.length ? -1 : 1;
+        const rot = (base.rotY || 0) + (sideSign < 0 ? Math.PI : Math.PI * 0.5);
+        selected.push({
+          type: base.type,
+          x: base.x + Math.cos(rot) * 26,
+          z: base.z - Math.sin(rot) * 26,
+          rotY: rot
+        });
+        extraPass++;
       }
 
       this.supplyCabins = [];

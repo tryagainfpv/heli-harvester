@@ -278,16 +278,54 @@
       );
     }
 
-    _syncCarriedTrees(count, isCow = false) {
+    _syncCarriedTrees(count, isCow = false, isCrate = false, slotIdx = 0) {
       const target = Math.max(0, Math.min(4, count | 0));
       const cowFlag = Boolean(isCow);
-      if (target === this.carriedCount && cowFlag === Boolean(this.carriedIsCow)) return;
+      const crateFlag = Boolean(isCrate);
+      const sIdx = slotIdx | 0;
+      if (
+        target === this.carriedCount &&
+        cowFlag === Boolean(this.carriedIsCow) &&
+        crateFlag === Boolean(this.carriedIsCrate) &&
+        sIdx === (this.carriedSlotIdx | 0)
+      ) return;
       this.carriedCount = target;
       this.carriedIsCow = cowFlag;
+      this.carriedIsCrate = crateFlag;
+      this.carriedSlotIdx = sIdx;
       while (this.slungTreesGroup.children.length > 0) {
         this.slungTreesGroup.remove(this.slungTreesGroup.children[0]);
       }
       if (target === 0) return;
+
+      if (crateFlag) {
+        const slotColors = [0xdc2626, 0x2563eb, 0xd97706, 0x16a34a];
+        const accentColors = [0xfef08a, 0xbae6fd, 0xfef9c3, 0xbbf7d0];
+        const col = slotColors[((sIdx % 4) + 4) % 4];
+        const acc = accentColors[((sIdx % 4) + 4) % 4];
+        const g = new THREE.Group();
+        const body = new THREE.Mesh(
+          new THREE.BoxGeometry(3.2, 2.2, 3.2),
+          new THREE.MeshToonMaterial({ color: col })
+        );
+        const rimGeo = new THREE.BoxGeometry(3.34, 0.24, 3.34);
+        const rimMat = new THREE.MeshToonMaterial({ color: 0x1e293b });
+        const topRim = new THREE.Mesh(rimGeo, rimMat);
+        topRim.position.y = 1.0;
+        const botRim = new THREE.Mesh(rimGeo, rimMat);
+        botRim.position.y = -1.0;
+        const band = new THREE.Mesh(
+          new THREE.BoxGeometry(3.28, 0.34, 3.28),
+          new THREE.MeshBasicMaterial({ color: acc })
+        );
+        g.add(body, topRim, botRim, band);
+        g.position.set(0, -3.6, 0);
+        this.slungTreesGroup.add(g);
+        if (window.applyGlobalCelShading) {
+          window.applyGlobalCelShading(this.slungTreesGroup, { outlineWidth: 0.014, addCreases: false });
+        }
+        return;
+      }
 
       if (cowFlag && window.CowDartsArena && typeof window.CowDartsArena.buildCelCowMesh === 'function') {
         const cow = window.CowDartsArena.buildCelCowMesh();
@@ -350,7 +388,7 @@
         this.bambiWaterMesh.visible = (pkt.bf || 0) > 0.08;
       }
       if (pkt.ct !== undefined) {
-        this._syncCarriedTrees(pkt.ct, Boolean(pkt.cow));
+        this._syncCarriedTrees(pkt.ct, Boolean(pkt.cow), Boolean(pkt.cr), pkt.slot || 0);
       }
       if (!this.hasState) {
         this.root.position.copy(this.targetPos);
@@ -1465,6 +1503,8 @@
           rpm: +(heli.rotorRPM !== undefined ? heli.rotorRPM : 1.0).toFixed(2),
           ct,
           cow: this.gameMode === 'cow_darts' ? 1 : 0,
+          cr: (this.gameMode === 'tower_stack' || this.gameMode === 'storm_coop') ? 1 : 0,
+          slot: this.getLocalSlotIndex(),
           wf: (this.gameMode === 'team_wildfire' || this.gameMode === 'firestorm') ? 1 : 0,
           bf: +(this.game && this.game.wfBucketFill ? this.game.wfBucketFill : 0).toFixed(2),
           rl,

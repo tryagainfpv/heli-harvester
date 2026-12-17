@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@600;700;800&family=Oswald:wght@700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=20261216a" />
+  <link rel="stylesheet" href="style.css?v=20261216b" />
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/libs/fflate.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/loaders/FBXLoader.js"></script>
@@ -944,6 +944,10 @@
           </div>
           <button id="btn-mp-copy-code" class="btn-secondary mp-copy-btn" type="button">Copy #</button>
         </div>
+        <div class="mp-hangar-bank-bar">
+          <span>YOUR BANK BALANCE</span>
+          <strong id="mp-hangar-bank-val">$0</strong>
+        </div>
         <div id="mp-status-msg" class="mp-status-msg">Awaiting flight crew check-in...</div>
 
         <div class="mp-section-label">CREW MANIFEST &middot; HANGAR BAYS</div>
@@ -1036,6 +1040,14 @@
       <div class="mp-section-label" style="margin-top: 8px;">FINAL STANDINGS</div>
       <div id="mp-res-table" class="mp-res-table"></div>
 
+      <div id="mp-res-bank-line" class="mp-res-bank-line hidden">
+        <div id="mp-res-payout-detail" class="mp-res-payout-detail"></div>
+        <div class="mp-res-bank-row">
+          <span>Your Bank Balance:</span>
+          <strong id="mp-res-bank-val">$0</strong>
+        </div>
+      </div>
+
       <div class="pause-actions mp-res-actions" style="margin-top: 14px;">
         <button id="btn-mp-res-restart" class="btn-primary mp-restart-btn">Restart</button>
         <button id="btn-mp-res-lobby" class="btn-primary mp-ready-btn">Hangar</button>
@@ -1074,15 +1086,15 @@
 
   <script src="js/audio.js?v=20261216c"></script>
   <script src="js/vfx.js?v=20261216b"></script>
-  <script src="js/world.js?v=20261216b"></script>
+  <script src="js/world.js?v=20261216c"></script>
   <script src="js/helicopter.js?v=20261216i"></script>
   <script src="js/cockpit.js?v=20261216a"></script>
-  <script src="js/multiplayer.js?v=20261216e"></script>
+  <script src="js/multiplayer.js?v=20261216f"></script>
   <script src="js/cow_darts.js?v=20261215a"></script>
   <script src="js/course.js?v=20261215a"></script>
-  <script src="js/tower_stack.js?v=20261215b"></script>
+  <script src="js/tower_stack.js?v=20261216a"></script>
   <script src="js/musical_pads.js?v=20261216a"></script>
   <script src="js/hangar.js?v=20261215b"></script>
-  <script src="js/game.js?v=20261216j"></script>
+  <script src="js/game.js?v=20261216k"></script>
 </body>
 </html>

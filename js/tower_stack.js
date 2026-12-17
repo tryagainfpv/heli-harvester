@@ -254,7 +254,7 @@
       const padOffset = Math.hypot(wx - pad.x, wz - pad.z);
 
       // 1. Missed the top crate completely
-      if (stepOffset > 2.25 || padOffset > 5.8) {
+      if (stepOffset > 2.65 || padOffset > 6.2) {
         this._spawnTumblingCrate(slotIdx, new THREE.Vector3(wx, wy, wz), dx * 1.4, 2.5, dz * 1.4, pad.stack.length);
         return {
           stacked: false,
@@ -267,9 +267,9 @@
         };
       }
 
-      // 2. Dropped too hard (> 14 m/s) OR unstable overhang -> TOPPLE!
-      const tooHard = impactSpd > 14.0;
-      const unstableOverhang = pad.stack.length >= 2 && (padOffset > 2.55 || stepOffset > 1.78);
+      // 2. Dropped too hard (> 22.0 m/s, ~12m / 40ft drop!) OR unstable overhang -> TOPPLE!
+      const tooHard = impactSpd > 22.0;
+      const unstableOverhang = pad.stack.length >= 2 && (padOffset > 3.15 || stepOffset > 2.15);
       if (tooHard || unstableOverhang) {
         this._spawnTumblingCrate(slotIdx, new THREE.Vector3(wx, wy, wz), dx * 2.2 + 2.0, 3.2, dz * 2.2, pad.stack.length);
         const dropCnt = Math.min(pad.stack.length, tooHard ? 2 : Math.min(3, Math.ceil(pad.stack.length * 0.45)));
@@ -321,6 +321,102 @@
       };
     }
 
+    /**
+     * Resolves live physical contact between a rope-carried crate and an existing tower stack:
+     * - Lowering gently onto the top of the stack lets the crate REST cleanly on top until released!
+     * - Gently bumping the side rests against the stack wall without knocking it over.
+     * - Slamming into the side with enough force (sideSpd > 8.5 m/s) knocks over the hit crate & everything above it!
+     */
+    resolveCarriedCrateCollision(slotIdx, cratePos, hookPos, hookVel) {
+      const pad = this.getPad(slotIdx);
+      if (!pad || !cratePos || !hookPos || !hookVel) return { restingOnTop: false, toppledCount: 0 };
+
+      const halfH = CRATE_H * 0.5;
+      const halfW = CRATE_W * 0.5;
+      const topTarget = this.getTopTargetPos(slotIdx);
+
+      // 1. Resting cleanly on top of the pad or top crate when lowering the rope!
+      const dxTop = cratePos.x - topTarget.x;
+      const dzTop = cratePos.z - topTarget.z;
+      const distTop = Math.hypot(dxTop, dzTop);
+      const topSupportY = pad.stack.length === 0 ? pad.surfaceY + halfH : pad.stack[pad.stack.length - 1].y + CRATE_H;
+
+      if (distTop <= CRATE_W * 0.85 && cratePos.y <= topSupportY + 0.12 && cratePos.y >= topSupportY - 1.35) {
+        const dyLift = topSupportY - cratePos.y;
+        if (dyLift > 0) {
+          hookPos.y += dyLift;
+          cratePos.y = topSupportY;
+        }
+        if (hookVel.y < 0) hookVel.y = 0;
+        // Gentle surface friction so the crate settles nicely on top of the stack before release!
+        hookVel.x *= 0.82;
+        hookVel.z *= 0.82;
+        return { restingOnTop: true, toppledCount: 0 };
+      }
+
+      // 2. Side collision with existing crates in the stack
+      if (pad.stack.length === 0) return { restingOnTop: false, toppledCount: 0 };
+      const minSideDist = CRATE_W * 0.94;
+      for (let idx = pad.stack.length - 1; idx >= 0; idx--) {
+        const c = pad.stack[idx];
+        // Vertically overlapping this crate (below the top resting band)
+        if (Math.abs(cratePos.y - c.y) < CRATE_H * 0.82) {
+          const dx = cratePos.x - c.x;
+          const dz = cratePos.z - c.z;
+          const dist = Math.hypot(dx, dz);
+          if (dist < minSideDist) {
+            const nx = dist > 0.001 ? dx / dist : 1;
+            const nz = dist > 0.001 ? dz / dist : 0;
+            // Speed directed INTO the side of the stack
+            const inwardSpd = -(hookVel.x * nx + hookVel.z * nz);
+            const totalHorizSpd = Math.hypot(hookVel.x, hookVel.z);
+
+            if (inwardSpd > 7.5 || totalHorizSpd > 9.5) {
+              // Hard side slam! Knock over this crate and everything stacked above it!
+              const toppledCount = pad.stack.length - idx;
+              for (let k = pad.stack.length - 1; k >= idx; k--) {
+                const popped = pad.stack.pop();
+                if (popped) {
+                  if (popped.mesh && popped.mesh.parent) popped.mesh.parent.remove(popped.mesh);
+                  this._spawnTumblingCrate(
+                    slotIdx,
+                    new THREE.Vector3(popped.x, popped.y, popped.z),
+                    -nx * (4.5 + (k - idx) * 1.1) + (Math.random() - 0.5) * 2.0,
+                    2.4 + (k - idx) * 0.65,
+                    -nz * (4.5 + (k - idx) * 1.1) + (Math.random() - 0.5) * 2.0,
+                    popped.shadeIdx
+                  );
+                }
+              }
+              // Deflect the swinging crate slightly
+              hookVel.x *= 0.45;
+              hookVel.z *= 0.45;
+              return {
+                restingOnTop: false,
+                toppledCount,
+                height: pad.stack.length,
+                peak: pad.peak,
+                stackData: this.serializeStack(slotIdx)
+              };
+            } else {
+              // Gentle side contact: simply push out and rest smoothly against the stack!
+              const push = minSideDist - dist + 0.04;
+              hookPos.x += nx * push;
+              hookPos.z += nz * push;
+              if (inwardSpd > 0) {
+                hookVel.x += nx * inwardSpd;
+                hookVel.z += nz * inwardSpd;
+              }
+              hookVel.x *= 0.86;
+              hookVel.z *= 0.86;
+              return { restingOnTop: false, toppledCount: 0, restingAgainstSide: true };
+            }
+          }
+        }
+      }
+      return { restingOnTop: false, toppledCount: 0 };
+    }
+
     serializeStack(slotIdx) {
       const pad = this.pads[slotIdx];
       if (!pad) return [];
@@ -344,6 +440,9 @@
         mesh.position.set(item.x, item.y, item.z);
         pad.stackGroup.add(mesh);
         pad.stack.push({ x: item.x, y: item.y, z: item.z, shadeIdx: item.s || 0, mesh });
+      }
+      if (window.applyGlobalCelShading) {
+        window.applyGlobalCelShading(pad.stackGroup, { outlineWidth: 0.014, addCreases: false });
       }
       pad.peak = Math.max(pad.peak || 0, peak || pad.stack.length);
     }
