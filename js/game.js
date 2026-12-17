@@ -3755,14 +3755,22 @@
       };
 
       this.mp.onReturnToLobby = () => {
+        if (document.pointerLockElement && document.exitPointerLock) {
+          try { document.exitPointerLock(); } catch (_) {}
+        }
         if (this.heli && this.heli.setMultiplayerBalanced) this.heli.setMultiplayerBalanced(false);
         this._exitCowDartsMode();
         this._exitCourseMode();
+        if (this._exitMusicalPadsMode) this._exitMusicalPadsMode();
         this.treeThiefMode = false;
         this.thiefHolderId = null;
         this.towerStackMode = false;
         if (this.towerStack) this.towerStack.clear();
         this._teardownAllMinigames();
+        if (this.elCrashBanner) this.elCrashBanner.classList.add('hidden');
+        const fcBanner = document.getElementById('freecam-banner');
+        if (fcBanner) fcBanner.classList.add('hidden');
+        this.freeCamActive = false;
         const wfHud = document.getElementById('wildfire-hud');
         if (wfHud) wfHud.classList.add('hidden');
         const resModal = document.getElementById('mp-results-modal');
@@ -5318,13 +5326,21 @@
         this.audio.stopMusicalPadsMusic(false);
       }
       if (this.musicalPads) this.musicalPads.clear();
-      if (this.heli && this.heli.root) this.heli.root.visible = true;
-      if (this.heli && this.heli.ropeGroup) this.heli.ropeGroup.visible = true;
+      if (this.heli) {
+        this.heli.crashed = false;
+        this.heli.exploded = false;
+        this.heli.bladesBroken = false;
+        if (this.heli.root) this.heli.root.visible = true;
+        if (this.heli.ropeGroup) this.heli.ropeGroup.visible = true;
+      }
+      if (this.elCrashBanner) this.elCrashBanner.classList.add('hidden');
       const cHud = document.getElementById('course-hud');
       if (cHud) cHud.classList.add('hidden');
       const cBanner = document.getElementById('course-banner');
       if (cBanner) cBanner.classList.add('hidden');
       if (this.freeCamActive) this._toggleFreeCam(false);
+      const fcBanner = document.getElementById('freecam-banner');
+      if (fcBanner) fcBanner.classList.add('hidden');
     }
 
     _startMusicalPadsMode({ slotIdx = 0, extraLives = 0, isSolo = false } = {}) {
@@ -5365,8 +5381,15 @@
       }
 
       // Fixed non-procedural Tree Orchard Map with leveled center clearing (identical every match!)
+      // Skip expensive regenerateMap() on rematch if the exact fixed Musical Helipads arena map is already loaded!
       const cfg = window.MusicalPadsArena.CONFIG;
-      if (this.world && this.world.regenerateMap) {
+      const alreadyLoaded = Boolean(
+        this.world &&
+        this.world.mapState &&
+        this.world.mapState.seed === cfg.fixedSeed &&
+        this.world.mapState.musicalPadsArena
+      );
+      if (!alreadyLoaded && this.world && this.world.regenerateMap) {
         this.world.regenerateMap({
           seed: cfg.fixedSeed,
           season: 'autumn',
@@ -5402,9 +5425,16 @@
           }
         };
         if (this.mp.role === 'host') {
-          this._mpadsBroadcastRoundStart(1);
+          // Apply round 1 locally immediately and broadcast after a short tick so clients finish start_shift first!
+          const padCount = Math.max(1, this.mp.players.size - 1);
+          this._mpadsApplyRoundStart(1, padCount, this.mpadsLives, []);
+          this._mpadsRoundTimer = setTimeout(() => {
+            if (this.musicalPadsMode && this.mp && this.mp.active && this.mp.inShift && this.mp.role === 'host') {
+              this._mpadsBroadcastRoundStart(1);
+            }
+          }, 260);
         } else {
-          // Wait for host's round_start broadcast; place cleanly on start pad in the meantime
+          // Place cleanly on start pad immediately while awaiting host's synced round_start
           const padCount = Math.max(1, this.mp.players.size - 1);
           this._mpadsApplyRoundStart(1, padCount, this.mpadsLives, []);
         }
@@ -5466,6 +5496,11 @@
         clearTimeout(this._mpadsRoundTimer);
         this._mpadsRoundTimer = null;
       }
+      if (this._mpadsCrashTimer) {
+        clearTimeout(this._mpadsCrashTimer);
+        this._mpadsCrashTimer = null;
+      }
+      if (this.elCrashBanner) this.elCrashBanner.classList.add('hidden');
       this.mpadsRound = roundNum || 1;
       this.mpadsLives = Object.assign({}, livesMap || this.mpadsLives);
       this.mpadsElimOrder = Array.isArray(elimOrder) ? elimOrder.slice() : [];
@@ -5538,7 +5573,7 @@
       const isMp = !this.musicalPadsSolo && Boolean(this.mp && this.mp.active && this.mp.inShift);
       const mySlot = isMp ? this.mp.getLocalSlotIndex() : 0;
       const startTr = this.musicalPads.getStartTransform(mySlot);
-      if (this.elCrashOverlay) this.elCrashOverlay.classList.add('hidden');
+      if (this.elCrashBanner) this.elCrashBanner.classList.add('hidden');
       this.heli.reset(startTr.pos, startTr.yaw);
       this.heli.fuel = 100;
       this.heli.fuelEmpty = false;
@@ -7757,6 +7792,12 @@
 
       if (this.freeCamActive && this.started && !this.paused) {
         this._updateFreeCam(dt);
+        if (this.musicalPadsMode && this.musicalPads) {
+          this._updateMusicalPadsGameplay(dt, timeSec);
+        }
+        if (this.mp && this.mp.active && this.mp.inShift) {
+          this.mp.update(dt, this.heli);
+        }
         this.world.update(dt, timeSec, this.heli.position, this.dayElapsed / this.DAY_DURATION_SEC);
         this._updateTargetHudMarker();
         this.renderer.render(this.scene, this.camera);
@@ -14170,6 +14211,12 @@
 
       if (this.freeCamActive && this.started && !this.paused) {
         this._updateFreeCam(dt);
+        if (this.musicalPadsMode && this.musicalPads) {
+          this._updateMusicalPadsGameplay(dt, timeSec);
+        }
+        if (this.mp && this.mp.active && this.mp.inShift) {
+          this.mp.update(dt, this.heli);
+        }
         this.world.update(dt, timeSec, this.heli.position, this.dayElapsed / this.DAY_DURATION_SEC);
         this._updateTargetHudMarker();
         this.renderer.render(this.scene, this.camera);
