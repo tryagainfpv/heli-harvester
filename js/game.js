@@ -9023,18 +9023,22 @@
 
       this.padOrbitActive = false;
       if (this._hangarBackup) {
-        this.heli.position.copy(this._hangarBackup.pos);
-        // Keep helicopter centered on the active pad if we switched between civilian & military pads while landed!
-        if (this.heli.onGround || Math.abs(this._hangarBackup.pos.z - HELI_START_POS.z) < 8) {
-          this.heli.position.x = HELI_START_POS.x;
-        }
-        this.heli.quaternion.copy(this._hangarBackup.quat);
+        // Always spawn cleanly centered on top of the Fuel Truck helipad when returning from Hangar!
+        const padX = HELI_START_POS.x;
+        const padZ = HELI_START_POS.z;
+        const padGroundY = this._getGroundSurfaceHeight(padX, padZ);
+        this.heli.position.set(padX, padGroundY + 1.22, padZ);
+        this.heli.velocity.set(0, 0, 0);
+        this.heli.angularVelocity.set(0, 0, 0);
+        this.heli.onGround = true;
+        this.heli.quaternion.setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2);
+        this.heli.hookPos.set(padX, padGroundY + 0.35, padZ);
+        this.heli.hookVel.set(0, 0, 0);
         this.heli.ropeGroup.visible = this._hangarBackup.ropeVis;
         if (this.heli.hoverReticle) this.heli.hoverReticle.visible = this._hangarBackup.retVis;
-        const gY = this._getGroundSurfaceHeight(this.heli.position.x, this.heli.position.z);
         const hY = this._getGroundSurfaceHeight(this.heli.hookPos.x, this.heli.hookPos.z);
         this.world.update(0, performance.now() / 1000, this.heli.position, this._hangarBackup.dayProg);
-        this.heli.updateVisuals(0, performance.now() / 1000, gY, hY, this.world.lowLightFactor);
+        this.heli.updateVisuals(0, performance.now() / 1000, padGroundY, hY, this.world.lowLightFactor);
         this._hangarBackup = null;
       }
 
@@ -10186,12 +10190,12 @@
           this.lastCollDir = -1;
           this.heli.collective = THREE.MathUtils.lerp(this.heli.collective, 0.14, Math.min(1, dt * 3.8));
           this.targetAltitude = this.heli.position.y;
-        } else if (flareInflow > 1.4 && hSpeed > 7.0) {
-          // During a pull-up flare or J-hook at speed, rotor inflow naturally balloons the helicopter UP
+        } else if (flareInflow > 1.6 && hSpeed > 7.5) {
+          // During a pull-up flare or J-hook at speed, rotor inflow gently balloons the helicopter UP
           // while converting forward momentum into altitude (encouraging smooth planned approaches!)
-          const flareBoost = 1.08 + Math.min(0.28, flareInflow * 0.038);
-          const flareColl = THREE.MathUtils.clamp(hoverColl * flareBoost, 0.42, 0.86);
-          this.heli.collective = THREE.MathUtils.lerp(this.heli.collective, flareColl, Math.min(1, dt * 3.8));
+          const flareBoost = 1.04 + Math.min(0.14, flareInflow * 0.019);
+          const flareColl = THREE.MathUtils.clamp(hoverColl * flareBoost, 0.40, 0.78);
+          this.heli.collective = THREE.MathUtils.lerp(this.heli.collective, flareColl, Math.min(1, dt * 3.5));
           this.targetAltitude = Math.max(this.targetAltitude, this.heli.position.y);
         } else {
           // Normalize vertical speed almost to 0, while very slightly continuing in the last collective direction
@@ -10247,8 +10251,8 @@
       const fwdDrag = -(0.022 * vFwdPost + 0.0017 * vFwdPost * Math.abs(vFwdPost)) * fwdDragScale;
       const sideDrag = -(0.125 * vSidePost + 0.0065 * vSidePost * Math.abs(vSidePost));
       const discDrag = -(0.72 * vUpPost + 0.024 * vUpPost * Math.abs(vUpPost));
-      const flareBalloonLift = (!this.heli.onGround && !this.heli.crashed && !this.heli.bladesBroken && flareInflow > 0.8)
-        ? Math.min(18.0, (flareInflow - 0.8) * 1.45 * THREE.MathUtils.smoothstep(hSpeed, 6.0, 24.0))
+      const flareBalloonLift = (!this.heli.onGround && !this.heli.crashed && !this.heli.bladesBroken && flareInflow > 1.0)
+        ? Math.min(9.0, (flareInflow - 1.0) * 0.72 * THREE.MathUtils.smoothstep(hSpeed, 7.0, 26.0))
         : 0;
 
       accel.addScaledVector(localForward, fwdDrag);

@@ -2308,34 +2308,73 @@
           heli.ropeLowered &&
           heli.carriedTrees.length < maxCap &&
           selectedTree &&
-          (distHookToWorker < 7.8 || distHookToTree < 7.2) &&
+          distHookToTree < 8.8 &&
           hookPos.y < maxHookGrabY
         ) {
-          this.state = 'grabbing';
+          this.state = 'chasing_rope';
           this.hookProgress = 0;
         }
-      } else if (this.state === 'grabbing') {
-        if (!selectedTree || distHookToTree > 12.5 || hookPos.y > this.position.y + 11.5) {
+      } else if (this.state === 'chasing_rope') {
+        // Crew jogs toward the swinging rope hook while it stays inside the target circle!
+        const maxHookGrabY = this.position.y + (heli.carriedTrees.length > 0 ? 11.5 : 8.5);
+        if (!selectedTree || !heli.ropeLowered || distHookToTree > 10.0 || hookPos.y > maxHookGrabY + 1.5) {
           this.state = 'waiting';
           this.hookProgress = 0;
         } else {
-          const targetX = THREE.MathUtils.lerp(hookPos.x, selectedTree.position.x, 0.45);
-          const targetZ = THREE.MathUtils.lerp(hookPos.z, selectedTree.position.z, 0.45);
+          const dx = hookPos.x - this.position.x;
+          const dz = hookPos.z - this.position.z;
+          const dist = Math.hypot(dx, dz);
+          if (dist > 0.65) {
+            const step = Math.min(dist, 4.2 * dt);
+            this.position.x += (dx / dist) * step;
+            this.position.z += (dz / dist) * step;
+            this.position.y = getTerrainHeight(this.position.x, this.position.z);
+            this.root.lookAt(hookPos.x, this.position.y, hookPos.z);
+            this.leftLeg.rotation.x = Math.sin(timeSec * 10.5) * 0.55;
+            this.rightLeg.rotation.x = -Math.sin(timeSec * 10.5) * 0.55;
+          } else {
+            this.leftLeg.rotation.x = 0;
+            this.rightLeg.rotation.x = 0;
+          }
+          // Reach up toward the dangling hook
+          this.leftArm.rotation.x = -Math.PI * 0.65;
+          this.rightArm.rotation.x = -Math.PI * 0.65;
+          this.leftArm.rotation.z = 0.25;
+          this.rightArm.rotation.z = -0.25;
+
+          const hookSpd = heli.hookVel ? Math.hypot(heli.hookVel.x, heli.hookVel.z) : 0;
+          // Must physically reach the hook while the pilot holds it steady enough to grab!
+          if (dist < 1.85 && hookPos.y < maxHookGrabY && hookSpd < 5.5) {
+            this.state = 'grabbing';
+            this.hookProgress = 0;
+          }
+        }
+      } else if (this.state === 'grabbing') {
+        // Crew has grabbed the rope -> walks it over to the tree trunk and cinches it on!
+        if (!selectedTree || !heli.ropeLowered || distHookToTree > 11.5 || hookPos.y > this.position.y + 10.5) {
+          this.state = 'waiting';
+          this.hookProgress = 0;
+        } else {
+          const targetX = selectedTree.position.x;
+          const targetZ = selectedTree.position.z;
           const dx = targetX - this.position.x;
           const dz = targetZ - this.position.z;
           const dist = Math.hypot(dx, dz);
 
-          if (dist > 0.35) {
-            const step = Math.min(dist, 2.3 * dt);
+          if (dist > 1.05) {
+            const step = Math.min(dist, 3.2 * dt);
             this.position.x += (dx / dist) * step;
             this.position.z += (dz / dist) * step;
             this.position.y = getTerrainHeight(this.position.x, this.position.z);
             this.root.lookAt(targetX, this.position.y, targetZ);
-            this.leftLeg.rotation.x = Math.sin(timeSec * 7.5) * 0.45;
-            this.rightLeg.rotation.x = -Math.sin(timeSec * 7.5) * 0.45;
+            this.leftLeg.rotation.x = Math.sin(timeSec * 8.5) * 0.48;
+            this.rightLeg.rotation.x = -Math.sin(timeSec * 8.5) * 0.48;
           } else {
             this.leftLeg.rotation.x = 0;
             this.rightLeg.rotation.x = 0;
+            this.root.lookAt(targetX, this.position.y, targetZ);
+            // Cinch choker cable onto tree trunk (~0.75s once at the trunk!)
+            this.hookProgress += dt / 0.75;
           }
 
           this.leftArm.rotation.x = -Math.PI * 0.78;
@@ -2347,7 +2386,6 @@
           heli.hookPos.lerp(hands, Math.min(1, dt * 8.5));
           heli.hookVel.multiplyScalar(Math.exp(-8 * dt));
 
-          this.hookProgress += dt / 0.55;
           if (this.hookProgress >= 1.0) {
             hookedNow = true;
             this.state = 'clear';
