@@ -288,6 +288,9 @@
       inputSetupDone: false,
       options: {
         volume: 0.85,
+        dialogueVolume: 1.0,
+        sfxVolume: 1.0,
+        musicVolume: 1.0,
         invertCamY: false,
         kidMode: false,
         assistsEnabled: true,
@@ -345,6 +348,15 @@
       if (saved.options && typeof saved.options === 'object') {
         if (typeof saved.options.volume === 'number' && !Number.isNaN(saved.options.volume)) {
           def.options.volume = Math.max(0, Math.min(1, saved.options.volume));
+        }
+        if (typeof saved.options.dialogueVolume === 'number' && !Number.isNaN(saved.options.dialogueVolume)) {
+          def.options.dialogueVolume = Math.max(0, Math.min(1, saved.options.dialogueVolume));
+        }
+        if (typeof saved.options.sfxVolume === 'number' && !Number.isNaN(saved.options.sfxVolume)) {
+          def.options.sfxVolume = Math.max(0, Math.min(1, saved.options.sfxVolume));
+        }
+        if (typeof saved.options.musicVolume === 'number' && !Number.isNaN(saved.options.musicVolume)) {
+          def.options.musicVolume = Math.max(0, Math.min(1, saved.options.musicVolume));
         }
         if (typeof saved.options.invertCamY === 'boolean') def.options.invertCamY = saved.options.invertCamY;
         if (typeof saved.options.kidMode === 'boolean') def.options.kidMode = saved.options.kidMode;
@@ -1734,18 +1746,57 @@
       const chkKeyOverlay = document.getElementById('chk-key-overlay');
       const rngMasterVol = document.getElementById('rng-master-vol');
       const elOptVolVal = document.getElementById('opt-vol-val');
+      const rngDialogueVol = document.getElementById('rng-dialogue-vol');
+      const elOptDialogueVolVal = document.getElementById('opt-dialogue-vol-val');
+      const rngSfxVol = document.getElementById('rng-sfx-vol');
+      const elOptSfxVolVal = document.getElementById('opt-sfx-vol-val');
+      const rngMusicVol = document.getElementById('rng-music-vol');
+      const elOptMusicVolVal = document.getElementById('opt-music-vol-val');
       this.elChkInvertY = chkInvertY;
       this.elChkKidMode = chkKidMode;
       this.elChkAssists = chkAssists;
       this.elChkKeyOverlay = chkKeyOverlay;
       this.elRngMasterVol = rngMasterVol;
       this.elOptVolVal = elOptVolVal;
+      this.elRngDialogueVol = rngDialogueVol;
+      this.elOptDialogueVolVal = elOptDialogueVolVal;
+      this.elRngSfxVol = rngSfxVol;
+      this.elOptSfxVolVal = elOptSfxVolVal;
+      this.elRngMusicVol = rngMusicVol;
+      this.elOptMusicVolVal = elOptMusicVolVal;
       if (rngMasterVol) {
         rngMasterVol.addEventListener('input', (e) => {
           const pct = Math.max(0, Math.min(100, Number(e.target.value) || 0));
           this.masterVolume = pct / 100;
           if (elOptVolVal) elOptVolVal.textContent = `${Math.round(pct)}%`;
           if (this.audio && this.audio.setVolume) this.audio.setVolume(this.masterVolume);
+          this._saveProfileOptions();
+        });
+      }
+      if (rngDialogueVol) {
+        rngDialogueVol.addEventListener('input', (e) => {
+          const pct = Math.max(0, Math.min(100, Number(e.target.value) || 0));
+          this.dialogueVolume = pct / 100;
+          if (elOptDialogueVolVal) elOptDialogueVolVal.textContent = `${Math.round(pct)}%`;
+          if (this.audio && this.audio.setDialogueVolume) this.audio.setDialogueVolume(this.dialogueVolume);
+          this._saveProfileOptions();
+        });
+      }
+      if (rngSfxVol) {
+        rngSfxVol.addEventListener('input', (e) => {
+          const pct = Math.max(0, Math.min(100, Number(e.target.value) || 0));
+          this.sfxVolume = pct / 100;
+          if (elOptSfxVolVal) elOptSfxVolVal.textContent = `${Math.round(pct)}%`;
+          if (this.audio && this.audio.setSfxVolume) this.audio.setSfxVolume(this.sfxVolume);
+          this._saveProfileOptions();
+        });
+      }
+      if (rngMusicVol) {
+        rngMusicVol.addEventListener('input', (e) => {
+          const pct = Math.max(0, Math.min(100, Number(e.target.value) || 0));
+          this.musicVolume = pct / 100;
+          if (elOptMusicVolVal) elOptMusicVolVal.textContent = `${Math.round(pct)}%`;
+          if (this.audio && this.audio.setMusicVolume) this.audio.setMusicVolume(this.musicVolume);
           this._saveProfileOptions();
         });
       }
@@ -8190,14 +8241,26 @@
     _applyProfileOptions() {
       const opts = (this.career && this.career.options) || {};
       this.masterVolume = typeof opts.volume === 'number' ? opts.volume : 0.85;
+      this.dialogueVolume = typeof opts.dialogueVolume === 'number' ? opts.dialogueVolume : 1.0;
+      this.sfxVolume = typeof opts.sfxVolume === 'number' ? opts.sfxVolume : 1.0;
+      this.musicVolume = typeof opts.musicVolume === 'number' ? opts.musicVolume : 1.0;
       this.invertCamY = Boolean(opts.invertCamY);
       this.kidMode = Boolean(opts.kidMode);
       this.assistsEnabled = opts.assistsEnabled !== false;
       this.keyOverlayEnabled = Boolean(opts.keyOverlayEnabled);
 
       if (this.audio && this.audio.setVolume) this.audio.setVolume(this.masterVolume);
+      if (this.audio && this.audio.setDialogueVolume) this.audio.setDialogueVolume(this.dialogueVolume);
+      if (this.audio && this.audio.setSfxVolume) this.audio.setSfxVolume(this.sfxVolume);
+      if (this.audio && this.audio.setMusicVolume) this.audio.setMusicVolume(this.musicVolume);
       if (this.elRngMasterVol) this.elRngMasterVol.value = String(Math.round(this.masterVolume * 100));
       if (this.elOptVolVal) this.elOptVolVal.textContent = `${Math.round(this.masterVolume * 100)}%`;
+      if (this.elRngDialogueVol) this.elRngDialogueVol.value = String(Math.round(this.dialogueVolume * 100));
+      if (this.elOptDialogueVolVal) this.elOptDialogueVolVal.textContent = `${Math.round(this.dialogueVolume * 100)}%`;
+      if (this.elRngSfxVol) this.elRngSfxVol.value = String(Math.round(this.sfxVolume * 100));
+      if (this.elOptSfxVolVal) this.elOptSfxVolVal.textContent = `${Math.round(this.sfxVolume * 100)}%`;
+      if (this.elRngMusicVol) this.elRngMusicVol.value = String(Math.round(this.musicVolume * 100));
+      if (this.elOptMusicVolVal) this.elOptMusicVolVal.textContent = `${Math.round(this.musicVolume * 100)}%`;
       if (this.elChkInvertY) this.elChkInvertY.checked = this.invertCamY;
       if (this.elChkKidMode) this.elChkKidMode.checked = this.kidMode;
       if (this.elChkAssists) this.elChkAssists.checked = this.assistsEnabled;
@@ -8212,6 +8275,9 @@
       if (!this.career) return;
       this.career.options = {
         volume: typeof this.masterVolume === 'number' ? this.masterVolume : 0.85,
+        dialogueVolume: typeof this.dialogueVolume === 'number' ? this.dialogueVolume : 1.0,
+        sfxVolume: typeof this.sfxVolume === 'number' ? this.sfxVolume : 1.0,
+        musicVolume: typeof this.musicVolume === 'number' ? this.musicVolume : 1.0,
         invertCamY: Boolean(this.invertCamY),
         kidMode: Boolean(this.kidMode),
         assistsEnabled: Boolean(this.assistsEnabled),

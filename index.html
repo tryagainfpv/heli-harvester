@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@600;700;800&family=Oswald:wght@700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=20261216b" />
+  <link rel="stylesheet" href="style.css?v=20261218c" />
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/libs/fflate.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/loaders/FBXLoader.js"></script>
@@ -490,6 +490,30 @@
         <div class="vol-slider-wrap">
           <input type="range" id="rng-master-vol" min="0" max="100" step="1" value="85" />
           <span id="opt-vol-val" class="vol-val-label">85%</span>
+        </div>
+      </div>
+
+      <div class="setting-row vol-setting-row">
+        <label for="rng-dialogue-vol">Dialogue</label>
+        <div class="vol-slider-wrap">
+          <input type="range" id="rng-dialogue-vol" min="0" max="100" step="1" value="100" />
+          <span id="opt-dialogue-vol-val" class="vol-val-label">100%</span>
+        </div>
+      </div>
+
+      <div class="setting-row vol-setting-row">
+        <label for="rng-sfx-vol">Sound Effects</label>
+        <div class="vol-slider-wrap">
+          <input type="range" id="rng-sfx-vol" min="0" max="100" step="1" value="100" />
+          <span id="opt-sfx-vol-val" class="vol-val-label">100%</span>
+        </div>
+      </div>
+
+      <div class="setting-row vol-setting-row">
+        <label for="rng-music-vol">Music</label>
+        <div class="vol-slider-wrap">
+          <input type="range" id="rng-music-vol" min="0" max="100" step="1" value="100" />
+          <span id="opt-music-vol-val" class="vol-val-label">100%</span>
         </div>
       </div>
 
@@ -1084,7 +1108,7 @@
     <div id="course-bn-meta" class="cd-sb-meta">Follow the glowing ribbon through every ring!</div>
   </div>
 
-  <script src="js/audio.js?v=20261216c"></script>
+  <script src="js/audio.js?v=20261218c"></script>
   <script src="js/vfx.js?v=20261216b"></script>
   <script src="js/world.js?v=20261218a"></script>
   <script src="js/helicopter.js?v=20261218b"></script>
@@ -1095,6 +1119,6 @@
   <script src="js/tower_stack.js?v=20261216a"></script>
   <script src="js/musical_pads.js?v=20261216a"></script>
   <script src="js/hangar.js?v=20261215b"></script>
-  <script src="js/game.js?v=20261218b"></script>
+  <script src="js/game.js?v=20261218c"></script>
 </body>
 </html>

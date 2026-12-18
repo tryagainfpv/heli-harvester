@@ -196,7 +196,13 @@
     constructor() {
       this.ctx = null;
       this.masterGain = null;
+      this.sfxGain = null;
+      this.dialogueGain = null;
       this.masterVolume = 0.85;
+      this.sfxVolume = 1.0;
+      this.dialogueVolume = 1.0;
+      this.musicVolume = 1.0;
+      this._musicBaseGain = 0.38;
       this.muted = false;
       this.rotorOsc = null;
       this.rotorGain = null;
@@ -292,6 +298,14 @@
       this.masterGain.gain.value = this.masterVolume;
       this.masterGain.connect(this.ctx.destination);
 
+      this.sfxGain = this.ctx.createGain();
+      this.sfxGain.gain.value = this.sfxVolume;
+      this.sfxGain.connect(this.masterGain);
+
+      this.dialogueGain = this.ctx.createGain();
+      this.dialogueGain.gain.value = this.dialogueVolume;
+      this.dialogueGain.connect(this.masterGain);
+
       // Fallback synth rotor (fades out automatically once real MP3 rotor loops decode)
       this.rotorOsc = this.ctx.createOscillator();
       this.rotorOsc.type = 'sawtooth';
@@ -314,7 +328,7 @@
 
       this.rotorOsc.connect(rotorFilter);
       rotorFilter.connect(this.rotorGain);
-      this.rotorGain.connect(this.masterGain || this.ctx.destination);
+      this.rotorGain.connect(this.sfxGain || this.masterGain || this.ctx.destination);
 
       this.rotorOsc.start();
       this.rotorLfo.start();
@@ -342,7 +356,7 @@
       this.cabinLowShelf.connect(this.cabinPeakEq);
       this.cabinPeakEq.connect(this.cabinLowpass);
       this.cabinLowpass.connect(this.rotorBusGain);
-      this.rotorBusGain.connect(this.masterGain || this.ctx.destination);
+      this.rotorBusGain.connect(this.sfxGain || this.masterGain || this.ctx.destination);
 
       // Phase-locked BVI momentum-arrest transient drive (taps main rotor bus cleanly with ZERO phasing)
       const slapDriveFilter = this.ctx.createBiquadFilter();
@@ -538,7 +552,7 @@
       this.turbineOsc2.connect(turbineSubGain);
       turbineSubGain.connect(this.turbineFilter);
       this.turbineFilter.connect(this.turbineGain);
-      this.turbineGain.connect(this.masterGain || this.ctx.destination);
+      this.turbineGain.connect(this.sfxGain || this.masterGain || this.ctx.destination);
       this.turbineOsc.start();
       this.turbineOsc2.start();
 
@@ -553,7 +567,7 @@
       this.sawGain.gain.value = 0;
       this.sawOsc.connect(sawFilter);
       sawFilter.connect(this.sawGain);
-      this.sawGain.connect(this.masterGain || this.ctx.destination);
+      this.sawGain.connect(this.sfxGain || this.masterGain || this.ctx.destination);
       this.sawOsc.start();
 
       this.started = true;
@@ -837,6 +851,19 @@
       }
     }
 
+    _getEffectiveMusicVolume(baseGain) {
+      const base = typeof baseGain === 'number' ? baseGain : (this._musicBaseGain || 0.38);
+      const master = this.masterVolume != null ? this.masterVolume : 1.0;
+      const music = this.musicVolume != null ? this.musicVolume : 1.0;
+      return Math.max(0, Math.min(1, base * master * music));
+    }
+
+    _syncMusicElementVolume() {
+      if (this._titleMusic && this._titleMusicActive && !this._titleMusicFadeTimer) {
+        this._titleMusic.volume = this._getEffectiveMusicVolume();
+      }
+    }
+
     setVolume(vol) {
       const clamped = Math.max(0, Math.min(1, Number(vol)));
       if (Number.isNaN(clamped)) return;
@@ -847,9 +874,32 @@
         }
         this.masterGain.gain.setTargetAtTime(this.masterVolume, this.ctx.currentTime, 0.03);
       }
-      if (this._titleMusic && this._titleMusicActive && !this._titleMusicFadeTimer) {
-        this._titleMusic.volume = 0.38 * this.masterVolume;
+      this._syncMusicElementVolume();
+    }
+
+    setDialogueVolume(vol) {
+      const clamped = Math.max(0, Math.min(1, Number(vol)));
+      if (Number.isNaN(clamped)) return;
+      this.dialogueVolume = clamped;
+      if (this.dialogueGain && this.ctx) {
+        this.dialogueGain.gain.setTargetAtTime(this.dialogueVolume, this.ctx.currentTime, 0.03);
       }
+    }
+
+    setSfxVolume(vol) {
+      const clamped = Math.max(0, Math.min(1, Number(vol)));
+      if (Number.isNaN(clamped)) return;
+      this.sfxVolume = clamped;
+      if (this.sfxGain && this.ctx) {
+        this.sfxGain.gain.setTargetAtTime(this.sfxVolume, this.ctx.currentTime, 0.03);
+      }
+    }
+
+    setMusicVolume(vol) {
+      const clamped = Math.max(0, Math.min(1, Number(vol)));
+      if (Number.isNaN(clamped)) return;
+      this.musicVolume = clamped;
+      this._syncMusicElementVolume();
     }
 
     setMuted(muted) {
@@ -1044,7 +1094,7 @@
       g.gain.setValueAtTime(0.18, t);
       g.gain.exponentialRampToValueAtTime(0.001, t + 0.22);
       osc.connect(g);
-      g.connect(this.masterGain || this.ctx.destination);
+      g.connect(this.sfxGain || this.masterGain || this.ctx.destination);
       osc.start(t);
       osc.stop(t + 0.24);
     }
@@ -1062,7 +1112,7 @@
         g.gain.setValueAtTime(0.16, t);
         g.gain.exponentialRampToValueAtTime(0.001, t + 0.45);
         osc.connect(g);
-        g.connect(this.masterGain || this.ctx.destination);
+        g.connect(this.sfxGain || this.masterGain || this.ctx.destination);
         osc.start(t);
         osc.stop(t + 0.48);
       }
@@ -1079,7 +1129,7 @@
       g.gain.setValueAtTime(0.18, t);
       g.gain.exponentialRampToValueAtTime(0.001, t + 0.2);
       osc.connect(g);
-      g.connect(this.masterGain || this.ctx.destination);
+      g.connect(this.sfxGain || this.masterGain || this.ctx.destination);
       osc.start(t);
       osc.stop(t + 0.22);
     }
@@ -1096,7 +1146,7 @@
       g.gain.setValueAtTime(0.26, t);
       g.gain.exponentialRampToValueAtTime(0.001, t + 0.36);
       osc.connect(g);
-      g.connect(this.masterGain || this.ctx.destination);
+      g.connect(this.sfxGain || this.masterGain || this.ctx.destination);
       osc.start(t);
       osc.stop(t + 0.38);
     }
@@ -1114,7 +1164,7 @@
       boomG.gain.setValueAtTime(0.45, t);
       boomG.gain.exponentialRampToValueAtTime(0.001, t + 0.95);
       boom.connect(boomG);
-      boomG.connect(this.masterGain || this.ctx.destination);
+      boomG.connect(this.sfxGain || this.masterGain || this.ctx.destination);
       boom.start(t);
       boom.stop(t + 1.0);
 
@@ -1136,7 +1186,7 @@
       nGain.gain.exponentialRampToValueAtTime(0.001, t + 1.05);
       noise.connect(filter);
       filter.connect(nGain);
-      nGain.connect(this.masterGain || this.ctx.destination);
+      nGain.connect(this.sfxGain || this.masterGain || this.ctx.destination);
       noise.start(t);
     }
 
@@ -1155,7 +1205,7 @@
         gain.gain.setValueAtTime(0.085, start + 0.11);
         gain.gain.exponentialRampToValueAtTime(0.001, start + 0.155);
         osc.connect(gain);
-        gain.connect(this.masterGain || this.ctx.destination);
+        gain.connect(this.sfxGain || this.masterGain || this.ctx.destination);
         osc.start(start);
         osc.stop(start + 0.16);
       }
@@ -1175,7 +1225,7 @@
         gain.gain.linearRampToValueAtTime(0.11, start + 0.02);
         gain.gain.exponentialRampToValueAtTime(0.001, start + 0.28);
         osc.connect(gain);
-        gain.connect(this.masterGain || this.ctx.destination);
+        gain.connect(this.sfxGain || this.masterGain || this.ctx.destination);
         osc.start(start);
         osc.stop(start + 0.3);
       });
@@ -1283,7 +1333,7 @@
       const wetGain = this.ctx.createGain();
       wetGain.gain.setValueAtTime(0.48, t);
 
-      const dest = this.masterGain || this.ctx.destination;
+      const dest = this.sfxGain || this.masterGain || this.ctx.destination;
       src.connect(envGain);
       envGain.connect(dest);
       envGain.connect(delay);
@@ -1304,7 +1354,7 @@
         const g = this.ctx.createGain();
         g.gain.value = 0.65;
         src.connect(g);
-        g.connect(this.masterGain || this.ctx.destination);
+        g.connect(this.sfxGain || this.masterGain || this.ctx.destination);
         src.start(this.ctx.currentTime);
         return;
       }
@@ -1327,7 +1377,7 @@
       nGain.gain.exponentialRampToValueAtTime(0.001, t + 0.06);
       noise.connect(bp);
       bp.connect(nGain);
-      nGain.connect(this.masterGain || this.ctx.destination);
+      nGain.connect(this.sfxGain || this.masterGain || this.ctx.destination);
       noise.start(t);
 
       // 2. "-Ching!" bright metallic dual-bell register ring
@@ -1347,7 +1397,7 @@
         gain.gain.linearRampToValueAtTime(h.g, bellStart + 0.008);
         gain.gain.exponentialRampToValueAtTime(0.0008, bellStart + h.d);
         osc.connect(gain);
-        gain.connect(this.masterGain || this.ctx.destination);
+        gain.connect(this.sfxGain || this.masterGain || this.ctx.destination);
         osc.start(bellStart);
         osc.stop(bellStart + h.d + 0.03);
       });
@@ -1364,7 +1414,7 @@
       gain.gain.setValueAtTime(0.28, t);
       gain.gain.exponentialRampToValueAtTime(0.001, t + 0.22);
       osc.connect(gain);
-      gain.connect(this.masterGain || this.ctx.destination);
+      gain.connect(this.sfxGain || this.masterGain || this.ctx.destination);
       osc.start(t);
       osc.stop(t + 0.24);
     }
@@ -1388,7 +1438,7 @@
       ng.gain.exponentialRampToValueAtTime(0.001, t + 0.11);
       src.connect(bp);
       bp.connect(ng);
-      ng.connect(this.masterGain || this.ctx.destination);
+      ng.connect(this.dialogueGain || this.masterGain || this.ctx.destination);
       src.start(t);
 
       [1046, 1318].forEach((f, idx) => {
@@ -1401,7 +1451,7 @@
         g.gain.linearRampToValueAtTime(0.09, s + 0.01);
         g.gain.exponentialRampToValueAtTime(0.001, s + 0.1);
         osc.connect(g);
-        g.connect(this.masterGain || this.ctx.destination);
+        g.connect(this.dialogueGain || this.masterGain || this.ctx.destination);
         osc.start(s);
         osc.stop(s + 0.11);
       });
@@ -1459,7 +1509,7 @@
       g.gain.exponentialRampToValueAtTime(0.001, startTime + dur);
       src.connect(bp);
       bp.connect(g);
-      g.connect(this.masterGain || this.ctx.destination);
+      g.connect(this.dialogueGain || this.masterGain || this.ctx.destination);
       src.start(startTime);
     }
 
@@ -1603,7 +1653,7 @@
         peak.connect(shaper);
         shaper.connect(comp);
         comp.connect(gain);
-        gain.connect(this.masterGain || this.ctx.destination);
+        gain.connect(this.dialogueGain || this.masterGain || this.ctx.destination);
 
         // Subtle continuous VHF static hiss bed while transmitting
         const hissLen = Math.floor(this.ctx.sampleRate * 1.5);
@@ -1621,7 +1671,7 @@
         hissGain.gain.setValueAtTime(0.024, t0);
         hiss.connect(hissBp);
         hissBp.connect(hissGain);
-        hissGain.connect(this.masterGain || this.ctx.destination);
+        hissGain.connect(this.dialogueGain || this.masterGain || this.ctx.destination);
 
         this.radioActiveSource = src;
         this.radioActiveStatic = hiss;
@@ -1777,7 +1827,7 @@
           peak.connect(shaper);
           shaper.connect(comp);
           comp.connect(gain);
-          gain.connect(this.masterGain || this.ctx.destination);
+          gain.connect(this.dialogueGain || this.masterGain || this.ctx.destination);
 
           this._crewActiveSource = src;
           src.onended = () => {
@@ -1824,7 +1874,7 @@
         const el = new Audio(srcUrl);
         el.loop = true;
         el.preload = 'auto';
-        el.volume = 0.38 * (this.masterVolume != null ? this.masterVolume : 1.0);
+        el.volume = this._getEffectiveMusicVolume();
         this._titleMusic = el;
       }
       return this._titleMusic;
@@ -1832,13 +1882,14 @@
 
     startTitleMusic() {
       this._titleMusicActive = true;
+      this._musicBaseGain = 0.38;
       if (this._titleMusicFadeTimer) {
         clearInterval(this._titleMusicFadeTimer);
         this._titleMusicFadeTimer = null;
       }
       if (this.titleMusicMuted || this.muted) return;
       const el = this._ensureTitleMusicEl();
-      el.volume = 0.38 * (this.masterVolume != null ? this.masterVolume : 1.0);
+      el.volume = this._getEffectiveMusicVolume(0.38);
       if (!el.paused) return;
       const p = el.play();
       if (p && typeof p.catch === 'function') {
@@ -1851,7 +1902,7 @@
               window.removeEventListener('pointerdown', tryUnlock);
               window.removeEventListener('keydown', tryUnlock);
               if (this._titleMusicActive && !this.titleMusicMuted && !this.muted) {
-                el.volume = 0.38 * (this.masterVolume != null ? this.masterVolume : 1.0);
+                el.volume = this._getEffectiveMusicVolume();
                 el.play().catch(() => {});
               }
             };
@@ -1915,6 +1966,7 @@
 
     startMusicalPadsMusic() {
       this._titleMusicActive = true;
+      this._musicBaseGain = 0.44;
       if (this._titleMusicFadeTimer) {
         clearInterval(this._titleMusicFadeTimer);
         this._titleMusicFadeTimer = null;
@@ -1922,7 +1974,7 @@
       if (this.titleMusicMuted || this.muted) return;
       const el = this._ensureTitleMusicEl();
       el.muted = false;
-      el.volume = 0.44 * this.masterVolume;
+      el.volume = this._getEffectiveMusicVolume(0.44);
       const p = el.play();
       if (p && typeof p.catch === 'function') p.catch(() => {});
     }
@@ -1954,7 +2006,7 @@
       sGain.gain.setValueAtTime(0.18, t);
       sGain.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
       scratch.connect(sGain);
-      sGain.connect(this.masterGain || this.ctx.destination);
+      sGain.connect(this.sfxGain || this.masterGain || this.ctx.destination);
       scratch.start(t);
       scratch.stop(t + 0.17);
 
@@ -1972,7 +2024,7 @@
         g.gain.exponentialRampToValueAtTime(0.001, t + 0.56);
         osc.connect(lp);
         lp.connect(g);
-        g.connect(this.masterGain || this.ctx.destination);
+        g.connect(this.sfxGain || this.masterGain || this.ctx.destination);
         osc.start(t + 0.08);
         osc.stop(t + 0.58);
       });
@@ -1990,7 +2042,7 @@
         g.gain.setValueAtTime(0.18, st);
         g.gain.exponentialRampToValueAtTime(0.001, st + 0.24);
         osc.connect(g);
-        g.connect(this.masterGain || this.ctx.destination);
+        g.connect(this.sfxGain || this.masterGain || this.ctx.destination);
         osc.start(st);
         osc.stop(st + 0.25);
       });
@@ -2018,7 +2070,7 @@
       g.gain.setValueAtTime(volume, t);
       src.connect(bp);
       bp.connect(g);
-      g.connect(this.masterGain || this.ctx.destination);
+      g.connect(this.sfxGain || this.masterGain || this.ctx.destination);
       src.start(t);
     }
 
@@ -2043,7 +2095,7 @@
       g.gain.setValueAtTime(volume, t);
       src.connect(bp);
       bp.connect(g);
-      g.connect(this.masterGain || this.ctx.destination);
+      g.connect(this.sfxGain || this.masterGain || this.ctx.destination);
       src.start(t);
     }
   }

@@ -5227,6 +5227,8 @@ kbd {
 #options-modal .options-wo-card {
   width: min(520px, calc(100vw - 36px)) !important;
   max-width: none !important;
+  max-height: calc(100vh - 28px);
+  overflow-y: auto;
   text-align: left;
   padding: 20px 18px 14px !important;
 }
