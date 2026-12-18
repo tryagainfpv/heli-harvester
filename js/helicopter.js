@@ -6332,7 +6332,7 @@
       return w;
     }
 
-    updateLongLinePhysics(dt, getSurfaceHeightFn, magnetTargetPos = null, windVec = null) {
+    updateLongLinePhysics(dt, getSurfaceHeightFn, magnetTargetPos = null, windVec = null, collInput = 0) {
       // Stash wind vector purely for visual rope flex (physics unchanged!)
       this._lastWindVec = windVec || null;
       const belly = this.getBellyWorldPos();
@@ -6380,6 +6380,17 @@
       }
 
       this.hookVel.multiplyScalar(Math.exp(-airDrag * dt));
+
+      // Dropping collective moderately dampens relative pendulum swing of a slung tree
+      // so flaring/banking into a drop zone and lowering collective settles the load smoothly.
+      if (hasTrees && collInput < -0.05) {
+        const dropAmt = Math.min(1.0, -collInput);
+        const relVx = this.hookVel.x - this.velocity.x;
+        const relVz = this.hookVel.z - this.velocity.z;
+        const swingDamp = Math.exp(-2.1 * dropAmt * dt);
+        this.hookVel.x = this.velocity.x + relVx * swingDamp;
+        this.hookVel.z = this.velocity.z + relVz * swingDamp;
+      }
 
       this.hookPos.addScaledVector(this.hookVel, dt);
 

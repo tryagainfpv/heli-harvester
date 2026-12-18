@@ -14347,7 +14347,8 @@
           dt,
           (x, z) => this._getGroundSurfaceHeight(x, z),
           magnetTargetPos,
-          this._activeWindVec
+          this._activeWindVec,
+          this._lastCollInput || 0
         );
 
         if (this.runActive) {
@@ -14376,6 +14377,7 @@
           ? { groundY: 0, totalSpeed: 0, collInput: 0 }
           : this._updatePhysics(dt, ropeTensionVec);
         const { groundY, totalSpeed, collInput } = physRes;
+        this._lastCollInput = collInput || 0;
         if (!this.cowDartsMode && !this.courseMode && !this.treeThiefMode && !this.towerStackMode && !this.musicalPadsMode) {
           this._updateFuel(dt, timeSec);
         }
