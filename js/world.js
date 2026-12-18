@@ -2325,13 +2325,13 @@
           const dz = hookPos.z - this.position.z;
           const dist = Math.hypot(dx, dz);
           if (dist > 0.65) {
-            const step = Math.min(dist, 4.2 * dt);
+            const step = Math.min(dist, 6.5 * dt);
             this.position.x += (dx / dist) * step;
             this.position.z += (dz / dist) * step;
             this.position.y = getTerrainHeight(this.position.x, this.position.z);
             this.root.lookAt(hookPos.x, this.position.y, hookPos.z);
-            this.leftLeg.rotation.x = Math.sin(timeSec * 10.5) * 0.55;
-            this.rightLeg.rotation.x = -Math.sin(timeSec * 10.5) * 0.55;
+            this.leftLeg.rotation.x = Math.sin(timeSec * 12.5) * 0.58;
+            this.rightLeg.rotation.x = -Math.sin(timeSec * 12.5) * 0.58;
           } else {
             this.leftLeg.rotation.x = 0;
             this.rightLeg.rotation.x = 0;
@@ -2344,13 +2344,13 @@
 
           const hookSpd = heli.hookVel ? Math.hypot(heli.hookVel.x, heli.hookVel.z) : 0;
           // Must physically reach the hook while the pilot holds it steady enough to grab!
-          if (dist < 1.85 && hookPos.y < maxHookGrabY && hookSpd < 5.5) {
+          if (dist < 2.4 && hookPos.y < maxHookGrabY && hookSpd < 7.0) {
             this.state = 'grabbing';
             this.hookProgress = 0;
           }
         }
       } else if (this.state === 'grabbing') {
-        // Crew has grabbed the rope -> walks it over to the tree trunk and cinches it on!
+        // Crew has grabbed the rope -> briskly carries it over to the tree trunk and cinches it on!
         if (!selectedTree || !heli.ropeLowered || distHookToTree > 11.5 || hookPos.y > this.position.y + 10.5) {
           this.state = 'waiting';
           this.hookProgress = 0;
@@ -2361,20 +2361,20 @@
           const dz = targetZ - this.position.z;
           const dist = Math.hypot(dx, dz);
 
-          if (dist > 1.05) {
-            const step = Math.min(dist, 3.2 * dt);
+          if (dist > 1.2) {
+            const step = Math.min(dist, 5.2 * dt);
             this.position.x += (dx / dist) * step;
             this.position.z += (dz / dist) * step;
             this.position.y = getTerrainHeight(this.position.x, this.position.z);
             this.root.lookAt(targetX, this.position.y, targetZ);
-            this.leftLeg.rotation.x = Math.sin(timeSec * 8.5) * 0.48;
-            this.rightLeg.rotation.x = -Math.sin(timeSec * 8.5) * 0.48;
+            this.leftLeg.rotation.x = Math.sin(timeSec * 10.5) * 0.52;
+            this.rightLeg.rotation.x = -Math.sin(timeSec * 10.5) * 0.52;
           } else {
             this.leftLeg.rotation.x = 0;
             this.rightLeg.rotation.x = 0;
             this.root.lookAt(targetX, this.position.y, targetZ);
-            // Cinch choker cable onto tree trunk (~0.75s once at the trunk!)
-            this.hookProgress += dt / 0.75;
+            // Quick choker cinch onto tree trunk (~0.40s once at the trunk!)
+            this.hookProgress += dt / 0.40;
           }
 
           this.leftArm.rotation.x = -Math.PI * 0.78;

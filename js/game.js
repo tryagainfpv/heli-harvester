@@ -10125,8 +10125,8 @@
         this.heli.angularVelocity.y += bankTurn * dt;
 
         // Weighty rotor-disc flapping damping (heavier rotational inertia while staying responsive!)
-        const cyclicDamp = Math.exp(-2.85 * dt);
-        const yawDamp = Math.exp(-3.15 * dt);
+        const cyclicDamp = Math.exp(-2.55 * dt);
+        const yawDamp = Math.exp(-2.95 * dt);
         this.heli.angularVelocity.x *= cyclicDamp;
         this.heli.angularVelocity.z *= cyclicDamp;
         this.heli.angularVelocity.y *= yawDamp;
@@ -10245,12 +10245,12 @@
       accel.x *= speedMult;
       accel.z *= speedMult;
 
-      // Streamlined low forward drag carries real cruise inertia (fast level-ish cruise without staying pitched steep!);
-      // broadside & rotor disc resist strongly, and flaring nose-up at speed converts speed into real balloon lift!
+      // Heavier translational mass/inertia: lower forward, lateral, and rotor-disc braking drag
+      // so the helicopter carries real weight and can't stop on a dime without planning an early flare!
       const fwdDragScale = 1 / (speedMult * speedMult);
-      const fwdDrag = -(0.022 * vFwdPost + 0.0017 * vFwdPost * Math.abs(vFwdPost)) * fwdDragScale;
-      const sideDrag = -(0.125 * vSidePost + 0.0065 * vSidePost * Math.abs(vSidePost));
-      const discDrag = -(0.72 * vUpPost + 0.024 * vUpPost * Math.abs(vUpPost));
+      const fwdDrag = -(0.016 * vFwdPost + 0.0012 * vFwdPost * Math.abs(vFwdPost)) * fwdDragScale;
+      const sideDrag = -(0.095 * vSidePost + 0.0048 * vSidePost * Math.abs(vSidePost));
+      const discDrag = -(0.42 * vUpPost + 0.014 * vUpPost * Math.abs(vUpPost));
       const flareBalloonLift = (!this.heli.onGround && !this.heli.crashed && !this.heli.bladesBroken && flareInflow > 1.0)
         ? Math.min(9.0, (flareInflow - 1.0) * 0.72 * THREE.MathUtils.smoothstep(hSpeed, 7.0, 26.0))
         : 0;
