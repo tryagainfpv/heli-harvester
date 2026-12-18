@@ -222,7 +222,7 @@
       { id: 'emerald_exec',     name: 'Emerald Exec',      price: 2200, colors: ['#0a3b23', '#d5dce4', '#d4a024'], url: 'assets/liveries/sparrow_emerald_exec.glb' },
       { id: 'sakura_drift',     name: 'Sakura Drift',      price: 3800, flagship: true, colors: ['#faf5ec', '#141418', '#f43f5e'], url: 'assets/liveries/sparrow_sakura_drift.glb' },
       { id: 'arctic_aurora',    name: 'Arctic Aurora',     price: 4200, flagship: true, colors: ['#070b1a', '#10b981', '#6d28d9'], url: 'assets/liveries/sparrow_arctic_aurora.glb' },
-      { id: 'blueprint',        name: 'Blueprint',         price: 4600, flagship: true, colors: ['#0a366e', '#7dd3fc', '#facc15'], url: 'assets/liveries/sparrow_blueprint.glb' },
+      { id: 'blueprint',        name: 'Solar Rescue',      price: 4600, flagship: true, colors: ['#facc15', '#1d4ed8', '#1e293b'], url: 'assets/liveries/sparrow_blueprint.glb?v=2' },
       { id: 'honeycomb_carbon', name: 'Honeycomb',         price: 5200, flagship: true, colors: ['#0f1116', '#f59e0b', '#fde047'], url: 'assets/liveries/sparrow_honeycomb_carbon.glb' },
       { id: 'synthwave',        name: 'Synthwave',         price: 6000, flagship: true, colors: ['#110724', '#ec4899', '#fde047'], url: 'assets/liveries/sparrow_synthwave.glb' }
     ],
@@ -230,7 +230,7 @@
       { id: 'stock',            name: 'Pacific Charter',   price: 0,    colors: ['#f8fafc', '#0c2447', '#38bdf8'], url: 'assets/liveries/peregrine_pacific_charter.glb' },
       { id: 'highland_ranger',  name: 'Highland Ranger',   price: 2500, colors: ['#ddd0b4', '#344b26', '#ea580c'], url: 'assets/liveries/peregrine_highland_ranger.glb' },
       { id: 'falcon_wings',     name: 'Peregrine Falcon',  price: 4200, flagship: true, colors: ['#182234', '#e2e8f0', '#f59e0b'], url: 'assets/liveries/peregrine_falcon_wings.glb' },
-      { id: 'dazzle_maritime',  name: 'Maritime Dazzle',   price: 4800, flagship: true, colors: ['#f8fafc', '#0f172a', '#ef4444'], url: 'assets/liveries/peregrine_dazzle_maritime.glb' },
+      { id: 'dazzle_maritime',  name: 'Silver Streak',     price: 4800, flagship: true, colors: ['#dce2ea', '#3c434f', '#dc2626'], url: 'assets/liveries/peregrine_dazzle_maritime.glb?v=2' },
       { id: 'circuit_board',    name: 'Matrix Circuit',    price: 5400, flagship: true, colors: ['#070b0e', '#10b981', '#a3e635'], url: 'assets/liveries/peregrine_circuit_board.glb' },
       { id: 'canyon_sunset',    name: 'Canyon Turquoise',  price: 5800, flagship: true, colors: ['#fb923c', '#9a3412', '#14b8a6'], url: 'assets/liveries/peregrine_canyon_sunset.glb' },
       { id: 'crimson_samurai',  name: 'Crimson Samurai',   price: 6500, flagship: true, colors: ['#101218', '#dc2626', '#f8fafc'], url: 'assets/liveries/peregrine_crimson_samurai.glb' }
@@ -242,7 +242,7 @@
       { id: 'tiger_meet',       name: 'NATO Tiger Meet',   price: 5500, flagship: true, colors: ['#f97316', '#0c0c0f', '#fef3c7'], url: 'assets/liveries/phoenix_tiger_meet.glb' },
       { id: 'glacier_fracture', name: 'Glacier Fracture',  price: 6000, flagship: true, colors: ['#091e38', '#0284c7', '#ffffff'], url: 'assets/liveries/phoenix_glacier_fracture.glb' },
       { id: 'acid_hazard',      name: 'Acid Hazard',       price: 6500, flagship: true, colors: ['#0f1115', '#eab308', '#fde047'], url: 'assets/liveries/phoenix_acid_hazard.glb' },
-      { id: 'royal_emerald',    name: 'Royal Art Deco',    price: 7500, flagship: true, colors: ['#054635', '#f5c29b', '#eab308'], url: 'assets/liveries/phoenix_royal_emerald.glb' }
+      { id: 'royal_emerald',    name: 'Crimson Vector',    price: 7500, flagship: true, colors: ['#111318', '#dc2626', '#f8fafc'], url: 'assets/liveries/phoenix_royal_emerald.glb?v=2' }
     ],
     uh60: [
       { id: 'stock',          name: 'Cascade Forestry', price: 0,    colors: ['#f8fafc', '#dc2626', '#d4a024'], url: 'assets/liveries/raven_forestry_huey.glb' },
