@@ -450,6 +450,74 @@
     return def;
   }
 
+  const KEYBOARD_BINDS_STORAGE = 'heli_kb_binds_v1';
+  const DEFAULT_KB_BINDS = {
+    pitchFwd: 'KeyW',
+    pitchBack: 'KeyS',
+    rollLeft: 'KeyA',
+    rollRight: 'KeyD',
+    yawLeft: 'KeyQ',
+    yawRight: 'KeyE',
+    collUp: 'ShiftLeft',
+    collDown: 'ControlLeft',
+    ropeDrop: 'Space',
+    releaseOnly: 'KeyF',
+    camera: 'KeyC',
+    centerCam: 'KeyV',
+    lights: 'KeyL',
+    assists: 'KeyT',
+    mute: 'KeyM'
+  };
+  const KB_ACTION_LIST = [
+    { key: 'pitchFwd', label: 'Pitch Forward' },
+    { key: 'pitchBack', label: 'Pitch Back' },
+    { key: 'rollLeft', label: 'Roll Left' },
+    { key: 'rollRight', label: 'Roll Right' },
+    { key: 'yawLeft', label: 'Yaw Left' },
+    { key: 'yawRight', label: 'Yaw Right' },
+    { key: 'collUp', label: 'Collective Up' },
+    { key: 'collDown', label: 'Collective Down' },
+    { key: 'ropeDrop', label: 'Rope / Drop' },
+    { key: 'releaseOnly', label: 'Release Load' },
+    { key: 'camera', label: 'Cycle Camera' },
+    { key: 'centerCam', label: 'Center Camera' },
+    { key: 'lights', label: 'Landing Lights' },
+    { key: 'assists', label: 'Assists / Kid Lift' },
+    { key: 'mute', label: 'Mute Audio' }
+  ];
+
+  function loadKeyboardBinds() {
+    const def = Object.assign({}, DEFAULT_KB_BINDS);
+    try {
+      const saved = JSON.parse(localStorage.getItem(KEYBOARD_BINDS_STORAGE) || 'null');
+      if (saved && typeof saved === 'object') {
+        for (const k of Object.keys(DEFAULT_KB_BINDS)) {
+          if (typeof saved[k] === 'string' && saved[k].length > 0) {
+            def[k] = saved[k];
+          }
+        }
+      }
+    } catch (_) {}
+    return def;
+  }
+
+  function formatKeyCode(code) {
+    if (!code) return '---';
+    if (code.startsWith('Key')) return code.slice(3);
+    if (code.startsWith('Digit')) return code.slice(5);
+    if (code.startsWith('Numpad')) return 'Num' + code.slice(6);
+    const map = {
+      ShiftLeft: 'L-Shift', ShiftRight: 'R-Shift',
+      ControlLeft: 'L-Ctrl', ControlRight: 'R-Ctrl',
+      AltLeft: 'L-Alt', AltRight: 'R-Alt',
+      ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→',
+      Space: 'Space', Enter: 'Enter', Tab: 'Tab', Backspace: 'Bksp',
+      Backquote: '`', Minus: '-', Equal: '=', BracketLeft: '[', BracketRight: ']',
+      Backslash: '\\', Semicolon: ';', Quote: "'", Comma: ',', Period: '.', Slash: '/'
+    };
+    return map[code] || code;
+  }
+
   function renderXboxIconHtml(bind) {
     if (!bind) return '';
     if (bind.type === 'axis') {
@@ -556,11 +624,15 @@
       this.kidPitch = 0;
       this.kidRoll = 0;
       this.gpBinds = loadGamepadBinds();
+      this.kbBinds = loadKeyboardBinds();
       this.gpConnected = false;
       this.gpName = '';
       this.gpPrevBtns = [];
       this.gpModalOpen = false;
+      this.kbModalOpen = false;
+      this.kbListening = null;
       this.optionsModalOpen = false;
+      this.activeOptionsTab = 'main';
       this.gpModalTab = 'regular';
       this.gpListening = null;
       this.gpInput = {
@@ -1917,6 +1989,55 @@
           this._openGamepadModal();
         });
       }
+      document.querySelectorAll('[data-opt-tab]').forEach((btn) => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          this._setOptionsTab(btn.getAttribute('data-opt-tab'));
+        });
+      });
+      const btnOptInputMode = document.getElementById('btn-opt-input-mode');
+      if (btnOptInputMode) {
+        btnOptInputMode.addEventListener('click', (e) => {
+          e.stopPropagation();
+          this.gamepadEnabled = !this.gamepadEnabled;
+          try { localStorage.setItem('hh_gamepad_enabled', this.gamepadEnabled ? '1' : '0'); } catch (_) {}
+          if (!this.gamepadEnabled) {
+            this.gpConnected = false;
+            this._clearGpMenuFocus();
+          }
+          this._syncPauseToggleLabels();
+          this._syncControlsLegendUi();
+          this._syncKidModeUi();
+          this._refreshRadioCaptionDisplay();
+        });
+      }
+      this.elKbModal = document.getElementById('keyboard-modal');
+      this.elKbBindList = document.getElementById('kb-bind-list');
+      const btnKbBindings = document.getElementById('btn-kb-bindings');
+      if (btnKbBindings) {
+        btnKbBindings.addEventListener('click', (e) => {
+          e.stopPropagation();
+          this._openKeyboardModal();
+        });
+      }
+      const btnKbClose = document.getElementById('btn-kb-close');
+      if (btnKbClose) {
+        btnKbClose.addEventListener('click', (e) => {
+          e.stopPropagation();
+          this._closeKeyboardModal();
+        });
+      }
+      const btnKbReset = document.getElementById('btn-kb-reset');
+      if (btnKbReset) {
+        btnKbReset.addEventListener('click', (e) => {
+          e.stopPropagation();
+          this.kbBinds = Object.assign({}, DEFAULT_KB_BINDS);
+          this.kbListening = null;
+          try { localStorage.setItem(KEYBOARD_BINDS_STORAGE, JSON.stringify(this.kbBinds)); } catch (_) {}
+          this._renderKeyboardBindList();
+          this._syncControlsLegendUi();
+        });
+      }
       const btnGpClose = document.getElementById('btn-gp-close');
       if (btnGpClose) {
         btnGpClose.addEventListener('click', (e) => {
@@ -2692,6 +2813,18 @@
 
       window.addEventListener('keydown', (e) => {
         const code = e.code;
+        if (this.kbModalOpen && this.kbListening) {
+          e.preventDefault();
+          e.stopPropagation();
+          if (code !== 'Escape') {
+            this.kbBinds[this.kbListening] = code;
+            try { localStorage.setItem(KEYBOARD_BINDS_STORAGE, JSON.stringify(this.kbBinds)); } catch (_) {}
+          }
+          this.kbListening = null;
+          this._renderKeyboardBindList();
+          this._syncControlsLegendUi();
+          return;
+        }
         // Complete keybind isolation while typing in Multiplayer VHF Chat!
         if (this.elMpChatInput && document.activeElement === this.elMpChatInput) {
           if (code === 'Enter' || code === 'NumpadEnter') {
@@ -2830,6 +2963,10 @@
             if (btnFsC) btnFsC.click();
             return;
           }
+          if (this.kbModalOpen) {
+            this._closeKeyboardModal();
+            return;
+          }
           if (this.gpModalOpen) {
             this._closeGamepadModal();
             return;
@@ -2867,7 +3004,7 @@
           return;
         }
 
-        if (code === 'Space' && !e.repeat) {
+        if (this._isKbCode(code, 'ropeDrop') && !e.repeat) {
           // In Multiplayer (or Solo Cow Darts), pressing Space while crashed respawns you cleanly at your helipad!
           if (((this.mp && this.mp.active && this.mp.inShift) || this.cowDartsSolo) && this.heli && this.heli.crashed) {
             this._respawnAtMpPad();
@@ -2887,22 +3024,22 @@
             this.heli.retractRope();
           }
           if (this.kidMode) this._syncKidModeUi();
-        } else if (code === 'KeyF' && !e.repeat) {
+        } else if (this._isKbCode(code, 'releaseOnly') && !e.repeat) {
           if (this.heli.carriedTrees.length > 0 && this.dropCooldown <= 0) {
             this._dropCarriedTree();
           }
-        } else if (code === 'KeyC' && !e.repeat) {
+        } else if (this._isKbCode(code, 'camera') && !e.repeat) {
           this.cameraMode = (this.cameraMode + 1) % 3;
           const fwd = this.heli.getLocalForward();
           this.camWorldYaw = Math.atan2(fwd.x, fwd.z);
           this.camYawOffset = 0;
           this.camPitchOffset = 0;
-        } else if (code === 'KeyV' && !e.repeat) {
+        } else if (this._isKbCode(code, 'centerCam') && !e.repeat) {
           const fwd = this.heli.getLocalForward();
           this.camWorldYaw = Math.atan2(fwd.x, fwd.z);
           this.camYawOffset = 0;
           this.camPitchOffset = 0;
-        } else if (code === 'KeyT' && !e.repeat) {
+        } else if (this._isKbCode(code, 'assists') && !e.repeat) {
           if (this.kidMode) {
             this._toggleKidTakeoff();
           } else {
@@ -2910,12 +3047,12 @@
             document.getElementById('chk-assists').checked = this.assistsEnabled;
             this.targetAltitude = this.heli.position.y;
           }
-        } else if (code === 'KeyL' && !e.repeat) {
+        } else if (this._isKbCode(code, 'lights') && !e.repeat) {
           this.heli.landingLightsOn = !this.heli.landingLightsOn;
           this._showDropToast(
             this.heli.landingLightsOn ? 'LANDING LIGHTS: ON' : 'LANDING LIGHTS: OFF'
           );
-        } else if (code === 'KeyM' && !e.repeat) {
+        } else if (this._isKbCode(code, 'mute') && !e.repeat) {
           this.audio.setMuted(!this.audio.muted);
         }
       });
@@ -3144,6 +3281,82 @@
       if (btnFc) btnFc.textContent = `Free Cam: ${this.freeLookEnabled ? 'ON' : 'OFF'}`;
       const btnXb = document.getElementById('btn-pause-xbox');
       if (btnXb) btnXb.textContent = `Xbox Controls: ${this.gamepadEnabled ? 'ON' : 'OFF'}`;
+      const btnOptInp = document.getElementById('btn-opt-input-mode');
+      if (btnOptInp) btnOptInp.textContent = this.gamepadEnabled ? 'Controller + Keyboard' : 'Keyboard Only';
+    }
+
+    _isKbCode(code, action) {
+      const b = (this.kbBinds && this.kbBinds[action]) || DEFAULT_KB_BINDS[action];
+      return code === b;
+    }
+
+    _isKbDown(action) {
+      const k = this.keys;
+      const b = (this.kbBinds && this.kbBinds[action]) || DEFAULT_KB_BINDS[action];
+      if (k[b]) return true;
+      if (b === 'ShiftLeft' && k.ShiftRight) return true;
+      if (b === 'ControlLeft' && (k.ControlRight || k.KeyZ || k.KeyX)) return true;
+      if (b === 'KeyW' && k.ArrowUp) return true;
+      if (b === 'KeyS' && k.ArrowDown) return true;
+      if (b === 'KeyA' && k.ArrowLeft) return true;
+      if (b === 'KeyD' && k.ArrowRight) return true;
+      return false;
+    }
+
+    _setOptionsTab(tabName) {
+      const valid = ['main', 'controls', 'audio', 'video'];
+      const tab = valid.includes(tabName) ? tabName : 'main';
+      this.activeOptionsTab = tab;
+      valid.forEach((name) => {
+        const btn = document.getElementById(`opt-tab-${name}`);
+        const pane = document.getElementById(`opt-pane-${name}`);
+        if (btn) btn.classList.toggle('active', name === tab);
+        if (pane) pane.classList.toggle('hidden', name !== tab);
+      });
+    }
+
+    _openKeyboardModal() {
+      this.kbModalOpen = true;
+      this.kbListening = null;
+      if (this.elOptionsModal) this.elOptionsModal.classList.add('hidden');
+      if (this.elKbModal) this.elKbModal.classList.remove('hidden');
+      this._renderKeyboardBindList();
+    }
+
+    _closeKeyboardModal() {
+      this.kbModalOpen = false;
+      this.kbListening = null;
+      if (this.elKbModal) this.elKbModal.classList.add('hidden');
+      if (this.elOptionsModal) {
+        this.elOptionsModal.classList.remove('hidden');
+        this._setOptionsTab('controls');
+      }
+    }
+
+    _renderKeyboardBindList() {
+      if (!this.elKbBindList) return;
+      this.elKbBindList.innerHTML = '';
+      for (const item of KB_ACTION_LIST) {
+        const row = document.createElement('div');
+        row.className = 'kb-bind-row';
+        const lbl = document.createElement('span');
+        lbl.className = 'kb-bind-label';
+        lbl.textContent = item.label;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        const isListening = this.kbListening === item.key;
+        btn.className = `kb-bind-btn${isListening ? ' listening' : ''}`;
+        btn.setAttribute('data-kb-action', item.key);
+        btn.textContent = isListening ? 'Press Key...' : formatKeyCode(this.kbBinds[item.key]);
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          this.kbListening = this.kbListening === item.key ? null : item.key;
+          this._renderKeyboardBindList();
+        });
+        row.appendChild(lbl);
+        row.appendChild(btn);
+        this.elKbBindList.appendChild(row);
+      }
     }
 
     async _lockKeyboardForFlight() {
@@ -6934,10 +7147,11 @@
           <div><kbd>C</kbd> Camera · <kbd>L</kbd> Lights · <kbd>R</kbd> Reset · Auto Hover Active</div>
         `;
       } else {
+        const kb = (a) => formatKeyCode((this.kbBinds && this.kbBinds[a]) || DEFAULT_KB_BINDS[a]);
         this.elControlsMini.innerHTML = `
-          <div><kbd>W</kbd><kbd>S</kbd> Pitch · <kbd>A</kbd><kbd>D</kbd> Roll · <kbd>Q</kbd><kbd>E</kbd> Yaw</div>
-          <div><kbd>Shift</kbd> / <kbd>Ctrl</kbd> (or <kbd>Z</kbd>) Collective · <kbd>Space</kbd> Deploy / Drop</div>
-          <div><kbd>Mouse</kbd> Free Look · <kbd>V</kbd> Center · <kbd>C</kbd> Cam · <kbd>L</kbd> Lights · <kbd>R</kbd> Reset</div>
+          <div><kbd>${kb('pitchFwd')}</kbd><kbd>${kb('pitchBack')}</kbd> Pitch · <kbd>${kb('rollLeft')}</kbd><kbd>${kb('rollRight')}</kbd> Roll · <kbd>${kb('yawLeft')}</kbd><kbd>${kb('yawRight')}</kbd> Yaw</div>
+          <div><kbd>${kb('collUp')}</kbd> / <kbd>${kb('collDown')}</kbd> Collective · <kbd>${kb('ropeDrop')}</kbd> Deploy / Drop</div>
+          <div><kbd>Mouse</kbd> Free Look · <kbd>${kb('centerCam')}</kbd> Center · <kbd>${kb('camera')}</kbd> Cam · <kbd>${kb('lights')}</kbd> Lights · <kbd>R</kbd> Reset</div>
         `;
       }
     }
@@ -6948,6 +7162,8 @@
       if (btnReset) btnReset.classList.toggle('hidden', !this.started);
       if (this.elPauseMenu) this.elPauseMenu.classList.add('hidden');
       if (this.elOptionsModal) this.elOptionsModal.classList.remove('hidden');
+      this._setOptionsTab(this.activeOptionsTab || 'main');
+      this._syncPauseToggleLabels();
       this._syncControlsLegendUi();
     }
 
@@ -7485,6 +7701,7 @@
         return st.display !== 'none' && st.visibility !== 'hidden' && parseFloat(st.opacity || '1') > 0.05;
       };
       const priorityIds = [
+        'keyboard-modal',
         'gamepad-modal',
         'input-setup-modal',
         'options-modal',
@@ -7611,7 +7828,8 @@
       // B button goes Back / Closes active modal / Resumes pause menu
       if (justPressed(1)) {
         const rid = menuRoot.id;
-        if (rid === 'gamepad-modal') this._closeGamepadModal();
+        if (rid === 'keyboard-modal') this._closeKeyboardModal();
+        else if (rid === 'gamepad-modal') this._closeGamepadModal();
         else if (rid === 'input-setup-modal') {
           const waitV = document.getElementById('input-setup-wait');
           if (waitV && !waitV.classList.contains('hidden')) {
@@ -10233,23 +10451,23 @@
       // Shift = Collective Up, Ctrl (or Z) = Collective Down
       // Space = Lower / Raise empty rope
       const pitchInput = THREE.MathUtils.clamp(
-        (k['KeyW'] || k['ArrowUp'] ? 1 : 0) - (k['KeyS'] || k['ArrowDown'] ? 1 : 0) + this.gpInput.pitch,
+        (this._isKbDown('pitchFwd') ? 1 : 0) - (this._isKbDown('pitchBack') ? 1 : 0) + this.gpInput.pitch,
         -1,
         1
       );
       const rollInput = THREE.MathUtils.clamp(
-        (k['KeyD'] || k['ArrowRight'] ? 1 : 0) - (k['KeyA'] || k['ArrowLeft'] ? 1 : 0) + this.gpInput.roll,
+        (this._isKbDown('rollRight') ? 1 : 0) - (this._isKbDown('rollLeft') ? 1 : 0) + this.gpInput.roll,
         -1,
         1
       );
       const yawInput = THREE.MathUtils.clamp(
-        (k['KeyQ'] ? 1 : 0) - (k['KeyE'] ? 1 : 0) + this.gpInput.yaw,
+        (this._isKbDown('yawLeft') ? 1 : 0) - (this._isKbDown('yawRight') ? 1 : 0) + this.gpInput.yaw,
         -1,
         1
       );
       const collInput = THREE.MathUtils.clamp(
-        (k['ShiftLeft'] || k['ShiftRight'] ? 1 : 0) -
-          (k['ControlLeft'] || k['ControlRight'] || k['KeyZ'] || k['KeyX'] ? 1 : 0) +
+        (this._isKbDown('collUp') ? 1 : 0) -
+          (this._isKbDown('collDown') ? 1 : 0) +
           this.gpInput.coll,
         -1,
         1
@@ -10863,18 +11081,18 @@
     _updateKidPhysics(dt, ropeTensionVec) {
       const k = this.keys;
       const fwdInput = THREE.MathUtils.clamp(
-        (k['ArrowUp'] || k['KeyW'] ? 1 : 0) - (k['ArrowDown'] || k['KeyS'] ? 1 : 0) + this.gpInput.kidFwd,
+        (this._isKbDown('pitchFwd') ? 1 : 0) - (this._isKbDown('pitchBack') ? 1 : 0) + this.gpInput.kidFwd,
         -1,
         1
       );
       const turnInput = THREE.MathUtils.clamp(
-        (k['ArrowLeft'] || k['KeyA'] ? 1 : 0) - (k['ArrowRight'] || k['KeyD'] ? 1 : 0) + this.gpInput.kidTurn,
+        (this._isKbDown('rollLeft') ? 1 : 0) - (this._isKbDown('rollRight') ? 1 : 0) + this.gpInput.kidTurn,
         -1,
         1
       );
       const altInput = THREE.MathUtils.clamp(
-        (k['ShiftLeft'] || k['ShiftRight'] || k['KeyE'] || k['PageUp'] ? 1 : 0) -
-          (k['ControlLeft'] || k['ControlRight'] || k['KeyZ'] || k['KeyQ'] || k['PageDown'] ? 1 : 0) +
+        (this._isKbDown('collUp') || k['PageUp'] ? 1 : 0) -
+          (this._isKbDown('collDown') || k['PageDown'] ? 1 : 0) +
           (this.gpInput.kidAlt || 0),
         -1,
         1

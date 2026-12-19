@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@600;700;800&family=Oswald:wght@700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=20261218f" />
+  <link rel="stylesheet" href="style.css?v=20261219a" />
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/libs/fflate.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/loaders/FBXLoader.js"></script>
@@ -478,7 +478,6 @@
         </div>
         <button id="btn-options" class="btn-secondary">Options</button>
         <button id="btn-pause-freecam" class="btn-secondary">Free Cam: ON</button>
-        <button id="btn-pause-xbox" class="btn-secondary">Xbox Controls: ON</button>
         <button id="btn-replay" class="btn-replay">Instant Replay</button>
         <button id="btn-end-shift" class="btn-secondary">End Shift Early</button>
         <button id="btn-pause-debug" class="btn-secondary btn-pause-debug">Debug</button>
@@ -488,92 +487,122 @@
     </div>
   </div>
 
-  <!-- Options Sub-Menu Modal (Work Order Clipboard) -->
+  <!-- Options Sub-Menu Modal (Tabbed Work Order Clipboard) -->
   <div id="options-modal" class="pause-overlay hidden">
     <div class="pause-card work-order-card options-wo-card">
       <div class="wo-kicker">HELI-HARVEST LLC &middot; FLIGHT OPTIONS</div>
       <h2>Options</h2>
 
-      <div class="setting-row vol-setting-row">
-        <label for="rng-master-vol">Master Volume</label>
-        <div class="vol-slider-wrap">
-          <input type="range" id="rng-master-vol" min="0" max="100" step="1" value="85" />
-          <span id="opt-vol-val" class="vol-val-label">85%</span>
+      <div class="opt-mode-tabs" role="tablist">
+        <button id="opt-tab-main" class="opt-tab active" data-opt-tab="main" type="button">Main</button>
+        <button id="opt-tab-controls" class="opt-tab" data-opt-tab="controls" type="button">Controls</button>
+        <button id="opt-tab-audio" class="opt-tab" data-opt-tab="audio" type="button">Audio</button>
+        <button id="opt-tab-video" class="opt-tab" data-opt-tab="video" type="button">Video</button>
+      </div>
+
+      <!-- Main Options Pane -->
+      <div id="opt-pane-main" class="opt-pane">
+        <div class="setting-row">
+          <label for="chk-invert-y">Invert Camera Y-Axis</label>
+          <input type="checkbox" id="chk-invert-y" />
+        </div>
+
+        <div class="setting-row">
+          <label for="chk-assists">Flight Assists (Alt Hold + Minor Leveling)</label>
+          <input type="checkbox" id="chk-assists" checked />
+        </div>
+
+        <div class="setting-row">
+          <label for="chk-key-overlay">Keyboard Playback Overlay</label>
+          <input type="checkbox" id="chk-key-overlay" />
+        </div>
+
+        <div class="pause-actions" style="margin: 10px 0 12px;">
+          <button id="btn-reset" class="btn-secondary" style="width: 100%;">New Dawn Shift</button>
         </div>
       </div>
 
-      <div class="setting-row vol-setting-row">
-        <label for="rng-dialogue-vol">Dialogue</label>
-        <div class="vol-slider-wrap">
-          <input type="range" id="rng-dialogue-vol" min="0" max="100" step="1" value="100" />
-          <span id="opt-dialogue-vol-val" class="vol-val-label">100%</span>
+      <!-- Controls Pane -->
+      <div id="opt-pane-controls" class="opt-pane hidden">
+        <div class="setting-row">
+          <label for="chk-kid-mode">Kid Mode (Simple Arrow-Key Controls)</label>
+          <input type="checkbox" id="chk-kid-mode" />
+        </div>
+
+        <div class="setting-row">
+          <label for="btn-opt-input-mode">Input Device</label>
+          <button id="btn-opt-input-mode" class="btn-opt-input-toggle" type="button">Controller + Keyboard</button>
+        </div>
+
+        <div class="pause-actions" style="margin: 10px 0 8px;">
+          <button id="btn-gp-bindings" class="btn-gp-bindings" type="button">
+            <span id="gp-status-dot" class="gp-dot"></span>
+            <span>Controller Bindings</span>
+          </button>
+          <button id="btn-kb-bindings" class="btn-gp-bindings" type="button">
+            <span>Keyboard Binds</span>
+          </button>
+        </div>
+
+        <div id="controls-mini-box" class="controls-mini-box">
+          <div><kbd>W</kbd><kbd>S</kbd> Pitch · <kbd>A</kbd><kbd>D</kbd> Roll · <kbd>Q</kbd><kbd>E</kbd> Yaw</div>
+          <div><kbd>Shift</kbd> / <kbd>Ctrl</kbd> (or <kbd>Z</kbd>) Collective · <kbd>Space</kbd> Deploy / Drop</div>
+          <div><kbd>Mouse</kbd> Free Look · <kbd>V</kbd> Center · <kbd>C</kbd> Cam · <kbd>L</kbd> Lights · <kbd>R</kbd> Reset</div>
         </div>
       </div>
 
-      <div class="setting-row vol-setting-row">
-        <label for="rng-sfx-vol">Sound Effects</label>
-        <div class="vol-slider-wrap">
-          <input type="range" id="rng-sfx-vol" min="0" max="100" step="1" value="100" />
-          <span id="opt-sfx-vol-val" class="vol-val-label">100%</span>
+      <!-- Audio Pane -->
+      <div id="opt-pane-audio" class="opt-pane hidden">
+        <div class="setting-row vol-setting-row">
+          <label for="rng-master-vol">Master Volume</label>
+          <div class="vol-slider-wrap">
+            <input type="range" id="rng-master-vol" min="0" max="100" step="1" value="85" />
+            <span id="opt-vol-val" class="vol-val-label">85%</span>
+          </div>
+        </div>
+
+        <div class="setting-row vol-setting-row">
+          <label for="rng-dialogue-vol">Dialogue</label>
+          <div class="vol-slider-wrap">
+            <input type="range" id="rng-dialogue-vol" min="0" max="100" step="1" value="100" />
+            <span id="opt-dialogue-vol-val" class="vol-val-label">100%</span>
+          </div>
+        </div>
+
+        <div class="setting-row vol-setting-row">
+          <label for="rng-sfx-vol">Sound Effects</label>
+          <div class="vol-slider-wrap">
+            <input type="range" id="rng-sfx-vol" min="0" max="100" step="1" value="100" />
+            <span id="opt-sfx-vol-val" class="vol-val-label">100%</span>
+          </div>
+        </div>
+
+        <div class="setting-row vol-setting-row">
+          <label for="rng-music-vol">Music</label>
+          <div class="vol-slider-wrap">
+            <input type="range" id="rng-music-vol" min="0" max="100" step="1" value="100" />
+            <span id="opt-music-vol-val" class="vol-val-label">100%</span>
+          </div>
         </div>
       </div>
 
-      <div class="setting-row vol-setting-row">
-        <label for="rng-music-vol">Music</label>
-        <div class="vol-slider-wrap">
-          <input type="range" id="rng-music-vol" min="0" max="100" step="1" value="100" />
-          <span id="opt-music-vol-val" class="vol-val-label">100%</span>
+      <!-- Video Pane -->
+      <div id="opt-pane-video" class="opt-pane hidden">
+        <div class="setting-row">
+          <label for="sel-gfx-quality">Graphics Quality</label>
+          <select id="sel-gfx-quality" class="setting-select" style="width: 170px;">
+            <option value="low">Low (50% · Max FPS)</option>
+            <option value="medium">Medium (75%)</option>
+            <option value="high" selected>High (100%)</option>
+          </select>
+        </div>
+
+        <div class="pause-actions" style="margin: 10px 0 12px;">
+          <button id="btn-fullscreen" class="btn-secondary" style="width: 100%;">Fullscreen (Locks Ctrl+W)</button>
         </div>
       </div>
 
-      <div class="setting-row">
-        <label for="sel-gfx-quality">Graphics Quality</label>
-        <select id="sel-gfx-quality" class="setting-select" style="width: 170px;">
-          <option value="low">Low (50% · Max FPS)</option>
-          <option value="medium">Medium (75%)</option>
-          <option value="high" selected>High (100%)</option>
-        </select>
-      </div>
-
-      <div class="setting-row">
-        <label for="chk-invert-y">Invert Camera Y-Axis</label>
-        <input type="checkbox" id="chk-invert-y" />
-      </div>
-
-      <div class="setting-row">
-        <label for="chk-kid-mode">Kid Mode (Simple Arrow-Key Controls)</label>
-        <input type="checkbox" id="chk-kid-mode" />
-      </div>
-
-      <div class="setting-row">
-        <label for="chk-assists">Flight Assists (Alt Hold + Minor Leveling)</label>
-        <input type="checkbox" id="chk-assists" checked />
-      </div>
-
-      <div class="setting-row">
-        <label for="chk-key-overlay">Keyboard Playback Overlay</label>
-        <input type="checkbox" id="chk-key-overlay" />
-      </div>
-
-      <div id="controls-mini-box" class="controls-mini-box">
-        <div><kbd>W</kbd><kbd>S</kbd> Pitch · <kbd>A</kbd><kbd>D</kbd> Roll · <kbd>Q</kbd><kbd>E</kbd> Yaw</div>
-        <div><kbd>Shift</kbd> / <kbd>Ctrl</kbd> (or <kbd>Z</kbd>) Collective · <kbd>Space</kbd> Deploy / Drop</div>
-        <div><kbd>Mouse</kbd> Free Look · <kbd>V</kbd> Center · <kbd>C</kbd> Cam · <kbd>L</kbd> Lights · <kbd>R</kbd> Reset</div>
-      </div>
-
-      <div class="pause-actions" style="margin-bottom: 10px;">
-        <button id="btn-gp-bindings" class="btn-gp-bindings">
-          <span id="gp-status-dot" class="gp-dot"></span>
-          <span>Controller Bindings</span>
-        </button>
-      </div>
-
-      <div class="pause-actions" style="margin-bottom: 10px;">
-        <button id="btn-fullscreen" class="btn-secondary">Fullscreen (Locks Ctrl+W)</button>
-        <button id="btn-reset" class="btn-secondary">New Dawn Shift</button>
-      </div>
-
-      <div class="pause-actions">
+      <div class="pause-actions" style="margin-top: 6px;">
         <button id="btn-options-close" class="btn-primary">Back</button>
       </div>
     </div>
@@ -620,6 +649,22 @@
       <div class="pause-actions" style="margin-top: 10px;">
         <button id="btn-gp-reset" class="btn-secondary">Reset Defaults</button>
         <button id="btn-gp-close" class="btn-primary">Done</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Keyboard Binds Modal (Work Order Clipboard) -->
+  <div id="keyboard-modal" class="pause-overlay hidden">
+    <div class="pause-card work-order-card kb-modal-card">
+      <div class="wo-kicker">HELI-HARVEST LLC &middot; KEYBOARD CONTROLS</div>
+      <h2>Keyboard Binds</h2>
+      <div class="kb-listen-note" id="kb-listen-note">
+        Click any key to reassign &middot; Press <strong>Esc</strong> to cancel
+      </div>
+      <div id="kb-bind-list" class="kb-bind-list"></div>
+      <div class="pause-actions" style="margin-top: 12px;">
+        <button id="btn-kb-reset" class="btn-secondary" type="button">Reset Defaults</button>
+        <button id="btn-kb-close" class="btn-primary" type="button">Done</button>
       </div>
     </div>
   </div>
@@ -1131,6 +1176,6 @@
   <script src="js/tower_stack.js?v=20261216a"></script>
   <script src="js/musical_pads.js?v=20261216a"></script>
   <script src="js/hangar.js?v=20261215b"></script>
-  <script src="js/game.js?v=20261218j"></script>
+  <script src="js/game.js?v=20261219a"></script>
 </body>
 </html>

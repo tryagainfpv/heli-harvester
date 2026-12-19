@@ -5227,8 +5227,144 @@ kbd {
   z-index: 65;
 }
 
-#gamepad-modal {
+#gamepad-modal,
+#keyboard-modal {
   z-index: 70;
+}
+
+.opt-mode-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+  margin-bottom: 11px;
+}
+
+.opt-tab {
+  padding: 6px 8px;
+  background: #f5eedb;
+  color: #1e293b;
+  border: 2px solid #1e293b;
+  border-radius: 5px;
+  font-family: 'Consolas', 'Courier New', ui-monospace, monospace;
+  font-size: 11.5px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  cursor: pointer;
+  box-shadow: 0 2px 0 #1e293b;
+}
+
+.opt-tab:hover {
+  background: #ece1c6;
+}
+
+.opt-tab.active {
+  background: linear-gradient(180deg, #1e293b 0%, #0f172a 100%);
+  color: #facc15;
+  border-color: #0f172a;
+}
+
+.btn-opt-input-toggle {
+  padding: 5px 12px;
+  background: linear-gradient(180deg, #1e293b 0%, #0f172a 100%);
+  color: #fef08a;
+  border: 1.5px solid #0f172a;
+  border-radius: 4px;
+  font-family: 'Consolas', 'Courier New', ui-monospace, monospace;
+  font-size: 11.5px;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  cursor: pointer;
+}
+
+.btn-opt-input-toggle:hover {
+  background: linear-gradient(180deg, #334155 0%, #1e293b 100%);
+}
+
+#keyboard-modal .kb-modal-card {
+  width: min(540px, calc(100vw - 36px)) !important;
+  max-width: none !important;
+  max-height: calc(100vh - 28px);
+  overflow-y: auto;
+  text-align: left;
+  padding: 20px 18px 14px !important;
+}
+
+#keyboard-modal .work-order-card h2,
+#keyboard-modal h2 {
+  color: #0f172a;
+  font-size: 18px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  margin: 0 0 6px;
+  padding-bottom: 6px;
+  border-bottom: 2px solid #1e293b;
+}
+
+.kb-listen-note {
+  font-family: 'Consolas', 'Courier New', ui-monospace, monospace;
+  font-size: 11.5px;
+  color: #334155;
+  margin-bottom: 8px;
+}
+
+.kb-bind-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px 8px;
+  max-height: 360px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.kb-bind-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  background: rgba(255, 253, 247, 0.9);
+  border: 1.5px solid rgba(30, 41, 59, 0.28);
+  border-radius: 4px;
+  padding: 5px 8px;
+}
+
+.kb-bind-label {
+  color: #0f172a;
+  font-size: 11.5px;
+  font-weight: 800;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.kb-bind-btn {
+  min-width: 72px;
+  padding: 4px 8px;
+  background: #fffdf7;
+  color: #0f172a;
+  border: 1.5px solid #1e293b;
+  border-radius: 4px;
+  font-family: 'Consolas', 'Courier New', ui-monospace, monospace;
+  font-size: 11px;
+  font-weight: 900;
+  cursor: pointer;
+  box-shadow: 1px 1px 0 #1e293b;
+}
+
+.kb-bind-btn:hover {
+  background: #fef3c7;
+}
+
+.kb-bind-btn.listening {
+  background: #f59e0b;
+  color: #0f172a;
+  border-color: #78350f;
+  animation: kbPulse 0.8s ease-in-out infinite alternate;
+}
+
+@keyframes kbPulse {
+  from { opacity: 1; }
+  to { opacity: 0.72; }
 }
 
 #options-modal .options-wo-card {
@@ -5328,7 +5464,8 @@ kbd {
 }
 
 #options-modal .btn-secondary,
-#gamepad-modal .btn-secondary {
+#gamepad-modal .btn-secondary,
+#keyboard-modal .btn-secondary {
   background: #fffdf7;
   color: #0f172a;
   border: 2px solid #1e293b;
@@ -5341,7 +5478,8 @@ kbd {
 }
 
 #options-modal .btn-secondary:hover,
-#gamepad-modal .btn-secondary:hover {
+#gamepad-modal .btn-secondary:hover,
+#keyboard-modal .btn-secondary:hover {
   background: #f1e8d2;
 }
 
