@@ -605,6 +605,7 @@
       this.overtimeActive = false;
       this.overtimeUsedThisShift = false;
       this.overtimeElapsed = 0;
+      this.shiftEndedEarly = false;
       this.dayElapsed = 0;
       this.dayComplete = false;
       this.dropStats = { bullseye: 0, close: 0, outer: 0, miss: 0 };
@@ -2119,9 +2120,11 @@
               this._startNewDay(true);
             }
           } else if (this.heli && (this.heli.fuelEmpty || this.heli.fuel <= 0.05) && !this._isLandedOnHelipad()) {
+            this.shiftEndedEarly = true;
             this._showDropToast('OUT OF FUEL — ENDING SHIFT', 'miss');
             this._beginEndShiftFadeToInvoice();
           } else {
+            this.shiftEndedEarly = true;
             this._triggerEndShiftRadio();
           }
         });
@@ -4534,6 +4537,7 @@
       this.overtimeActive = false;
       this.overtimeUsedThisShift = false;
       this.overtimeElapsed = 0;
+      this.shiftEndedEarly = false;
       if (this.world) this.world.overtimeNightMode = false;
       if (this.elCrashBanner) this.elCrashBanner.classList.add('hidden');
       if (this.course) this.course.hasPrevPos = false;
@@ -6972,6 +6976,7 @@
       this.overtimeActive = false;
       this.overtimeUsedThisShift = false;
       this.overtimeElapsed = 0;
+      this.shiftEndedEarly = false;
       if (this.world) this.world.overtimeNightMode = false;
       this.treeThiefMode = false;
       this.thiefHolderId = null;
@@ -8247,6 +8252,7 @@
       this.overtimeActive = false;
       this.overtimeUsedThisShift = false;
       this.overtimeElapsed = 0;
+      this.shiftEndedEarly = false;
       if (this.world) this.world.overtimeNightMode = false;
       if (this.elCrashBanner) this.elCrashBanner.classList.add('hidden');
       this._syncScoreHud();
@@ -8514,6 +8520,7 @@
       this.overtimeActive = false;
       this.overtimeUsedThisShift = false;
       this.overtimeElapsed = 0;
+      this.shiftEndedEarly = false;
       if (this.world) this.world.overtimeNightMode = false;
       this.dayComplete = false;
       this.shiftEndingRTB = false;
@@ -8955,6 +8962,8 @@
       const shiftTotal = Math.max(0, preInsurance - insuranceCost);
       const wasCrashed = Boolean(this.shiftCrashed);
       const wasOvertime = Boolean(this.overtimeActive);
+      const wasEndedEarly = Boolean(this.shiftEndedEarly);
+      this.shiftEndedEarly = false;
       this.overtimeActive = false;
       if (this.world) this.world.overtimeNightMode = false;
       this.shiftCrashed = false;
@@ -8994,7 +9003,7 @@
 
       const btnFlyOvertime = document.getElementById('btn-fly-overtime');
       if (btnFlyOvertime) {
-        btnFlyOvertime.classList.toggle('hidden', Boolean(this.overtimeUsedThisShift || wasCrashed || wasOvertime));
+        btnFlyOvertime.classList.toggle('hidden', Boolean(this.overtimeUsedThisShift || wasCrashed || wasOvertime || wasEndedEarly));
       }
       if (this.elSummaryModal) this.elSummaryModal.classList.remove('hidden');
       this.audio.playChaChing();
@@ -9008,6 +9017,7 @@
       this.overtimeActive = true;
       this.overtimeUsedThisShift = true;
       this.overtimeElapsed = 0;
+      this.shiftEndedEarly = false;
       this.dayComplete = false;
       this.shiftEndingRTB = false;
       this.endShiftFading = false;
@@ -15489,6 +15499,7 @@
       this.overtimeActive = false;
       this.overtimeUsedThisShift = false;
       this.overtimeElapsed = 0;
+      this.shiftEndedEarly = false;
       if (this.world) this.world.overtimeNightMode = false;
       this.dayComplete = false;
       this.shiftEndingRTB = false;
