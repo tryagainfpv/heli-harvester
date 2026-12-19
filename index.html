@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@600;700;800&family=Oswald:wght@700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=20261219a" />
+  <link rel="stylesheet" href="style.css?v=20261219b" />
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/libs/fflate.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/loaders/FBXLoader.js"></script>
@@ -530,8 +530,8 @@
         </div>
 
         <div class="setting-row">
-          <label for="btn-opt-input-mode">Input Device</label>
-          <button id="btn-opt-input-mode" class="btn-opt-input-toggle" type="button">Controller + Keyboard</button>
+          <label for="btn-opt-input-mode">Control Scheme</label>
+          <button id="btn-opt-input-mode" class="btn-opt-input-toggle" type="button">Controller</button>
         </div>
 
         <div class="pause-actions" style="margin: 10px 0 8px;">
@@ -540,7 +540,7 @@
             <span>Controller Bindings</span>
           </button>
           <button id="btn-kb-bindings" class="btn-gp-bindings" type="button">
-            <span>Keyboard Binds</span>
+            <span>Keyboard + Mouse Binds</span>
           </button>
         </div>
 
@@ -653,11 +653,29 @@
     </div>
   </div>
 
-  <!-- Keyboard Binds Modal (Work Order Clipboard) -->
+  <!-- Keyboard + Mouse Binds Modal (Work Order Clipboard) -->
   <div id="keyboard-modal" class="pause-overlay hidden">
     <div class="pause-card work-order-card kb-modal-card">
-      <div class="wo-kicker">HELI-HARVEST LLC &middot; KEYBOARD CONTROLS</div>
-      <h2>Keyboard Binds</h2>
+      <div class="wo-kicker">HELI-HARVEST LLC &middot; KEYBOARD &amp; MOUSE CONTROLS</div>
+      <h2>Keyboard + Mouse Binds</h2>
+
+      <div class="kb-mouse-section">
+        <div class="setting-row">
+          <label for="sel-mouse-mode">Mouse Control Mode</label>
+          <select id="sel-mouse-mode" class="setting-select" style="width: 210px;">
+            <option value="traditional">Traditional (Pitch &amp; Roll)</option>
+            <option value="rifle">Rifle Aim (Yaw &amp; Pitch)</option>
+          </select>
+        </div>
+        <div id="mouse-mode-desc" class="kb-mouse-desc">
+          <strong>Traditional:</strong> Mouse forward/back pitches, left/right rolls. <strong>Rifle Aim:</strong> Mouse forward/back pitches, left/right yaws. When <strong>Keyboard + Mouse</strong> is active, Free Look is disabled by default &mdash; hold <strong>Left Alt</strong> + move mouse to look around.
+        </div>
+        <div class="kb-mouse-inverts">
+          <label class="kb-inv-chk"><input type="checkbox" id="chk-mouse-invert-x" /> Invert Mouse X-Axis</label>
+          <label class="kb-inv-chk"><input type="checkbox" id="chk-mouse-invert-y" /> Invert Mouse Y-Axis</label>
+        </div>
+      </div>
+
       <div class="kb-listen-note" id="kb-listen-note">
         Click any key to reassign &middot; Press <strong>Esc</strong> to cancel
       </div>
@@ -1176,6 +1194,6 @@
   <script src="js/tower_stack.js?v=20261216a"></script>
   <script src="js/musical_pads.js?v=20261216a"></script>
   <script src="js/hangar.js?v=20261215b"></script>
-  <script src="js/game.js?v=20261219a"></script>
+  <script src="js/game.js?v=20261219b"></script>
 </body>
 </html>

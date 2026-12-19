@@ -5308,6 +5308,71 @@ kbd {
   margin-bottom: 8px;
 }
 
+.kb-mouse-section {
+  background: rgba(30, 41, 59, 0.06);
+  border: 1.5px solid rgba(30, 41, 59, 0.25);
+  border-radius: 5px;
+  padding: 8px 10px;
+  margin-bottom: 9px;
+}
+
+.kb-mouse-section .setting-row {
+  margin-bottom: 5px;
+  padding: 4px 8px;
+  background: rgba(255, 253, 247, 0.92);
+  border: 1.5px solid rgba(30, 41, 59, 0.22);
+  border-radius: 4px;
+  color: #0f172a;
+}
+
+.kb-mouse-section .setting-row label {
+  color: #0f172a;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.kb-mouse-section .setting-select {
+  background: #fffdf7;
+  color: #0f172a;
+  border: 1.5px solid #1e293b;
+  border-radius: 4px;
+  font-family: 'Consolas', 'Courier New', ui-monospace, monospace;
+  font-weight: 700;
+  font-size: 11.5px;
+}
+
+.kb-mouse-desc {
+  font-size: 11px;
+  line-height: 1.35;
+  color: #334155;
+  margin: 4px 2px 6px;
+}
+
+.kb-mouse-inverts {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 2px 2px 0;
+}
+
+.kb-inv-chk {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #0f172a;
+  cursor: pointer;
+}
+
+.kb-inv-chk input[type='checkbox'] {
+  accent-color: #15803d;
+  width: 15px;
+  height: 15px;
+  cursor: pointer;
+}
+
 .kb-bind-list {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

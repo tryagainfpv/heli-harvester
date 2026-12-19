@@ -625,6 +625,17 @@
       this.kidRoll = 0;
       this.gpBinds = loadGamepadBinds();
       this.kbBinds = loadKeyboardBinds();
+      const savedScheme = localStorage.getItem('hh_control_scheme');
+      this.controlScheme = ['controller', 'keyboard', 'keyboard_mouse'].includes(savedScheme)
+        ? savedScheme
+        : (this.gamepadEnabled ? 'controller' : 'keyboard');
+      this.gamepadEnabled = this.controlScheme === 'controller';
+      this.mouseControlEnabled = this.controlScheme === 'keyboard_mouse';
+      const savedMouseMode = localStorage.getItem('hh_mouse_flight_mode');
+      this.mouseFlightMode = savedMouseMode === 'rifle' ? 'rifle' : 'traditional';
+      this.mouseInvertX = localStorage.getItem('hh_mouse_invert_x') === '1';
+      this.mouseInvertY = localStorage.getItem('hh_mouse_invert_y') === '1';
+      this.mouseInput = { x: 0, y: 0 };
       this.gpConnected = false;
       this.gpName = '';
       this.gpPrevBtns = [];
@@ -1999,8 +2010,17 @@
       if (btnOptInputMode) {
         btnOptInputMode.addEventListener('click', (e) => {
           e.stopPropagation();
-          this.gamepadEnabled = !this.gamepadEnabled;
-          try { localStorage.setItem('hh_gamepad_enabled', this.gamepadEnabled ? '1' : '0'); } catch (_) {}
+          const order = ['controller', 'keyboard', 'keyboard_mouse'];
+          const idx = order.indexOf(this.controlScheme || 'controller');
+          this.controlScheme = order[(idx + 1) % order.length];
+          this.gamepadEnabled = this.controlScheme === 'controller';
+          this.mouseControlEnabled = this.controlScheme === 'keyboard_mouse';
+          this.mouseInput.x = 0;
+          this.mouseInput.y = 0;
+          try {
+            localStorage.setItem('hh_control_scheme', this.controlScheme);
+            localStorage.setItem('hh_gamepad_enabled', this.gamepadEnabled ? '1' : '0');
+          } catch (_) {}
           if (!this.gamepadEnabled) {
             this.gpConnected = false;
             this._clearGpMenuFocus();
@@ -2009,6 +2029,31 @@
           this._syncControlsLegendUi();
           this._syncKidModeUi();
           this._refreshRadioCaptionDisplay();
+        });
+      }
+      const selMouseMode = document.getElementById('sel-mouse-mode');
+      if (selMouseMode) {
+        selMouseMode.value = this.mouseFlightMode;
+        selMouseMode.addEventListener('change', (e) => {
+          this.mouseFlightMode = e.target.value === 'rifle' ? 'rifle' : 'traditional';
+          try { localStorage.setItem('hh_mouse_flight_mode', this.mouseFlightMode); } catch (_) {}
+          this._syncControlsLegendUi();
+        });
+      }
+      const chkMouseInvX = document.getElementById('chk-mouse-invert-x');
+      if (chkMouseInvX) {
+        chkMouseInvX.checked = Boolean(this.mouseInvertX);
+        chkMouseInvX.addEventListener('change', (e) => {
+          this.mouseInvertX = Boolean(e.target.checked);
+          try { localStorage.setItem('hh_mouse_invert_x', this.mouseInvertX ? '1' : '0'); } catch (_) {}
+        });
+      }
+      const chkMouseInvY = document.getElementById('chk-mouse-invert-y');
+      if (chkMouseInvY) {
+        chkMouseInvY.checked = Boolean(this.mouseInvertY);
+        chkMouseInvY.addEventListener('change', (e) => {
+          this.mouseInvertY = Boolean(e.target.checked);
+          try { localStorage.setItem('hh_mouse_invert_y', this.mouseInvertY ? '1' : '0'); } catch (_) {}
         });
       }
       this.elKbModal = document.getElementById('keyboard-modal');
@@ -3204,6 +3249,16 @@
         const locked = document.pointerLockElement === this.canvas;
         if (!locked && !this.mouseDragging) return;
 
+        // Keyboard + Mouse Flight Control: steer with mouse unless Left Alt is held for momentary Free Look!
+        if (this.mouseControlEnabled && this.started && !this.keys['AltLeft']) {
+          const mSens = 0.012;
+          const xSign = this.mouseInvertX ? -1 : 1;
+          const ySignM = this.mouseInvertY ? 1 : -1;
+          this.mouseInput.x = THREE.MathUtils.clamp(this.mouseInput.x + e.movementX * mSens * xSign, -1, 1);
+          this.mouseInput.y = THREE.MathUtils.clamp(this.mouseInput.y + e.movementY * mSens * ySignM, -1, 1);
+          return;
+        }
+
         const sens = 0.0028;
         const ySign = this.invertCamY ? -1 : 1;
         if (this.cameraMode === 1) {
@@ -3260,7 +3315,7 @@
     }
 
     _requestCanvasPointerLock() {
-      if (!this.freeLookEnabled) return;
+      if (!this.freeLookEnabled && !this.mouseControlEnabled) return;
       if (!this.canvas || !this.canvas.requestPointerLock) return;
       if (document.pointerLockElement === this.canvas) return;
       try {
@@ -3270,7 +3325,7 @@
     }
 
     _relockCameraIfEnabled() {
-      if (!this.freeLookEnabled) return;
+      if (!this.freeLookEnabled && !this.mouseControlEnabled) return;
       if (this.cameraEnabledOnce && !this.paused && !this.tutorialFrozen && !this.tutorialModalOpen && !this.replayActive) {
         this._requestCanvasPointerLock();
       }
@@ -3282,7 +3337,14 @@
       const btnXb = document.getElementById('btn-pause-xbox');
       if (btnXb) btnXb.textContent = `Xbox Controls: ${this.gamepadEnabled ? 'ON' : 'OFF'}`;
       const btnOptInp = document.getElementById('btn-opt-input-mode');
-      if (btnOptInp) btnOptInp.textContent = this.gamepadEnabled ? 'Controller + Keyboard' : 'Keyboard Only';
+      if (btnOptInp) {
+        btnOptInp.textContent =
+          this.controlScheme === 'keyboard_mouse'
+            ? 'Keyboard + Mouse'
+            : this.controlScheme === 'keyboard'
+              ? 'Keyboard'
+              : 'Controller';
+      }
     }
 
     _isKbCode(code, action) {
@@ -10450,18 +10512,29 @@
       // Q/E = Anti-torque Yaw pedals (left / right)
       // Shift = Collective Up, Ctrl (or Z) = Collective Down
       // Space = Lower / Raise empty rope
+      const mActive = Boolean(this.mouseControlEnabled && this.mouseInput);
+      const mPitch = mActive ? this.mouseInput.y : 0;
+      const mRoll = (mActive && this.mouseFlightMode === 'traditional') ? this.mouseInput.x : 0;
+      const mYaw = (mActive && this.mouseFlightMode === 'rifle') ? -this.mouseInput.x : 0;
+      if (mActive) {
+        const mDecay = Math.exp(-8.5 * dt);
+        this.mouseInput.x *= mDecay;
+        this.mouseInput.y *= mDecay;
+        if (Math.abs(this.mouseInput.x) < 0.002) this.mouseInput.x = 0;
+        if (Math.abs(this.mouseInput.y) < 0.002) this.mouseInput.y = 0;
+      }
       const pitchInput = THREE.MathUtils.clamp(
-        (this._isKbDown('pitchFwd') ? 1 : 0) - (this._isKbDown('pitchBack') ? 1 : 0) + this.gpInput.pitch,
+        (this._isKbDown('pitchFwd') ? 1 : 0) - (this._isKbDown('pitchBack') ? 1 : 0) + this.gpInput.pitch + mPitch,
         -1,
         1
       );
       const rollInput = THREE.MathUtils.clamp(
-        (this._isKbDown('rollRight') ? 1 : 0) - (this._isKbDown('rollLeft') ? 1 : 0) + this.gpInput.roll,
+        (this._isKbDown('rollRight') ? 1 : 0) - (this._isKbDown('rollLeft') ? 1 : 0) + this.gpInput.roll + mRoll,
         -1,
         1
       );
       const yawInput = THREE.MathUtils.clamp(
-        (this._isKbDown('yawLeft') ? 1 : 0) - (this._isKbDown('yawRight') ? 1 : 0) + this.gpInput.yaw,
+        (this._isKbDown('yawLeft') ? 1 : 0) - (this._isKbDown('yawRight') ? 1 : 0) + this.gpInput.yaw + mYaw,
         -1,
         1
       );
