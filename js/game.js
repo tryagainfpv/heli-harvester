@@ -598,8 +598,13 @@
       this.runActive = false;
       this.runElapsed = 0;
 
-      // Full 12-Minute Workday Cycle (720s real-time: 05:45 AM Dawn -> 07:45 PM Sunset Dusk)
-      this.DAY_DURATION_SEC = 720;
+      // Full 9-Minute Workday Cycle (540s real-time: 05:45 AM Dawn -> 07:45 PM Sunset Dusk)
+      // Plus optional 4-minute solo night overtime (240s) at 1.5x pay!
+      this.DAY_DURATION_SEC = 540;
+      this.OVERTIME_DURATION_SEC = 240;
+      this.overtimeActive = false;
+      this.overtimeUsedThisShift = false;
+      this.overtimeElapsed = 0;
       this.dayElapsed = 0;
       this.dayComplete = false;
       this.dropStats = { bullseye: 0, close: 0, outer: 0, miss: 0 };
@@ -2091,14 +2096,15 @@
       const btnEndShift = document.getElementById('btn-end-shift');
       if (btnEndShift) {
         btnEndShift.addEventListener('click', () => {
-          const inMinigame = Boolean(this.wildfireMode || this.cowRoundupMode || this.supplyDropMode);
+          const inWildfire = Boolean(this.wildfireMode);
+          const inPayoutMinigame = Boolean(this.cowRoundupMode || this.supplyDropMode);
           const strandedOutOfFuel = Boolean(this.heli && (this.heli.fuelEmpty || this.heli.fuel <= 0.05) && this.heli.onGround);
-          if (inMinigame && !strandedOutOfFuel) return;
+          if (inWildfire && !strandedOutOfFuel) return;
           this.setPaused(false);
-          if (inMinigame && strandedOutOfFuel) {
-            if ((this.cowRoundupMode && this.cowRoundupDone) || (this.supplyDropMode && this.supplyDropDone)) {
-              this._beginEndShiftFadeToInvoice();
-            } else if (this.wildfireMode && this.wfAwaitingLanding && !this.wfResultShown) {
+          if (inPayoutMinigame) {
+            this._beginEndShiftFadeToInvoice();
+          } else if (inWildfire && strandedOutOfFuel) {
+            if (this.wfAwaitingLanding && !this.wfResultShown) {
               this.wfAwaitingLanding = false;
               this.shiftEndingRTB = false;
               this.wfResultShown = true;
@@ -2133,6 +2139,12 @@
       if (btnNewDay) {
         btnNewDay.addEventListener('click', () => {
           this._startNewDay();
+        });
+      }
+      const btnFlyOvertime = document.getElementById('btn-fly-overtime');
+      if (btnFlyOvertime) {
+        btnFlyOvertime.addEventListener('click', () => {
+          this._startOvertimeShift();
         });
       }
 
@@ -4519,6 +4531,10 @@
       this.kidAirborne = Boolean(tf);
       this._crashEndScheduled = false;
       this.shiftCrashed = false;
+      this.overtimeActive = false;
+      this.overtimeUsedThisShift = false;
+      this.overtimeElapsed = 0;
+      if (this.world) this.world.overtimeNightMode = false;
       if (this.elCrashBanner) this.elCrashBanner.classList.add('hidden');
       if (this.course) this.course.hasPrevPos = false;
     }
@@ -6788,13 +6804,13 @@
         this._syncPauseHangarAvailability();
         const btnEndShift = document.getElementById('btn-end-shift');
         if (btnEndShift) {
-          const inMinigame = Boolean(this.wildfireMode || this.cowRoundupMode || this.supplyDropMode);
+          const inWildfire = Boolean(this.wildfireMode);
           const strandedOutOfFuel = Boolean(this.heli && (this.heli.fuelEmpty || this.heli.fuel <= 0.05) && this.heli.onGround);
-          const disableEnd = inMinigame && !strandedOutOfFuel;
+          const disableEnd = inWildfire && !strandedOutOfFuel;
           btnEndShift.disabled = disableEnd;
           btnEndShift.style.opacity = disableEnd ? '0.42' : '';
           btnEndShift.style.cursor = disableEnd ? 'not-allowed' : '';
-          btnEndShift.title = disableEnd ? 'Finish the active minigame to end your shift' : '';
+          btnEndShift.title = disableEnd ? 'Finish the active wildfire mission to end your shift' : '';
         }
       }
       if (paused && this.btnReplay) {
@@ -6953,6 +6969,10 @@
       }
       this._crashEndScheduled = false;
       this.shiftCrashed = false;
+      this.overtimeActive = false;
+      this.overtimeUsedThisShift = false;
+      this.overtimeElapsed = 0;
+      if (this.world) this.world.overtimeNightMode = false;
       this.treeThiefMode = false;
       this.thiefHolderId = null;
       this.towerStackMode = false;
@@ -8132,19 +8152,22 @@
       this._crashEndScheduled = true;
       this.shiftCrashed = true;
       this.shiftCrashReason = reason;
-      const inMinigame = Boolean(this.wildfireMode || this.cowRoundupMode || this.supplyDropMode);
+      const inWildfire = Boolean(this.wildfireMode);
+      const inPayoutMinigame = Boolean(this.cowRoundupMode || this.supplyDropMode);
       const elSub = document.getElementById('crash-sub');
       if (elSub) {
-        elSub.textContent = inMinigame
+        elSub.textContent = inWildfire
           ? 'MISSION FAILED — NO PAYOUT ($0)'
-          : 'SHIFT ENDED — 30% INSURANCE DEDUCTION APPLIED';
+          : inPayoutMinigame
+            ? 'MISSION ENDED — 20% INSURANCE DEDUCTION APPLIED'
+            : 'SHIFT ENDED — 20% INSURANCE DEDUCTION APPLIED';
       }
       if (this._crashEndTimer) clearTimeout(this._crashEndTimer);
       this._crashEndTimer = setTimeout(() => {
         this._crashEndTimer = null;
         if (!this.started || this.dayComplete) return;
-        if (this.wildfireMode || this.cowRoundupMode || this.supplyDropMode) {
-          // Minigame crash = mission fail with $0 earned -> fade to a fresh dawn shift
+        if (this.wildfireMode) {
+          // Wildfire crash = mission fail with $0 earned -> fade to a fresh dawn shift
           if (this.career) {
             this.career.shiftCount = (this.career.shiftCount || 0) + 1;
             this.career.lastShiftWasMinigame = true;
@@ -8157,7 +8180,7 @@
             if (this.elFadeCurtain) this.elFadeCurtain.classList.remove('active');
           }, 750);
         } else {
-          // Normal harvest crash = shift ends with 30% insurance cost deducted on invoice
+          // Normal harvest, Cow Roundup, and Storm Supply crashes pay out earned deliveries minus 20% insurance!
           this._beginEndShiftFadeToInvoice();
         }
       }, 2200);
@@ -8221,6 +8244,10 @@
       this.kidAirborne = false;
       this._crashEndScheduled = false;
       this.shiftCrashed = false;
+      this.overtimeActive = false;
+      this.overtimeUsedThisShift = false;
+      this.overtimeElapsed = 0;
+      if (this.world) this.world.overtimeNightMode = false;
       if (this.elCrashBanner) this.elCrashBanner.classList.add('hidden');
       this._syncScoreHud();
       if (this._showDropToast) {
@@ -8484,6 +8511,10 @@
       this.started = true;
       this.paused = false;
       this.dayElapsed = 0;
+      this.overtimeActive = false;
+      this.overtimeUsedThisShift = false;
+      this.overtimeElapsed = 0;
+      if (this.world) this.world.overtimeNightMode = false;
       this.dayComplete = false;
       this.shiftEndingRTB = false;
       this.endShiftFading = false;
@@ -8656,6 +8687,23 @@
         }
         return;
       }
+      if (this.overtimeActive) {
+        const remSec = Math.max(0, Math.ceil(this.OVERTIME_DURATION_SEC - this.overtimeElapsed));
+        const mins = Math.floor(remSec / 60);
+        const secs = remSec % 60;
+        const phase = 'OVERTIME 1.5×';
+        const timeStr = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+        const key = `${phase}|${timeStr}`;
+        if (key !== this.lastClockStr) {
+          this.lastClockStr = key;
+          if (this.elDayPhase) this.elDayPhase.textContent = phase;
+          if (this.elDayClock) {
+            this.elDayClock.textContent = timeStr;
+            this.elDayClock.classList.toggle('sunset-warn', remSec <= 60);
+          }
+        }
+        return;
+      }
       if (this.supplyDropMode) {
         const timeStr = '10:45 PM';
         if (timeStr !== this.lastClockStr) {
@@ -8769,8 +8817,11 @@
         return;
       }
 
-      // If finishing a Storm Supply Drop shift, show the dedicated Supply Drop Score Card!
-      if (this.supplyDropCompletedThisShift) {
+      // If finishing (or crashing/ending early) a Storm Supply Drop shift, pay $3,000 per delivered box (-20% on crash)!
+      if (this.supplyDropCompletedThisShift || this.supplyDropMode) {
+        const wasCrashed = Boolean(this.shiftCrashed);
+        this.shiftCrashed = false;
+        this._crashEndScheduled = false;
         this.supplyDropCompletedThisShift = false;
         this.supplyDropMode = false;
         this.supplyDropDone = false;
@@ -8791,7 +8842,10 @@
         if (this.elCamHint) this.elCamHint.classList.add('hidden');
         this._syncKidModeUi();
 
-        const reward = 5000;
+        const delivered = this.supplyDelivered || 0;
+        const gross = delivered * 3000;
+        const insurance = wasCrashed ? Math.round(gross * 0.20) : 0;
+        const reward = Math.max(0, gross - insurance);
         if (this.career) {
           this.career.bank += reward;
           this.career.totalEarnings += reward;
@@ -8810,21 +8864,24 @@
         const elBank = document.getElementById('sup-res-bank');
         const modal = document.getElementById('supply-result-modal');
 
-        if (elCount) elCount.textContent = `${this.supplyDelivered || this.supplyTotal || 0} / ${this.supplyTotal || 0}`;
+        if (elCount) elCount.textContent = `${delivered} / ${this.supplyTotal || 0}`;
         if (elTime) elTime.textContent = `${mins}:${String(secs).padStart(2, '0')}`;
         if (elWind) elWind.textContent = `${(this.stormWindBaseKt || 12) + 25} KT GUSTS`;
-        if (elReward) elReward.textContent = `+$${reward.toLocaleString()}`;
+        if (elReward) elReward.textContent = `+$${reward.toLocaleString()}${wasCrashed && gross > 0 ? ' (-20% crash)' : ''}`;
         if (elBank && this.career) elBank.textContent = `$${this.career.bank.toLocaleString()}`;
 
         if (modal) modal.classList.remove('hidden');
         if (this.audio.setMenuSilent) this.audio.setMenuSilent(false);
-        this.audio.playBullseye();
+        if (reward > 0) this.audio.playBullseye();
         if (this.audio.startTitleMusic) this.audio.startTitleMusic();
         return;
       }
 
-      // If finishing a Cow Roundup shift, show the dedicated Cow Roundup Score Card instead of the tree invoice!
-      if (this.cowRoundupCompletedThisShift) {
+      // If finishing (or crashing/ending early) a Cow Roundup shift, pay $1,500 per delivered cow (-20% on crash)!
+      if (this.cowRoundupCompletedThisShift || this.cowRoundupMode) {
+        const wasCrashed = Boolean(this.shiftCrashed);
+        this.shiftCrashed = false;
+        this._crashEndScheduled = false;
         this.cowRoundupCompletedThisShift = false;
         this.cowRoundupMode = false;
         this.cowRoundupDone = false;
@@ -8840,7 +8897,10 @@
         if (this.elCamHint) this.elCamHint.classList.add('hidden');
         this._syncKidModeUi();
 
-        const reward = 5000;
+        const returned = this.cowReturned || 0;
+        const gross = returned * 1500;
+        const insurance = wasCrashed ? Math.round(gross * 0.20) : 0;
+        const reward = Math.max(0, gross - insurance);
         if (this.career) {
           this.career.bank += reward;
           this.career.totalEarnings += reward;
@@ -8859,15 +8919,15 @@
         const elBank = document.getElementById('cow-res-bank');
         const modal = document.getElementById('cow-result-modal');
 
-        if (elCount) elCount.textContent = `${this.cowReturned || this.cowTotal || 0} / ${this.cowTotal || 0}`;
+        if (elCount) elCount.textContent = `${returned} / ${this.cowTotal || 0}`;
         if (elTime) elTime.textContent = `${mins}:${String(secs).padStart(2, '0')}`;
         if (elFarm) elFarm.textContent = this.cowFarmerPropertyName || 'Cascade Farmstead';
-        if (elReward) elReward.textContent = `+$${reward.toLocaleString()}`;
+        if (elReward) elReward.textContent = `+$${reward.toLocaleString()}${wasCrashed && gross > 0 ? ' (-20% crash)' : ''}`;
         if (elBank && this.career) elBank.textContent = `$${this.career.bank.toLocaleString()}`;
 
         if (modal) modal.classList.remove('hidden');
         if (this.audio.setMenuSilent) this.audio.setMenuSilent(false);
-        this.audio.playBullseye();
+        if (reward > 0) this.audio.playBullseye();
         if (this.audio.startTitleMusic) this.audio.startTitleMusic();
         return;
       }
@@ -8891,9 +8951,12 @@
       const abilityBonus = spec.payoutMult > 1 ? Math.round(subtotal * (spec.payoutMult - 1)) : 0;
       const fuelCost = this.shiftFuelCost || 0;
       const preInsurance = Math.max(0, subtotal + abilityBonus - fuelCost);
-      const insuranceCost = this.shiftCrashed ? Math.round(preInsurance * 0.30) : 0;
+      const insuranceCost = this.shiftCrashed ? Math.round(preInsurance * 0.20) : 0;
       const shiftTotal = Math.max(0, preInsurance - insuranceCost);
       const wasCrashed = Boolean(this.shiftCrashed);
+      const wasOvertime = Boolean(this.overtimeActive);
+      this.overtimeActive = false;
+      if (this.world) this.world.overtimeNightMode = false;
       this.shiftCrashed = false;
       this._crashEndScheduled = false;
 
@@ -8929,9 +8992,62 @@
       setTxt('inv-career-earnings', `$${this.career.totalEarnings.toLocaleString()}`);
       setTxt('inv-career-bank', `$${this.career.bank.toLocaleString()}`);
 
+      const btnFlyOvertime = document.getElementById('btn-fly-overtime');
+      if (btnFlyOvertime) {
+        btnFlyOvertime.classList.toggle('hidden', Boolean(this.overtimeUsedThisShift || wasCrashed || wasOvertime));
+      }
       if (this.elSummaryModal) this.elSummaryModal.classList.remove('hidden');
       this.audio.playChaChing();
       if (this.audio.startTitleMusic) this.audio.startTitleMusic();
+    }
+
+    _startOvertimeShift() {
+      if ((this.mp && this.mp.active) || this.wildfireMode || this.cowRoundupMode || this.supplyDropMode || this.overtimeUsedThisShift) {
+        return;
+      }
+      this.overtimeActive = true;
+      this.overtimeUsedThisShift = true;
+      this.overtimeElapsed = 0;
+      this.dayComplete = false;
+      this.shiftEndingRTB = false;
+      this.endShiftFading = false;
+      this.padOrbitActive = false;
+      this.paused = false;
+      this.shiftCrashed = false;
+      this._crashEndScheduled = false;
+
+      // Reset only this overtime leg's counters so banked daytime earnings are never double-counted
+      this.score = 0;
+      this.shiftBasePay = 0;
+      this.shiftBonusPay = 0;
+      this.shiftMissPay = 0;
+      this.shiftFuelCost = 0;
+      this.refuelCostAccum = 0;
+      this.treesLoaded = 0;
+      this.dropStats = { bullseye: 0, close: 0, outer: 0, miss: 0 };
+      this.lastClockStr = '';
+
+      if (this.world) this.world.overtimeNightMode = true;
+      if (this.heli) {
+        this.heli.reset(HELI_START_POS, Math.PI / 2);
+        this.heli.fuel = 100;
+        this.heli.fuelEmpty = false;
+        this.heli.lightsOn = true;
+        if (this.heli.setLightsEnabled) this.heli.setLightsEnabled(true);
+      }
+      if (this.elSummaryModal) this.elSummaryModal.classList.add('hidden');
+      if (this.elScoreWrap) this.elScoreWrap.classList.remove('hidden');
+      if (this.elMfdWrap) this.elMfdWrap.classList.remove('hidden');
+      if (this.elFuelWrap) this.elFuelWrap.classList.remove('hidden');
+      if (this.audio && this.audio.stopTitleMusic) this.audio.stopTitleMusic(350);
+      if (this.audio && this.audio.setMenuSilent) this.audio.setMenuSilent(false);
+      this._pickNextSelectedTree();
+      this._updateDayClockHud();
+      this._syncScoreHud();
+      this._syncKidModeUi();
+      this._relockCameraIfEnabled();
+      this.lastTime = performance.now();
+      this._showDropToast('NIGHT OVERTIME! 4 MIN · 1.5× PAY ON ALL TREES!', 'bullseye');
     }
 
     _ensureHangarEnv() {
@@ -9579,6 +9695,23 @@
         this._dropCarriedCow();
         return;
       }
+      if (this.overtimeActive) {
+        const remSec = Math.max(0, Math.ceil(this.OVERTIME_DURATION_SEC - this.overtimeElapsed));
+        const mins = Math.floor(remSec / 60);
+        const secs = remSec % 60;
+        const phase = 'OVERTIME 1.5×';
+        const timeStr = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+        const key = `${phase}|${timeStr}`;
+        if (key !== this.lastClockStr) {
+          this.lastClockStr = key;
+          if (this.elDayPhase) this.elDayPhase.textContent = phase;
+          if (this.elDayClock) {
+            this.elDayClock.textContent = timeStr;
+            this.elDayClock.classList.toggle('sunset-warn', remSec <= 60);
+          }
+        }
+        return;
+      }
       if (this.supplyDropMode) {
         this._dropCarriedSupply();
         return;
@@ -9778,8 +9911,10 @@
               ((this.audio.bullseyeBuffer && this.audio.bullseyeBuffer.duration) || 1.8) - 0.35
             );
             this.audio.playCrewCallout('bullseye', bullseyeVoiceDelay);
-            const basePay = 500;
-            const bonusPay = 1000;
+            const otMult = this.overtimeActive ? 1.5 : 1.0;
+            const otNote = this.overtimeActive ? ' · 1.5× OT' : '';
+            const basePay = Math.round(500 * otMult);
+            const bonusPay = Math.round(1000 * otMult);
             const bSize = ft.bundleSize || 1;
             const bMult = bSize >= 3 ? 1.5 : bSize === 2 ? 1.25 : 1.0;
             const bundleExtra = Math.round((basePay + bonusPay) * (bMult - 1));
@@ -9796,7 +9931,7 @@
             const bTag = bSize > 1 ? `${bSize}× BUNDLE ` : '';
             const bNote = bundleExtra > 0 ? ` + $${bundleExtra} bundle` : '';
             this._showDropToast(
-              `${bTag}IN TRAILER! +$${basePay + bonusPay + bundleExtra} ($500 + $1000${bNote})`,
+              `${bTag}IN TRAILER! +$${basePay + bonusPay + bundleExtra} ($${basePay} + $${bonusPay}${bNote}${otNote})`,
               'bullseye'
             );
             this.fallingTrees.splice(i, 1);
@@ -9850,13 +9985,15 @@
 
             if (distTruck <= DROP_RINGS.outer) {
               this.world.spawnBurst(ft.mesh.position.clone(), 0x4ade80, 14);
-              const basePay = 500;
+              const otMult = this.overtimeActive ? 1.5 : 1.0;
+              const otNote = this.overtimeActive ? ' · 1.5× OT' : '';
+              const basePay = Math.round(500 * otMult);
               const proxFrac = THREE.MathUtils.clamp(
                 1 - (distTruck - 3.2) / Math.max(1, DROP_RINGS.outer - 3.2),
                 0,
                 1
               );
-              const bonusPay = Math.round(500 * proxFrac);
+              const bonusPay = Math.round(500 * proxFrac * otMult);
               const bSize = ft.bundleSize || 1;
               const bMult = bSize >= 3 ? 1.5 : bSize === 2 ? 1.25 : 1.0;
               const bundleExtra = Math.round((basePay + bonusPay) * (bMult - 1));
@@ -9883,19 +10020,20 @@
               const bTag = bSize > 1 ? `${bSize}× BUNDLE ` : '';
               const bNote = bundleExtra > 0 ? ` + $${bundleExtra} bundle` : '';
               this._showDropToast(
-                `${bTag}${lbl} +$${basePay + bonusPay + bundleExtra} ($500 + $${bonusPay}${bNote}) · Crew loading`
+                `${bTag}${lbl} +$${basePay + bonusPay + bundleExtra} ($${basePay} + $${bonusPay}${bNote}${otNote}) · Crew loading`
               );
             } else {
-              this.shiftMissPay += 10;
+              const otMiss = Math.round(10 * (this.overtimeActive ? 1.5 : 1.0));
+              this.shiftMissPay += otMiss;
               this.score = this.shiftBasePay + this.shiftBonusPay + this.shiftMissPay - this.shiftFuelCost;
               this.dropStats.miss += 1;
               this._syncScoreHud();
               if (this.mp && this.mp.active && this.mp.inShift) {
-                this.mp.notifyTreeScored(10, false);
+                this.mp.notifyTreeScored(otMiss, false);
                 this._renderMpScoreboardHud();
               }
               this.audio.playThud();
-              this._showDropToast(`OUTSIDE CIRCLE — +$10 (${tStr})`, 'miss');
+              this._showDropToast(`OUTSIDE CIRCLE — +$${otMiss} (${tStr})`, 'miss');
             }
 
             // Hand off to the Truck Crew NPCs if dropped anywhere reasonably near the truck!
@@ -14369,16 +14507,24 @@
         if (this.bumpCooldown > 0) this.bumpCooldown -= dt;
         if (this.dropCooldown > 0) this.dropCooldown -= dt;
 
-        // Advance the 12-minute full workday clock (paused during tutorial & minigames!)
+        // Advance the 9-minute workday clock (or 4-minute solo night overtime clock!)
         if (!this.tutorialActive && !this.tutorialPending && !this.wildfireMode && !this.supplyDropMode && !this.cowRoundupMode) {
-          this.dayElapsed = Math.min(this.DAY_DURATION_SEC, this.dayElapsed + dt);
+          if (this.overtimeActive) {
+            this.overtimeElapsed = Math.min(this.OVERTIME_DURATION_SEC, this.overtimeElapsed + dt);
+          } else {
+            this.dayElapsed = Math.min(this.DAY_DURATION_SEC, this.dayElapsed + dt);
+          }
         }
         const dayProgress = this.wildfireMode
           ? (this.wfDayProgress !== undefined ? this.wfDayProgress : 0.58)
           : this.dayElapsed / this.DAY_DURATION_SEC;
         if (!this.wildfireMode) {
           this._updateDayClockHud();
-          if (this.dayElapsed >= this.DAY_DURATION_SEC && !this.shiftEndingRTB) {
+          if (this.overtimeActive) {
+            if (this.overtimeElapsed >= this.OVERTIME_DURATION_SEC && !this.shiftEndingRTB) {
+              this._triggerEndShiftRadio();
+            }
+          } else if (this.dayElapsed >= this.DAY_DURATION_SEC && !this.shiftEndingRTB) {
             this._triggerEndShiftRadio();
           }
         }
@@ -14398,7 +14544,24 @@
           }
         }
         // Update live storm wind gusts during Storm Supply Drop!
-        if (this.supplyDropMode) {
+        if (this.overtimeActive) {
+        const remSec = Math.max(0, Math.ceil(this.OVERTIME_DURATION_SEC - this.overtimeElapsed));
+        const mins = Math.floor(remSec / 60);
+        const secs = remSec % 60;
+        const phase = 'OVERTIME 1.5×';
+        const timeStr = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+        const key = `${phase}|${timeStr}`;
+        if (key !== this.lastClockStr) {
+          this.lastClockStr = key;
+          if (this.elDayPhase) this.elDayPhase.textContent = phase;
+          if (this.elDayClock) {
+            this.elDayClock.textContent = timeStr;
+            this.elDayClock.classList.toggle('sunset-warn', remSec <= 60);
+          }
+        }
+        return;
+      }
+      if (this.supplyDropMode) {
           this._updateStormWind(timeSec, dt);
         } else {
           this._activeWindVec = null;
@@ -15134,7 +15297,7 @@
 
       if (this.audio && this.audio.stopTitleMusic) this.audio.stopTitleMusic(400);
       if (this.audio && this.audio.setMenuSilent) this.audio.setMenuSilent(false);
-      this._showDropToast(`WINTER STORM AIRLIFT! DELIVER ${this.supplyTotal} CRATES TO THE FARMS ($5,000 BONUS)`, 'bullseye');
+      this._showDropToast(`WINTER STORM AIRLIFT! DELIVER ${this.supplyTotal} CRATES TO THE FARMS ($3,000 EA.)`, 'bullseye');
 
       // Play Flight Controller's Supply Drop intro audio during the 2-shot opening drone cinematic!
       this._playRadioTransmission(
@@ -15211,7 +15374,7 @@
                   this.supplyDropDone = true;
                   this.supplyDropCompletedThisShift = true;
                   this.shiftEndingRTB = true;
-                  this._showDropToast('ALL FARMS SUPPLIED! +$5,000 BONUS! RETURN TO FUEL TRUCK', 'bullseye');
+                  this._showDropToast(`ALL FARMS SUPPLIED! +$${(this.supplyTotal * 3000).toLocaleString()}! RETURN TO FUEL TRUCK`, 'bullseye');
                   this._playRadioTransmission(
                     'supply_win',
                     "Excellent work, pilot. That should hold 'em over until the storm passes. Get back to base.",
@@ -15323,6 +15486,10 @@
       this.started = true;
       this.paused = false;
       this.dayElapsed = 0;
+      this.overtimeActive = false;
+      this.overtimeUsedThisShift = false;
+      this.overtimeElapsed = 0;
+      if (this.world) this.world.overtimeNightMode = false;
       this.dayComplete = false;
       this.shiftEndingRTB = false;
       this.endShiftFading = false;
@@ -15371,7 +15538,7 @@
       this.introCutsceneTime = 0;
       if (this.audio && this.audio.stopTitleMusic) this.audio.stopTitleMusic(400);
       if (this.audio && this.audio.setMenuSilent) this.audio.setMenuSilent(false);
-      this._showDropToast(`COW ROUNDUP! COLLECT ${this.cowTotal} COWS & DROP IN FARMER'S PASTURE ($5,000)`, 'bullseye');
+      this._showDropToast(`COW ROUNDUP! COLLECT ${this.cowTotal} COWS & DROP IN FARMER'S PASTURE ($1,500 EA.)`, 'bullseye');
       this._playRadioTransmission(
         'cow_intro',
         "Hey pilot, some of my cows done got out the pasture. You think you can round 'em up for me?",
@@ -15414,7 +15581,7 @@
               if (this.cowReturned >= this.cowTotal && !this.cowRoundupDone) {
                 this.cowRoundupDone = true;
                 this.cowRoundupCompletedThisShift = true;
-                this._showDropToast('ALL COWS RETURNED! +$5,000 REWARD!', 'bullseye');
+                this._showDropToast(`ALL COWS RETURNED! +$${(this.cowTotal * 1500).toLocaleString()} REWARD!`, 'bullseye');
                 if (this.world.cowPastureBeacon) this.world.cowPastureBeacon.visible = false;
 
                 // Play Farmer's finished dialogue -> then Flight Controller ends the shift (keeping cowRoundupMode active so trees don't re-target!)

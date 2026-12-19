@@ -3392,6 +3392,7 @@
       this.skyDome = null;
       this.skyUniforms = null;
       this.lowLightFactor = 1.0;
+      this.overtimeNightMode = false;
       this.dayProgress = 0.0;
       this.riverWaterTex = null;
 
@@ -4031,6 +4032,42 @@
           this.sunLight.color.setHex(0x6e8fb8);
           this.sunLight.intensity = 0.24;
           this.sunLight.position.set(heliPos.x + 80, 130, heliPos.z - 160);
+          this.sunLight.target.position.set(heliPos.x, 0, heliPos.z);
+          this.sunLight.target.updateMatrixWorld();
+        }
+      } else if (this.overtimeNightMode) {
+        // Clear Starry Night Overtime Override: crisp moonlight, full stars,
+        // full lowLightFactor (searchlight, nav lights, crew headlamps & truck floods ON!)
+        this.lowLightFactor = 1.0;
+        if (this.skyUniforms) {
+          this.skyUniforms.uZenithColor.value.setHex(0x040916);
+          this.skyUniforms.uMidSkyColor.value.setHex(0x0b152b);
+          this.skyUniforms.uHorizonColor.value.setHex(0x162440);
+          this.skyUniforms.uSunColor.value.setHex(0x8fb0e0);
+          this.skyUniforms.uSunDir.value.set(0.28, 0.42, -0.86).normalize();
+          this.skyUniforms.uStarOpacity.value = 1.0;
+          this.skyUniforms.uTime.value = timeSec;
+        }
+        if (this.skyDome && heliPos) {
+          this.skyDome.position.set(heliPos.x, 0, heliPos.z);
+        }
+        if (this.scene.fog) {
+          this.scene.fog.color.setHex(0x0f1a2e);
+          this.scene.fog.density = 0.00042;
+        }
+        if (this.hemiLight) {
+          this.hemiLight.color.setHex(0x344b73);
+          this.hemiLight.groundColor.setHex(0x0d1524);
+          this.hemiLight.intensity = 0.42;
+        }
+        if (this.fillLight) {
+          this.fillLight.color.setHex(0x2a4068);
+          this.fillLight.intensity = 0.20;
+        }
+        if (this.sunLight && heliPos) {
+          this.sunLight.color.setHex(0x93b4e8);
+          this.sunLight.intensity = 0.36;
+          this.sunLight.position.set(heliPos.x + 80, 140, heliPos.z - 160);
           this.sunLight.target.position.set(heliPos.x, 0, heliPos.z);
           this.sunLight.target.updateMatrixWorld();
         }
