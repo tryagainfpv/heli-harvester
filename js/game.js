@@ -9038,12 +9038,13 @@
       this.lastClockStr = '';
 
       if (this.world) this.world.overtimeNightMode = true;
+      this._resetFlight();
       if (this.heli) {
-        this.heli.reset(HELI_START_POS, Math.PI / 2);
         this.heli.fuel = 100;
         this.heli.fuelEmpty = false;
         this.heli.lightsOn = true;
         if (this.heli.setLightsEnabled) this.heli.setLightsEnabled(true);
+        if (this.heli.ropeGroup) this.heli.ropeGroup.visible = true;
       }
       if (this.elSummaryModal) this.elSummaryModal.classList.add('hidden');
       if (this.elScoreWrap) this.elScoreWrap.classList.remove('hidden');
@@ -9053,6 +9054,7 @@
       if (this.audio && this.audio.setMenuSilent) this.audio.setMenuSilent(false);
       this._pickNextSelectedTree();
       this._updateDayClockHud();
+      this._updateGps(performance.now() / 1000, FUEL_PAD_CENTER.y);
       this._syncScoreHud();
       this._syncKidModeUi();
       this._relockCameraIfEnabled();
@@ -9703,23 +9705,6 @@
       }
       if (this.cowRoundupMode) {
         this._dropCarriedCow();
-        return;
-      }
-      if (this.overtimeActive) {
-        const remSec = Math.max(0, Math.ceil(this.OVERTIME_DURATION_SEC - this.overtimeElapsed));
-        const mins = Math.floor(remSec / 60);
-        const secs = remSec % 60;
-        const phase = 'OVERTIME 1.5×';
-        const timeStr = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
-        const key = `${phase}|${timeStr}`;
-        if (key !== this.lastClockStr) {
-          this.lastClockStr = key;
-          if (this.elDayPhase) this.elDayPhase.textContent = phase;
-          if (this.elDayClock) {
-            this.elDayClock.textContent = timeStr;
-            this.elDayClock.classList.toggle('sunset-warn', remSec <= 60);
-          }
-        }
         return;
       }
       if (this.supplyDropMode) {
@@ -14554,24 +14539,7 @@
           }
         }
         // Update live storm wind gusts during Storm Supply Drop!
-        if (this.overtimeActive) {
-        const remSec = Math.max(0, Math.ceil(this.OVERTIME_DURATION_SEC - this.overtimeElapsed));
-        const mins = Math.floor(remSec / 60);
-        const secs = remSec % 60;
-        const phase = 'OVERTIME 1.5×';
-        const timeStr = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
-        const key = `${phase}|${timeStr}`;
-        if (key !== this.lastClockStr) {
-          this.lastClockStr = key;
-          if (this.elDayPhase) this.elDayPhase.textContent = phase;
-          if (this.elDayClock) {
-            this.elDayClock.textContent = timeStr;
-            this.elDayClock.classList.toggle('sunset-warn', remSec <= 60);
-          }
-        }
-        return;
-      }
-      if (this.supplyDropMode) {
+        if (this.supplyDropMode) {
           this._updateStormWind(timeSec, dt);
         } else {
           this._activeWindVec = null;
