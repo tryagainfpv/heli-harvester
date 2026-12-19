@@ -534,6 +534,22 @@
           <button id="btn-opt-input-mode" class="btn-opt-input-toggle" type="button">Controller</button>
         </div>
 
+        <div class="setting-row vol-setting-row">
+          <label for="rng-pitch-sens">Pitch Sensitivity</label>
+          <div class="vol-slider-wrap">
+            <input type="range" id="rng-pitch-sens" min="25" max="200" step="5" value="100" />
+            <span id="opt-pitch-sens-val" class="vol-val-label">100%</span>
+          </div>
+        </div>
+
+        <div class="setting-row vol-setting-row">
+          <label for="rng-roll-sens">Roll Sensitivity</label>
+          <div class="vol-slider-wrap">
+            <input type="range" id="rng-roll-sens" min="25" max="200" step="5" value="100" />
+            <span id="opt-roll-sens-val" class="vol-val-label">100%</span>
+          </div>
+        </div>
+
         <div class="pause-actions" style="margin: 10px 0 8px;">
           <button id="btn-gp-bindings" class="btn-gp-bindings" type="button">
             <span id="gp-status-dot" class="gp-dot"></span>
@@ -1194,6 +1210,6 @@
   <script src="js/tower_stack.js?v=20261216a"></script>
   <script src="js/musical_pads.js?v=20261216a"></script>
   <script src="js/hangar.js?v=20261215b"></script>
-  <script src="js/game.js?v=20261219b"></script>
+  <script src="js/game.js?v=20261219c"></script>
 </body>
 </html>

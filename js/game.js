@@ -636,6 +636,10 @@
       this.mouseInvertX = localStorage.getItem('hh_mouse_invert_x') === '1';
       this.mouseInvertY = localStorage.getItem('hh_mouse_invert_y') === '1';
       this.mouseInput = { x: 0, y: 0 };
+      const savedPitchSens = parseFloat(localStorage.getItem('hh_pitch_sens'));
+      const savedRollSens = parseFloat(localStorage.getItem('hh_roll_sens'));
+      this.pitchSens = (!Number.isNaN(savedPitchSens) && savedPitchSens >= 0.25 && savedPitchSens <= 2.0) ? savedPitchSens : 1.0;
+      this.rollSens = (!Number.isNaN(savedRollSens) && savedRollSens >= 0.25 && savedRollSens <= 2.0) ? savedRollSens : 1.0;
       this.gpConnected = false;
       this.gpName = '';
       this.gpPrevBtns = [];
@@ -2054,6 +2058,32 @@
         chkMouseInvY.addEventListener('change', (e) => {
           this.mouseInvertY = Boolean(e.target.checked);
           try { localStorage.setItem('hh_mouse_invert_y', this.mouseInvertY ? '1' : '0'); } catch (_) {}
+        });
+      }
+      const rngPitchSens = document.getElementById('rng-pitch-sens');
+      const elPitchSensVal = document.getElementById('opt-pitch-sens-val');
+      if (rngPitchSens) {
+        const initPct = Math.round((this.pitchSens || 1.0) * 100);
+        rngPitchSens.value = String(initPct);
+        if (elPitchSensVal) elPitchSensVal.textContent = `${initPct}%`;
+        rngPitchSens.addEventListener('input', (e) => {
+          const pct = Math.max(25, Math.min(200, Number(e.target.value) || 100));
+          this.pitchSens = pct / 100;
+          if (elPitchSensVal) elPitchSensVal.textContent = `${Math.round(pct)}%`;
+          try { localStorage.setItem('hh_pitch_sens', String(this.pitchSens)); } catch (_) {}
+        });
+      }
+      const rngRollSens = document.getElementById('rng-roll-sens');
+      const elRollSensVal = document.getElementById('opt-roll-sens-val');
+      if (rngRollSens) {
+        const initPct = Math.round((this.rollSens || 1.0) * 100);
+        rngRollSens.value = String(initPct);
+        if (elRollSensVal) elRollSensVal.textContent = `${initPct}%`;
+        rngRollSens.addEventListener('input', (e) => {
+          const pct = Math.max(25, Math.min(200, Number(e.target.value) || 100));
+          this.rollSens = pct / 100;
+          if (elRollSensVal) elRollSensVal.textContent = `${Math.round(pct)}%`;
+          try { localStorage.setItem('hh_roll_sens', String(this.rollSens)); } catch (_) {}
         });
       }
       this.elKbModal = document.getElementById('keyboard-modal');
@@ -10579,8 +10609,8 @@
       const localWorldUp = new THREE.Vector3(0, 1, 0).applyQuaternion(invQuat);
 
       // 1. Rotational Dynamics (weighty ARMA / WARDOGS cyclic & pedals)
-      const cyclicPitchTorque = 4.6 * agility;
-      const cyclicRollTorque = 5.4 * agility;
+      const cyclicPitchTorque = 4.6 * agility * (this.pitchSens || 1.0);
+      const cyclicRollTorque = 5.4 * agility * (this.rollSens || 1.0);
       const pedalYawTorque = 5.8 * agility;
 
       if (!this.heli.onGround) {
