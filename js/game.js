@@ -10154,10 +10154,10 @@
       const invQuat = this.heli.quaternion.clone().invert();
       const localWorldUp = new THREE.Vector3(0, 1, 0).applyQuaternion(invQuat);
 
-      // 1. Rotational Dynamics (weighty, responsive cyclic & pedals with realistic mass/inertia)
-      const cyclicPitchTorque = 4.1 * agility;
-      const cyclicRollTorque = 4.7 * agility;
-      const pedalYawTorque = 5.1 * agility;
+      // 1. Rotational Dynamics (weighty ARMA / WARDOGS cyclic & pedals)
+      const cyclicPitchTorque = 4.6 * agility;
+      const cyclicRollTorque = 5.4 * agility;
+      const pedalYawTorque = 5.8 * agility;
 
       if (!this.heli.onGround) {
         if (pitchInput !== 0) this.lastPitchDir = Math.sign(pitchInput);
@@ -10170,7 +10170,7 @@
         // Normalize smoothly toward neutral with a very slight residual trim in the last input direction
         if (this.assistsEnabled) {
           const uprightBlend = THREE.MathUtils.smoothstep(localWorldUp.y, 0.25, 0.85);
-          const levelGain = 1.05 * uprightBlend;
+          const levelGain = 1.15 * uprightBlend;
           if (pitchInput === 0) {
             const targetUpZ = (this.lastPitchDir || 0) * 0.016;
             this.heli.angularVelocity.x += (localWorldUp.z - targetUpZ) * levelGain * dt;
@@ -10181,29 +10181,17 @@
           }
         }
 
-        // Aerodynamic rotor-disc blowback & horizontal tail stabilizer:
-        // As forward cruise speed builds (> 10 m/s), smoothly eases a steep nose-down pitch back up
-        // toward a shallow ~6.5 deg level cruise attitude while carrying full momentum!
-        if (vFwd > 10.0 && pitchInput <= 0.15) {
-          const blowback = THREE.MathUtils.smoothstep(vFwd, 10.0, 28.0);
-          const shallowCruiseZ = -0.11; // ~6.3 deg nose-down level cruise
-          if (localWorldUp.z < shallowCruiseZ) {
-            const err = localWorldUp.z - shallowCruiseZ;
-            this.heli.angularVelocity.x += (err * 2.85 - this.heli.angularVelocity.x * 0.55) * blowback * dt;
-          }
-        }
-
         // Weathercock tail-fin stability & bank-to-turn yaw coupling
         if (hSpeed > 2.5) {
-          const sideFlowYaw = -vSide * 0.052 * Math.min(1.4, hSpeed / 16);
+          const sideFlowYaw = -vSide * 0.055 * Math.min(1.4, hSpeed / 16);
           this.heli.angularVelocity.y += sideFlowYaw * dt;
         }
-        const bankTurn = -localWorldUp.x * Math.min(1.0, Math.max(0, vFwd) / 16) * 0.92;
+        const bankTurn = -localWorldUp.x * Math.min(1.0, Math.max(0, vFwd) / 16) * 0.95;
         this.heli.angularVelocity.y += bankTurn * dt;
 
-        // Weighty rotor-disc flapping damping (heavier rotational inertia while staying responsive!)
-        const cyclicDamp = Math.exp(-2.55 * dt);
-        const yawDamp = Math.exp(-2.95 * dt);
+        // Realistic rotor-disc flapping damping (retains rotational inertia)
+        const cyclicDamp = Math.exp(-3.5 * dt);
+        const yawDamp = Math.exp(-3.8 * dt);
         this.heli.angularVelocity.x *= cyclicDamp;
         this.heli.angularVelocity.z *= cyclicDamp;
         this.heli.angularVelocity.y *= yawDamp;
@@ -10267,12 +10255,11 @@
           this.lastCollDir = -1;
           this.heli.collective = THREE.MathUtils.lerp(this.heli.collective, 0.14, Math.min(1, dt * 3.8));
           this.targetAltitude = this.heli.position.y;
-        } else if (flareInflow > 1.6 && hSpeed > 7.5) {
-          // During a pull-up flare or J-hook at speed, rotor inflow gently balloons the helicopter UP
-          // while converting forward momentum into altitude (encouraging smooth planned approaches!)
-          const flareBoost = 1.04 + Math.min(0.14, flareInflow * 0.019);
-          const flareColl = THREE.MathUtils.clamp(hoverColl * flareBoost, 0.40, 0.78);
-          this.heli.collective = THREE.MathUtils.lerp(this.heli.collective, flareColl, Math.min(1, dt * 3.5));
+        } else if (flareInflow > 2.2) {
+          // During a pull-up flare or J-hook, keep cruise collective so rotor inflow naturally
+          // balloons/pulls the helicopter UP while arresting forward momentum!
+          const flareColl = THREE.MathUtils.clamp(hoverColl * 1.04, 0.36, 0.72);
+          this.heli.collective = THREE.MathUtils.lerp(this.heli.collective, flareColl, Math.min(1, dt * 3.0));
           this.targetAltitude = Math.max(this.targetAltitude, this.heli.position.y);
         } else {
           // Normalize vertical speed almost to 0, while very slightly continuing in the last collective direction
@@ -10322,19 +10309,15 @@
       accel.x *= speedMult;
       accel.z *= speedMult;
 
-      // Heavier translational mass/inertia: lower forward, lateral, and rotor-disc braking drag
-      // so the helicopter carries real weight and can't stop on a dime without planning an early flare!
+      // Streamlined fuselage carries real momentum; broadside & rotor disc resist strongly (J-hook / flare)
       const fwdDragScale = 1 / (speedMult * speedMult);
-      const fwdDrag = -(0.016 * vFwdPost + 0.0012 * vFwdPost * Math.abs(vFwdPost)) * fwdDragScale;
-      const sideDrag = -(0.095 * vSidePost + 0.0048 * vSidePost * Math.abs(vSidePost));
-      const discDrag = -(0.42 * vUpPost + 0.014 * vUpPost * Math.abs(vUpPost));
-      const flareBalloonLift = (!this.heli.onGround && !this.heli.crashed && !this.heli.bladesBroken && flareInflow > 1.0)
-        ? Math.min(9.0, (flareInflow - 1.0) * 0.72 * THREE.MathUtils.smoothstep(hSpeed, 7.0, 26.0))
-        : 0;
+      const fwdDrag = -(0.045 * vFwdPost + 0.0038 * vFwdPost * Math.abs(vFwdPost)) * fwdDragScale;
+      const sideDrag = -(0.16 * vSidePost + 0.008 * vSidePost * Math.abs(vSidePost));
+      const discDrag = -(0.72 * vUpPost + 0.024 * vUpPost * Math.abs(vUpPost));
 
       accel.addScaledVector(localForward, fwdDrag);
       accel.addScaledVector(localRight, sideDrag);
-      accel.addScaledVector(localUp, discDrag + flareBalloonLift);
+      accel.addScaledVector(localUp, discDrag);
 
       if (ropeTensionVec) {
         accel.x += ropeTensionVec.x * 0.35;
@@ -14424,8 +14407,7 @@
           dt,
           (x, z) => this._getGroundSurfaceHeight(x, z),
           magnetTargetPos,
-          this._activeWindVec,
-          this._lastCollInput || 0
+          this._activeWindVec
         );
 
         if (this.runActive) {
@@ -14454,7 +14436,6 @@
           ? { groundY: 0, totalSpeed: 0, collInput: 0 }
           : this._updatePhysics(dt, ropeTensionVec);
         const { groundY, totalSpeed, collInput } = physRes;
-        this._lastCollInput = collInput || 0;
         if (!this.cowDartsMode && !this.courseMode && !this.treeThiefMode && !this.towerStackMode && !this.musicalPadsMode) {
           this._updateFuel(dt, timeSec);
         }
