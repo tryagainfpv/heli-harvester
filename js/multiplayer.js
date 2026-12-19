@@ -1051,6 +1051,15 @@
       }
 
       if (msg.type === 'chat_msg') {
+        if (msg.msgId) {
+          if (!this._seenChatIds) this._seenChatIds = new Set();
+          if (this._seenChatIds.has(msg.msgId)) return;
+          this._seenChatIds.add(msg.msgId);
+          if (this._seenChatIds.size > 200) {
+            const first = this._seenChatIds.values().next().value;
+            this._seenChatIds.delete(first);
+          }
+        }
         if (this.role === 'host' && !fromBC) {
           for (const [pid, conn] of this.clientConns.entries()) {
             if (pid !== msg.from && conn && conn.open) {
@@ -1846,11 +1855,14 @@
       const me = this.players.get(this.localId);
       const pkt = {
         type: 'chat_msg',
+        msgId: `${this.localId}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
         from: this.localId,
         name: me ? me.name : 'Pilot',
         isHost: Boolean(me && me.isHost),
         text: clean
       };
+      if (!this._seenChatIds) this._seenChatIds = new Set();
+      this._seenChatIds.add(pkt.msgId);
       this._sendToAll(pkt);
       if (this.onChatMessage) this.onChatMessage(pkt);
     }
