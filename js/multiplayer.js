@@ -1379,6 +1379,10 @@
 
     toggleReady() {
       if (!this.active || this.inShift) return;
+      if (this.hostInShift) {
+        this._emitStatus('Match in progress — waiting in hangar for next round...', true);
+        return;
+      }
       const me = this.players.get(this.localId);
       if (!me) return;
       me.ready = !me.ready;
@@ -1407,6 +1411,7 @@
         p.score = 0;
         p.trees = 0;
         p.landedForEnd = false;
+        p.waitingForNextMatch = false;
         p.bestLapMs = 0;
         p.totalTimeMs = 0;
         p.finishedRace = false;
