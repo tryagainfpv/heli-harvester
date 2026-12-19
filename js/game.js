@@ -4038,6 +4038,10 @@
             const livLabel = livEntry ? livEntry.name : (p.liveryId || 'Stock');
             const c = (livEntry && livEntry.colors) || ['#f8fafc', '#94a3b8', '#1e293b'];
             const chipBg = `linear-gradient(135deg, ${c[0]} 0%, ${c[0]} 42%, ${c[1]} 42%, ${c[1]} 74%, ${c[2]} 74%, ${c[2]} 100%)`;
+            const isInGame = Boolean(snap.inShift && !p.waitingForNextMatch);
+            const badgeClass = isInGame ? 'mp-ready-badge in-game' : (p.ready ? 'mp-ready-badge ready' : 'mp-ready-badge');
+            const badgeStyle = isInGame ? 'background:#dc2626;color:#fff;border-color:#991b1b;' : '';
+            const badgeText = isInGame ? 'IN GAME' : (p.ready ? 'READY' : 'WAITING');
             row.innerHTML =
               `<div class="mp-player-left">` +
               `<span class="livery-chip" style="background:${chipBg}"></span>` +
@@ -4045,8 +4049,24 @@
               `<span class="mp-player-name">${p.name}${p.isHost ? ' (Host)' : ''}${p.id === snap.localId ? ' · You' : ''}</span>` +
               `<span class="mp-player-loadout">${p.heliName || p.heliId} &middot; ${livLabel}</span>` +
               `</div></div>` +
-              `<span class="mp-ready-badge ${p.ready ? 'ready' : ''}">${p.ready ? 'READY' : 'WAITING'}</span>`;
+              `<span class="${badgeClass}" style="${badgeStyle}">${badgeText}</span>`;
             playerList.appendChild(row);
+          }
+        }
+        if (btnReady) {
+          if (snap.inShift && !this.mp.inShift) {
+            let notice = document.getElementById('mp-waiting-notice');
+            if (!notice) {
+              notice = document.createElement('div');
+              notice.id = 'mp-waiting-notice';
+              notice.style.cssText = 'margin:8px 0 4px;padding:7px 10px;border-radius:6px;background:#fef2f2;border:1px solid #dc2626;color:#991b1b;font-size:12px;font-weight:700;text-align:center;';
+              btnReady.parentElement.insertBefore(notice, btnReady);
+            }
+            notice.textContent = 'Match in progress — waiting in hangar for next round...';
+            notice.classList.remove('hidden');
+          } else {
+            const notice = document.getElementById('mp-waiting-notice');
+            if (notice) notice.classList.add('hidden');
           }
         }
         const me = snap.players.find((p) => p.id === snap.localId);
@@ -4055,6 +4075,15 @@
           btnReady.classList.toggle('is-ready', Boolean(me.ready));
         }
       };
+
+      if (!this._mpUnloadBound) {
+        this._mpUnloadBound = true;
+        const onUnload = () => {
+          if (this.mp && this.mp.active) this.mp.leaveRoom();
+        };
+        window.addEventListener('beforeunload', onUnload);
+        window.addEventListener('pagehide', onUnload);
+      }
 
       this.mp.onRemoteTreeDropped = (msg) => {
         if (!this.started || !this.scene || !msg) return;

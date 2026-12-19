@@ -641,6 +641,7 @@
         localId: this.localId,
         gameMode: this.gameMode,
         transportMode: this.transportMode,
+        inShift: Boolean(this.inShift || this.hostInShift),
         players: Array.from(this.players.values()).sort((a, b) => a.slotIdx - b.slotIdx)
       };
     }
@@ -1083,6 +1084,13 @@
         }
         this.hostInShift = false;
         this._resetToWaitingRoom();
+        return;
+      }
+
+      if (msg.type === 'leave_room') {
+        if (msg.from && this.players.has(msg.from)) {
+          this._removePlayer(msg.from);
+        }
         return;
       }
 
@@ -2023,11 +2031,15 @@
     }
 
     leaveRoom() {
+      if (this.active) {
+        this._sendToAll({ type: 'leave_room', from: this.localId });
+      }
       this._clearRemoteVisuals();
       this.clearCoopHelipads();
       this.claimedTargets.clear();
       this.active = false;
       this.inShift = false;
+      this.hostInShift = false;
       this.role = 'none';
       this.roomCode = '';
       this.transportMode = 'none';
