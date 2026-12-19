@@ -1009,6 +1009,15 @@
             openProfileSelect();
           });
         }
+        const btnTitleOptions = document.getElementById('btn-title-options');
+        if (btnTitleOptions) {
+          btnTitleOptions.classList.remove('hidden');
+          btnTitleOptions.addEventListener('click', (e) => {
+            e.stopPropagation();
+            if (!this.readyToLaunch) return;
+            this._openOptionsModal();
+          });
+        }
         this._initMultiplayerUI();
         if (btnProfileBack) {
           btnProfileBack.addEventListener('click', (e) => {
@@ -6915,6 +6924,8 @@
 
     _openOptionsModal() {
       this.optionsModalOpen = true;
+      const btnReset = document.getElementById('btn-reset');
+      if (btnReset) btnReset.classList.toggle('hidden', !this.started);
       if (this.elPauseMenu) this.elPauseMenu.classList.add('hidden');
       if (this.elOptionsModal) this.elOptionsModal.classList.remove('hidden');
       this._syncControlsLegendUi();
@@ -6923,7 +6934,7 @@
     _closeOptionsModal() {
       this.optionsModalOpen = false;
       if (this.elOptionsModal) this.elOptionsModal.classList.add('hidden');
-      if (this.elPauseMenu && this.paused) this.elPauseMenu.classList.remove('hidden');
+      if (this.elPauseMenu && this.started && this.paused) this.elPauseMenu.classList.remove('hidden');
     }
 
     _teardownAllMinigames() {

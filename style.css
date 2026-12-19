@@ -5224,6 +5224,14 @@ kbd {
 /* ==========================================================================
  * OPTIONS & CONTROLLER BINDINGS — WORK ORDER CLIPBOARD THEME + LIVE TELEMETRY
  * ========================================================================== */
+#options-modal {
+  z-index: 65;
+}
+
+#gamepad-modal {
+  z-index: 70;
+}
+
 #options-modal .options-wo-card {
   width: min(520px, calc(100vw - 36px)) !important;
   max-width: none !important;
