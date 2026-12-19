@@ -849,6 +849,7 @@
         gameMode: this.gameMode,
         raceLaps: this.raceLaps || 3,
         extraLives: this.extraLives || 0,
+        inShift: Boolean(this.inShift),
         players: Array.from(this.players.values())
       });
       this._emitLobby();
@@ -878,16 +879,22 @@
         let slot = 1;
         while (usedSlots.has(slot)) slot++;
         const existing = this.players.get(msg.from);
+        const joiningMidMatch = Boolean(this.inShift);
         const p = Object.assign({}, msg.player, {
           id: msg.from,
           isHost: false,
           slotIdx: existing ? existing.slotIdx : slot,
           ready: false,
+          waitingForNextMatch: joiningMidMatch,
           score: 0,
           trees: 0
         });
         this.players.set(msg.from, p);
-        this._emitStatus(`${p.name} joined room ${this.roomCode}!`);
+        if (joiningMidMatch) {
+          this._emitStatus(`${p.name} joined (waiting in hangar for next match)`);
+        } else {
+          this._emitStatus(`${p.name} joined room ${this.roomCode}!`);
+        }
         this._broadcastLobbyFromHost();
         return;
       }
@@ -896,11 +903,16 @@
         this.gameMode = msg.gameMode || 'normal';
         if (msg.raceLaps) this.raceLaps = Number(msg.raceLaps) || 3;
         if (typeof msg.extraLives === 'number') this.extraLives = Math.max(0, Math.min(3, msg.extraLives));
+        this.hostInShift = Boolean(msg.inShift);
         this.players.clear();
         for (const p of (msg.players || [])) {
           this.players.set(p.id, p);
         }
-        this._emitStatus(`Connected to room ${this.roomCode}!`);
+        if (this.hostInShift && !this.inShift) {
+          this._emitStatus('Match in progress — waiting in hangar for next round...');
+        } else {
+          this._emitStatus(`Connected to room ${this.roomCode}!`);
+        }
         this._emitLobby();
         return;
       }
@@ -911,7 +923,9 @@
           Object.assign(p, msg.patch);
           if (this.role === 'host') {
             this._broadcastLobbyFromHost();
-            this._checkAllReadyAutoStart();
+            if (!this.inShift) {
+              this._checkAllReadyAutoStart();
+            }
           } else {
             this._emitLobby();
           }
@@ -924,11 +938,13 @@
         if (msg.raceLaps) this.raceLaps = Number(msg.raceLaps) || 3;
         if (typeof msg.extraLives === 'number') this.extraLives = Math.max(0, Math.min(3, msg.extraLives));
         this.inShift = true;
+        this.hostInShift = true;
         this.claimedTargets.clear();
         for (const p of this.players.values()) {
           p.score = 0;
           p.trees = 0;
           p.landedForEnd = false;
+          p.waitingForNextMatch = false;
           p.bestLapMs = 0;
           p.totalTimeMs = 0;
           p.finishedRace = false;
@@ -1065,6 +1081,7 @@
             }
           }
         }
+        this.hostInShift = false;
         this._resetToWaitingRoom();
         return;
       }
