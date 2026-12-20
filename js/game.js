@@ -5908,25 +5908,46 @@
       this.towerStackMode = true;
       this.towerSoloMode = !isMp;
       this.towerTimerSec = 180;
+      if (this.fallingTowerCrates && this.fallingTowerCrates.length > 0) {
+        for (const fc of this.fallingTowerCrates) {
+          if (fc && fc.mesh && fc.mesh.parent) fc.mesh.parent.remove(fc.mesh);
+        }
+      }
       this.fallingTowerCrates = [];
       this._towerTimerHudAccum = 0;
 
-      // Avoid expensive full-world regeneration if a standard orchard map is already loaded (eliminates load lag/freezes!)
-      const needsMapRegen = Boolean(
-        !this.world.trees ||
-        this.world.trees.length === 0 ||
-        this.world.wildfireMode ||
-        this.world.stormMode ||
-        this.world.overtimeNightMode
-      );
-      if (needsMapRegen) {
-        this.world.regenerateMap({ seed: 2026088, season: 'summer', shape: 'round' });
-        this._buildTopoMapCanvas();
+      // Never trigger a synchronous full-world regenerateMap() when launching Tower Stack (causes 2-4s freeze & PeerJS timeouts!).
+      // Instead, cleanly exit any special weather/fire visuals, ensure mapGroup is visible, and hide any trees inside the Tower Stack lane (<1ms!).
+      if (this.world) {
+        if (this.world.mapGroup) this.world.mapGroup.visible = true;
+        if (this.world.wildfireMode && this.world.exitWildfireMode) this.world.exitWildfireMode();
+        if (this.world.stormMode && this.world.exitStormMode) this.world.exitStormMode();
+        if (this.world.overtimeNightMode) this.world.overtimeNightMode = false;
+        this._towerHiddenTrees = [];
+        if (Array.isArray(this.world.trees)) {
+          for (let i = 0; i < this.world.trees.length; i++) {
+            const tr = this.world.trees[i];
+            if (!tr || !tr.group || !tr.position) continue;
+            if (tr.position.x >= 20 && tr.position.x <= 115 && Math.abs(tr.position.z) <= 74) {
+              if (tr.group.visible) {
+                tr.group.visible = false;
+                this._towerHiddenTrees.push(tr);
+              }
+            }
+          }
+        }
+        this.world._setHarvestPropsVisible(false);
+        this.world.setSingleActiveTree(null);
+        this.world.setTargetTree(null);
+        this.world.setTruckTargetVisible(false);
       }
-      this.world._setHarvestPropsVisible(false);
-      this.world.setSingleActiveTree(null);
-      this.world.setTargetTree(null);
-      this.world.setTruckTargetVisible(false);
+
+      if (this.elLoading) {
+        this.elLoading.classList.add('fade-out', 'hidden');
+        this.elLoading.style.display = 'none';
+      }
+      this.started = true;
+      this.paused = false;
 
       this.towerStack.build(playerCount);
       if (isMp && this.mp.clearCoopHelipads) this.mp.clearCoopHelipads();
@@ -5934,7 +5955,7 @@
 
       const pad = this.towerStack.getPad(slotIdx);
       if (pad && this.heli) {
-        const spawnX = 36;
+        const spawnX = 48;
         const spawnY = getTerrainHeight(spawnX, pad.z) + (this.heli.skidOffset || 1.24) + 0.1;
         this.heli.reset(new THREE.Vector3(spawnX, spawnY, pad.z), Math.PI / 2);
         this.heli.setBambiBucketMode(false);
@@ -5956,9 +5977,15 @@
           this._renderMpScoreboardHud();
         };
         this._renderMpScoreboardHud();
-      } else {
-        this._showDropToast('SOLO TOWER STACK · HOOK CRATES & STACK THEM GENTLY ON PAD 1!', 'bullseye');
       }
+
+      // Launch Tower Stack Flight Controller intro voice, dialogue box & 3-shot arena cutscene!
+      this._startMpIntroCutscene(
+        'tower_stack',
+        'tower_stack_intro',
+        "Pilots, welcome to Tower Stack, a true test of your skill. It's simple. Pick up the crates and stack them carefully on top of one another. The person with the highest tower of stacked crates at the end of the match is the winner. Good luck.",
+        'TOWER STACK — HOOK CRATES & STACK HIGH!'
+      );
     }
 
     _dropCarriedTowerCrate() {
@@ -7728,6 +7755,12 @@
       this.thiefHolderId = null;
       this.towerStackMode = false;
       if (this.towerStack) this.towerStack.clear();
+      if (Array.isArray(this._towerHiddenTrees) && this._towerHiddenTrees.length > 0) {
+        for (const tr of this._towerHiddenTrees) {
+          if (tr && tr.group && !tr.harvested) tr.group.visible = true;
+        }
+        this._towerHiddenTrees = [];
+      }
       if (this.fallingTowerCrates && this.fallingTowerCrates.length > 0) {
         for (const fc of this.fallingTowerCrates) {
           if (fc && fc.mesh && fc.mesh.parent) fc.mesh.parent.remove(fc.mesh);
@@ -9052,7 +9085,7 @@
       if (this.towerStackMode && this.towerStack) {
         const tsPad = this.towerStack.getPad(slotIdx);
         if (tsPad) {
-          const spawnX = 36;
+          const spawnX = 48;
           spawnPos = new THREE.Vector3(spawnX, getTerrainHeight(spawnX, tsPad.z) + (this.heli.skidOffset || 1.24) + 0.1, tsPad.z);
         }
       } else {
@@ -11890,7 +11923,14 @@
         ) {
           const nx = dx / (d || 1);
           const nz = dz / (d || 1);
-          this._triggerRotorBladeStrike(nx, nz, 'BUILDING ROTOR STRIKE');
+          applyObstacleCollision(
+            nx,
+            nz,
+            obs.x + nx * (obs.radius + rotorRadius + 0.3),
+            obs.z + nz * (obs.radius + rotorRadius + 0.3),
+            'BUILDING ROTOR STRIKE',
+            false
+          );
         }
       }
 
@@ -14243,6 +14283,50 @@
             hp.y + 2.2,
             THREE.MathUtils.lerp(cfg.z, hp.z - nz * 12, p)
           );
+        }
+        return;
+      }
+
+      // 0e. Tower Stack Opening Arena Cutscene: Shot 1 = Row of Stacking Pads & 35m Height Rulers -> Shot 2 = Cargo Staging Crates -> Shot 3 = Your Helicopter Lane!
+      if (this.introCutsceneKind === 'tower_stack') {
+        this.world.update(dt, timeSec, this.camera.position, dayProgress);
+        if (this.towerStack && this.towerStack.update) this.towerStack.update(dt);
+        this.heli.updateVisuals(dt * 0.45, timeSec, groundY, groundY, this.world.lowLightFactor);
+        this.audio.updateRotor(true, 0.14, false, false);
+        if (this.mp && this.mp.remoteVisuals) {
+          for (const vis of this.mp.remoteVisuals.values()) {
+            if (vis && vis.update) vis.update(dt);
+          }
+        }
+        const pads = (this.towerStack && this.towerStack.pads) || [];
+        const focusPad = pads[0] || { x: 88, z: -54, surfaceY: 3.5, stageX: 62, stageZ: -54, stageY: 3.0 };
+        const centerZ = pads.length > 1 ? 0 : focusPad.z;
+        if (t < 5.5) {
+          // Shot 1: Sweeping aerial panorama down the Tower Stack plinths & tall vertical height rulers
+          const p = Math.min(1, t / 5.5);
+          const cx = THREE.MathUtils.lerp(138, 122, p);
+          const cz = THREE.MathUtils.lerp(centerZ - 72, centerZ + 62, p);
+          const cy = Math.max(getTerrainHeight(cx, cz) + 22, focusPad.surfaceY + 38 - p * 8);
+          this.camera.position.set(cx, cy, cz);
+          this.camera.lookAt(88, focusPad.surfaceY + 12, centerZ);
+        } else if (t < 11.0) {
+          // Shot 2: Low cinematic glide over the Cargo Staging Decks & glowing green crate pickup zones
+          const p = Math.min(1, (t - 5.5) / 5.5);
+          const cx = THREE.MathUtils.lerp(48, 72, p);
+          const cz = THREE.MathUtils.lerp(focusPad.stageZ + 38, focusPad.stageZ - 14, p);
+          const cy = Math.max(getTerrainHeight(cx, cz) + 8, focusPad.stageY + 14 - p * 3);
+          this.camera.position.set(cx, cy, cz);
+          this.camera.lookAt(75, focusPad.surfaceY + 2.5, focusPad.z);
+        } else {
+          // Shot 3: Sweeping arrival behind your helicopter looking straight down your staging & stacking lane!
+          const p = Math.min(1, (t - 11.0) / 5.5);
+          const hp = this.heli ? this.heli.position : new THREE.Vector3(48, 3.5, focusPad.z);
+          this.camera.position.set(
+            THREE.MathUtils.lerp(hp.x - 34, hp.x - 16, p),
+            THREE.MathUtils.lerp(hp.y + 22, hp.y + 7.5, p),
+            THREE.MathUtils.lerp(hp.z + 28, hp.z, p)
+          );
+          this.camera.lookAt(88, focusPad.surfaceY + 3.0, hp.z);
         }
         return;
       }

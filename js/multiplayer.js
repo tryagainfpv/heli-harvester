@@ -1583,7 +1583,7 @@
           }
         } else if (this.gameMode === 'tower_stack' && this.game && this.game.towerStack) {
           const tsPad = this.game.towerStack.getPad(p.slotIdx);
-          const sx = 36;
+          const sx = 48;
           const sz = tsPad ? tsPad.z : (-54 + (p.slotIdx % 4) * 36);
           const gY = (window.WorldModule && typeof window.WorldModule.getTerrainHeight === 'function')
             ? window.WorldModule.getTerrainHeight(sx, sz)

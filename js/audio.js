@@ -1564,7 +1564,8 @@
         timber_rush_intro: 'assets/radio/26_timber_rush_intro.m4a',
         musical_pads_intro: 'assets/radio/27_musical_pads_intro.m4a',
         team_wildfire_intro: 'assets/radio/28_team_wildfire_intro.m4a',
-        firestorm_intro: 'assets/radio/29_firestorm_intro.m4a'
+        firestorm_intro: 'assets/radio/29_firestorm_intro.m4a',
+        tower_stack_intro: 'assets/radio/30_tower_stack_intro.m4a'
       };
       const FALLBACK_DUR = {
         welcome: 5.8,
@@ -1595,7 +1596,8 @@
         timber_rush_intro: 11.5,
         musical_pads_intro: 22.5,
         team_wildfire_intro: 17.5,
-        firestorm_intro: 13.5
+        firestorm_intro: 13.5,
+        tower_stack_intro: 16.5
       };
 
       this.stopRadioVoice();

@@ -21,8 +21,36 @@
       this.active = false;
       this.pads = []; // 4 per-slot pad records
       this.tumblingCrates = []; // Visual debris when a stack topples or misses
+      // Shared reusable geometries & materials (zero allocation / zero shader compile stalls during build & stack sync!)
       this._crateGeo = new THREE.BoxGeometry(CRATE_W, CRATE_H, CRATE_D);
       this._frameGeo = new THREE.BoxGeometry(CRATE_W + 0.14, 0.24, CRATE_D + 0.14);
+      this._bandGeo = new THREE.BoxGeometry(CRATE_W + 0.08, 0.34, CRATE_D + 0.08);
+      this._plinthGeo = new THREE.CylinderGeometry(7.2, 8.0, 2.2, 16);
+      this._outerRingGeo = new THREE.RingGeometry(5.6, 6.8, 28);
+      this._bullRingGeo = new THREE.RingGeometry(1.6, 2.3, 24);
+      this._rulerGeo = new THREE.CylinderGeometry(0.24, 0.28, 36, 6);
+      this._tickGeo = new THREE.BoxGeometry(1.5, 0.25, 0.25);
+      this._deckGeo = new THREE.BoxGeometry(7.2, 0.8, 7.2);
+      this._stRingGeo = new THREE.RingGeometry(2.3, 2.9, 24);
+
+      this._rimMat = new THREE.MeshToonMaterial({ color: 0x1e293b });
+      this._concreteMat = new THREE.MeshToonMaterial({ color: 0x64748b });
+      this._deckMat = new THREE.MeshToonMaterial({ color: 0x334155 });
+      this._poleMat = new THREE.MeshToonMaterial({ color: 0xe2e8f0 });
+      this._tickMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
+      this._stRingMat = new THREE.MeshBasicMaterial({ color: 0x22ff66, side: THREE.DoubleSide });
+      this._slotMats = SLOT_COLORS.map((pal) => {
+        const altCol = new THREE.Color(pal.hex);
+        altCol.offsetHSL(0, -0.05, 0.08);
+        return {
+          body0: new THREE.MeshToonMaterial({ color: pal.hex }),
+          body1: new THREE.MeshToonMaterial({ color: altCol }),
+          stripe: new THREE.MeshBasicMaterial({ color: pal.accent }),
+          outerRing: new THREE.MeshBasicMaterial({ color: pal.hex, side: THREE.DoubleSide }),
+          bullRing: new THREE.MeshBasicMaterial({ color: pal.accent, side: THREE.DoubleSide })
+        };
+      });
+      this._signSpriteCache = [];
     }
 
     static get CRATE_H() {
@@ -30,26 +58,22 @@
     }
 
     createCrateMesh(slotIdx = 0, shadeIdx = 0) {
-      const palette = SLOT_COLORS[((slotIdx % 4) + 4) % 4];
+      const sIdx = ((slotIdx % 4) + 4) % 4;
+      const mats = this._slotMats[sIdx];
       const g = new THREE.Group();
-      const baseCol = new THREE.Color(palette.hex);
-      if (shadeIdx % 2 === 1) baseCol.offsetHSL(0, -0.05, 0.08);
-      const bodyMat = new THREE.MeshToonMaterial({ color: baseCol });
-      const rimMat = new THREE.MeshToonMaterial({ color: 0x1e293b });
-      const stripeMat = new THREE.MeshBasicMaterial({ color: palette.accent });
 
-      const body = new THREE.Mesh(this._crateGeo, bodyMat);
+      const body = new THREE.Mesh(this._crateGeo, shadeIdx % 2 === 1 ? mats.body1 : mats.body0);
       body.castShadow = true;
       body.receiveShadow = true;
       g.add(body);
 
-      const topRim = new THREE.Mesh(this._frameGeo, rimMat);
+      const topRim = new THREE.Mesh(this._frameGeo, this._rimMat);
       topRim.position.y = CRATE_H * 0.5 - 0.1;
-      const botRim = new THREE.Mesh(this._frameGeo, rimMat);
+      const botRim = new THREE.Mesh(this._frameGeo, this._rimMat);
       botRim.position.y = -CRATE_H * 0.5 + 0.1;
       g.add(topRim, botRim);
 
-      const band = new THREE.Mesh(new THREE.BoxGeometry(CRATE_W + 0.08, 0.34, CRATE_D + 0.08), stripeMat);
+      const band = new THREE.Mesh(this._bandGeo, mats.stripe);
       g.add(band);
       return g;
     }
@@ -83,67 +107,58 @@
       const padX = 88;
       const stageX = 62;
       const zPositions = [-54, -18, 18, 54];
-      const concreteMat = new THREE.MeshToonMaterial({ color: 0x64748b });
-      const deckMat = new THREE.MeshToonMaterial({ color: 0x334155 });
-      const poleMat = new THREE.MeshToonMaterial({ color: 0xe2e8f0 });
-      const tickMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
 
       for (let i = 0; i < count; i++) {
         const pal = SLOT_COLORS[i];
+        const mats = this._slotMats[i];
         const pz = zPositions[i];
         const gY = this.getTerrainHeight(padX, pz);
         const surfaceY = gY + 1.0;
 
         // Elevated flat concrete stacking plinth (zero terrain tilt!)
-        const plinth = new THREE.Mesh(new THREE.CylinderGeometry(7.2, 8.0, 2.2, 16), concreteMat);
+        const plinth = new THREE.Mesh(this._plinthGeo, this._concreteMat);
         plinth.position.set(padX, surfaceY - 1.1, pz);
         plinth.receiveShadow = true;
         this.root.add(plinth);
 
         // Color-coded outer ring + crisp bullseye center
-        const outerRing = new THREE.Mesh(
-          new THREE.RingGeometry(5.6, 6.8, 28),
-          new THREE.MeshBasicMaterial({ color: pal.hex, side: THREE.DoubleSide })
-        );
+        const outerRing = new THREE.Mesh(this._outerRingGeo, mats.outerRing);
         outerRing.rotation.x = -Math.PI / 2;
         outerRing.position.set(padX, surfaceY + 0.05, pz);
         this.root.add(outerRing);
 
-        const bullRing = new THREE.Mesh(
-          new THREE.RingGeometry(1.6, 2.3, 24),
-          new THREE.MeshBasicMaterial({ color: pal.accent, side: THREE.DoubleSide })
-        );
+        const bullRing = new THREE.Mesh(this._bullRingGeo, mats.bullRing);
         bullRing.rotation.x = -Math.PI / 2;
         bullRing.position.set(padX, surfaceY + 0.07, pz);
         this.root.add(bullRing);
 
         // Vertical Height Ruler Pillar (0m .. 35m) beside pad so players see tower height live!
         const rulerX = padX + 9.2;
-        const ruler = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.28, 36, 6), poleMat);
+        const ruler = new THREE.Mesh(this._rulerGeo, this._poleMat);
         ruler.position.set(rulerX, surfaceY + 18, pz);
         this.root.add(ruler);
         for (let h = 5; h <= 35; h += 5) {
-          const tick = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.25, 0.25), tickMat);
+          const tick = new THREE.Mesh(this._tickGeo, this._tickMat);
           tick.position.set(rulerX - 0.65, surfaceY + h, pz);
           this.root.add(tick);
         }
 
-        // Pad sign
-        const sign = this._makeSignSprite(`PAD ${i + 1}`, pal.css);
+        // Pad sign (cached so rematches never recreate canvas textures)
+        if (!this._signSpriteCache[i]) {
+          this._signSpriteCache[i] = this._makeSignSprite(`PAD ${i + 1}`, pal.css);
+        }
+        const sign = this._signSpriteCache[i];
         sign.position.set(rulerX, surfaceY + 38.5, pz);
         this.root.add(sign);
 
         // Dedicated Cargo Staging Deck 26m west of pad
         const stY = this.getTerrainHeight(stageX, pz) + 0.4;
-        const deck = new THREE.Mesh(new THREE.BoxGeometry(7.2, 0.8, 7.2), deckMat);
+        const deck = new THREE.Mesh(this._deckGeo, this._deckMat);
         deck.position.set(stageX, stY - 0.4, pz);
         deck.receiveShadow = true;
         this.root.add(deck);
 
-        const stRing = new THREE.Mesh(
-          new THREE.RingGeometry(2.3, 2.9, 24),
-          new THREE.MeshBasicMaterial({ color: 0x22ff66, side: THREE.DoubleSide })
-        );
+        const stRing = new THREE.Mesh(this._stRingGeo, this._stRingMat);
         stRing.rotation.x = -Math.PI / 2;
         stRing.position.set(stageX, stY + 0.06, pz);
         this.root.add(stRing);
