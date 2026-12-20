@@ -1553,12 +1553,12 @@
         const ai = new window.AiHeliPilot({
           id: p.id,
           name: p.name,
+          slotIdx: p.slotIdx,
           mode: this.gameMode || 'normal',
           startPos,
           startYaw: Math.PI / 2,
           startAirborne: false,
           onDropTree: (aiId, dropPos, dropVel, isBullseye) => {
-            // Broadcast physical falling tree to all clients + spawn locally on host!
             const dropPkt = {
               type: 'tree_dropped',
               from: aiId,
@@ -1572,14 +1572,13 @@
             };
             this._sendToAll(dropPkt);
             if (this.onRemoteTreeDropped) this.onRemoteTreeDropped(dropPkt);
-            const pts = isBullseye ? 1500 : 500;
+            const pts = isBullseye ? 1500 : 250;
             const ap = this.players.get(aiId);
             if (ap) {
               ap.score = (ap.score || 0) + pts;
               ap.trees = (ap.trees || 0) + 1;
             }
-            const scorePkt = { type: 'tree_scored', from: aiId, points: pts, bullseye: Boolean(isBullseye) };
-            this._sendToAll(scorePkt);
+            this._sendToAll({ type: 'tree_scored', from: aiId, points: pts, bullseye: Boolean(isBullseye) });
             if (this.game && this.game._renderMpScoreboardHud) this.game._renderMpScoreboardHud();
           },
           onDouseFire: (aiId, fx, fz) => {
@@ -1595,6 +1594,96 @@
           },
           onClaimPad: (aiId, padIdx) => {
             this.sendMusicalPadsEvent({ kind: 'pad_claimed', pilotId: aiId, padIdx });
+          },
+          onLandedRtb: (aiId, landed) => {
+            const ap = this.players.get(aiId);
+            if (ap) ap.landedForEnd = Boolean(landed);
+            this._sendToAll({ type: 'landed_rtb', from: aiId, landed: Boolean(landed) });
+          },
+          onRaceProgress: (aiId, progress, lap, gateInLap, finished) => {
+            const ap = this.players.get(aiId);
+            if (ap) {
+              ap.raceProgress = progress;
+              ap.finishedRace = Boolean(finished);
+            }
+            const pkt = { type: 'race_prog', from: aiId, progress, lap, gateInLap, finished: Boolean(finished) };
+            this._sendToAll(pkt);
+            if (this.onRaceProgress) this.onRaceProgress(pkt);
+          },
+          onTimeTrialFinish: (aiId, lapMs) => {
+            const ap = this.players.get(aiId);
+            if (ap) {
+              ap.runs = (ap.runs || 0) + 1;
+              ap.bestLapMs = ap.bestLapMs ? Math.min(ap.bestLapMs, lapMs) : lapMs;
+              ap.totalTimeMs = (ap.totalTimeMs || 0) + lapMs;
+            }
+            const pkt = { type: 'tt_finish', from: aiId, pilotId: aiId, lapMs };
+            this._sendToAll(pkt);
+            if (this.onTimeTrialFinish) this.onTimeTrialFinish(pkt);
+          },
+          onCowDartsPickup: (aiId) => {
+            const pkt = { type: 'cd_pickup', from: aiId, pickedUp: true };
+            this._sendToAll(pkt);
+            if (this.onCowDartsPickup) this.onCowDartsPickup(pkt);
+          },
+          onCowDartsLaunch: (aiId, lPos, lVel, nfzFoul) => {
+            const pkt = {
+              type: 'cd_launch',
+              from: aiId,
+              px: +lPos.x.toFixed(2),
+              py: +lPos.y.toFixed(2),
+              pz: +lPos.z.toFixed(2),
+              vx: +lVel.x.toFixed(2),
+              vy: +lVel.y.toFixed(2),
+              vz: +lVel.z.toFixed(2),
+              nfzFoul: Boolean(nfzFoul)
+            };
+            this._sendToAll(pkt);
+            if (this.onCowDartsLaunch) this.onCowDartsLaunch(pkt);
+          },
+          onTreeThiefGrab: (aiId) => {
+            if (this.game) this.game.thiefHolderId = aiId;
+            this.sendTreeThiefEvent('grabbed', { holderId: aiId });
+          },
+          onTreeThiefScore: (aiId, dropPos, dropVel) => {
+            const ap = this.players.get(aiId);
+            if (ap) {
+              ap.score = (ap.score || 0) + 1;
+              ap.trees = (ap.trees || 0) + 1;
+            }
+            if (this.game) this.game.thiefHolderId = null;
+            this.sendTreeThiefEvent('scored', { holderId: null, scorerId: aiId });
+            if (this.game && this.game._renderMpScoreboardHud) this.game._renderMpScoreboardHud();
+          },
+          onSupplyDeliver: (aiId, cab, crateRef) => {
+            if (crateRef) {
+              crateRef.pickedUp = true;
+              if (crateRef.mesh && crateRef.mesh.parent) crateRef.mesh.parent.remove(crateRef.mesh);
+              if (crateRef.ring && crateRef.ring.parent) crateRef.ring.parent.remove(crateRef.ring);
+            }
+            if (cab && !cab.delivered && this.game && this.game.world && this.game.world.placeDeliveredSupplyCrate) {
+              this.game.world.placeDeliveredSupplyCrate(cab, cab.x, cab.z);
+            }
+            const ap = this.players.get(aiId);
+            if (ap) {
+              ap.score = (ap.score || 0) + 3000;
+              ap.trees = (ap.trees || 0) + 1;
+            }
+            this.sendSupplyEvent({ kind: 'delivered', pilotId: aiId, cabinId: cab ? cab.id : null });
+            if (this.game && this.game._renderMpScoreboardHud) this.game._renderMpScoreboardHud();
+          },
+          onTowerDrop: (aiId, slotIdx, newHeight) => {
+            const ap = this.players.get(aiId);
+            if (ap) {
+              ap.score = newHeight;
+              ap.trees = Math.max(ap.trees || 0, newHeight);
+            }
+            const stackData = [];
+            for (let k = 0; k < newHeight; k++) stackData.push({ dx: 0, dz: 0, rotY: k * 0.15 });
+            const pkt = { type: 'tower_ev', from: aiId, slotIdx, stack: stackData, height: newHeight, peak: newHeight };
+            this._sendToAll(pkt);
+            if (this.onTowerEvent) this.onTowerEvent(pkt);
+            if (this.game && this.game._renderMpScoreboardHud) this.game._renderMpScoreboardHud();
           }
         });
         this.aiControllers.set(p.id, ai);
@@ -1647,9 +1736,7 @@
       if (this.role === 'host' && this.aiControllers && this.aiControllers.size > 0) {
         const aiCtx = {
           world: this.game ? this.game.world : null,
-          course: this.game ? this.game.course : null,
-          musicalPads: this.game ? this.game.musicalPads : null,
-          mpadsPhase: this.game ? this.game.mpadsPhase : null
+          game: this.game || null
         };
         const timeSec = now * 0.001;
         for (const [aiId, ai] of this.aiControllers.entries()) {
