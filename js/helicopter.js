@@ -5211,6 +5211,7 @@
                 obj.material = clearGlassMat;
                 obj.castShadow = false;
                 obj.receiveShadow = false;
+                obj.userData._noCelOutline = true;
                 return;
               }
               obj.castShadow = true;
@@ -6298,14 +6299,28 @@
     attachTree(typeDef, slungMesh) {
       if (this.carriedTrees.length >= this.maxCapacity) return false;
       const slot = this.carriedTrees.length;
+      const isCompactCargo = Boolean(
+        typeDef &&
+        (typeDef.isCow ||
+          typeDef.cowRef ||
+          typeDef.isSupply ||
+          typeDef.isTowerCrate ||
+          typeDef.key === 'cow' ||
+          typeDef.key === 'supply' ||
+          typeDef.key === 'tower_crate' ||
+          typeDef.id === 'cow' ||
+          typeDef.id === 'supply' ||
+          typeDef.id === 'tower_crate')
+      );
+      const yOff = isCompactCargo ? -1.15 : -4.2;
       if (slot === 0) {
-        slungMesh.position.set(0, -4.2, 0);
+        slungMesh.position.set(0, yOff, 0);
         slungMesh.rotation.set(0.05, 0, -0.05);
       } else if (slot === 1) {
-        slungMesh.position.set(-0.74, -4.32, 0.42);
+        slungMesh.position.set(-0.74, yOff - 0.12, 0.42);
         slungMesh.rotation.set(0.10, 2.1, 0.14);
       } else {
-        slungMesh.position.set(0.74, -4.32, -0.40);
+        slungMesh.position.set(0.74, yOff - 0.12, -0.40);
         slungMesh.rotation.set(-0.09, 4.2, -0.14);
       }
       this.bundleGroup.add(slungMesh);

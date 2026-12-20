@@ -488,8 +488,8 @@
       const dCurr = new THREE.Vector3().subVectors(heliPos, gt.center).dot(gt.normal);
 
       let passed = false;
-      // Forward crossing through gate plane
-      if (dPrev <= 1.2 && dCurr >= -0.4 && dCurr > dPrev - 0.05) {
+      // Strict forward crossing through gate plane (no reverse passes!)
+      if (dPrev <= 0.45 && dCurr >= -0.15 && dCurr > dPrev + 0.05) {
         const denom = dCurr - dPrev;
         const t = Math.abs(denom) > 0.0001 ? THREE.MathUtils.clamp(-dPrev / denom, 0, 1) : 0.5;
         const hitPt = new THREE.Vector3().lerpVectors(this.prevHeliPos, heliPos, t);
@@ -497,8 +497,8 @@
         if (radialDist <= gt.radius * 1.12) {
           passed = true;
         }
-      } else if (heliPos.distanceTo(gt.center) <= gt.radius * 0.72 && Math.abs(dCurr) <= 2.4) {
-        // Generous fallback if hovering right inside the hoop center
+      } else if (heliPos.distanceTo(gt.center) <= gt.radius * 0.72 && Math.abs(dCurr) <= 2.2 && dCurr >= dPrev) {
+        // Generous forward-moving fallback right inside the hoop center
         passed = true;
       }
 

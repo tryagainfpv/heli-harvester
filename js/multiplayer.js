@@ -781,6 +781,7 @@
             conn.on('close', () => {
               if (this.active && this.transportMode === 'peerjs') {
                 this._emitStatus('Host disconnected.', true);
+                if (this.onHostDisconnected) this.onHostDisconnected();
               }
             });
           });
@@ -829,6 +830,10 @@
 
     _sendToAll(msg) {
       msg.from = this.localId;
+      if (msg.type && msg.type !== 'heli_state' && !msg._pktId) {
+        this._pktSeq = (this._pktSeq || 0) + 1;
+        msg._pktId = `${this.localId}_${this._pktSeq}`;
+      }
       if (this.role === 'host') {
         for (const conn of this.clientConns.values()) {
           if (conn && conn.open) {
@@ -874,8 +879,32 @@
     _handleMessage(msg, fromBC) {
       if (!msg || !msg.type) return;
 
+      // Deduplicate stateful packets delivered across both PeerJS and BroadcastChannel
+      if (msg._pktId && msg.type !== 'heli_state') {
+        if (!this._seenPktIds) this._seenPktIds = new Set();
+        if (this._seenPktIds.has(msg._pktId)) return;
+        this._seenPktIds.add(msg._pktId);
+        if (this._seenPktIds.size > 400) {
+          const oldest = this._seenPktIds.values().next().value;
+          this._seenPktIds.delete(oldest);
+        }
+      }
+
+      if (msg.type === 'join_rejected' && this.role === 'client') {
+        const reason = msg.reason || 'Unable to join room.';
+        this.leaveRoom();
+        this._emitStatus(reason, true);
+        return;
+      }
+
       if (msg.type === 'join_req' && this.role === 'host') {
-        if (this.players.size >= 4 && !this.players.has(msg.from)) return;
+        if (this.players.size >= 4 && !this.players.has(msg.from)) {
+          const conn = this.clientConns.get(msg.from);
+          const rej = { type: 'join_rejected', from: this.localId, reason: 'Room is full (4/4 pilots).' };
+          if (conn && conn.open) { try { conn.send(rej); } catch (_) {} }
+          else if (this.bc) { try { this.bc.postMessage(rej); } catch (_) {} }
+          return;
+        }
         const usedSlots = new Set(Array.from(this.players.values()).map((p) => p.slotIdx));
         let slot = 1;
         while (usedSlots.has(slot)) slot++;
@@ -1782,8 +1811,10 @@
 
     getLandedForEndStats() {
       let landed = 0;
-      const total = this.players.size;
+      let total = 0;
       for (const p of this.players.values()) {
+        if (p.waitingForNextMatch) continue;
+        total++;
         if (p.landedForEnd) landed++;
       }
       return { landed, total, allLanded: total > 0 && landed >= total };

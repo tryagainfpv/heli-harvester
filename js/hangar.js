@@ -177,6 +177,7 @@
         }
       });
       if (typeof window.applyGlobalCelShading === 'function') {
+        window.applyGlobalCelShading(this.arch, { outlineWidth: 0.01, minOutlineRad: 0.25, addCreases: true, creaseAngle: 32 });
         window.applyGlobalCelShading(this.props, { outlineWidth: 0.011, minOutlineRad: 0.04, addCreases: true, creaseAngle: 30 });
       }
 
@@ -1125,9 +1126,9 @@
           }
         }
       });
-      // Long rotor blade on top shelf
-      box(s, 4.4, 0.05, 0.28, M.darkSteel, 0, decks[3] + 0.6, 0.15);
-      box(s, 0.45, 0.06, 0.29, M.red, 2.0, decks[3] + 0.6, 0.15);
+      // Long rotor blade resting flush on top shelf deck
+      box(s, 4.4, 0.05, 0.28, M.darkSteel, 0, decks[3] + 0.055, 0.15);
+      box(s, 0.45, 0.06, 0.29, M.red, 2.0, decks[3] + 0.055, 0.15);
     }
 
     _buildPalletStack(parent, x, z, ry, seed) {
@@ -1196,11 +1197,20 @@
         ctx.fillStyle = '#38bdf8';
         ctx.font = 'bold 18px monospace';
         ctx.fillText('FLEET STATUS', 14, 28);
-        const rows = ['ROBIN    READY', 'KESTREL  READY', 'SPARROW  SERVICE', 'RAVEN    READY'];
-        ctx.font = '15px monospace';
+        const rows = [
+          'ROBIN     READY',
+          'BLUE JAY  READY',
+          'KESTREL   READY',
+          'SPARROW   SERVICE',
+          'PEREGRINE READY',
+          'PHOENIX   READY',
+          'RAVEN     READY',
+          'GULL      READY'
+        ];
+        ctx.font = '13px monospace';
         rows.forEach((r, i) => {
           ctx.fillStyle = r.includes('SERVICE') ? '#f97316' : '#4ade80';
-          ctx.fillText(r, 14, 64 + i * 30);
+          ctx.fillText(r, 14, 52 + i * 18);
         });
       });
       const mon = (tex, ox, ry) => {
@@ -1317,7 +1327,7 @@
       };
       ext(this.gSW, -BX + 0.25, 16.2, Math.PI / 2);
       ext(this.gNE, BX - 0.25, -16.0, -Math.PI / 2);
-      ext(this.gN, -9.0, -BZ + 0.25, 0);
+      ext(this.gN, -12.6, -BZ + 0.25, 0);
       if (this.wide) return;
 
       // Traffic cones by the aircraft bay

@@ -3050,11 +3050,29 @@
             this._closeOptionsModal();
             return;
           }
-          if (!this.started || this.dayComplete || this.tutorialModalOpen) return;
+          const elDbg = document.getElementById('debug-modal');
+          if (elDbg && !elDbg.classList.contains('hidden')) {
+            elDbg.classList.add('hidden');
+            if (this.elPauseMenu && this.started && this.paused) this.elPauseMenu.classList.remove('hidden');
+            return;
+          }
+          if (!this.started || this.dayComplete || this.tutorialModalOpen || this.hangarActive) return;
           this.setPaused(!this.paused);
           return;
         }
-        if (!this.started || this.paused || this.dayComplete || this.tutorialModalOpen) return;
+        const elFsOpen = document.getElementById('fs-prompt-popup');
+        const fsBlocked = Boolean(elFsOpen && !elFsOpen.classList.contains('hidden'));
+        if (
+          !this.started ||
+          this.paused ||
+          this.dayComplete ||
+          this.tutorialModalOpen ||
+          this.inputSetupOpen ||
+          this.gpModalOpen ||
+          this.kbModalOpen ||
+          this.optionsModalOpen ||
+          fsBlocked
+        ) return;
 
         if (e.ctrlKey && e.altKey && e.shiftKey && !e.repeat && window.__HH_TEST__) {
           if (code === 'F9') {
@@ -3419,7 +3437,7 @@
       this.kbModalOpen = false;
       this.kbListening = null;
       if (this.elKbModal) this.elKbModal.classList.add('hidden');
-      if (this.elOptionsModal) {
+      if (this.optionsModalOpen && this.elOptionsModal) {
         this.elOptionsModal.classList.remove('hidden');
         this._setOptionsTab('controls');
       }
@@ -4085,6 +4103,44 @@
         window.addEventListener('pagehide', onUnload);
       }
 
+      this.mp.onHostDisconnected = () => {
+        if (!this.mp) return;
+        const wasInShift = Boolean(this.mp.inShift);
+        this.mp.leaveRoom();
+        if (wasInShift) {
+          this._showDropToast('HOST DISCONNECTED — RETURNING TO MENU', 'warn');
+          setTimeout(() => this._returnToMainMenu(), 900);
+        }
+      };
+
+      this.mp.onPlayerRemoved = (pid) => {
+        if (!this.mp || this.mp.role !== 'host' || !this.mp.inShift) return;
+        if (this.musicalPadsMode) {
+          if (this.mpadsLives && typeof this.mpadsLives[pid] === 'number' && this.mpadsLives[pid] > 0) {
+            this.mpadsLives[pid] = 0;
+            if (!this.mpadsElimOrder.includes(pid)) this.mpadsElimOrder.push(pid);
+            const alive = this._mpadsGetAliveIds();
+            if (alive.length <= 1 && this.mpadsPhase !== 'match_over') {
+              this._mpadsResolveRoundFromHost(true);
+            }
+          }
+          return;
+        }
+        if (this.cowDartsMode && this.cdActivePlayerId === pid && !this.dayComplete) {
+          this._advanceCowDartsTurn((this.cdTurnIdx || 0) + 1);
+        } else if (this.courseMode === 'time_trial' && this.courseActivePlayerId === pid && !this.dayComplete) {
+          this._advanceTimeTrialTurn((this.courseTurnIdx || 0) + 1);
+        } else if (this.courseMode === 'race' && !this.dayComplete) {
+          const activeRacers = Array.from(this.mp.players.values()).filter((p) => !p.waitingForNextMatch);
+          if (activeRacers.length > 0 && activeRacers.every((p) => Boolean(p.finishedRace))) {
+            this._finishWorkday();
+          }
+        } else if (this.treeThiefMode && this.thiefHolderId === pid && !this.dayComplete) {
+          this.thiefHolderId = null;
+          if (this.mp.sendTreeThiefEvent) this.mp.sendTreeThiefEvent('dropped', { holderId: null });
+        }
+      };
+
       this.mp.onRemoteTreeDropped = (msg) => {
         if (!this.started || !this.scene || !msg) return;
         const count = Math.max(1, Math.min(4, msg.count || 1));
@@ -4109,7 +4165,7 @@
           tree.position.set(msg.px + off, msg.py, msg.pz);
           this.scene.add(tree);
           this.fallingTrees.push({
-            type: 'spruce',
+            type: { name: 'Douglas Fir', scale: 1.0, color: 0x166534 },
             mesh: tree,
             velocity: new THREE.Vector3(msg.vx + off * 0.6, msg.vy, msg.vz),
             spinX: 1.4 + (i - 0.5) * 0.35,
@@ -4738,7 +4794,8 @@
         if (this.courseMode !== 'race') return;
         this._renderMpScoreboardHud();
         if (this.mp.role === 'host' && !this.dayComplete) {
-          const allDone = Array.from(this.mp.players.values()).every((p) => Boolean(p.finishedRace));
+          const activeRacers = Array.from(this.mp.players.values()).filter((p) => !p.waitingForNextMatch);
+          const allDone = activeRacers.length > 0 && activeRacers.every((p) => Boolean(p.finishedRace));
           if (allDone) {
             this._finishWorkday();
           }
@@ -4789,7 +4846,9 @@
 
     _advanceTimeTrialTurn(nextTurnIdx) {
       if (!this.mp || this.mp.role !== 'host' || this.courseMode !== 'time_trial') return;
-      const ordered = Array.from(this.mp.players.values()).sort((a, b) => (a.slotIdx || 0) - (b.slotIdx || 0));
+      const ordered = Array.from(this.mp.players.values())
+        .filter((p) => !p.waitingForNextMatch)
+        .sort((a, b) => (a.slotIdx || 0) - (b.slotIdx || 0));
       const totalTurns = ordered.length * 3; // 3 runs per pilot!
       if (ordered.length === 0 || nextTurnIdx >= totalTurns) {
         this._finishWorkday();
@@ -5851,8 +5910,8 @@
 
       if (this.elFuelWrap) this.elFuelWrap.classList.add('hidden');
       if (this.elScoreWrap) this.elScoreWrap.classList.add('hidden');
-      if (this.elTitleOverlay) this.elTitleOverlay.classList.add('hidden');
-      if (this.elPauseOverlay) this.elPauseOverlay.classList.add('hidden');
+      if (this.elLoading) this.elLoading.classList.add('hidden');
+      if (this.elPauseMenu) this.elPauseMenu.classList.add('hidden');
 
       if (isMp) {
         this.mp.onMusicalPadsEvent = (msg) => this._mpadsHandleEvent(msg);
@@ -5868,9 +5927,7 @@
           }
         };
         if (this.mp.role === 'host') {
-          // Apply round 1 locally immediately and broadcast after a short tick so clients finish start_shift first!
-          const padCount = Math.max(1, this.mp.players.size - 1);
-          this._mpadsApplyRoundStart(1, padCount, this.mpadsLives, []);
+          // Wait briefly so clients finish start_shift, then broadcast round 1 once (which also applies locally on host)
           this._mpadsRoundTimer = setTimeout(() => {
             if (this.musicalPadsMode && this.mp && this.mp.active && this.mp.inShift && this.mp.role === 'host') {
               this._mpadsBroadcastRoundStart(1);
@@ -6176,7 +6233,21 @@
           this._mpadsShowBanner('MATCH COMPLETE!', `${msg.winnerName || 'WINNER'} WINS!`, loserSummary, 2800);
           if (isMp) {
             this._mpadsRoundTimer = setTimeout(() => {
-              if (this.musicalPadsMode) this._showMpResultsModal();
+              if (!this.musicalPadsMode) return;
+              this.dayComplete = true;
+              if (this.freeCamActive) {
+                this.freeCamActive = false;
+                const fcBanner = document.getElementById('freecam-banner');
+                if (fcBanner) fcBanner.classList.add('hidden');
+              }
+              if (document.pointerLockElement) {
+                try { document.exitPointerLock(); } catch (_) {}
+              }
+              if (this.audio) this.audio.updateRotor(false, 0, false, false);
+              if (this.mp && this.mp.role === 'host' && this.mp.notifyShiftEnded) {
+                this.mp.notifyShiftEnded();
+              }
+              this._showMpResultsModal();
             }, 2200);
           }
         } else {
@@ -6500,7 +6571,9 @@
         return;
       }
       if (!this.mp || this.mp.role !== 'host') return;
-      const ordered = Array.from(this.mp.players.values()).sort((a, b) => (a.slotIdx || 0) - (b.slotIdx || 0));
+      const ordered = Array.from(this.mp.players.values())
+        .filter((p) => !p.waitingForNextMatch)
+        .sort((a, b) => (a.slotIdx || 0) - (b.slotIdx || 0));
       if (ordered.length === 0) return;
       const totalTurns = ordered.length * 3;
       if (turnIdx >= totalTurns) {
@@ -7280,7 +7353,8 @@
     _openOptionsModal() {
       this.optionsModalOpen = true;
       const btnReset = document.getElementById('btn-reset');
-      if (btnReset) btnReset.classList.toggle('hidden', !this.started);
+      const isMpShift = Boolean(this._isMultiplayerShift && this._isMultiplayerShift());
+      if (btnReset) btnReset.classList.toggle('hidden', !this.started || isMpShift);
       if (this.elPauseMenu) this.elPauseMenu.classList.add('hidden');
       if (this.elOptionsModal) this.elOptionsModal.classList.remove('hidden');
       this._setOptionsTab(this.activeOptionsTab || 'main');
@@ -7436,6 +7510,9 @@
       }
       this.optionsModalOpen = false;
       this.gpModalOpen = false;
+      this.kbModalOpen = false;
+      this.kbListening = null;
+      this.inputSetupOpen = false;
       this.paused = false;
       this.started = false;
       this._needsFreshMapOnPlay = true;
@@ -7479,6 +7556,11 @@
       if (this.elPauseMenu) this.elPauseMenu.classList.add('hidden');
       if (this.elOptionsModal) this.elOptionsModal.classList.add('hidden');
       if (this.elGpModal) this.elGpModal.classList.add('hidden');
+      if (this.elKbModal) this.elKbModal.classList.add('hidden');
+      ['debug-modal', 'fs-prompt-popup', 'input-setup-modal'].forEach((id) => {
+        const el = document.getElementById(id);
+        if (el) el.classList.add('hidden');
+      });
       if (this.elTutModal) this.elTutModal.classList.add('hidden');
       if (this.elTutPopup) this.elTutPopup.classList.add('hidden');
       if (this.elTutBanner) this.elTutBanner.classList.add('hidden');
@@ -7824,15 +7906,16 @@
       const priorityIds = [
         'keyboard-modal',
         'gamepad-modal',
+        'debug-modal',
         'input-setup-modal',
         'options-modal',
         'pause-menu',
-        'tutorial-modal',
-        'tutorial-popup',
+        'tutorial-complete-modal',
+        'tutorial-popup-modal',
         'fs-prompt-popup',
         'profile-delete-modal',
         'profile-create-modal',
-        'profile-select-modal',
+        'title-profile-controls',
         'mp-results-modal',
         'day-summary-modal',
         'wildfire-result-modal',
@@ -7977,13 +8060,17 @@
           const b = document.getElementById('btn-profile-create-cancel');
           if (b) b.click();
         } else if (rid === 'profile-delete-modal') {
-          const b = document.getElementById('btn-profile-del-cancel');
+          const b = document.getElementById('btn-profile-delete-cancel');
           if (b) b.click();
-        } else if (rid === 'tutorial-modal') {
+        } else if (rid === 'tutorial-complete-modal') {
           const b = document.getElementById('btn-tut-skip');
           if (b) b.click();
-        } else if (rid === 'tutorial-popup') {
+        } else if (rid === 'tutorial-popup-modal') {
           this._onTutorialPopupNext();
+        } else if (rid === 'debug-modal') {
+          const elDbg = document.getElementById('debug-modal');
+          if (elDbg) elDbg.classList.add('hidden');
+          if (this.elPauseMenu && this.started && this.paused) this.elPauseMenu.classList.remove('hidden');
         }
         this._gpNavCooldown = 0.22;
       }
@@ -8188,8 +8275,17 @@
 
       // Pause / Resume with Xbox Menu button
       const activeBinds = this.kidMode ? this.gpBinds.kid : this.gpBinds.regular;
-      if (readActionJustPressed(activeBinds.pause) && this.started && !this.dayComplete && !this.tutorialModalOpen) {
-        if (this.gpModalOpen) {
+      if (
+        readActionJustPressed(activeBinds.pause) &&
+        this.started &&
+        !this.dayComplete &&
+        !this.tutorialModalOpen &&
+        !this.hangarActive &&
+        !this.inputSetupOpen
+      ) {
+        if (this.kbModalOpen) {
+          this._closeKeyboardModal();
+        } else if (this.gpModalOpen) {
           this._closeGamepadModal();
         } else if (this.optionsModalOpen) {
           this._closeOptionsModal();
@@ -8269,17 +8365,7 @@
       }
 
       if (this.freeCamActive && this.started && !this.paused) {
-        this._updateFreeCam(dt);
-        if (this.musicalPadsMode && this.musicalPads) {
-          this._updateMusicalPadsGameplay(dt, timeSec);
-        }
-        if (this.mp && this.mp.active && this.mp.inShift) {
-          this.mp.update(dt, this.heli);
-        }
-        this.world.update(dt, timeSec, this.heli.position, this.dayElapsed / this.DAY_DURATION_SEC);
-        this._updateTargetHudMarker();
-        this.renderer.render(this.scene, this.camera);
-        requestAnimationFrame((t) => this._loop(t));
+        this.gpPrevBtns = btns.map((b) => (typeof b.value === 'number' ? b.value > 0.5 : b.pressed));
         return;
       }
 
@@ -9145,6 +9231,11 @@
       if (this.elPauseMenu) this.elPauseMenu.classList.add('hidden');
       if (this.elOptionsModal) this.elOptionsModal.classList.add('hidden');
       if (this.elGpModal) this.elGpModal.classList.add('hidden');
+      if (this.elKbModal) this.elKbModal.classList.add('hidden');
+      ['debug-modal', 'fs-prompt-popup', 'input-setup-modal'].forEach((id) => {
+        const el = document.getElementById(id);
+        if (el) el.classList.add('hidden');
+      });
       if (this.elCrashBanner) this.elCrashBanner.classList.add('hidden');
       this.wasPointerLocked = false;
       this.keys = {};
@@ -10020,11 +10111,11 @@
 
     _dropCarriedTree() {
       if (this.cowDartsMode && this.cdPhase === 'flying' && (this.cowDartsSolo || (this.mp && this.cdActivePlayerId === this.mp.localId))) {
-        const launchPos = this.heli.hookPos.clone();
-        const launchVel = this.heli.hookVel.clone();
         const droppedList = this.heli.detachAllCarriedTrees();
         if (!droppedList || droppedList.length === 0) return;
         const d = droppedList[0];
+        const launchPos = (d.position ? d.position.clone() : this.heli.hookPos.clone());
+        const launchVel = (d.velocity ? d.velocity.clone() : this.heli.hookVel.clone());
         if (d.mesh && d.mesh.parent) d.mesh.parent.remove(d.mesh);
         this.dropCooldown = 0.5;
         if (this.cowDartsSolo) {
@@ -10997,15 +11088,28 @@
           ? 7.2
           : this.heliModel === 'phoenix'
             ? 6.9
-            : this.heliModel === 'md500' || this.heliModel === 'littlebird'
-              ? 5.1
-              : 3.9;
+            : this.heliModel === 'gull'
+              ? 6.6
+              : this.heliModel === 'bluejay'
+                ? 5.66
+                : this.heliModel === 'md500' || this.heliModel === 'littlebird'
+                  ? 5.1
+                  : this.heliModel === 'service1a'
+                    ? 4.9
+                    : 3.9;
       const rotorY = this.heli.position.y + 1.25;
 
       // 6b. Vehicle Collisions: 18-Wheeler Semi/Trailer (only when harvest props visible) & Fuel Truck Cab/Tanks
       // (Landing pad collisions removed for now, and Fuel Truck cab disables rotor-tip box so takeoff/landing on the pad never false-triggers!)
       const isMilPad = Boolean(this.world && this.world.isMilitaryFuelTruck);
-      const harvestPropsActive = !(this.wildfireMode || this.cowRoundupMode || this.supplyDropMode);
+      const harvestPropsActive = !(
+        this.wildfireMode ||
+        this.cowRoundupMode ||
+        this.supplyDropMode ||
+        this.towerStackMode ||
+        this.musicalPadsMode ||
+        this.courseMode
+      );
       const vehicleBoxes = [];
       if (harvestPropsActive) {
         vehicleBoxes.push(
@@ -13582,6 +13686,11 @@
       if (this.elPauseMenu) this.elPauseMenu.classList.add('hidden');
       if (this.elOptionsModal) this.elOptionsModal.classList.add('hidden');
       if (this.elGpModal) this.elGpModal.classList.add('hidden');
+      if (this.elKbModal) this.elKbModal.classList.add('hidden');
+      ['debug-modal', 'fs-prompt-popup', 'input-setup-modal'].forEach((id) => {
+        const el = document.getElementById(id);
+        if (el) el.classList.add('hidden');
+      });
       if (this.elCrashBanner) this.elCrashBanner.classList.add('hidden');
       this.wasPointerLocked = false;
       this.keys = {};
@@ -13905,6 +14014,11 @@
       if (this.elPauseMenu) this.elPauseMenu.classList.add('hidden');
       if (this.elOptionsModal) this.elOptionsModal.classList.add('hidden');
       if (this.elGpModal) this.elGpModal.classList.add('hidden');
+      if (this.elKbModal) this.elKbModal.classList.add('hidden');
+      ['debug-modal', 'fs-prompt-popup', 'input-setup-modal'].forEach((id) => {
+        const el = document.getElementById(id);
+        if (el) el.classList.add('hidden');
+      });
       if (this.elCrashBanner) this.elCrashBanner.classList.add('hidden');
       this.wasPointerLocked = false;
       this.replayTime = 0;
@@ -14828,32 +14942,41 @@
       }
 
       if (this.freeCamActive && this.started && !this.paused) {
-        this._updateFreeCam(dt);
-        if (this.musicalPadsMode && this.musicalPads) {
-          this._updateMusicalPadsGameplay(dt, timeSec);
-        }
-        if (this.mp && this.mp.active && this.mp.inShift) {
-          this.mp.update(dt, this.heli);
-        }
-        this.world.update(dt, timeSec, this.heli.position, this.dayElapsed / this.DAY_DURATION_SEC);
-        this._updateTargetHudMarker();
-        this.renderer.render(this.scene, this.camera);
-        requestAnimationFrame((t) => this._loop(t));
+        this.gpPrevBtns = btns.map((b) => (typeof b.value === 'number' ? b.value > 0.5 : b.pressed));
         return;
       }
 
+      const _elFsModal = document.getElementById('fs-prompt-popup');
+      const _fsModalOpen = Boolean(_elFsModal && !_elFsModal.classList.contains('hidden'));
       if (
         this.started &&
         !this.paused &&
         !this.dayComplete &&
         !this.tutorialModalOpen &&
-        !this.tutorialFrozen
+        !this.tutorialFrozen &&
+        !this.inputSetupOpen &&
+        !this.gpModalOpen &&
+        !this.kbModalOpen &&
+        !this.optionsModalOpen &&
+        !_fsModalOpen
       ) {
         if (this.bumpCooldown > 0) this.bumpCooldown -= dt;
         if (this.dropCooldown > 0) this.dropCooldown -= dt;
 
         // Advance the 9-minute workday clock (or 4-minute solo night overtime clock!)
-        if (!this.tutorialActive && !this.tutorialPending && !this.wildfireMode && !this.supplyDropMode && !this.cowRoundupMode) {
+        const isMinigameClockExempt = Boolean(
+          this.tutorialActive ||
+          this.tutorialPending ||
+          this.wildfireMode ||
+          this.supplyDropMode ||
+          this.cowRoundupMode ||
+          this.cowDartsMode ||
+          this.courseMode ||
+          this.treeThiefMode ||
+          this.towerStackMode ||
+          this.musicalPadsMode
+        );
+        if (!isMinigameClockExempt) {
           if (this.overtimeActive) {
             this.overtimeElapsed = Math.min(this.OVERTIME_DURATION_SEC, this.overtimeElapsed + dt);
           } else {
@@ -14865,18 +14988,29 @@
           : this.dayElapsed / this.DAY_DURATION_SEC;
         if (!this.wildfireMode) {
           this._updateDayClockHud();
-          if (this.overtimeActive) {
-            if (this.overtimeElapsed >= this.OVERTIME_DURATION_SEC && !this.shiftEndingRTB) {
+          if (!isMinigameClockExempt) {
+            if (this.overtimeActive) {
+              if (this.overtimeElapsed >= this.OVERTIME_DURATION_SEC && !this.shiftEndingRTB) {
+                this._triggerEndShiftRadio();
+              }
+            } else if (this.dayElapsed >= this.DAY_DURATION_SEC && !this.shiftEndingRTB) {
               this._triggerEndShiftRadio();
             }
-          } else if (this.dayElapsed >= this.DAY_DURATION_SEC && !this.shiftEndingRTB) {
-            this._triggerEndShiftRadio();
           }
         }
 
         // Pass active target tree position for Sparrow & Peregrine's Upgraded Smart Line subtle grab magnetism
         let magnetTargetPos = null;
-        if (this.heli.smartLineMagnet && this.heli.ropeLowered && this.heli.carriedTrees.length < this.heli.maxCapacity) {
+        const allowSmartMagnet = !(
+          this.wildfireMode ||
+          this.cowRoundupMode ||
+          this.supplyDropMode ||
+          this.cowDartsMode ||
+          this.courseMode ||
+          this.towerStackMode ||
+          this.musicalPadsMode
+        );
+        if (allowSmartMagnet && this.heli.smartLineMagnet && this.heli.ropeLowered && this.heli.carriedTrees.length < this.heli.maxCapacity) {
           let bestDist = 11.0;
           for (const tm of this.world.pickerTeams) {
             if (tm.state !== 'waiting' || !tm.assignedTree || tm.assignedTree.harvested) continue;
@@ -15980,6 +16114,7 @@
 
         this.fallingCows.push({
           mesh: dropped.mesh,
+          cowRef: dropped.type ? dropped.type.cowRef : null,
           velocity: dropped.velocity.clone(),
           spinX: 1.4 + (i - 0.5) * 0.35,
           spinZ: 0.9 + i * 0.25
@@ -16347,6 +16482,11 @@
       if (this.elPauseMenu) this.elPauseMenu.classList.add('hidden');
       if (this.elOptionsModal) this.elOptionsModal.classList.add('hidden');
       if (this.elGpModal) this.elGpModal.classList.add('hidden');
+      if (this.elKbModal) this.elKbModal.classList.add('hidden');
+      ['debug-modal', 'fs-prompt-popup', 'input-setup-modal'].forEach((id) => {
+        const el = document.getElementById(id);
+        if (el) el.classList.add('hidden');
+      });
       this.wasPointerLocked = false;
       this.keys = {};
       if (document.pointerLockElement === this.canvas && document.exitPointerLock) {

@@ -781,9 +781,10 @@
         fc.mesh.position.copy(fc.pos);
         fc.mesh.rotation.x += fc.spinX * dt;
         fc.mesh.rotation.z += fc.spinZ * dt;
-        if (fc.pos.y <= 0.55) {
-          fc.pos.y = 0.55;
-          fc.mesh.position.y = 0.55;
+        const gndY = (typeof this.getGroundHeight === 'function' ? this.getGroundHeight(fc.pos.x, fc.pos.z) : 0) + 0.55;
+        if (fc.pos.y <= gndY) {
+          fc.pos.y = gndY;
+          fc.mesh.position.y = gndY;
           fc.landed = true;
           return { landedNow: true, x: fc.pos.x, z: fc.pos.z };
         }

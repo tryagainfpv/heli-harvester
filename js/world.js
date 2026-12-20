@@ -71,7 +71,15 @@
   }
 
   function convertSingleMatToToon(mat) {
-    if (!mat || mat.isMeshToonMaterial || mat.isMeshBasicMaterial || mat.isShaderMaterial || mat.isSpriteMaterial || mat.isLineBasicMaterial || mat.isPointsMaterial) {
+    if (!mat) return mat;
+    if (mat.isMeshToonMaterial) {
+      if (!mat.gradientMap) {
+        mat.gradientMap = getCelGradientTex();
+        mat.needsUpdate = true;
+      }
+      return mat;
+    }
+    if (mat.isMeshBasicMaterial || mat.isShaderMaterial || mat.isSpriteMaterial || mat.isLineBasicMaterial || mat.isPointsMaterial) {
       return mat;
     }
     if (CEL_MAT_CACHE.has(mat)) return CEL_MAT_CACHE.get(mat);
@@ -160,6 +168,7 @@
       obj.userData._celOutlined = true;
 
       if (obj.isInstancedMesh) {
+        obj.frustumCulled = false;
         if (!includeInstancedOutlines) continue;
         if (rad < 0.35) continue;
         if (!obj.parent) continue;
@@ -170,7 +179,7 @@
         outInst.scale.copy(obj.scale);
         outInst.castShadow = false;
         outInst.receiveShadow = false;
-        outInst.frustumCulled = obj.frustumCulled;
+        outInst.frustumCulled = false;
         outInst.userData._isCelOutline = true;
         if (obj.userData && obj.userData._isDistantFoliage) {
           outInst.userData._isDistantFoliageOutline = true;
@@ -1205,6 +1214,151 @@
     tex.repeat.set(28, 2);
     tex.encoding = THREE.sRGBEncoding;
     return tex;
+  }
+
+  function createStylizedWaterMaterial(opts = {}) {
+    const uniforms = THREE.UniformsUtils.merge([
+      THREE.UniformsLib.fog,
+      {
+        uTime: { value: 0 },
+        uFlowDir: { value: new THREE.Vector2(opts.flowX !== undefined ? opts.flowX : -1.0, opts.flowZ !== undefined ? opts.flowZ : 0.0) },
+        uFlowSpeed: { value: opts.flowSpeed !== undefined ? opts.flowSpeed : 1.5 },
+        uShallowColor: { value: new THREE.Color(opts.shallowColor !== undefined ? opts.shallowColor : 0x38bdf8) },
+        uMidColor: { value: new THREE.Color(opts.midColor !== undefined ? opts.midColor : 0x0284c7) },
+        uDeepColor: { value: new THREE.Color(opts.deepColor !== undefined ? opts.deepColor : 0x0c4a6e) },
+        uFoamColor: { value: new THREE.Color(opts.foamColor !== undefined ? opts.foamColor : 0xf0f9ff) },
+        uSunDir: { value: new THREE.Vector3(0.45, 0.72, -0.52).normalize() },
+        uSunColor: { value: new THREE.Color(0xfff7ed) },
+        uHorizonColor: { value: new THREE.Color(0xbae6fd) },
+        uIsWinter: { value: opts.isWinter ? 1.0 : 0.0 },
+        uOpacity: { value: opts.opacity !== undefined ? opts.opacity : 0.93 }
+      }
+    ]);
+
+    const vertexShader = `
+      attribute float aDepth;
+      uniform float uTime;
+      uniform float uIsWinter;
+      varying vec3 vWorldPos;
+      varying float vDepth;
+      #include <fog_pars_vertex>
+      void main() {
+        vDepth = aDepth;
+        vec4 wp = modelMatrix * vec4(position, 1.0);
+        float waveMask = smoothstep(0.05, 0.28, aDepth) * (1.0 - uIsWinter);
+        float bob = (sin(wp.x * 0.32 + uTime * 2.1) * cos(wp.z * 0.28 + uTime * 1.65)) * 0.065 * waveMask;
+        wp.y += bob;
+        vWorldPos = wp.xyz;
+        vec4 mvPosition = viewMatrix * wp;
+        gl_Position = projectionMatrix * mvPosition;
+        #include <fog_vertex>
+      }
+    `;
+
+    const fragmentShader = `
+      uniform float uTime;
+      uniform vec2 uFlowDir;
+      uniform float uFlowSpeed;
+      uniform vec3 uShallowColor;
+      uniform vec3 uMidColor;
+      uniform vec3 uDeepColor;
+      uniform vec3 uFoamColor;
+      uniform vec3 uSunDir;
+      uniform vec3 uSunColor;
+      uniform vec3 uHorizonColor;
+      uniform float uIsWinter;
+      uniform float uOpacity;
+      varying vec3 vWorldPos;
+      varying float vDepth;
+      #include <fog_pars_fragment>
+
+      float hash21(vec2 p) {
+        p = fract(p * vec2(123.34, 456.21));
+        p += dot(p, p + 45.32);
+        return fract(p.x * p.y);
+      }
+
+      float vnoise(vec2 p) {
+        vec2 i = floor(p);
+        vec2 f = fract(p);
+        vec2 u = f * f * (3.0 - 2.0 * f);
+        float a = hash21(i);
+        float b = hash21(i + vec2(1.0, 0.0));
+        float c = hash21(i + vec2(0.0, 1.0));
+        float d = hash21(i + vec2(1.0, 1.0));
+        return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+      }
+
+      void main() {
+        vec2 p = vWorldPos.xz;
+        if (uIsWinter > 0.5) {
+          // Stylized cel-shaded frozen winter ice with crisp glacier bands & crack lines
+          float n1 = vnoise(p * 0.12);
+          float n2 = vnoise(p * 0.35 + vec2(4.2, -2.7));
+          float band = vDepth + (n1 - 0.5) * 0.22;
+          vec3 iceCol = mix(vec3(0.84, 0.94, 0.99), vec3(0.66, 0.84, 0.95), smoothstep(0.25, 0.32, band));
+          iceCol = mix(iceCol, vec3(0.52, 0.74, 0.89), smoothstep(0.62, 0.70, band));
+          float crack = abs(n1 - 0.5) * 2.0;
+          float crackLine = 1.0 - smoothstep(0.0, 0.045, crack);
+          float sheen = smoothstep(0.72, 0.78, fract((p.x * 0.045 + p.y * 0.025) + n2 * 0.15));
+          iceCol = mix(iceCol, vec3(0.96, 0.99, 1.0), crackLine * 0.55 + sheen * 0.22);
+          float shoreFrost = 1.0 - smoothstep(0.05, 0.22, vDepth);
+          iceCol = mix(iceCol, vec3(0.95, 0.98, 1.0), shoreFrost * 0.7);
+          gl_FragColor = vec4(iceCol, 0.96);
+          #include <fog_fragment>
+          return;
+        }
+
+        // Dual-scrolled stylized ripples & caustic interference in world XZ
+        vec2 flow = uFlowDir * (uTime * uFlowSpeed);
+        float nA = vnoise(p * 0.18 + flow * 0.55);
+        float nB = vnoise(p * 0.34 - flow.yx * 0.35 + vec2(7.1, 3.4) + flow * 0.28);
+        float ripple = nA * 0.6 + nB * 0.4;
+
+        // 3-band cel depth tinting with organic noise-perturbed contours
+        float dVal = clamp(vDepth + (nA - 0.5) * 0.14, 0.0, 1.0);
+        vec3 col = mix(uShallowColor, uMidColor, smoothstep(0.24, 0.30, dVal));
+        col = mix(col, uDeepColor, smoothstep(0.58, 0.65, dVal));
+
+        // Crisp stylized toon ripple highlights & caustic streaks
+        float crest = smoothstep(0.64, 0.70, ripple);
+        float trough = smoothstep(0.32, 0.26, ripple);
+        col = mix(col, mix(uShallowColor, uFoamColor, 0.42), crest * 0.38);
+        col *= (1.0 - trough * 0.12);
+
+        // Animated cel shoreline foam bands hugging banks & shallow edges
+        float shoreZone = 1.0 - smoothstep(0.02, 0.26, vDepth);
+        float foamWave = sin(vDepth * 30.0 - uTime * 3.1 + nA * 4.0) * 0.5 + 0.5;
+        float foamEdge = smoothstep(0.38, 0.46, shoreZone * (0.65 + 0.55 * nB) + shoreZone * foamWave * 0.38);
+        float innerShore = 1.0 - smoothstep(0.0, 0.08, vDepth);
+        float foamMask = clamp(max(foamEdge, innerShore * 0.92), 0.0, 1.0);
+        col = mix(col, uFoamColor, foamMask * 0.92);
+
+        // Perturbed normal for crisp cel-stepped sun sparkle + subtle Fresnel horizon tint
+        float dx = (vnoise((p + vec2(0.35, 0.0)) * 0.28 + flow * 0.5) - nA) * 1.4;
+        float dz = (vnoise((p + vec2(0.0, 0.35)) * 0.28 + flow * 0.5) - nA) * 1.4;
+        vec3 N = normalize(vec3(dx, 1.0, dz));
+        vec3 V = normalize(cameraPosition - vWorldPos);
+        vec3 H = normalize(normalize(uSunDir) + V);
+        float spec = pow(max(dot(N, H), 0.0), 42.0);
+        float sparkle = smoothstep(0.45, 0.55, spec) * (1.0 - foamMask * 0.7);
+        float fresnel = pow(1.0 - max(dot(N, V), 0.0), 3.0);
+        col = mix(col, uHorizonColor, fresnel * 0.26);
+        col += uSunColor * sparkle * 0.55;
+
+        gl_FragColor = vec4(col, uOpacity);
+        #include <fog_fragment>
+      }
+    `;
+
+    return new THREE.ShaderMaterial({
+      uniforms,
+      vertexShader,
+      fragmentShader,
+      transparent: true,
+      fog: true,
+      depthWrite: true
+    });
   }
 
   // Winding muddy/rutted dirt harvest lanes dividing the 5x orchard into realistic hillside tree-farm blocks
@@ -3395,6 +3549,8 @@
       this.overtimeNightMode = false;
       this.dayProgress = 0.0;
       this.riverWaterTex = null;
+      this.riverWaterMat = null;
+      this.waterMaterials = [];
 
       this.trees = [];
       this.fallingTrees = [];
@@ -4112,6 +4268,20 @@
         }
       }
 
+      // Sync stylized cel-shaded water shader uniforms with Time of Day & sun arc
+      if (this.waterMaterials && this.waterMaterials.length > 0) {
+        const sunC = this.sunLight ? this.sunLight.color : new THREE.Color(0xfff7ed);
+        const horC = this.skyUniforms ? this.skyUniforms.uHorizonColor.value : new THREE.Color(0xbae6fd);
+        for (let wi = 0; wi < this.waterMaterials.length; wi++) {
+          const wm = this.waterMaterials[wi];
+          if (!wm || !wm.uniforms) continue;
+          wm.uniforms.uTime.value = timeSec;
+          wm.uniforms.uSunDir.value.copy(sunDir);
+          wm.uniforms.uSunColor.value.copy(sunC);
+          wm.uniforms.uHorizonColor.value.copy(horC);
+        }
+      }
+
       // Drive Dawn/Dusk Real Illumination: Soft-Edge Truck Headlights, Nearest UTV, & Nearest Worker Headlamp!
       const ll = this.lowLightFactor;
       const lampsVisible = ll > 0.06;
@@ -4616,10 +4786,13 @@
       // Winding flowing river ribbon along the north edge of the 5x orchard & deep forest!
       const xMin = -1250;
       const xMax = 1650;
-      const segs = 200;
+      const segs = 220;
+      const crossSegs = 6; // 7 vertices across width for smooth shoreline foam & depth bands!
+      const rowStride = crossSegs + 1;
       const positions = [];
       const normals = [];
       const uvs = [];
+      const depths = [];
       const indices = [];
 
       for (let i = 0; i <= segs; i++) {
@@ -4628,15 +4801,26 @@
         const rz = getRiverZ(x);
         const rw = getRiverHalfWidth(x) + 3.5;
 
-        positions.push(x, -1.8, rz - rw);
-        positions.push(x, -1.8, rz + rw);
-        normals.push(0, 1, 0, 0, 1, 0);
-        uvs.push(t * 28, 0, t * 28, 1);
+        for (let j = 0; j <= crossSegs; j++) {
+          const vf = j / crossSegs; // 0 .. 1 across river
+          const z = rz + (vf * 2 - 1) * rw;
+          const bankDist = 1.0 - Math.abs(vf * 2 - 1); // 0 at bank, 1 at center
+          const terrainDepth = THREE.MathUtils.clamp((-1.8 - getTerrainHeight(x, z)) / 3.0, 0, 1);
+          const dVal = THREE.MathUtils.clamp(bankDist * 0.55 + terrainDepth * 0.45, 0, 1);
+
+          positions.push(x, -1.8, z);
+          normals.push(0, 1, 0);
+          uvs.push(t * 28, vf);
+          depths.push(dVal);
+        }
 
         if (i < segs) {
-          const base = i * 2;
-          indices.push(base, base + 1, base + 2);
-          indices.push(base + 1, base + 3, base + 2);
+          const row0 = i * rowStride;
+          const row1 = (i + 1) * rowStride;
+          for (let j = 0; j < crossSegs; j++) {
+            indices.push(row0 + j, row0 + j + 1, row1 + j);
+            indices.push(row0 + j + 1, row1 + j + 1, row1 + j);
+          }
         }
       }
 
@@ -4644,23 +4828,25 @@
       riverGeo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
       riverGeo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
       riverGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+      riverGeo.setAttribute('aDepth', new THREE.Float32BufferAttribute(depths, 1));
       riverGeo.setIndex(indices);
 
-      this.riverWaterTex = createRiverWaterTexture();
-      const riverMat = new THREE.MeshPhysicalMaterial({
-        map: this.riverWaterTex,
-        color: 0x163d52,
-        roughness: 0.05,
-        metalness: 0.34,
-        clearcoat: 1.0,
-        clearcoatRoughness: 0.04,
-        transparent: true,
-        opacity: 0.92,
-        envMapIntensity: 2.2
+      const riverMat = createStylizedWaterMaterial({
+        flowX: -1.0,
+        flowZ: 0.0,
+        flowSpeed: 1.85,
+        shallowColor: 0x38bdf8,
+        midColor: 0x0e7490,
+        deepColor: 0x0c4a6e,
+        isWinter: Boolean(MAP_STATE && MAP_STATE.season === 'winter')
       });
+      this.riverWaterMat = riverMat;
+      if (!this.waterMaterials) this.waterMaterials = [];
+      this.waterMaterials.push(riverMat);
 
       const riverMesh = new THREE.Mesh(riverGeo, riverMat);
       riverMesh.receiveShadow = true;
+      riverMesh.userData._noCelOutline = true;
       this.scene.add(riverMesh);
 
       // Soft feathered radial foam texture for natural river riffles
@@ -4819,7 +5005,7 @@
       const trussMat = new THREE.MeshStandardMaterial({ color: 0x3b4a3e, roughness: 0.52, metalness: 0.65 });
 
       const bridgeDeck = new THREE.Mesh(new THREE.BoxGeometry(13.4, 0.95, 58), concreteMat);
-      bridgeDeck.position.set(0, -0.38, 0);
+      bridgeDeck.position.set(0, -0.44, 0);
       bridgeDeck.castShadow = true;
       bridgeDeck.receiveShadow = true;
       bridgeG.add(bridgeDeck);
@@ -5056,8 +5242,8 @@
           const lz = p.z - nz * dr.halfW;
           const rx = p.x + nx * dr.halfW;
           const rz = p.z + nz * dr.halfW;
-          const ly = getTerrainHeight(lx, lz) + 0.26;
-          const ry = getTerrainHeight(rx, rz) + 0.26;
+          const ly = Math.max(getTerrainHeight(lx, lz) + 0.26, -1.12);
+          const ry = Math.max(getTerrainHeight(rx, rz) + 0.26, -1.12);
 
           const v0 = i * 2;
           const v1 = v0 + 1;
@@ -5450,8 +5636,8 @@
         if (cl.type !== 'farm' && cl.type !== 'ranch') continue;
         const cosR = Math.cos(cl.rotY);
         const sinR = Math.sin(cl.rotY);
-        const lx1 = -16;
-        const lz1 = 10;
+        const lx1 = 8;
+        const lz1 = 12;
         placeTractor(
           cl.x + lx1 * cosR + lz1 * sinR,
           cl.z - lx1 * sinR + lz1 * cosR,
@@ -6793,7 +6979,21 @@
       barnWalls.castShadow = true;
       barnWalls.receiveShadow = true;
 
-      // White corner trim & sliding barn door frame facing the highway (-X)
+      // Deep stone foundation skirt + white corner trim & sliding barn door facing the highway (-X)
+      const barnStoneMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.92 });
+      const barnMetalMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.52, metalness: 0.45 });
+      const barnGlassMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.35 });
+      const barnFound = new THREE.Mesh(new THREE.BoxGeometry(10.4, 2.2, 14.4), barnStoneMat);
+      barnFound.position.set(0, -0.5, 0);
+      barn.add(barnFound);
+      [-5.02, 5.02].forEach((cx) => {
+        [-7.02, 7.02].forEach((cz) => {
+          const trim = new THREE.Mesh(new THREE.BoxGeometry(0.24, 5.6, 0.24), barnTrimMat);
+          trim.position.set(cx, 2.8, cz);
+          barn.add(trim);
+        });
+      });
+
       const doorFrame = new THREE.Mesh(new THREE.BoxGeometry(0.18, 3.6, 4.2), barnTrimMat);
       doorFrame.position.set(-5.05, 1.85, 0);
       const doorInner = new THREE.Mesh(new THREE.BoxGeometry(0.22, 3.2, 3.7), barnRedMat);
@@ -6803,26 +7003,76 @@
       xBar1.rotation.x = 0.65;
       const xBar2 = xBar1.clone();
       xBar2.rotation.x = -0.65;
-      const loftWin = new THREE.Mesh(new THREE.BoxGeometry(0.2, 1.2, 1.2), barnTrimMat);
-      loftWin.position.set(-5.05, 4.4, 0);
+      const loftWin = new THREE.Mesh(new THREE.BoxGeometry(0.2, 1.35, 1.35), barnTrimMat);
+      loftWin.position.set(-5.05, 4.45, 0);
+      const loftPane = new THREE.Mesh(new THREE.BoxGeometry(0.24, 1.05, 1.05), barnGlassMat);
+      loftPane.position.set(-5.06, 4.45, 0);
 
-      // Corrugated dark metal pitched roof
-      const barnRoof = new THREE.Mesh(
-        new THREE.ConeGeometry(9.8, 3.9, 4),
-        new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.55, metalness: 0.45 })
-      );
-      barnRoof.position.y = 7.3;
-      barnRoof.rotation.y = Math.PI / 4;
-      barnRoof.scale.set(0.86, 1, 1.18);
-      barnRoof.castShadow = true;
-      barn.add(barnWalls, doorFrame, doorInner, xBar1, xBar2, loftWin, barnRoof);
+      // 360° barn side & rear windows (framed with white mullions)
+      [-4.2, 0, 4.2].forEach((wz) => {
+        const rf = new THREE.Mesh(new THREE.BoxGeometry(0.18, 1.3, 1.3), barnTrimMat);
+        rf.position.set(5.04, 3.1, wz);
+        const rp = new THREE.Mesh(new THREE.BoxGeometry(0.22, 1.02, 1.02), barnGlassMat);
+        rp.position.set(5.06, 3.1, wz);
+        barn.add(rf, rp);
+      });
+      [-7.04, 7.04].forEach((sz) => {
+        [-2.4, 2.4].forEach((wx) => {
+          const sf = new THREE.Mesh(new THREE.BoxGeometry(1.3, 1.3, 0.18), barnTrimMat);
+          sf.position.set(wx, 3.1, sz);
+          const sp = new THREE.Mesh(new THREE.BoxGeometry(1.02, 1.02, 0.22), barnGlassMat);
+          sp.position.set(wx, 3.1, sz);
+          barn.add(sf, sp);
+        });
+      });
 
-      // Golden hay bales & stacked harvested logs beside the barn
+      // True Classic Gambrel Barn Roof (steep lower pitches + gentle upper pitches + ridge cap + louvered cupola!)
+      const gambrelG = new THREE.Group();
+      const roofLen = 15.2;
+      [-1, 1].forEach((s) => {
+        const lowerSlope = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.24, roofLen), barnMetalMat);
+        lowerSlope.position.set(s * 4.4, 6.45, 0);
+        lowerSlope.rotation.z = -s * 0.98;
+        lowerSlope.castShadow = true;
+        const upperSlope = new THREE.Mesh(new THREE.BoxGeometry(3.9, 0.24, roofLen), barnMetalMat);
+        upperSlope.position.set(s * 1.75, 8.25, 0);
+        upperSlope.rotation.z = -s * 0.36;
+        upperSlope.castShadow = true;
+        const eaveTrim = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.28, roofLen + 0.1), barnTrimMat);
+        eaveTrim.position.set(s * 5.25, 5.3, 0);
+        gambrelG.add(lowerSlope, upperSlope, eaveTrim);
+      });
+      const ridgeCap = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.26, roofLen + 0.15), barnTrimMat);
+      ridgeCap.position.set(0, 8.95, 0);
+      // Gable end fill panels (north & south)
+      const gambrelShape = new THREE.Shape();
+      gambrelShape.moveTo(-5.0, 5.4);
+      gambrelShape.lineTo(-3.4, 7.6);
+      gambrelShape.lineTo(0, 8.85);
+      gambrelShape.lineTo(3.4, 7.6);
+      gambrelShape.lineTo(5.0, 5.4);
+      gambrelShape.closePath();
+      const gableEndGeo = new THREE.ShapeGeometry(gambrelShape);
+      const gableFront = new THREE.Mesh(gableEndGeo, barnRedMat);
+      gableFront.position.set(0, 0, 7.01);
+      const gableBack = new THREE.Mesh(gableEndGeo, barnRedMat);
+      gableBack.rotation.y = Math.PI;
+      gableBack.position.set(0, 0, -7.01);
+      // Roof Cupola with louvers & pitched cap
+      const cupolaBase = new THREE.Mesh(new THREE.BoxGeometry(1.75, 1.5, 1.75), barnTrimMat);
+      cupolaBase.position.set(0, 9.55, 0);
+      const cupolaRoof = new THREE.Mesh(new THREE.ConeGeometry(1.55, 1.05, 4), barnMetalMat);
+      cupolaRoof.rotation.y = Math.PI / 4;
+      cupolaRoof.position.set(0, 10.75, 0);
+      gambrelG.add(ridgeCap, gableFront, gableBack, cupolaBase, cupolaRoof);
+      barn.add(barnWalls, doorFrame, doorInner, xBar1, xBar2, loftWin, loftPane, gambrelG);
+
+      // Golden hay bales & stacked harvested logs beside the barn (offset +0.6 to compensate for barnY foundation sink!)
       const hayMat = new THREE.MeshStandardMaterial({ color: 0xd4a037, roughness: 0.96 });
       [
-        [-2.2, 0.7, 9.2],
-        [0.4, 0.7, 9.5],
-        [-0.9, 2.0, 9.35]
+        [-2.2, 1.3, 9.2],
+        [0.4, 1.3, 9.5],
+        [-0.9, 2.6, 9.35]
       ].forEach(([hx, hy, hz]) => {
         const bale = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.85, 1.6, 12), hayMat);
         bale.rotation.z = Math.PI / 2;
@@ -6837,7 +7087,7 @@
         (this.trafficPackTemplates && this.trafficPackTemplates[0]);
       if (farmVehTpl) {
         const pickup = new THREE.Mesh(farmVehTpl.geometry, farmVehTpl.material);
-        pickup.position.set(-7.5, 0.05, 6.5);
+        pickup.position.set(-7.5, 0.65, 6.5);
         pickup.rotation.y = 0.4;
         pickup.castShadow = true;
         pickup.receiveShadow = true;
@@ -8399,22 +8649,17 @@
       const isWinter = MAP_STATE.season === 'winter';
       const pRand = makeRng((MAP_STATE.seed || 4219) + 919);
 
-      const waterMat = isWinter
-        ? new THREE.MeshToonMaterial({
-            color: 0xc8e4f5,
-            gradientMap: getCelGradientTex(),
-            transparent: true,
-            opacity: 0.94
-          })
-        : new THREE.MeshPhysicalMaterial({
-            color: 0x2a6f8f,
-            roughness: 0.08,
-            metalness: 0.25,
-            clearcoat: 0.9,
-            clearcoatRoughness: 0.06,
-            transparent: true,
-            opacity: 0.9
-          });
+      const waterMat = createStylizedWaterMaterial({
+        flowX: 0.18,
+        flowZ: 0.12,
+        flowSpeed: 0.45,
+        shallowColor: 0x38bdf8,
+        midColor: 0x0284c7,
+        deepColor: 0x0c4a6e,
+        isWinter
+      });
+      if (!this.waterMaterials) this.waterMaterials = [];
+      this.waterMaterials.push(waterMat);
 
       const rockMat = new THREE.MeshToonMaterial({
         color: isWinter ? 0x9fb0bf : 0x6b6760,
@@ -8432,29 +8677,69 @@
       reedGeo.translate(0, 0.75, 0);
 
       for (const pond of MAP_STATE.ponds) {
-        // Build organic wobbled shoreline polygon matching getOrchardPondNormDist()
-        const shape = new THREE.Shape();
+        // Concentric radial-ring XZ mesh matching getOrchardPondNormDist() 1:1 (no mirror flip!)
         const segs = 36;
-        for (let i = 0; i <= segs; i++) {
-          const ang = (i / segs) * Math.PI * 2;
-          const wob = 1.0 + Math.sin(ang * 2 + pond.wobPh) * 0.14 + Math.cos(ang * 3 - pond.wobPh) * 0.08;
-          const px = Math.cos(ang) * pond.rx * wob * 1.06;
-          const py = Math.sin(ang) * pond.rz * wob * 1.06;
-          if (i === 0) shape.moveTo(px, py);
-          else shape.lineTo(px, py);
+        const rings = 6;
+        const cRot = Math.cos(pond.rot);
+        const sRot = Math.sin(pond.rot);
+        const pos = [];
+        const nrm = [];
+        const dep = [];
+        const idx = [];
+
+        // Center vertex (index 0)
+        const centerDepth = THREE.MathUtils.clamp((pond.waterY - getTerrainHeight(pond.x, pond.z)) / 2.2, 0.35, 1.0);
+        pos.push(0, 0, 0);
+        nrm.push(0, 1, 0);
+        dep.push(centerDepth);
+
+        for (let r = 1; r <= rings; r++) {
+          const rf = (r / rings) * 1.06;
+          for (let i = 0; i < segs; i++) {
+            const ang = (i / segs) * Math.PI * 2;
+            const wob = 1.0 + Math.sin(ang * 2 + pond.wobPh) * 0.14 + Math.cos(ang * 3 - pond.wobPh) * 0.08;
+            const lx = Math.cos(ang) * pond.rx * wob * rf;
+            const lz = Math.sin(ang) * pond.rz * wob * rf;
+            const wx = pond.x + lx * cRot - lz * sRot;
+            const wz = pond.z + lx * sRot + lz * cRot;
+            const dTerr = THREE.MathUtils.clamp((pond.waterY - getTerrainHeight(wx, wz)) / 2.2, 0.0, 1.0);
+            const dRad = THREE.MathUtils.clamp(1.0 - r / rings, 0.0, 1.0);
+            const dVal = r === rings ? 0.0 : THREE.MathUtils.clamp(dTerr * 0.65 + dRad * 0.35, 0.0, 1.0);
+            pos.push(wx - pond.x, 0, wz - pond.z);
+            nrm.push(0, 1, 0);
+            dep.push(dVal);
+          }
         }
-        const geo = new THREE.ShapeGeometry(shape);
-        geo.rotateX(-Math.PI / 2);
+
+        // Center fan
+        for (let i = 0; i < segs; i++) {
+          const next = (i + 1) % segs;
+          idx.push(0, 1 + next, 1 + i);
+        }
+        // Concentric rings
+        for (let r = 1; r < rings; r++) {
+          const b0 = 1 + (r - 1) * segs;
+          const b1 = 1 + r * segs;
+          for (let i = 0; i < segs; i++) {
+            const next = (i + 1) % segs;
+            idx.push(b0 + i, b0 + next, b1 + i);
+            idx.push(b0 + next, b1 + next, b1 + i);
+          }
+        }
+
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+        geo.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3));
+        geo.setAttribute('aDepth', new THREE.Float32BufferAttribute(dep, 1));
+        geo.setIndex(idx);
+
         const mesh = new THREE.Mesh(geo, waterMat);
         mesh.position.set(pond.x, pond.waterY, pond.z);
-        mesh.rotation.y = -pond.rot;
         mesh.receiveShadow = true;
         mesh.userData._noCelOutline = true;
         this.mapGroup.add(mesh);
 
         // Scatter natural shoreline rocks & reeds along the pond edge
-        const cRot = Math.cos(pond.rot);
-        const sRot = Math.sin(pond.rot);
         for (let i = 0; i < 24; i++) {
           const ang = (i / 24) * Math.PI * 2 + (pRand() - 0.5) * 0.2;
           const wob = 1.0 + Math.sin(ang * 2 + pond.wobPh) * 0.14 + Math.cos(ang * 3 - pond.wobPh) * 0.08;
@@ -8532,6 +8817,11 @@
       rollNewMapConfig(opts);
       MAP_STATE.wildfireLake = null;
       this.mapState = MAP_STATE;
+      // Keep only the persistent river water material and sync its Winter ice state
+      this.waterMaterials = this.riverWaterMat ? [this.riverWaterMat] : [];
+      if (this.riverWaterMat && this.riverWaterMat.uniforms) {
+        this.riverWaterMat.uniforms.uIsWinter.value = MAP_STATE.season === 'winter' ? 1.0 : 0.0;
+      }
 
       this._buildTerrain();
       this._buildHighwayRoadSurface();
@@ -8779,17 +9069,28 @@
     _buildWildfireLake(cx, cz, rx, rz, waterY) {
       const grp = new THREE.Group();
 
-      // Flat ocean/water-table plane sitting cleanly inside the carved terrain basin (zero floating edges!)
-      const planeGeo = new THREE.PlaneGeometry(rx * 2.55, rz * 2.55);
+      // Subdivided cel-shaded water mesh with per-vertex terrain depth for animated ripples & shoreline foam!
+      const planeGeo = new THREE.PlaneGeometry(rx * 2.55, rz * 2.55, 28, 28);
       planeGeo.rotateX(-Math.PI / 2);
-      const waterMat = new THREE.MeshToonMaterial({
-        color: 0x0ea5e9,
-        emissive: 0x0369a1,
-        emissiveIntensity: 0.16,
-        gradientMap: getCelGradientTex(),
-        transparent: true,
-        opacity: 0.92
+      const posAttr = planeGeo.attributes.position;
+      const depthArr = new Float32Array(posAttr.count);
+      for (let i = 0; i < posAttr.count; i++) {
+        const wx = cx + posAttr.getX(i);
+        const wz = cz + posAttr.getZ(i);
+        depthArr[i] = THREE.MathUtils.clamp((waterY - getTerrainHeight(wx, wz)) / 3.8, 0.0, 1.0);
+      }
+      planeGeo.setAttribute('aDepth', new THREE.BufferAttribute(depthArr, 1));
+      const waterMat = createStylizedWaterMaterial({
+        flowX: 0.22,
+        flowZ: 0.14,
+        flowSpeed: 0.5,
+        shallowColor: 0x38bdf8,
+        midColor: 0x0284c7,
+        deepColor: 0x075985,
+        isWinter: false
       });
+      if (!this.waterMaterials) this.waterMaterials = [];
+      this.waterMaterials.push(waterMat);
       const water = new THREE.Mesh(planeGeo, waterMat);
       water.position.set(cx, waterY, cz);
       water.receiveShadow = true;
@@ -9244,14 +9545,35 @@
         grp.add(railInst);
       }
 
-      // 5. Large Water Source inside the huge fenced pasture (pond + boulder rim + water trough!)
+      // 5. Large Water Source inside the huge fenced pasture (cel-shaded stylized pond + earthen berm collar + boulders!)
       const pondX = 34.0;
       const pondZ = -18.0;
       const pondY = localToWorldY(pondX, pondZ);
-      const pondMesh = new THREE.Mesh(new THREE.CylinderGeometry(10.5, 9.8, 0.18, 20), matWater);
+      const farmPondGeo = new THREE.CircleGeometry(10.5, 24);
+      farmPondGeo.rotateX(-Math.PI / 2);
+      const fpPos = farmPondGeo.attributes.position;
+      const fpDep = new Float32Array(fpPos.count);
+      for (let i = 0; i < fpPos.count; i++) {
+        const rad = Math.hypot(fpPos.getX(i), fpPos.getZ(i)) / 10.5;
+        fpDep[i] = THREE.MathUtils.clamp(1.0 - rad, 0.0, 1.0);
+      }
+      farmPondGeo.setAttribute('aDepth', new THREE.BufferAttribute(fpDep, 1));
+      const farmPondMat = createStylizedWaterMaterial({
+        flowX: 0.12,
+        flowZ: 0.08,
+        flowSpeed: 0.35,
+        isWinter: Boolean(MAP_STATE && MAP_STATE.season === 'winter')
+      });
+      if (!this.waterMaterials) this.waterMaterials = [];
+      this.waterMaterials.push(farmPondMat);
+      const pondMesh = new THREE.Mesh(farmPondGeo, farmPondMat);
       pondMesh.scale.set(1.22, 1, 0.85);
-      pondMesh.position.set(pondX, pondY + 0.14, pondZ);
-      grp.add(pondMesh);
+      pondMesh.position.set(pondX, pondY + 0.18, pondZ);
+      pondMesh.userData._noCelOutline = true;
+      const pondBerm = new THREE.Mesh(new THREE.CylinderGeometry(11.1, 12.0, 1.6, 20), matStone);
+      pondBerm.scale.set(1.22, 1, 0.85);
+      pondBerm.position.set(pondX, pondY - 0.65, pondZ);
+      grp.add(pondBerm, pondMesh);
       for (let i = 0; i < 14; i++) {
         const a = (i / 14) * Math.PI * 2;
         const rx = pondX + Math.cos(a) * 12.2;
@@ -9501,19 +9823,29 @@
         grp.add(stallDoor, stallIn, post);
       });
 
-      // 4. Outbuildings: Open-Bay Equipment Shed & Tack/Tool Shed!
-      // Equipment Shed (x=-4, z=-22)
+      // 4. Outbuildings: Open-Bay Equipment Shed & Tack/Tool Shed (grounded + exact roof-matched post heights!)
+      const cosR = Math.cos(rotY);
+      const sinR = Math.sin(rotY);
+      const localToWorldY = (lx, lz) => {
+        const wx = x + lx * cosR + lz * sinR;
+        const wz = z - lx * sinR + lz * cosR;
+        return getTerrainHeight(wx, wz) - y;
+      };
+      // Equipment Shed (x=-4, z=-21.5)
       const eqShed = new THREE.Group();
-      eqShed.position.set(-4.0, 0, -21.5);
+      eqShed.position.set(-4.0, localToWorldY(-4.0, -21.5), -21.5);
+      const eqSlab = new THREE.Mesh(new THREE.BoxGeometry(11.6, 1.6, 7.0), matStone);
+      eqSlab.position.y = -0.65;
       const eqRoof = new THREE.Mesh(new THREE.BoxGeometry(11.5, 0.24, 6.8), matMetalRoof);
       eqRoof.position.set(0, 4.3, 0);
       eqRoof.rotation.x = -0.12;
       eqRoof.castShadow = true;
-      eqShed.add(eqRoof);
+      eqShed.add(eqSlab, eqRoof);
       [-5.2, 0, 5.2].forEach((px) => {
         [-2.8, 2.8].forEach((pz) => {
-          const p = new THREE.Mesh(new THREE.BoxGeometry(0.28, 4.3, 0.28), matWood);
-          p.position.set(px, 2.15, pz);
+          const postH = 4.3 + Math.tan(0.12) * pz - 0.1;
+          const p = new THREE.Mesh(new THREE.BoxGeometry(0.28, postH, 0.28), matWood);
+          p.position.set(px, postH * 0.5, pz);
           eqShed.add(p);
         });
       });
@@ -9525,23 +9857,24 @@
       });
       grp.add(eqShed);
 
-      // Small Tack / Tool Shed (x=22.5, z=-4.5)
+      // Small Tack / Tool Shed (x=22.5, z=-4.5) with stone skirt + clean peaked gable roof (zero air gap!)
+      const toolG = new THREE.Group();
+      toolG.position.set(22.5, localToWorldY(22.5, -4.5), -4.5);
+      const toolFound = new THREE.Mesh(new THREE.BoxGeometry(5.5, 1.8, 4.7), matStone);
+      toolFound.position.set(0, -0.75, 0);
       const toolShed = new THREE.Mesh(new THREE.BoxGeometry(5.2, 3.2, 4.4), matBunk);
-      toolShed.position.set(22.5, 1.6, -4.5);
+      toolShed.position.set(0, 1.6, 0);
       toolShed.castShadow = true;
-      const toolRoof = new THREE.Mesh(new THREE.BoxGeometry(6.0, 0.24, 5.2), matMetalRoof);
-      toolRoof.position.set(22.5, 3.4, -4.5);
-      toolRoof.rotation.z = 0.14;
-      grp.add(toolShed, toolRoof);
+      [-1, 1].forEach((s) => {
+        const tSlope = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.22, 5.1), matMetalRoof);
+        tSlope.position.set(s * 1.4, 3.65, 0);
+        tSlope.rotation.z = -s * 0.36;
+        toolG.add(tSlope);
+      });
+      toolG.add(toolFound, toolShed);
+      grp.add(toolG);
 
       // 5. MASSIVE Fenced Ranch Pasture Range (clustered buildings near front; huge fenced pasture (-38..+82) x (-74..+26) = 120m x 100m!)
-      const cosR = Math.cos(rotY);
-      const sinR = Math.sin(rotY);
-      const localToWorldY = (lx, lz) => {
-        const wx = x + lx * cosR + lz * sinR;
-        const wz = z - lx * sinR + lz * cosR;
-        return getTerrainHeight(wx, wz) - y;
-      };
       const ranchPostMats = [];
       const ranchRailMats = [];
       const _rDummy = new THREE.Object3D();
@@ -9620,10 +9953,31 @@
       const rPondX = 46.0;
       const rPondZ = -26.0;
       const rPondY = localToWorldY(rPondX, rPondZ);
-      const rPond = new THREE.Mesh(new THREE.CylinderGeometry(13.2, 12.4, 0.18, 22), matWater);
+      const ranchPondGeo = new THREE.CircleGeometry(13.2, 24);
+      ranchPondGeo.rotateX(-Math.PI / 2);
+      const rpPos = ranchPondGeo.attributes.position;
+      const rpDep = new Float32Array(rpPos.count);
+      for (let i = 0; i < rpPos.count; i++) {
+        const rad = Math.hypot(rpPos.getX(i), rpPos.getZ(i)) / 13.2;
+        rpDep[i] = THREE.MathUtils.clamp(1.0 - rad, 0.0, 1.0);
+      }
+      ranchPondGeo.setAttribute('aDepth', new THREE.BufferAttribute(rpDep, 1));
+      const ranchPondMat = createStylizedWaterMaterial({
+        flowX: 0.12,
+        flowZ: 0.08,
+        flowSpeed: 0.35,
+        isWinter: Boolean(MAP_STATE && MAP_STATE.season === 'winter')
+      });
+      if (!this.waterMaterials) this.waterMaterials = [];
+      this.waterMaterials.push(ranchPondMat);
+      const rPond = new THREE.Mesh(ranchPondGeo, ranchPondMat);
       rPond.scale.set(1.24, 1, 0.85);
-      rPond.position.set(rPondX, rPondY + 0.15, rPondZ);
-      grp.add(rPond);
+      rPond.position.set(rPondX, rPondY + 0.18, rPondZ);
+      rPond.userData._noCelOutline = true;
+      const rPondBerm = new THREE.Mesh(new THREE.CylinderGeometry(13.9, 14.9, 1.6, 22), matStone);
+      rPondBerm.scale.set(1.24, 1, 0.85);
+      rPondBerm.position.set(rPondX, rPondY - 0.65, rPondZ);
+      grp.add(rPondBerm, rPond);
       for (let i = 0; i < 16; i++) {
         const a = (i / 16) * Math.PI * 2;
         const rx = rPondX + Math.cos(a) * 15.6;
@@ -10703,13 +11057,23 @@
         hg.rotation.y = yaw;
         hg.scale.setScalar(scale);
 
-        const found = new THREE.Mesh(new THREE.BoxGeometry(11.6, 1.6, 9.2), stoneMat);
-        found.position.y = 0.8;
+        const found = new THREE.Mesh(new THREE.BoxGeometry(11.6, 2.8, 9.2), stoneMat);
+        found.position.y = 0.2;
         const body = new THREE.Mesh(new THREE.BoxGeometry(11.0, isCabin ? 4.4 : 6.2, 8.6), cedarMat);
         body.position.y = isCabin ? 3.8 : 4.7;
         body.castShadow = true;
         body.receiveShadow = true;
         hg.add(found, body);
+        // White architectural corner trim boards
+        const bH = isCabin ? 4.4 : 6.2;
+        const bY = isCabin ? 3.8 : 4.7;
+        [-5.52, 5.52].forEach((cx) => {
+          [-4.32, 4.32].forEach((cz) => {
+            const ct = new THREE.Mesh(new THREE.BoxGeometry(0.2, bH, 0.2), whiteTrim);
+            ct.position.set(cx, bY, cz);
+            hg.add(ct);
+          });
+        });
 
         const roofY = isCabin ? 6.9 : 8.8;
         [-1, 1].forEach((s) => {
@@ -10745,11 +11109,27 @@
         winRows.forEach((wy) => {
           [-3.4, 0, 3.4].forEach((wx) => {
             if (wy < 4 && wx === 0) return;
+            // Front wall (+Z)
             const frame = new THREE.Mesh(new THREE.BoxGeometry(1.55, 1.35, 0.14), whiteTrim);
             frame.position.set(wx, wy, 4.32);
             const pane = new THREE.Mesh(new THREE.BoxGeometry(1.32, 1.12, 0.18), warmWindow);
             pane.position.set(wx, wy, 4.33);
-            hg.add(frame, pane);
+            // Rear wall (-Z) for 360° helicopter view!
+            const rFrame = new THREE.Mesh(new THREE.BoxGeometry(1.55, 1.35, 0.14), whiteTrim);
+            rFrame.position.set(wx, wy, -4.32);
+            const rPane = new THREE.Mesh(new THREE.BoxGeometry(1.32, 1.12, 0.18), warmWindow);
+            rPane.position.set(wx, wy, -4.33);
+            hg.add(frame, pane, rFrame, rPane);
+          });
+          // Side walls (-X and +X) for 360° detail!
+          [-5.52, 5.52].forEach((sx) => {
+            [-1.8, 1.8].forEach((sz) => {
+              const sFrame = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.35, 1.45), whiteTrim);
+              sFrame.position.set(sx, wy, sz);
+              const sPane = new THREE.Mesh(new THREE.BoxGeometry(0.18, 1.12, 1.22), warmWindow);
+              sPane.position.set(sx, wy, sz);
+              hg.add(sFrame, sPane);
+            });
           });
         });
         const door = new THREE.Mesh(new THREE.BoxGeometry(1.35, 2.35, 0.16), darkShingle);
@@ -10775,8 +11155,8 @@
       const shedY = getTerrainHeight(30, -48);
       shedG.position.set(30, shedY, -48);
       shedG.rotation.y = -0.25;
-      const shedSlab = new THREE.Mesh(new THREE.BoxGeometry(11.5, 0.35, 7.2), stoneMat);
-      shedSlab.position.y = 0.16;
+      const shedSlab = new THREE.Mesh(new THREE.BoxGeometry(11.5, 1.6, 7.2), stoneMat);
+      shedSlab.position.y = -0.48;
       const shedRoof = new THREE.Mesh(new THREE.BoxGeometry(12.4, 0.24, 8.2), galvMetal);
       shedRoof.position.set(0, 4.55, 0);
       shedRoof.rotation.x = -0.14;
@@ -10784,8 +11164,9 @@
       shedG.add(shedSlab, shedRoof);
       [-5.2, 0, 5.2].forEach((px) => {
         [-3.2, 3.2].forEach((pz) => {
-          const p = new THREE.Mesh(new THREE.BoxGeometry(0.28, 4.5, 0.28), cedarMat);
-          p.position.set(px, 2.25, pz);
+          const postH = 4.55 + Math.tan(0.14) * pz - 0.12;
+          const p = new THREE.Mesh(new THREE.BoxGeometry(0.28, postH, 0.28), cedarMat);
+          p.position.set(px, postH * 0.5, pz);
           p.castShadow = true;
           shedG.add(p);
         });
@@ -11911,16 +12292,6 @@
       boatG.add(hull, inner, bench);
       rGroup.add(boatG);
       this.riverRowboat = boatG;
-
-      // 3. Whitewater rapids foam streaks & splashes downstream of river boulders!
-      for (let i = 0; i < 42; i++) {
-        const fx = -240 + (i / 42) * 620;
-        const fz = getRiverZ(fx) + (Math.random() - 0.5) * getRiverHalfWidth(fx) * 1.4;
-        const foam = new THREE.Mesh(new THREE.PlaneGeometry(3.2 + Math.random() * 4.5, 0.8 + Math.random() * 1.1), foamMat);
-        foam.rotation.x = -Math.PI / 2;
-        foam.position.set(fx, -1.82, fz);
-        rGroup.add(foam);
-      }
       this.scene.add(rGroup);
     }
 
@@ -11931,21 +12302,23 @@
       const barkMat = new THREE.MeshStandardMaterial({ color: 0x4b3524, roughness: 0.94 });
       const cutEndMat = new THREE.MeshStandardMaterial({ color: 0xd6b07c, roughness: 0.85 });
 
-      // 1. W-Beam Steel Highway Guardrails approaching the River Bridge (aligned to curved highway!)
+      // 1. W-Beam Steel Highway Guardrails approaching the River Bridge (seated solidly on embankments!)
       let bridgeZ = getRiverZ(HIGHWAY_X);
       for (let it = 0; it < 4; it++) bridgeZ = getRiverZ(getRoadX(bridgeZ));
       [-1, 1].forEach((side) => {
-        const railZ = bridgeZ + side * 44;
+        const railZ = bridgeZ + side * 50;
         const rTan = getRoadTangent(railZ);
         const rX = getRoadX(railZ);
         [-6.2, 6.2].forEach((gx) => {
           const gGrp = new THREE.Group();
-          gGrp.position.set(rX + rTan.nx * gx, 0, railZ + rTan.nz * gx);
+          const gxW = rX + rTan.nx * gx;
+          const gzW = railZ + rTan.nz * gx;
+          gGrp.position.set(gxW, Math.max(0, getTerrainHeight(gxW, gzW)), gzW);
           gGrp.rotation.y = rTan.yaw;
-          const rail = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.34, 30), steelMat);
+          const rail = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.34, 22), steelMat);
           rail.position.set(0, 0.72, 0);
           gGrp.add(rail);
-          for (let rz = -14; rz <= 14; rz += 3.5) {
+          for (let rz = -10; rz <= 10; rz += 3.33) {
             const p = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.05, 0.14), postMat);
             p.position.set(0, 0.52, rz);
             gGrp.add(p);
