@@ -1492,6 +1492,113 @@
           extraLives: this.extraLives || 0
         });
       }
+      this._spawnAiControllers();
+    }
+
+    addAiPilot() {
+      if (this.role !== 'host' || this.inShift) return false;
+      if (this.players.size >= 4) {
+        this._emitStatus('Hangar is full (4/4 pilots).', true);
+        return false;
+      }
+      const usedSlots = new Set(Array.from(this.players.values()).map((p) => p.slotIdx));
+      let slot = 1;
+      while (usedSlots.has(slot)) slot++;
+      const usedNames = new Set(Array.from(this.players.values()).map((p) => p.name));
+      const callsigns = window.AI_PILOT_CALLSIGNS || ['AI · Maverick', 'AI · Pinehawk', 'AI · Timberwolf', 'AI · Cascade'];
+      let name = callsigns.find((n) => !usedNames.has(n)) || `AI · Pilot ${slot + 1}`;
+      const pool = window.AI_PILOT_FLEET || [
+        { heliId: 'r22', heliName: 'Robin', liveryId: 'cascade_air', liveryUrl: 'assets/liveries/r22_cascade_air.glb' }
+      ];
+      const pick = pool[(slot + Math.floor(Math.random() * pool.length)) % pool.length];
+      const aiId = `ai_${slot}_${Math.random().toString(36).slice(2, 6)}`;
+      this.players.set(aiId, {
+        id: aiId,
+        name,
+        isHost: false,
+        isAi: true,
+        slotIdx: slot,
+        heliId: pick.heliId,
+        heliName: pick.heliName,
+        liveryId: pick.liveryId,
+        liveryUrl: pick.liveryUrl,
+        ready: true,
+        score: 0,
+        trees: 0
+      });
+      this._emitStatus(`${name} checked into Bay ${slot + 1}!`);
+      this._broadcastLobbyFromHost();
+      this._checkAllReadyAutoStart();
+      return true;
+    }
+
+    removeAiPilot(pid) {
+      if (this.role !== 'host' || this.inShift) return;
+      const p = this.players.get(pid);
+      if (!p || !p.isAi) return;
+      this._removePlayer(pid);
+      this._emitStatus(`Removed ${p.name} from crew.`);
+    }
+
+    _spawnAiControllers() {
+      if (!this.aiControllers) this.aiControllers = new Map();
+      this.aiControllers.clear();
+      if (this.role !== 'host' || typeof window.AiHeliPilot !== 'function') return;
+      for (const p of this.players.values()) {
+        if (!p.isAi) continue;
+        const pad = this.getCoopPadForSlot(p.slotIdx);
+        const startPos = pad
+          ? new THREE.Vector3(pad.x, pad.y + 1.4, pad.z)
+          : new THREE.Vector3(-24 + p.slotIdx * 10, 4.0, 14);
+        const ai = new window.AiHeliPilot({
+          id: p.id,
+          name: p.name,
+          mode: this.gameMode || 'normal',
+          startPos,
+          startYaw: Math.PI / 2,
+          startAirborne: false,
+          onDropTree: (aiId, dropPos, dropVel, isBullseye) => {
+            // Broadcast physical falling tree to all clients + spawn locally on host!
+            const dropPkt = {
+              type: 'tree_dropped',
+              from: aiId,
+              px: +dropPos.x.toFixed(2),
+              py: +dropPos.y.toFixed(2),
+              pz: +dropPos.z.toFixed(2),
+              vx: +dropVel.x.toFixed(2),
+              vy: +dropVel.y.toFixed(2),
+              vz: +dropVel.z.toFixed(2),
+              count: 1
+            };
+            this._sendToAll(dropPkt);
+            if (this.onRemoteTreeDropped) this.onRemoteTreeDropped(dropPkt);
+            const pts = isBullseye ? 1500 : 500;
+            const ap = this.players.get(aiId);
+            if (ap) {
+              ap.score = (ap.score || 0) + pts;
+              ap.trees = (ap.trees || 0) + 1;
+            }
+            const scorePkt = { type: 'tree_scored', from: aiId, points: pts, bullseye: Boolean(isBullseye) };
+            this._sendToAll(scorePkt);
+            if (this.game && this.game._renderMpScoreboardHud) this.game._renderMpScoreboardHud();
+          },
+          onDouseFire: (aiId, fx, fz) => {
+            const pkt = { type: 'wf_douse', from: aiId, x: +fx.toFixed(2), z: +fz.toFixed(2), radius: 14, power: 1.0 };
+            this._sendToAll(pkt);
+            if (this.onWildfireDouse) this.onWildfireDouse(pkt);
+            const ap = this.players.get(aiId);
+            if (ap) {
+              ap.score = (ap.score || 0) + 600;
+              ap.trees = (ap.trees || 0) + 1;
+            }
+            if (this.game && this.game._renderMpScoreboardHud) this.game._renderMpScoreboardHud();
+          },
+          onClaimPad: (aiId, padIdx) => {
+            this.sendMusicalPadsEvent({ kind: 'pad_claimed', pilotId: aiId, padIdx });
+          }
+        });
+        this.aiControllers.set(p.id, ai);
+      }
     }
 
     _checkAllReadyAutoStart() {
@@ -1535,11 +1642,36 @@
     update(dt, heli) {
       if (!this.active || !this.inShift) return;
 
+      const now = performance.now();
+      const sendAiNow = now - (this._lastAiSendMs || 0) >= SEND_INTERVAL_MS;
+      if (this.role === 'host' && this.aiControllers && this.aiControllers.size > 0) {
+        const aiCtx = {
+          world: this.game ? this.game.world : null,
+          course: this.game ? this.game.course : null,
+          musicalPads: this.game ? this.game.musicalPads : null,
+          mpadsPhase: this.game ? this.game.mpadsPhase : null
+        };
+        const timeSec = now * 0.001;
+        for (const [aiId, ai] of this.aiControllers.entries()) {
+          ai.update(dt, timeSec, aiCtx);
+          const pkt = ai.toNetworkPacket();
+          const vis = this.remoteVisuals.get(aiId);
+          if (vis) vis.applyNetworkState(pkt);
+          if (sendAiNow) {
+            // Send AI state to all connected human clients (without overwriting pkt.from!)
+            for (const conn of this.clientConns.values()) {
+              if (conn && conn.open) { try { conn.send(pkt); } catch (_) {} }
+            }
+            if (this.bc) { try { this.bc.postMessage(pkt); } catch (_) {} }
+          }
+        }
+        if (sendAiNow) this._lastAiSendMs = now;
+      }
+
       for (const vis of this.remoteVisuals.values()) {
         vis.update(dt);
       }
 
-      const now = performance.now();
       if (heli && now - this._lastSendMs >= SEND_INTERVAL_MS) {
         this._lastSendMs = now;
         const p = heli.position;
@@ -2048,11 +2180,12 @@
 
     _resetToWaitingRoom() {
       this.inShift = false;
+      if (this.aiControllers) this.aiControllers.clear();
       this.clearCoopHelipads();
       this._clearRemoteVisuals();
       this.claimedTargets.clear();
       for (const p of this.players.values()) {
-        p.ready = false;
+        p.ready = Boolean(p.isAi);
         p.score = 0;
         p.trees = 0;
       }

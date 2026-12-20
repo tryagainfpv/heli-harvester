@@ -4016,9 +4016,19 @@
         }
       };
 
+      const btnAddAi = document.getElementById('btn-mp-add-ai');
+      if (btnAddAi) {
+        btnAddAi.addEventListener('click', () => {
+          if (this.mp) this.mp.addAiPilot();
+        });
+      }
+
       this.mp.onLobbyUpdate = (snap) => {
         if (roomCodeVal && snap.roomCode) roomCodeVal.textContent = snap.roomCode;
         const isHost = snap.role === 'host';
+        if (btnAddAi) {
+          btnAddAi.classList.toggle('hidden', !isHost || Boolean(snap.inShift) || (snap.players && snap.players.length >= 4));
+        }
         if (modeSelect) {
           modeSelect.value = snap.gameMode || 'normal';
           modeSelect.disabled = !isHost;
@@ -4060,6 +4070,9 @@
             const badgeClass = isInGame ? 'mp-ready-badge in-game' : (p.ready ? 'mp-ready-badge ready' : 'mp-ready-badge');
             const badgeStyle = isInGame ? 'background:#dc2626;color:#fff;border-color:#991b1b;' : '';
             const badgeText = isInGame ? 'IN GAME' : (p.ready ? 'READY' : 'WAITING');
+            const rmBtnHtml = (isHost && p.isAi && !snap.inShift)
+              ? `<button class="mp-remove-ai-btn" data-ai-id="${p.id}" type="button" title="Remove AI Pilot" style="margin-left:6px;padding:2px 6px;border-radius:4px;border:1px solid #991b1b;background:#fef2f2;color:#991b1b;font-size:11px;font-weight:900;cursor:pointer;">✕</button>`
+              : '';
             row.innerHTML =
               `<div class="mp-player-left">` +
               `<span class="livery-chip" style="background:${chipBg}"></span>` +
@@ -4067,7 +4080,15 @@
               `<span class="mp-player-name">${p.name}${p.isHost ? ' (Host)' : ''}${p.id === snap.localId ? ' · You' : ''}</span>` +
               `<span class="mp-player-loadout">${p.heliName || p.heliId} &middot; ${livLabel}</span>` +
               `</div></div>` +
-              `<span class="${badgeClass}" style="${badgeStyle}">${badgeText}</span>`;
+              `<div style="display:flex;align-items:center;">` +
+              `<span class="${badgeClass}" style="${badgeStyle}">${badgeText}</span>${rmBtnHtml}` +
+              `</div>`;
+            const rmBtn = row.querySelector('.mp-remove-ai-btn');
+            if (rmBtn) {
+              rmBtn.addEventListener('click', () => {
+                if (this.mp) this.mp.removeAiPilot(p.id);
+              });
+            }
             playerList.appendChild(row);
           }
         }
@@ -14830,8 +14851,7 @@
         this.heli.updateVisuals(dt, timeSec, FUEL_PAD_CENTER.y, FUEL_PAD_CENTER.y, 0.15);
       }
 
-      // Animate the AI fleet cruising smooth orchard loops with swaying trees on ropes
-      // Auto-refresh each AI heli clone as soon as its async .glb/.fbx finishes loading!
+      // Animate the Title Screen AI fleet using our realistic PID helicopter autopilot (banking, flaring, tree pickup & swing-drops!)
       for (const ai of this.menuAiHelis) {
         const src = this.heli && this.heli.models && this.heli.models[ai.modelId];
         if (
@@ -14841,23 +14861,51 @@
         ) {
           this._attachMenuAiHeliModel(ai);
         }
-        const ang = timeSec * ai.speed * ai.dir + ai.phase;
-        const x = ai.cx + Math.cos(ang) * ai.rx;
-        const z = ai.cz + Math.sin(ang * 1.0) * ai.rz;
-        const vx = -Math.sin(ang) * ai.rx * ai.speed * ai.dir;
-        const vz = Math.cos(ang) * ai.rz * ai.speed * ai.dir;
-        const groundY = getTerrainHeight(x, z);
-        const y = Math.max(groundY + 24, ai.alt + Math.sin(timeSec * 0.55 + ai.phase) * 3.5);
-
-        ai.root.position.set(x, y, z);
-        const yaw = Math.atan2(vx, vz);
-        ai.root.rotation.order = 'YXZ';
-        ai.root.rotation.set(0.14, yaw, -0.18 * ai.dir);
-        if (ai.rotor) ai.rotor.rotation.y += dt * 26;
-        if (ai.tailRotor) ai.tailRotor.rotation.x += dt * 42;
-        // Natural pendulum sway of the slung spruce tree
-        ai.ropePivot.rotation.x = -0.22 + Math.sin(timeSec * 1.4 + ai.phase) * 0.08;
-        ai.ropePivot.rotation.z = 0.14 * ai.dir + Math.cos(timeSec * 1.1 + ai.phase) * 0.07;
+        if (!ai.pilot && typeof window.AiHeliPilot === 'function') {
+          const sx = ai.cx + Math.cos(ai.phase) * ai.rx * 0.6;
+          const sz = ai.cz + Math.sin(ai.phase) * ai.rz * 0.6;
+          const sy = Math.max(getTerrainHeight(sx, sz) + 22, ai.alt || 30);
+          ai.pilot = new window.AiHeliPilot({
+            id: `title_${ai.modelId}`,
+            name: ai.modelId,
+            mode: 'title_demo',
+            startPos: new THREE.Vector3(sx, sy, sz),
+            startYaw: ai.phase,
+            startAirborne: true,
+            phase: ai.phase,
+            skill: 0.92 + (ai.phase % 0.2),
+            onDropTree: (_id, dropPos) => {
+              if (this.world && this.world.spawnBurst) {
+                this.world.spawnBurst(dropPos.clone(), 0x4ade80, 12);
+              }
+            }
+          });
+          // Stagger initial mission states so some helis are hauling trees & flaring while others approach pickup!
+          if (ai.phase > 2.0) {
+            ai.pilot.carriedCount = 1;
+            ai.pilot.state = 'FLY_TO_TRUCK';
+          }
+        }
+        if (ai.pilot) {
+          ai.pilot.update(dt, timeSec, { world: this.world });
+          ai.root.position.copy(ai.pilot.position);
+          ai.root.quaternion.copy(ai.pilot.quaternion);
+          if (ai.rotor) ai.rotor.rotation.y += dt * (24 + ai.pilot.collective * 8);
+          if (ai.tailRotor) ai.tailRotor.rotation.x += dt * 42;
+          if (ai.ropePivot) {
+            ai.ropePivot.visible = ai.pilot.carriedCount > 0;
+            if (ai.ropePivot.visible) {
+              // Orient ropePivot smoothly along the real 3D pendulum vector (hookPos - heliPos) in local frame!
+              const rel = new THREE.Vector3().subVectors(ai.pilot.hookPos, ai.pilot.position);
+              const invQ = ai.pilot.quaternion.clone().invert();
+              rel.applyQuaternion(invQ);
+              const rLen = Math.max(0.5, rel.length());
+              const targetRx = THREE.MathUtils.clamp(Math.atan2(rel.z, -rel.y), -0.75, 0.75);
+              const targetRz = THREE.MathUtils.clamp(-Math.atan2(rel.x, -rel.y), -0.75, 0.75);
+              ai.ropePivot.rotation.set(targetRx, 0, targetRz);
+            }
+          }
+        }
       }
 
       // Advance cinematic drone camera shot & cut randomly every ~7-9s
