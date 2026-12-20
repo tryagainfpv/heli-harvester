@@ -280,7 +280,7 @@
     ],
     bluejay: [
       { id: 'stock',         name: 'Blue Jay Classic', price: 0,    colors: ['#1d63b8', '#f8fafc', '#d4a024'], url: 'assets/liveries/bluejay_bluejay_classic.glb?v=7' },
-      { id: 'mash_olive',    name: 'Alpine MedEvac',   price: 1200, colors: ['#dc2626', '#f8fafc', '#991b1b'], url: 'assets/liveries/bluejay_mash_olive.glb?v=7' },
+      { id: 'mash_olive',    name: 'Field Medic 47',   price: 1200, colors: ['#536337', '#f4efe0', '#dc2626'], url: 'assets/liveries/bluejay_mash_olive.glb?v=8' },
       { id: 'malibu_surf',   name: 'Sunset Cruiser',   price: 2800, flagship: true, colors: ['#faf3e0', '#14b8a6', '#f97316'], url: 'assets/liveries/bluejay_malibu_surf.glb?v=7' },
       { id: 'airshow_stunt', name: 'Golden Hornet',    price: 3400, flagship: true, colors: ['#facc15', '#111318', '#f8fafc'], url: 'assets/liveries/bluejay_airshow_stunt.glb?v=7' },
       { id: 'riveted_brass', name: 'Steampunk Copper', price: 4000, flagship: true, colors: ['#b45309', '#d97706', '#14b8a6'], url: 'assets/liveries/bluejay_riveted_brass.glb?v=7' },

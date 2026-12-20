@@ -2949,6 +2949,10 @@
         searchPos: new THREE.Vector3(0, -0.52, 2.2)
       };
 
+      // Load Kestrel's new cel-shaded GLB stock livery directly (replaces legacy FBX)
+      this._loadKestrelLiveryGLB('stock', 'assets/liveries/kestrel_stock.glb?v=7');
+      return;
+
       if (typeof THREE.FBXLoader === 'undefined') return;
       const loader = new THREE.FBXLoader();
       const url = window.__SERVICE_HELI_FBX_URL || 'assets/service_heli_1a.fbx';
@@ -3383,22 +3387,22 @@
         return;
       }
 
-      if (modelId === 'service1a' && lid !== 'stock') {
-        this._loadKestrelLiveryGLB(lid, url || `assets/liveries/kestrel_${lid}.glb`);
+      if (modelId === 'service1a') {
+        this._loadKestrelLiveryGLB(lid, url || `assets/liveries/kestrel_${lid}.glb?v=7`);
       } else if (modelId === 'md500') {
-        this._loadSparrowVariant(lid, url || 'assets/liveries/sparrow_alpine_med.glb');
+        this._loadSparrowVariant(lid, url || 'assets/liveries/sparrow_alpine_med.glb?v=7');
       } else if (modelId === 'littlebird') {
-        this._loadPeregrineVariant(lid, url || 'assets/liveries/peregrine_pacific_charter.glb');
+        this._loadPeregrineVariant(lid, url || 'assets/liveries/peregrine_pacific_charter.glb?v=7');
       } else if (modelId === 'phoenix') {
-        this._loadPhoenixVariant(lid, url || 'assets/liveries/phoenix_skycrane.glb');
+        this._loadPhoenixVariant(lid, url || 'assets/liveries/phoenix_skycrane.glb?v=7');
       } else if (modelId === 'uh60') {
         this._loadRavenVariant(lid, url || 'assets/liveries/raven_forestry_huey.glb');
       } else if (modelId === 'gull') {
-        this._loadGullVariant(lid, url || 'assets/liveries/gull_coastal_utility.glb?v=6');
+        this._loadGullVariant(lid, url || 'assets/liveries/gull_coastal_utility.glb?v=7');
       } else if (modelId === 'bluejay') {
-        this._loadBlueJayVariant(lid, url || 'assets/liveries/bluejay_bluejay_classic.glb?v=2');
+        this._loadBlueJayVariant(lid, url || 'assets/liveries/bluejay_bluejay_classic.glb?v=7');
       } else if (modelId === 'paladin') {
-        this._loadPaladinVariant(lid, url || 'assets/liveries/paladin_naval_slate.glb?v=6');
+        this._loadPaladinVariant(lid, url || 'assets/liveries/paladin_naval_slate.glb?v=7');
       }
     }
 
