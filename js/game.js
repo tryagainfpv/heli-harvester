@@ -291,8 +291,8 @@
       { id: 'stock',            name: 'Naval Slate',      price: 0,    colors: ['#5b6b7c', '#1e293b', '#e2e8f0'], url: 'assets/liveries/paladin_naval_slate.glb' },
       { id: 'alpine_amber',     name: 'Timber Rescue',    price: 4200, colors: ['#f5f7f6', '#0f5c52', '#f59e0b'], url: 'assets/liveries/paladin_alpine_amber.glb' },
       { id: 'knight_herald',    name: 'Templar Crest',    price: 6200, flagship: true, colors: ['#f4efe4', '#7f1d1d', '#d97706'], url: 'assets/liveries/paladin_knight_herald.glb' },
-      { id: 'abyssal_sonar',    name: 'Fleet CAG',        price: 7200, flagship: true, colors: ['#0f2d5e', '#eab308', '#f8fafc'], url: 'assets/liveries/paladin_abyssal_sonar.glb?v=2' },
-      { id: 'desert_sandstorm', name: 'Desert Rescue',    price: 7800, flagship: true, colors: ['#d8be92', '#dc2626', '#f5f2ea'], url: 'assets/liveries/paladin_desert_sandstorm.glb?v=2' },
+      { id: 'abyssal_sonar',    name: 'Kraken Tear',      price: 7200, flagship: true, colors: ['#0a2240', '#22d3ee', '#e0f2fe'], url: 'assets/liveries/paladin_abyssal_sonar.glb?v=3' },
+      { id: 'desert_sandstorm', name: 'Dune Ripper',      price: 7800, flagship: true, colors: ['#e2b979', '#c87d44', '#f59e0b'], url: 'assets/liveries/paladin_desert_sandstorm.glb?v=3' },
       { id: 'copper_forge',     name: 'Bronze Sentinel',  price: 8600, flagship: true, colors: ['#22242a', '#b45309', '#f59e0b'], url: 'assets/liveries/paladin_copper_forge.glb' },
       { id: 'valkyrie_plume',   name: 'Valkyrie Wing',    price: 9500, flagship: true, colors: ['#2e1065', '#f3e8ff', '#a855f7'], url: 'assets/liveries/paladin_valkyrie_plume.glb' }
     ]
