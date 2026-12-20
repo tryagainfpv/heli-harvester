@@ -234,22 +234,22 @@
       { id: 'magma_phoenix',  name: 'Magma Wave',        price: 5500, flagship: true, colors: ['#0c0c10', '#ff5500', '#facc15'], url: 'assets/liveries/kestrel_magma_phoenix.glb' }
     ],
     md500: [
-      { id: 'stock',            name: 'Alpine MedEvac',    price: 0,    colors: ['#f8fafc', '#d91e2a', '#1d4ed8'], url: 'assets/liveries/sparrow_alpine_med.glb' },
-      { id: 'emerald_exec',     name: 'Emerald Exec',      price: 2200, colors: ['#0a3b23', '#d5dce4', '#d4a024'], url: 'assets/liveries/sparrow_emerald_exec.glb' },
-      { id: 'sakura_drift',     name: 'Sakura Drift',      price: 3800, flagship: true, colors: ['#faf5ec', '#141418', '#f43f5e'], url: 'assets/liveries/sparrow_sakura_drift.glb' },
-      { id: 'arctic_aurora',    name: 'Arctic Aurora',     price: 4200, flagship: true, colors: ['#070b1a', '#10b981', '#6d28d9'], url: 'assets/liveries/sparrow_arctic_aurora.glb' },
-      { id: 'blueprint',        name: 'Solar Rescue',      price: 4600, flagship: true, colors: ['#facc15', '#1d4ed8', '#1e293b'], url: 'assets/liveries/sparrow_blueprint.glb?v=2' },
-      { id: 'honeycomb_carbon', name: 'Honeycomb',         price: 5200, flagship: true, colors: ['#0f1116', '#f59e0b', '#fde047'], url: 'assets/liveries/sparrow_honeycomb_carbon.glb' },
-      { id: 'synthwave',        name: 'Synthwave',         price: 6000, flagship: true, colors: ['#110724', '#ec4899', '#fde047'], url: 'assets/liveries/sparrow_synthwave.glb' }
+      { id: 'stock',            name: 'Air Ambulance',     price: 0,    colors: ['#facc15', '#dc2626', '#f8fafc'], url: 'assets/liveries/sparrow_alpine_med.glb?v=7' },
+      { id: 'emerald_exec',     name: 'Logging Forestry',  price: 2200, colors: ['#14532d', '#facc15', '#faf5ec'], url: 'assets/liveries/sparrow_emerald_exec.glb?v=7' },
+      { id: 'sakura_drift',     name: 'Dynamic Swooshes',  price: 3800, flagship: true, colors: ['#f8fafc', '#14b8a6', '#f97316'], url: 'assets/liveries/sparrow_sakura_drift.glb?v=7' },
+      { id: 'arctic_aurora',    name: 'Vintage Aviation',  price: 4200, flagship: true, colors: ['#faf3e0', '#881337', '#d4a024'], url: 'assets/liveries/sparrow_arctic_aurora.glb?v=7' },
+      { id: 'blueprint',        name: 'Topo & Mountain',   price: 4600, flagship: true, colors: ['#14532d', '#f59e0b', '#86efac'], url: 'assets/liveries/sparrow_blueprint.glb?v=7' },
+      { id: 'honeycomb_carbon', name: 'Splatter Graffiti', price: 5200, flagship: true, colors: ['#f8fafc', '#ec4899', '#22d3ee'], url: 'assets/liveries/sparrow_honeycomb_carbon.glb?v=7' },
+      { id: 'synthwave',        name: 'Storm Voltage',     price: 6000, flagship: true, colors: ['#0f172a', '#38bdf8', '#f8fafc'], url: 'assets/liveries/sparrow_synthwave.glb?v=7' }
     ],
     littlebird: [
-      { id: 'stock',            name: 'Pacific Charter',   price: 0,    colors: ['#f8fafc', '#0c2447', '#38bdf8'], url: 'assets/liveries/peregrine_pacific_charter.glb' },
-      { id: 'highland_ranger',  name: 'Highland Ranger',   price: 2500, colors: ['#ddd0b4', '#344b26', '#ea580c'], url: 'assets/liveries/peregrine_highland_ranger.glb' },
-      { id: 'falcon_wings',     name: 'Peregrine Falcon',  price: 4200, flagship: true, colors: ['#182234', '#e2e8f0', '#f59e0b'], url: 'assets/liveries/peregrine_falcon_wings.glb' },
-      { id: 'dazzle_maritime',  name: 'Silver Streak',     price: 4800, flagship: true, colors: ['#dce2ea', '#3c434f', '#dc2626'], url: 'assets/liveries/peregrine_dazzle_maritime.glb?v=2' },
-      { id: 'circuit_board',    name: 'Matrix Circuit',    price: 5400, flagship: true, colors: ['#070b0e', '#10b981', '#a3e635'], url: 'assets/liveries/peregrine_circuit_board.glb' },
-      { id: 'canyon_sunset',    name: 'Canyon Turquoise',  price: 5800, flagship: true, colors: ['#fb923c', '#9a3412', '#14b8a6'], url: 'assets/liveries/peregrine_canyon_sunset.glb' },
-      { id: 'crimson_samurai',  name: 'Crimson Samurai',   price: 6500, flagship: true, colors: ['#101218', '#dc2626', '#f8fafc'], url: 'assets/liveries/peregrine_crimson_samurai.glb' }
+      { id: 'stock',            name: 'Police Air Support', price: 0,    colors: ['#111827', '#f8fafc', '#d4a024'], url: 'assets/liveries/peregrine_pacific_charter.glb?v=7' },
+      { id: 'highland_ranger',  name: 'Army Military Camo', price: 2500, colors: ['#3f4f28', '#8c7a5b', '#1f2419'], url: 'assets/liveries/peregrine_highland_ranger.glb?v=7' },
+      { id: 'falcon_wings',     name: 'Tech Hexagon',       price: 4200, flagship: true, colors: ['#111318', '#06b6d4', '#22d3ee'], url: 'assets/liveries/peregrine_falcon_wings.glb?v=7' },
+      { id: 'dazzle_maritime',  name: 'Carbon & Orange',    price: 4800, flagship: true, colors: ['#18181b', '#f97316', '#f8fafc'], url: 'assets/liveries/peregrine_dazzle_maritime.glb?v=7' },
+      { id: 'circuit_board',    name: 'Torn Voltage',       price: 5400, flagship: true, colors: ['#111318', '#facc15', '#f59e0b'], url: 'assets/liveries/peregrine_circuit_board.glb?v=7' },
+      { id: 'canyon_sunset',    name: 'Aurora Borealis',    price: 5800, flagship: true, colors: ['#0f172a', '#10b981', '#8b5cf6'], url: 'assets/liveries/peregrine_canyon_sunset.glb?v=7' },
+      { id: 'crimson_samurai',  name: 'Retro Synthwave',    price: 6500, flagship: true, colors: ['#2e1065', '#ec4899', '#22d3ee'], url: 'assets/liveries/peregrine_crimson_samurai.glb?v=7' }
     ],
     phoenix: [
       { id: 'stock',            name: 'Metropolitan Fire',   price: 0,    colors: ['#dc2626', '#facc15', '#f8fafc'], url: 'assets/liveries/phoenix_skycrane.glb?v=7' },
