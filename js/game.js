@@ -15110,55 +15110,31 @@
         return entry;
       };
 
-      // All 4 showcase helicopters spread widely across the 4 orchard quadrants & staggered altitude lanes — ATC ensures only 1 drops at the truck at a time!
+      // 2 showcase helicopters (Robin & Raven) locked to strictly opposite North/South orchard sectors with ATC truck queuing
       this.menuAiHelis = [
         {
           ...buildRealAiHeli('r22'),
           slotIdx: 0,
-          cx: 95,
-          cz: -95,
-          rx: 55,
-          rz: 45,
-          alt: 28,
+          cx: 115,
+          cz: -105,
+          rx: 45,
+          rz: 35,
+          alt: 32,
           speed: 0.19,
-          phase: 0.2,
+          phase: 0.3,
           dir: 1
-        },
-        {
-          ...buildRealAiHeli('md500'),
-          slotIdx: 1,
-          cx: 235,
-          cz: -75,
-          rx: 55,
-          rz: 45,
-          alt: 38,
-          speed: 0.15,
-          phase: 1.8,
-          dir: -1
-        },
-        {
-          ...buildRealAiHeli('phoenix'),
-          slotIdx: 2,
-          cx: 245,
-          cz: 95,
-          rx: 55,
-          rz: 45,
-          alt: 48,
-          speed: 0.14,
-          phase: 3.1,
-          dir: -1
         },
         {
           ...buildRealAiHeli('uh60'),
-          slotIdx: 3,
-          cx: 115,
-          cz: 110,
-          rx: 55,
-          rz: 45,
-          alt: 58,
-          speed: 0.13,
-          phase: 4.8,
-          dir: 1
+          slotIdx: 1,
+          cx: 215,
+          cz: 105,
+          rx: 45,
+          rz: 35,
+          alt: 44,
+          speed: 0.14,
+          phase: 3.4,
+          dir: -1
         }
       ];
 
@@ -15180,13 +15156,11 @@
         // 2: Low river-edge skim looking up the glowing orchard toward the Cascade peaks
         { mode: 'pan', p0: [48, 22, 118], p1: [148, 28, 108], l0: [110, 14, 10], l1: [155, 18, -35] },
         // 3: Chase-drone tracking the Raven hauling a 3-tree bundle over the orchard!
-        { mode: 'follow', heliIdx: 3, offset: [28, 13, 24], orbitSpeed: -0.14 },
+        { mode: 'follow', heliIdx: 1, offset: [28, 13, 24], orbitSpeed: -0.14 },
         // 4: Highway & logging truck dramatic flyby looking deep into the farm
         { mode: 'pan', p0: [-28, 20, 48], p1: [-18, 34, -42], l0: [75, 12, -18], l1: [135, 18, -22] },
-        // 5: Orbiting drone tracking the Sparrow over the ridge
-        { mode: 'follow', heliIdx: 1, offset: [-24, 9, 26], orbitSpeed: 0.16 },
-        // 6: Dramatic chase-drone tracking the Phoenix hauling a 2-tree heavy lift bundle!
-        { mode: 'follow', heliIdx: 2, offset: [26, 11, -24], orbitSpeed: 0.13 }
+        // 5: Orbiting drone tracking the Robin over the ridge
+        { mode: 'follow', heliIdx: 0, offset: [-24, 9, 26], orbitSpeed: 0.16 }
       ];
       let next = Math.floor(Math.random() * shots.length);
       if (next === this.menuDroneShotIdx) next = (next + 1) % shots.length;

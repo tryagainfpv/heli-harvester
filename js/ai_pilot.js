@@ -148,26 +148,24 @@
             if (pid !== this.id && tid !== null && tid !== undefined) claimedIds.add(tid);
           }
         }
-        // Pick from mature, unharvested trees across the ENTIRE orchard (and in title_demo, keep each heli in its own orchard quadrant!)
+        // Pick from mature, unharvested trees across the orchard (in title_demo, keep the 2 helis strictly in opposite North/South halves!)
         const candidates = [];
-        const quadCandidates = [];
-        const wantNorth = (this.slotIdx % 4) < 2;
-        const wantFar = (this.slotIdx % 4) === 1 || (this.slotIdx % 4) === 2;
+        const sectorCandidates = [];
+        const wantNorth = (this.slotIdx % 2) === 0;
         for (let i = 0; i < treeList.length; i++) {
           const t = treeList[i];
           if (t && !t.harvested && !claimedIds.has(t.id) && t.position && (!t.isSapling)) {
             candidates.push(t);
             if (this.mode === 'title_demo') {
-              const isNorth = t.position.z < 0;
-              const isFar = t.position.x > 165;
-              if (isNorth === wantNorth && isFar === wantFar && t.position.x > 65) {
-                quadCandidates.push(t);
+              const inMyHalf = wantNorth ? (t.position.z < -35) : (t.position.z > 35);
+              if (inMyHalf && t.position.x > 75 && t.position.x < 310) {
+                sectorCandidates.push(t);
               }
             }
           }
         }
-        const pool = quadCandidates.length > 0
-          ? quadCandidates
+        const pool = sectorCandidates.length > 0
+          ? sectorCandidates
           : (candidates.length > 0 ? candidates : treeList.filter((t) => t && !t.harvested && t.position));
         if (pool.length > 0) {
           const t = pool[Math.floor(Math.random() * pool.length)];
@@ -343,12 +341,18 @@
       this.velocity.x *= drag;
       this.velocity.z *= drag;
 
-      // Enforce safe above-tree altitude while cruising far from target!
+      // Enforce safe above-tree & forest-canopy altitude so AI helicopters NEVER clip tall forest trees!
       const gnd = this._getGroundY(this.position.x, this.position.z, world);
+      const overForest = this.position.x < 25 || this.position.x > 370 || Math.abs(this.position.z) > 135;
       let safeTy = ty + sepY;
-      if (!opts.allowLanding && !opts.exactAlt) {
-        const treeFloor = distH > 22 ? gnd + this.cruiseAgl : gnd + 13.5;
-        safeTy = Math.max(safeTy, treeFloor);
+      if (!opts.allowLanding) {
+        if (overForest) {
+          // Strict 24m+ AGL clearance above the tallest perimeter forest conifers
+          safeTy = Math.max(safeTy, gnd + 24.5);
+        } else if (!opts.exactAlt) {
+          const treeFloor = distH > 22 ? gnd + this.cruiseAgl : gnd + 14.0;
+          safeTy = Math.max(safeTy, treeFloor);
+        }
       }
 
       const flareLift = this.pitch < -0.12 ? Math.min(2.2, (-this.pitch - 0.12) * fwdSpd * 0.45) : 0;
@@ -1134,13 +1138,15 @@
         this.ropeLowered = true;
         // Aim straight at the open-top TRAILER BED (never in front of the cab!), descending smoothly as we close in!
         const distTruck = Math.hypot(truckPos.x - this.position.x, truckPos.z - this.position.z);
-        // ATC Holding Pattern: if another helicopter currently has clearance at the truck, orbit widely at 95–155m until clear!
+        // ATC Holding Pattern: orbit in our own opposite North/South orchard sector at 95–125m until truck is clear!
         if (ctx && ctx.truckBusy && distTruck < 115) {
-          this.orbitAngle += clampedDt * 0.32;
-          const holdR = 95 + (this.slotIdx % 4) * 20;
-          const hx = truckPos.x + Math.max(35, Math.cos(this.orbitAngle) * holdR);
-          const hz = truckPos.z + Math.sin(this.orbitAngle) * holdR;
-          const hy = Math.max(this._getGroundY(hx, hz, world) + this.cruiseAgl + 10, truckGnd + this.cruiseAgl + 10);
+          this.orbitAngle += clampedDt * 0.34;
+          const northSide = (this.slotIdx % 2) === 0;
+          const holdCenterX = 125;
+          const holdCenterZ = northSide ? -90 : 90;
+          const hx = holdCenterX + Math.cos(this.orbitAngle) * 32;
+          const hz = holdCenterZ + Math.sin(this.orbitAngle) * 26;
+          const hy = Math.max(this._getGroundY(hx, hz, world) + this.cruiseAgl + 8, truckGnd + this.cruiseAgl + 8);
           this._flyToward(clampedDt, hx, hy, hz, {
             maxSpeed: 20,
             stopAtTarget: false,
