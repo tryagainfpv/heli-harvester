@@ -12010,36 +12010,41 @@
       runsOf3.sort((a, b) => a.dist - b.dist);
 
       let chosen = [];
-      if (runsOf3.length > 0) {
-        // Group 1: closest 3-in-a-row run to the staging area
-        const g1 = runsOf3[0];
-        const usedFi = new Set(g1.items.map((x) => x.fi));
-        chosen.push(...g1.items);
-
-        // Group 2: a second 3-in-a-row run in a DIFFERENT area of the map (>= 260m away, zero overlap)
-        let g2 = runsOf3.find((r) =>
-          Math.hypot(r.cx - g1.cx, r.cz - g1.cz) >= 260 &&
-          r.items.every((x) => !usedFi.has(x.fi))
+      const usedFi = new Set();
+      const pickedRunCenters = [];
+      const runsNeeded = Math.ceil(targetFieldCount / 3);
+      for (let g = 0; g < runsNeeded && runsOf3.length > 0; g++) {
+        // Prefer non-overlapping 3-in-a-row runs spaced nicely across the valley!
+        let nextRun = runsOf3.find((r) =>
+          r.items.every((x) => !usedFi.has(x.fi)) &&
+          (pickedRunCenters.length === 0 || pickedRunCenters.every((c) => Math.hypot(r.cx - c.cx, r.cz - c.cz) >= 200))
         );
-        if (!g2) {
-          g2 = runsOf3.find((r) => r.items.every((x) => !usedFi.has(x.fi)));
+        if (!nextRun) {
+          nextRun = runsOf3.find((r) => r.items.every((x) => !usedFi.has(x.fi)));
         }
-        if (g2) {
-          chosen.push(...g2.items);
+        if (!nextRun) break;
+        for (const it of nextRun.items) {
+          usedFi.add(it.fi);
+          chosen.push(it);
         }
+        pickedRunCenters.push({ cx: nextRun.cx, cz: nextRun.cz });
       }
-      // Fallback if map had fewer than 2 full 3-in-a-row runs
+      // Fallback if map had fewer than targetFieldCount fields in 3-in-a-row runs
       if (chosen.length < targetFieldCount) {
-        const used = new Set(chosen.map((x) => x.fi));
         const rem = valid
-          .filter((x) => !used.has(x.fi))
+          .filter((x) => !usedFi.has(x.fi))
           .sort((a, b) => Math.hypot(a.f.cx - refX, a.f.cz - refZ) - Math.hypot(b.f.cx - refX, b.f.cz - refZ));
         for (const item of rem) {
           if (chosen.length >= targetFieldCount) break;
+          usedFi.add(item.fi);
           chosen.push(item);
         }
       }
       chosen = chosen.slice(0, targetFieldCount);
+
+      const perSlotCount = opts.perSlotCount || 0; // >0 in Dust Devil VS (6 fields per pilot!)
+      const localSlot = opts.localSlot !== undefined ? opts.localSlot : -1;
+      const slotBorderHexes = [0xef4444, 0x3b82f6, 0xf59e0b, 0x10b981];
 
       const grp = new THREE.Group();
       grp.name = 'crop_dusting_group';
@@ -12085,9 +12090,13 @@
           }
         }
 
-        // Crisp yellow perimeter border & 4 corner beacons (no flat ground squares — the 3D crops themselves change yellow -> green!)
-        const borderMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
-        const beaconMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
+        const ownerSlot = perSlotCount > 0 ? Math.floor(idx / perSlotCount) : -1;
+        const isMyField = ownerSlot < 0 || ownerSlot === localSlot;
+        const borderHex = isMyField ? 0xfacc15 : (slotBorderHexes[ownerSlot % 4] || 0x94a3b8);
+
+        // Crisp perimeter border & 4 corner beacons (your fields glow bright yellow; rivals' fields show subtle slot colors in Dust Devil!)
+        const borderMat = new THREE.MeshBasicMaterial({ color: borderHex });
+        const beaconMat = new THREE.MeshBasicMaterial({ color: borderHex });
         const corners = [
           [x0, z0], [x1, z0], [x1, z1], [x0, z1]
         ];
@@ -12115,6 +12124,7 @@
         this.cropDustFields.push({
           idx,
           fieldIdx: fi,
+          ownerSlot,
           name: `Field ${idx + 1} (${cropLabel})`,
           crop: cropLabel,
           cx: f.cx,
@@ -12153,10 +12163,11 @@
      * Sprays the actual 3D corn & wheat rows underneath the twin spray booms, turning them from yellow -> lush vibrant green!
      * Returns { newlySprayed, newlyCompletedFields, totalPct, completedFields, totalFields }
      */
-    sprayCropSwath(heliPos, rightVec, boomHalfSpan = 6.5) {
+    sprayCropSwath(heliPos, rightVec, boomHalfSpan = 6.5, opts = {}) {
       if (!this.cropDustFields || this.cropDustFields.length === 0) {
         return { newlySprayed: 0, newlyCompletedFields: [], totalPct: 0, completedFields: 0, totalFields: 0 };
       }
+      const filterSlot = opts && typeof opts.ownerSlot === 'number' && opts.ownerSlot >= 0 ? opts.ownerSlot : -1;
       const samplePts = [];
       for (let s = -1; s <= 1; s += 0.5) {
         samplePts.push({
@@ -12170,6 +12181,7 @@
 
       for (const field of this.cropDustFields) {
         if (field.completed) continue;
+        if (filterSlot >= 0 && field.ownerSlot !== filterSlot) continue;
         if (
           heliPos.x < field.minX - 20 ||
           heliPos.x > field.maxX + 20 ||
@@ -12223,17 +12235,49 @@
         }
       }
 
-      const completedFields = this.cropDustFields.filter((f) => f.completed).length;
-      const totalPct = this.cropDustTotalCells > 0
-        ? Math.round((this.cropDustSprayedCells / this.cropDustTotalCells) * 100)
-        : 0;
+      const relevantFields = filterSlot >= 0
+        ? this.cropDustFields.filter((f) => f.ownerSlot === filterSlot)
+        : this.cropDustFields;
+      const completedFields = relevantFields.filter((f) => f.completed).length;
+      let relTotal = 0;
+      let relSprayed = 0;
+      for (const rf of relevantFields) {
+        relTotal += (rf.rowSegs ? rf.rowSegs.length : 0);
+        relSprayed += (rf.sprayedCount || 0);
+      }
+      const totalPct = relTotal > 0 ? Math.round((relSprayed / relTotal) * 100) : 0;
       return {
         newlySprayed,
         newlyCompletedFields,
         totalPct,
         completedFields,
-        totalFields: this.cropDustFields.length
+        totalFields: relevantFields.length
       };
+    }
+
+    completeCropFieldByIdx(fieldIdx) {
+      if (!this.cropDustFields || !this.cropDustFields[fieldIdx]) return null;
+      const field = this.cropDustFields[fieldIdx];
+      if (field.completed) return field;
+      let dirty = false;
+      const segs = field.rowSegs || [];
+      for (let i = 0; i < segs.length; i++) {
+        const seg = segs[i];
+        if (!seg.sprayed) {
+          seg.sprayed = true;
+          field.sprayedCount++;
+          this.cropDustSprayedCells++;
+          if (field.inst) field.inst.setColorAt(seg.instIdx, field.sprayedCol);
+          dirty = true;
+        }
+      }
+      field.completed = true;
+      if (field.borderMat) field.borderMat.color.setHex(0x22c55e);
+      if (field.beaconMat) field.beaconMat.color.setHex(0x22c55e);
+      if (dirty && field.inst && field.inst.instanceColor) {
+        field.inst.instanceColor.needsUpdate = true;
+      }
+      return field;
     }
 
     updateCropDusting(dt, timeSec) {

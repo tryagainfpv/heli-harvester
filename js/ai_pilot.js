@@ -144,6 +144,12 @@
       this.onTreeThiefScore = opts.onTreeThiefScore || null;
       this.onSupplyDeliver = opts.onSupplyDeliver || null;
       this.onTowerDrop = opts.onTowerDrop || null;
+      this.onCropDustFieldDone = opts.onCropDustFieldDone || null;
+      this.onDustDevilLanded = opts.onDustDevilLanded || null;
+      this.isSpraying = false;
+      this._cropTargetFieldIdx = -1;
+      this._cropPassIdx = 0;
+      this._cropPassDir = 1;
 
       this._tmpVec = new THREE.Vector3();
     }
@@ -1349,6 +1355,69 @@
       }
 
       // =========================================================================
+      // 8b. CROP DUSTING MP (Team Crop Dust Co-op & Dust Devil VS Race!)
+      // =========================================================================
+      if ((this.mode === 'team_cropdust' || this.mode === 'dust_devil') && world && Array.isArray(world.cropDustFields)) {
+        this.ropeLowered = false;
+        this.carriedCount = 0;
+        const isVs = this.mode === 'dust_devil';
+        const myFields = world.cropDustFields.filter((f) => f && !f.completed && (!isVs || f.ownerSlot === this.slotIdx));
+        if (myFields.length === 0) {
+          // All assigned fields dusted! Race back to home helipad and land!
+          this.isSpraying = false;
+          this._flyHomeAndLand(clampedDt, world, otherHelis);
+          if (isVs && this.landedForEnd && !this._dustDevilWinSent) {
+            this._dustDevilWinSent = true;
+            if (this.onDustDevilLanded) this.onDustDevilLanded(this.id);
+          }
+          return;
+        }
+        let targetField = myFields.find((f) => f.idx === this._cropTargetFieldIdx);
+        if (!targetField) {
+          // Pick closest uncompleted field (staggered slightly per slot in Co-op so AIs spread out!)
+          myFields.sort((a, b) => Math.hypot(a.cx - this.position.x, a.cz - this.position.z) - Math.hypot(b.cx - this.position.x, b.cz - this.position.z));
+          targetField = isVs ? myFields[0] : myFields[this.slotIdx % Math.min(myFields.length, 3)];
+          this._cropTargetFieldIdx = targetField.idx;
+          this._cropPassIdx = 0;
+          this._cropPassDir = 1;
+        }
+        const f = targetField;
+        const spanZ = Math.max(20, f.maxZ - f.minZ);
+        const passes = Math.max(3, Math.ceil(spanZ / 16));
+        const laneZ = f.minZ + ((this._cropPassIdx % passes) + 0.5) * (spanZ / passes);
+        const goalX = this._cropPassDir > 0 ? f.maxX - 4 : f.minX + 4;
+        const overField =
+          this.position.x >= f.minX - 14 &&
+          this.position.x <= f.maxX + 14 &&
+          this.position.z >= f.minZ - 14 &&
+          this.position.z <= f.maxZ + 14;
+        const gndHere = this._getGroundY(this.position.x, this.position.z, world);
+        const goalY = overField ? (gndHere + 9.5) : (this._getGroundY(goalX, laneZ, world) + this.cruiseAgl);
+        const dGoal = this._flyToward(clampedDt, goalX, goalY, laneZ, {
+          maxSpeed: overField ? 21 : 27,
+          stopAtTarget: false,
+          exactAlt: overField,
+          otherHelis,
+          world
+        });
+        this.isSpraying = Boolean(overField && (this.position.y - gndHere) <= 20.5);
+        if (this.isSpraying && typeof world.sprayCropSwath === 'function') {
+          const rightVec = new THREE.Vector3(1, 0, 0).applyQuaternion(this.quaternion);
+          const res = world.sprayCropSwath(this.position, rightVec, 6.5, isVs ? { ownerSlot: this.slotIdx } : {});
+          if (res.newlyCompletedFields && res.newlyCompletedFields.length > 0) {
+            for (const cf of res.newlyCompletedFields) {
+              if (this.onCropDustFieldDone) this.onCropDustFieldDone(this.id, cf.idx);
+            }
+          }
+        }
+        if (dGoal < 10.0) {
+          this._cropPassDir *= -1;
+          this._cropPassIdx++;
+        }
+        return;
+      }
+
+      // =========================================================================
       // 9. RTB LANDING (when shiftEndingRTB is active!)
       // =========================================================================
       // If already carrying a tree when shift ends, finish delivering that load first; otherwise RTB immediately (no new pickups)!
@@ -1561,6 +1630,8 @@
         col: +this.collective.toFixed(2),
         wf: (this.mode === 'team_wildfire' || this.mode === 'firestorm') ? 1 : 0,
         bf: this.hasWater ? 1.0 : 0.0,
+        cd: (this.mode === 'team_cropdust' || this.mode === 'dust_devil') ? 1 : 0,
+        sp: this.isSpraying ? 1 : 0,
         sl: 0
       };
     }

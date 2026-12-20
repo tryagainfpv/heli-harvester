@@ -1567,7 +1567,9 @@
         firestorm_intro: 'assets/radio/29_firestorm_intro.m4a',
         tower_stack_intro: 'assets/radio/30_tower_stack_intro.m4a',
         course_race_intro: 'assets/radio/31_course_race_intro.m4a',
-        course_time_trial_intro: 'assets/radio/32_course_time_trial_intro.m4a'
+        course_time_trial_intro: 'assets/radio/32_course_time_trial_intro.m4a',
+        dust_devil_intro: 'assets/radio/33_dust_devil_intro.m4a',
+        team_cropdust_intro: 'assets/radio/34_team_cropdust_intro.m4a'
       };
       const FALLBACK_DUR = {
         welcome: 5.8,
@@ -1601,7 +1603,9 @@
         firestorm_intro: 13.5,
         tower_stack_intro: 16.5,
         course_race_intro: 9.0,
-        course_time_trial_intro: 11.5
+        course_time_trial_intro: 11.5,
+        dust_devil_intro: 11.0,
+        team_cropdust_intro: 7.5
       };
 
       this.stopRadioVoice();
