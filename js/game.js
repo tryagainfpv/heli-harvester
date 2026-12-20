@@ -270,13 +270,13 @@
       { id: 'timber_ridge',   name: 'Timber Ridge',     price: 8500, flagship: true, colors: ['#14532d', '#f59e0b', '#1e3a5f'], url: 'assets/liveries/raven_timber_ridge.glb' }
     ],
     gull: [
-      { id: 'stock',           name: 'Coastal Utility',  price: 0,    colors: ['#f4f7fa', '#142d55', '#0284c7'], url: 'assets/liveries/gull_coastal_utility.glb?v=2' },
-      { id: 'timber_warden',   name: 'Timber Warden',    price: 3800, colors: ['#1b4332', '#f3ead8', '#ea580c'], url: 'assets/liveries/gull_timber_warden.glb?v=2' },
-      { id: 'origami_prism',   name: 'Geometric Prism',  price: 5800, flagship: true, colors: ['#1e3a8a', '#22d3ee', '#f43f5e'], url: 'assets/liveries/gull_origami_prism.glb?v=2' },
-      { id: 'velocity_stripe', name: 'Velocity Stripe',  price: 6800, flagship: true, colors: ['#eef2f6', '#84cc16', '#7c3aed'], url: 'assets/liveries/gull_velocity_stripe.glb?v=2' },
-      { id: 'pacific_horizon', name: 'Pacific Horizon',  price: 7400, flagship: true, colors: ['#e11d48', '#fbbf24', '#0d9488'], url: 'assets/liveries/gull_pacific_horizon.glb?v=2' },
-      { id: 'seagull_racing',  name: 'Seagull Aero 88',  price: 8000, flagship: true, colors: ['#faf5e8', '#dc2626', '#0f172a'], url: 'assets/liveries/gull_seagull_racing.glb?v=2' },
-      { id: 'kinetic_vector',  name: 'Kinetic Vector',   price: 9000, flagship: true, colors: ['#cbd5e1', '#db2777', '#f59e0b'], url: 'assets/liveries/gull_kinetic_vector.glb?v=2' }
+      { id: 'stock',           name: 'Offshore Transport', price: 0,    colors: ['#ea580c', '#f8fafc', '#1e293b'], url: 'assets/liveries/gull_coastal_utility.glb?v=6' },
+      { id: 'timber_warden',   name: 'Luxury Corporate',   price: 3800, colors: ['#d6be96', '#0f2347', '#b45309'], url: 'assets/liveries/gull_timber_warden.glb?v=6' },
+      { id: 'origami_prism',   name: 'Oceanic Wave',       price: 5800, flagship: true, colors: ['#0e7490', '#22d3ee', '#f8fafc'], url: 'assets/liveries/gull_origami_prism.glb?v=6' },
+      { id: 'velocity_stripe', name: 'Geometric Polygon',  price: 6800, flagship: true, colors: ['#1d4ed8', '#38bdf8', '#f8fafc'], url: 'assets/liveries/gull_velocity_stripe.glb?v=6' },
+      { id: 'pacific_horizon', name: 'Retro Gradient',     price: 7400, flagship: true, colors: ['#f59e0b', '#ec4899', '#6d28d9'], url: 'assets/liveries/gull_pacific_horizon.glb?v=6' },
+      { id: 'seagull_racing',  name: 'White Marble Gold',  price: 8000, flagship: true, colors: ['#f8fafc', '#d4a024', '#94a3b8'], url: 'assets/liveries/gull_seagull_racing.glb?v=6' },
+      { id: 'kinetic_vector',  name: 'Kinetic Vector',     price: 9000, flagship: true, colors: ['#0f1116', '#22d3ee', '#ec4899'], url: 'assets/liveries/gull_kinetic_vector.glb?v=6' }
     ],
     bluejay: [
       { id: 'stock',         name: 'Blue Jay Classic', price: 0,    colors: ['#1d63b8', '#f8fafc', '#111827'], url: 'assets/liveries/bluejay_bluejay_classic.glb?v=2' },
@@ -288,13 +288,13 @@
       { id: 'neon_mirage',   name: 'Neon Mirage',      price: 5200, flagship: true, colors: ['#2e1065', '#c084fc', '#34d399'], url: 'assets/liveries/bluejay_neon_mirage.glb?v=2' }
     ],
     paladin: [
-      { id: 'stock',            name: 'Naval Grey',       price: 0,    colors: ['#6b7280', '#374151', '#1f2937'], url: 'assets/liveries/paladin_naval_slate.glb?v=5' },
-      { id: 'alpine_amber',     name: 'Royal Navy Gold',  price: 4200, colors: ['#0f2544', '#d4a024', '#0b1320'], url: 'assets/liveries/paladin_alpine_amber.glb?v=5' },
-      { id: 'knight_herald',    name: 'Digital Camo',     price: 6200, flagship: true, colors: ['#334155', '#64748b', '#93c5fd'], url: 'assets/liveries/paladin_knight_herald.glb?v=5' },
-      { id: 'abyssal_sonar',    name: 'Deep Sea Abyss',   price: 7200, flagship: true, colors: ['#061a38', '#22d3ee', '#38bdf8'], url: 'assets/liveries/paladin_abyssal_sonar.glb?v=5' },
-      { id: 'desert_sandstorm', name: 'Tearing Graphics', price: 7800, flagship: true, colors: ['#111318', '#84cc16', '#cbd5e1'], url: 'assets/liveries/paladin_desert_sandstorm.glb?v=5' },
-      { id: 'copper_forge',     name: 'Volcanic Lava',    price: 8600, flagship: true, colors: ['#181210', '#f97316', '#fde047'], url: 'assets/liveries/paladin_copper_forge.glb?v=5' },
-      { id: 'valkyrie_plume',   name: 'Dragon Scale',     price: 9500, flagship: true, colors: ['#065f46', '#dc2626', '#f59e0b'], url: 'assets/liveries/paladin_valkyrie_plume.glb?v=5' }
+      { id: 'stock',            name: 'Naval Grey',       price: 0,    colors: ['#6b7280', '#374151', '#1f2937'], url: 'assets/liveries/paladin_naval_slate.glb?v=6' },
+      { id: 'alpine_amber',     name: 'Royal Navy Gold',  price: 4200, colors: ['#0f2544', '#d4a024', '#0b1320'], url: 'assets/liveries/paladin_alpine_amber.glb?v=6' },
+      { id: 'knight_herald',    name: 'Digital Camo',     price: 6200, flagship: true, colors: ['#334155', '#64748b', '#93c5fd'], url: 'assets/liveries/paladin_knight_herald.glb?v=6' },
+      { id: 'abyssal_sonar',    name: 'Deep Sea Abyss',   price: 7200, flagship: true, colors: ['#061a38', '#22d3ee', '#38bdf8'], url: 'assets/liveries/paladin_abyssal_sonar.glb?v=6' },
+      { id: 'desert_sandstorm', name: 'Tearing Graphics', price: 7800, flagship: true, colors: ['#111318', '#84cc16', '#cbd5e1'], url: 'assets/liveries/paladin_desert_sandstorm.glb?v=6' },
+      { id: 'copper_forge',     name: 'Volcanic Lava',    price: 8600, flagship: true, colors: ['#181210', '#f97316', '#fde047'], url: 'assets/liveries/paladin_copper_forge.glb?v=6' },
+      { id: 'valkyrie_plume',   name: 'Dragon Scale',     price: 9500, flagship: true, colors: ['#065f46', '#dc2626', '#f59e0b'], url: 'assets/liveries/paladin_valkyrie_plume.glb?v=6' }
     ]
   };
 

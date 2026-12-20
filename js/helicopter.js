@@ -3394,11 +3394,11 @@
       } else if (modelId === 'uh60') {
         this._loadRavenVariant(lid, url || 'assets/liveries/raven_forestry_huey.glb');
       } else if (modelId === 'gull') {
-        this._loadGullVariant(lid, url || 'assets/liveries/gull_coastal_utility.glb?v=2');
+        this._loadGullVariant(lid, url || 'assets/liveries/gull_coastal_utility.glb?v=6');
       } else if (modelId === 'bluejay') {
         this._loadBlueJayVariant(lid, url || 'assets/liveries/bluejay_bluejay_classic.glb?v=2');
       } else if (modelId === 'paladin') {
-        this._loadPaladinVariant(lid, url || 'assets/liveries/paladin_naval_slate.glb?v=5');
+        this._loadPaladinVariant(lid, url || 'assets/liveries/paladin_naval_slate.glb?v=6');
       }
     }
 
@@ -4974,7 +4974,7 @@
       this._liveryVariants.gull = this._liveryVariants.gull || {};
       this.activeLiveries = this.activeLiveries || {};
       if (!this.activeLiveries.gull) this.activeLiveries.gull = 'stock';
-      this._loadGullVariant('stock', 'assets/liveries/gull_coastal_utility.glb?v=2');
+      this._loadGullVariant('stock', 'assets/liveries/gull_coastal_utility.glb?v=6');
     }
 
     _loadGullVariant(liveryId, url) {
@@ -5181,7 +5181,7 @@
       this._liveryVariants.paladin = this._liveryVariants.paladin || {};
       this.activeLiveries = this.activeLiveries || {};
       if (!this.activeLiveries.paladin) this.activeLiveries.paladin = 'stock';
-      this._loadPaladinVariant('stock', 'assets/liveries/paladin_naval_slate.glb?v=5');
+      this._loadPaladinVariant('stock', 'assets/liveries/paladin_naval_slate.glb?v=6');
     }
 
     _loadPaladinVariant(liveryId, url) {
