@@ -126,13 +126,22 @@
   }
 
   function isGlassMatName(name) {
-    return /glass|window|canopy|windshield|windscreen|vitre|verre/i.test(name || '');
+    return /glass|window|canopy|windshield|windscreen|vitre|verre|\bgrass\b/i.test(name || '');
   }
 
-  function isHeliPaintMatName(name, isHeliContext, hasMap) {
-    const n = name || '';
-    if (/spark_paint|rotor|blade|wheel|tire|skid|gear|exhaust|pilot|seat|glass|window|canopy/i.test(n)) return false;
-    if (/_paint\b|fuselage.*paint|heli.*paint|hull.*paint/i.test(n)) return true;
+  function isOpaqueSlateGlassColor(mat) {
+    if (!mat || !mat.color || mat.map) return false;
+    const h = mat.color.getHex();
+    // Matches our standard opaque helicopter window tint (0x475569) and enhanced glass tint (0x4a627a)
+    return h === 0x475569 || h === 0x4a627a || h === 0x52657c || h === 0x4f637a;
+  }
+
+  function isHeliPaintMatName(matName, meshName, isHeliContext, hasMap) {
+    const combo = ((matName || '') + ' ' + (meshName || '')).toLowerCase();
+    if (/spark_paint|rotor|blade|blur|prop|wheel|tire|skid|gear|exhaust|pilot|seat|glass|window|canopy|windshield|mfd|screen|gauge/.test(combo)) {
+      return false;
+    }
+    if (/_paint\b|fuselage.*paint|heli.*paint|hull.*paint|_tex\b|^material\.00[12]$/i.test(matName || '')) return true;
     return Boolean(isHeliContext && hasMap);
   }
 
@@ -200,10 +209,10 @@
           }`
         )
         .replace(
-          '#include <map_fragment>',
-          `#include <map_fragment>
+          '#include <color_fragment>',
+          `#include <color_fragment>
           {
-            // Triplanar aircraft skin panels & rivets (fade smoothly with camera distance to prevent aliasing)
+            // Triplanar aircraft skin panels & rivets (works on BOTH textured vinyl wraps & solid paint!)
             float detailFade = 1.0 - smoothstep(14.0, 42.0, vHeliViewDist);
             if (detailFade > 0.01) {
               vec3 an = abs(normalize(vHeliObjNorm));
@@ -359,36 +368,37 @@
       if (!obj.geometry || !obj.material) continue;
 
       // 1. Convert PBR/Lambert materials to punchy 3-band stepped MeshToonMaterial
-      const isHeliContext = Boolean(opts.isHelicopter) || /_livery_/i.test(rootObj.name || '');
+      const isHeliContext = Boolean(opts.isHelicopter) || /_livery_|_stock|heli/i.test(rootObj.name || '');
       const meshGlassIndices = new Set();
       if (Array.isArray(obj.material)) {
         obj.material = obj.material.map((m, mi) => {
           const t = convertSingleMatToToon(m);
           if (t && t.isMeshToonMaterial) {
-            if (isGlassMatName(t.name) || (isHeliContext && isGlassMatName(obj.name))) {
+            if (isGlassMatName(t.name) || (isHeliContext && (isGlassMatName(obj.name) || isOpaqueSlateGlassColor(m) || isOpaqueSlateGlassColor(t)))) {
               enhanceHeliGlassMat(t);
               meshGlassIndices.add(mi);
-            } else if (isHeliPaintMatName(t.name, isHeliContext, Boolean(t.map)) && t.map) {
+            } else if (isHeliPaintMatName(t.name, obj.name, isHeliContext, Boolean(t.map))) {
               enhanceHeliVinylPaintMat(t);
             }
           }
           return t;
         });
       } else {
-        obj.material = convertSingleMatToToon(obj.material);
+        const origMat = obj.material;
+        obj.material = convertSingleMatToToon(origMat);
         const t = obj.material;
         if (t && t.isMeshToonMaterial) {
-          if (isGlassMatName(t.name) || (isHeliContext && isGlassMatName(obj.name))) {
+          if (isGlassMatName(t.name) || (isHeliContext && (isGlassMatName(obj.name) || isOpaqueSlateGlassColor(origMat) || isOpaqueSlateGlassColor(t)))) {
             enhanceHeliGlassMat(t);
             meshGlassIndices.add(0);
-          } else if (isHeliPaintMatName(t.name, isHeliContext, Boolean(t.map)) && t.map) {
+          } else if (isHeliPaintMatName(t.name, obj.name, isHeliContext, Boolean(t.map))) {
             enhanceHeliVinylPaintMat(t);
           }
         }
       }
 
-      // Always outline helicopter window/glass perimeters in crisp dark ink (even when addCreases is false!)
-      if (meshGlassIndices.size > 0 && !obj.userData._noCelOutline) {
+      // Always outline helicopter window/glass perimeters in crisp dark ink (even if _noCelOutline was set on Glass to skip fat hull!)
+      if (meshGlassIndices.size > 0) {
         addGlassPerimeterOutlines(obj, meshGlassIndices);
       }
 

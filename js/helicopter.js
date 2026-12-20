@@ -3315,7 +3315,7 @@
           wrap.name = 'service1a_livery_stock';
           svc.add(wrap);
           if (window.applyGlobalCelShading) {
-            window.applyGlobalCelShading(wrap, { outlineWidth: 0.013, addCreases: true, creaseAngle: 20, maxCreaseVerts: 40000 });
+            window.applyGlobalCelShading(wrap, { isHelicopter: true, outlineWidth: 0.013, addCreases: true, creaseAngle: 20, maxCreaseVerts: 40000 });
           }
 
           this._liveryVariants.service1a.stock = {
@@ -3820,7 +3820,7 @@
           const svc = this.models.service1a.group;
           svc.add(wrap);
           if (window.applyGlobalCelShading) {
-            window.applyGlobalCelShading(wrap, { outlineWidth: 0.013, addCreases: true, creaseAngle: 20, maxCreaseVerts: 40000 });
+            window.applyGlobalCelShading(wrap, { isHelicopter: true, outlineWidth: 0.013, addCreases: true, creaseAngle: 20, maxCreaseVerts: 40000 });
           }
           for (const dm of decalMeshes) {
             const dMats = Array.isArray(dm.material) ? dm.material : [dm.material];
@@ -4119,7 +4119,7 @@
           wrap.visible = false;
           this.r22Group.add(wrap);
           if (window.applyGlobalCelShading) {
-            window.applyGlobalCelShading(wrap, { outlineWidth: 0.012, addCreases: true });
+            window.applyGlobalCelShading(wrap, { isHelicopter: true, outlineWidth: 0.012, addCreases: true });
           }
 
           // Keep flush shrinkwrapped decals crisp and free of z-fighting after toon conversion
@@ -4397,7 +4397,7 @@
           wrap.visible = false;
           lbGroup.add(wrap);
           if (window.applyGlobalCelShading) {
-            window.applyGlobalCelShading(wrap, { outlineWidth: 0.013, addCreases: true, creaseAngle: 24, maxCreaseVerts: 20000 });
+            window.applyGlobalCelShading(wrap, { isHelicopter: true, outlineWidth: 0.013, addCreases: true, creaseAngle: 24, maxCreaseVerts: 20000 });
           }
 
           this._liveryVariants.littlebird[liveryId] = {
@@ -4658,7 +4658,7 @@
           mdGroup.add(wrap);
 
           if (window.applyGlobalCelShading) {
-            window.applyGlobalCelShading(wrap, { outlineWidth: 0.013, addCreases: true, creaseAngle: 24, maxCreaseVerts: 20000 });
+            window.applyGlobalCelShading(wrap, { isHelicopter: true, outlineWidth: 0.013, addCreases: true, creaseAngle: 24, maxCreaseVerts: 20000 });
           }
 
           this._liveryVariants.md500[liveryId] = {
@@ -4917,7 +4917,7 @@
           wrap.visible = false;
           uhGroup.add(wrap);
           if (window.applyGlobalCelShading) {
-            window.applyGlobalCelShading(wrap, { outlineWidth: 0.015, addCreases: true, creaseAngle: 22, maxCreaseVerts: 40000 });
+            window.applyGlobalCelShading(wrap, { isHelicopter: true, outlineWidth: 0.015, addCreases: true, creaseAngle: 22, maxCreaseVerts: 40000 });
           }
 
           this._liveryVariants.uh60[liveryId] = {
@@ -5116,7 +5116,7 @@
           wrap.visible = false;
           gullGroup.add(wrap);
           if (window.applyGlobalCelShading) {
-            window.applyGlobalCelShading(wrap, { outlineWidth: 0.015, addCreases: false });
+            window.applyGlobalCelShading(wrap, { isHelicopter: true, outlineWidth: 0.015, addCreases: false });
           }
 
           this._liveryVariants.gull[liveryId] = {
@@ -5324,7 +5324,7 @@
           wrap.visible = false;
           palGroup.add(wrap);
           if (window.applyGlobalCelShading) {
-            window.applyGlobalCelShading(wrap, { outlineWidth: 0.015, addCreases: false });
+            window.applyGlobalCelShading(wrap, { isHelicopter: true, outlineWidth: 0.015, addCreases: false });
           }
 
           this._liveryVariants.paladin[liveryId] = {
@@ -5529,7 +5529,7 @@
           wrap.visible = false;
           albGroup.add(wrap);
           if (window.applyGlobalCelShading) {
-            window.applyGlobalCelShading(wrap, { outlineWidth: 0.015, addCreases: false });
+            window.applyGlobalCelShading(wrap, { isHelicopter: true, outlineWidth: 0.015, addCreases: false });
           }
 
           this._liveryVariants.albatross[liveryId] = {
@@ -5729,7 +5729,7 @@
           wrap.visible = false;
           panGroup.add(wrap);
           if (window.applyGlobalCelShading) {
-            window.applyGlobalCelShading(wrap, { outlineWidth: 0.015, addCreases: false });
+            window.applyGlobalCelShading(wrap, { isHelicopter: true, outlineWidth: 0.015, addCreases: false });
           }
 
           this._liveryVariants.panther[liveryId] = {
@@ -5871,7 +5871,7 @@
           wrap.visible = false;
           spkGroup.add(wrap);
           if (window.applyGlobalCelShading) {
-            window.applyGlobalCelShading(wrap, { outlineWidth: 0.012, addCreases: false });
+            window.applyGlobalCelShading(wrap, { isHelicopter: true, outlineWidth: 0.012, addCreases: false });
           }
 
           this._liveryVariants.spark[liveryId] = {
@@ -6066,7 +6066,7 @@
           wrap.visible = false;
           bjGroup.add(wrap);
           if (window.applyGlobalCelShading) {
-            window.applyGlobalCelShading(wrap, { outlineWidth: 0.013, addCreases: false });
+            window.applyGlobalCelShading(wrap, { isHelicopter: true, outlineWidth: 0.013, addCreases: false });
           }
 
           this._liveryVariants.bluejay[liveryId] = {
@@ -6440,6 +6440,9 @@
           wrap.name = `phoenix_livery_${liveryId}`;
           wrap.visible = false;
           phx.add(wrap);
+          if (window.applyGlobalCelShading) {
+            window.applyGlobalCelShading(wrap, { isHelicopter: true, outlineWidth: 0.014, addCreases: false });
+          }
 
           this._liveryVariants.phoenix[liveryId] = {
             wrap,
@@ -7105,7 +7108,7 @@
       this._cropBoomLocalZ = boomZ;
 
       if (typeof window.applyGlobalCelShading === 'function') {
-        window.applyGlobalCelShading(g, { outlineWidth: 0.014, addCreases: false });
+        window.applyGlobalCelShading(g, { isHelicopter: true, outlineWidth: 0.014, addCreases: false });
       }
       this.cropBoomGroup = g;
       if (this.bodyTiltGroup) this.bodyTiltGroup.add(g);
