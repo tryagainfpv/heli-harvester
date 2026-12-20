@@ -6092,7 +6092,7 @@
         this.ropeMaxLen = 15.5;
         this.smartLineMagnet = false;
       } else {
-        this.maxCapacity = (id === 'uh60' || id === 'gull' || id === 'paladin') ? 3 : id === 'phoenix' ? 2 : 1;
+        this.maxCapacity = id === 'paladin' ? 4 : (id === 'uh60' || id === 'gull') ? 3 : id === 'phoenix' ? 2 : 1;
         this.ropeMaxLen = id === 'md500' || id === 'littlebird' || id === 'phoenix' || id === 'gull' || id === 'paladin' ? 21.5 : 15.5;
         this.smartLineMagnet = id === 'md500' || id === 'littlebird';
       }
@@ -6748,9 +6748,12 @@
       } else if (slot === 1) {
         slungMesh.position.set(-0.74, yOff - 0.12, 0.42);
         slungMesh.rotation.set(0.10, 2.1, 0.14);
-      } else {
+      } else if (slot === 2) {
         slungMesh.position.set(0.74, yOff - 0.12, -0.40);
         slungMesh.rotation.set(-0.09, 4.2, -0.14);
+      } else {
+        slungMesh.position.set(0.06, yOff - 0.16, -0.82);
+        slungMesh.rotation.set(-0.11, 1.05, 0.10);
       }
       this.bundleGroup.add(slungMesh);
       this.carriedTrees.push({ type: typeDef, mesh: slungMesh });
