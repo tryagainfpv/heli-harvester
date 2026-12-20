@@ -3044,7 +3044,7 @@
           return;
         }
 
-        // Free Cam mode: Escape exits Free Cam cleanly without triggering helicopter inputs (or falls through to Pause if eliminated in Musical Helipads)
+        // Free Cam mode: record movement keys cleanly without triggering helicopter inputs (Escape exits Free Cam or opens Pause if eliminated in Musical Helipads)
         if (this.freeCamActive) {
           if (code === 'Escape' && !e.repeat) {
             if (!(this.musicalPadsMode && this.mpadsLocalEliminated)) {
@@ -3052,6 +3052,7 @@
               return;
             }
           } else {
+            this.keys[code] = true;
             return;
           }
         }
@@ -15737,12 +15738,15 @@
         this.camera.getWorldDirection(dir);
         this.freeCamYaw = Math.atan2(-dir.x, -dir.z);
         this.freeCamPitch = Math.asin(THREE.MathUtils.clamp(dir.y, -0.98, 0.98));
+        if (this.musicalPadsMode && this.mpadsLocalEliminated && this.audio) {
+          this.audio.updateRotor(false, 0, false, false);
+        }
         // Close pause menu so user flies Free Cam immediately
         if (this.paused) {
           this.paused = false;
           if (this.elPauseMenu) this.elPauseMenu.classList.add('hidden');
         }
-        // Wire mouse-drag look once
+        // Wire mouse-drag AND pointer-lock look once
         if (!this._freeCamMouseBound && this.renderer && this.renderer.domElement) {
           this._freeCamMouseBound = true;
           this._freeCamDragging = false;
@@ -15758,9 +15762,11 @@
             this._freeCamDragging = false;
           });
           window.addEventListener('mousemove', (ev) => {
-            if (!this.freeCamActive || !this._freeCamDragging) return;
-            const dx = ev.clientX - lastX;
-            const dy = ev.clientY - lastY;
+            if (!this.freeCamActive) return;
+            const locked = document.pointerLockElement === dom;
+            if (!this._freeCamDragging && !locked) return;
+            const dx = locked ? (ev.movementX || 0) : (ev.clientX - lastX);
+            const dy = locked ? (ev.movementY || 0) : (ev.clientY - lastY);
             lastX = ev.clientX;
             lastY = ev.clientY;
             this.freeCamYaw -= dx * 0.0045;
@@ -15778,12 +15784,35 @@
       if (this.keys['ArrowUp']) this.freeCamPitch = Math.min(1.48, this.freeCamPitch + lookSpd * 0.8 * dt);
       if (this.keys['ArrowDown']) this.freeCamPitch = Math.max(-1.48, this.freeCamPitch - lookSpd * 0.8 * dt);
 
+      // Gamepad Free Cam controls (Left Stick = move, Right Stick = look, RT/A = up, LT/B = down, LB/L3 = boost)
+      let gpFwd = 0, gpStrafe = 0, gpUp = 0, gpBoost = false;
+      try {
+        const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+        let pad = null;
+        for (let i = 0; i < pads.length; i++) {
+          if (pads[i] && pads[i].connected) { pad = pads[i]; break; }
+        }
+        if (pad) {
+          const dz = (v) => (Math.abs(v || 0) < 0.14 ? 0 : v);
+          gpStrafe = dz(pad.axes[0]);
+          gpFwd = -dz(pad.axes[1]);
+          const rx = dz(pad.axes[2]);
+          const ry = dz(pad.axes[3]);
+          this.freeCamYaw -= rx * lookSpd * 1.15 * dt;
+          this.freeCamPitch = THREE.MathUtils.clamp(this.freeCamPitch - ry * lookSpd * 0.9 * dt, -1.48, 1.48);
+          const b = pad.buttons || [];
+          const bVal = (idx) => (b[idx] ? (typeof b[idx].value === 'number' ? b[idx].value : (b[idx].pressed ? 1 : 0)) : 0);
+          gpUp = (bVal(7) > 0.15 ? bVal(7) : (bVal(0) > 0.5 ? 1 : 0)) - (bVal(6) > 0.15 ? bVal(6) : (bVal(1) > 0.5 ? 1 : 0));
+          gpBoost = bVal(4) > 0.5 || bVal(10) > 0.5;
+        }
+      } catch (_) {}
+
       const euler = new THREE.Euler(this.freeCamPitch, this.freeCamYaw, 0, 'YXZ');
       this.camera.quaternion.setFromEuler(euler);
 
       const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(this.camera.quaternion);
       const right = new THREE.Vector3(1, 0, 0).applyQuaternion(this.camera.quaternion);
-      const speed = (this.keys['ShiftLeft'] || this.keys['ShiftRight']) ? 220 : 65;
+      const speed = (this.keys['ShiftLeft'] || this.keys['ShiftRight'] || gpBoost) ? 220 : 65;
 
       if (this.keys['KeyW']) this.freeCamPos.addScaledVector(forward, speed * dt);
       if (this.keys['KeyS']) this.freeCamPos.addScaledVector(forward, -speed * dt);
@@ -15791,6 +15820,10 @@
       if (this.keys['KeyA']) this.freeCamPos.addScaledVector(right, -speed * dt);
       if (this.keys['Space'] || this.keys['KeyE']) this.freeCamPos.y += speed * 0.75 * dt;
       if (this.keys['KeyC'] || this.keys['KeyQ'] || this.keys['ControlLeft']) this.freeCamPos.y -= speed * 0.75 * dt;
+
+      if (gpFwd !== 0) this.freeCamPos.addScaledVector(forward, gpFwd * speed * dt);
+      if (gpStrafe !== 0) this.freeCamPos.addScaledVector(right, gpStrafe * speed * dt);
+      if (gpUp !== 0) this.freeCamPos.y += gpUp * speed * 0.75 * dt;
 
       const minY = getTerrainHeight(this.freeCamPos.x, this.freeCamPos.z) + 1.6;
       if (this.freeCamPos.y < minY) this.freeCamPos.y = minY;
