@@ -2947,9 +2947,12 @@
         rotorBlurDisc: svcBlurDisc,
         tailRotor: fallbackTailRotor,
         bladeAssemblies: [],
-        strobePos: new THREE.Vector3(0, 0.72, -1.6),
-        beaconPos: new THREE.Vector3(0, 1.35, -4.4),
-        searchPos: new THREE.Vector3(0, -0.52, 2.2)
+        strobePos: new THREE.Vector3(0, 0.76, -3.80),
+        beaconPos: new THREE.Vector3(0, 1.95, -6.10),
+        searchPos: new THREE.Vector3(0, -0.45, 2.30),
+        portNavPos: new THREE.Vector3(0.92, -0.18, 0.15),
+        stbdNavPos: new THREE.Vector3(-0.92, -0.18, 0.15),
+        aftNavPos: new THREE.Vector3(0, 0.72, -6.45)
       };
 
       // Load Kestrel's new cel-shaded GLB stock livery directly (replaces legacy FBX)
@@ -4612,7 +4615,7 @@
             }
           });
 
-          const noseChinY = isFinite(chinLowest) ? chinLowest + 0.16 : -0.45;
+          const noseChinY = isFinite(chinLowest) ? Math.min(-0.18, chinLowest + 0.14) : -0.45;
           this.models.md500.searchPos.set(0, noseChinY, isFinite(noseMaxZ) ? noseMaxZ - 0.03 : 2.1);
           this.models.md500.portNavPos = new THREE.Vector3(cabinMaxX + 0.03, -0.18, 0.25);
           this.models.md500.stbdNavPos = new THREE.Vector3(cabinMinX - 0.03, -0.18, 0.25);
@@ -4837,7 +4840,7 @@
             for (let i = 0; i < pos.count; i++) {
               tmpV.fromBufferAttribute(pos, i).applyMatrix4(mat);
               if (tmpV.y < rotorBandY) {
-                if (tmpV.y > -0.85 && Math.abs(tmpV.x) < 0.85 && tmpV.z > noseMaxZ) {
+                if (tmpV.y > -0.85 && tmpV.y < 1.35 && Math.abs(tmpV.x) < 0.85 && tmpV.z > noseMaxZ) {
                   noseMaxZ = tmpV.z;
                 }
                 if (tmpV.z > -1.2 && tmpV.z < 1.8 && tmpV.y > -0.75 && tmpV.y < 0.85) {
@@ -4865,7 +4868,7 @@
             const mat = obj.matrixWorld;
             for (let i = 0; i < pos.count; i++) {
               tmpV.fromBufferAttribute(pos, i).applyMatrix4(mat);
-              if (isFinite(noseMaxZ) && tmpV.z > noseMaxZ - 0.55 && tmpV.y > -0.88 && Math.abs(tmpV.x) < 0.65) {
+              if (isFinite(noseMaxZ) && tmpV.z > noseMaxZ - 0.55 && tmpV.y > -0.88 && tmpV.y < 1.35 && Math.abs(tmpV.x) < 0.65) {
                 if (tmpV.y < chinLowest) chinLowest = tmpV.y;
               }
               if (isFinite(tailMinZ) && tmpV.z < tailMinZ + 1.4 && Math.abs(tmpV.x) < 0.55) {
@@ -4874,7 +4877,7 @@
                   tailTopZ = tmpV.z;
                 }
               }
-              if (Math.abs(tmpV.z - midTailZ) < 0.45 && Math.abs(tmpV.x) < 0.45) {
+              if (Math.abs(tmpV.z - midTailZ) < 0.45 && Math.abs(tmpV.x) < 0.45 && tmpV.y < 2.05) {
                 if (tmpV.y > boomTopY) boomTopY = tmpV.y;
               }
             }
@@ -5105,8 +5108,8 @@
           this.models.gull.portNavPos = new THREE.Vector3(1.38, 0.25, 0.40);
           this.models.gull.stbdNavPos = new THREE.Vector3(-1.38, 0.25, 0.40);
           this.models.gull.aftNavPos = new THREE.Vector3(0, 1.55, finalBox.min.z + 0.10);
-          this.models.gull.beaconPos.set(0, finalBox.max.y - 0.22, finalBox.min.z + 0.65);
-          this.models.gull.strobePos.set(0, 1.75, -6.2);
+          this.models.gull.beaconPos.set(0, 3.88, -11.15);
+          this.models.gull.strobePos.set(0, 1.48, -6.2);
           this.models.gull.hookMountY = -0.92;
 
           wrap.name = `gull_livery_${liveryId}`;
@@ -5181,8 +5184,8 @@
         rotorBlurDisc: palBlurDisc,
         tailRotor: fallbackTailRotor,
         bladeAssemblies: [],
-        strobePos: new THREE.Vector3(0, 2.15, -7.8),
-        beaconPos: new THREE.Vector3(0, 4.45, -10.5),
+        strobePos: new THREE.Vector3(0, 1.52, -7.8),
+        beaconPos: new THREE.Vector3(0, 3.92, -11.35),
         searchPos: new THREE.Vector3(0, -0.45, 5.2),
         portNavPos: new THREE.Vector3(1.42, 0.18, 0.35),
         stbdNavPos: new THREE.Vector3(-1.42, 0.18, 0.35),
@@ -5313,8 +5316,8 @@
           this.models.paladin.portNavPos = new THREE.Vector3(1.42, 0.18, 0.35);
           this.models.paladin.stbdNavPos = new THREE.Vector3(-1.42, 0.18, 0.35);
           this.models.paladin.aftNavPos = new THREE.Vector3(0, 1.85, finalBox.min.z + 0.15);
-          this.models.paladin.beaconPos.set(0, finalBox.max.y - 0.18, finalBox.min.z + 0.75);
-          this.models.paladin.strobePos.set(0, 2.15, -7.8);
+          this.models.paladin.beaconPos.set(0, 3.92, -11.35);
+          this.models.paladin.strobePos.set(0, 1.52, -7.8);
           this.models.paladin.hookMountY = -0.92;
 
           wrap.name = `paladin_livery_${liveryId}`;
@@ -5387,7 +5390,7 @@
         rotorBlurDisc: albBlurDisc,
         tailRotor: fallbackTailRotor,
         bladeAssemblies: [],
-        strobePos: new THREE.Vector3(0, 1.55, -5.2),
+        strobePos: new THREE.Vector3(0, 0.96, -5.2),
         beaconPos: new THREE.Vector3(0, 2.65, -7.85),
         searchPos: new THREE.Vector3(0, -0.58, 3.85),
         portNavPos: new THREE.Vector3(1.12, -0.18, 0.30),
@@ -5519,7 +5522,7 @@
           this.models.albatross.stbdNavPos = new THREE.Vector3(-1.12, -0.18, 0.30);
           this.models.albatross.aftNavPos = new THREE.Vector3(0, 1.15, finalBox.min.z + 0.12);
           this.models.albatross.beaconPos.set(0, finalBox.max.y - 0.14, finalBox.min.z + 0.45);
-          this.models.albatross.strobePos.set(0, 1.55, -5.2);
+          this.models.albatross.strobePos.set(0, 0.96, -5.2);
           this.models.albatross.hookMountY = -0.92;
 
           wrap.name = `albatross_livery_${liveryId}`;
@@ -5719,7 +5722,7 @@
           this.models.panther.stbdNavPos = new THREE.Vector3(-0.95, -0.25, 0.25);
           this.models.panther.aftNavPos = new THREE.Vector3(0, 0.72, finalBox.min.z + 0.12);
           this.models.panther.beaconPos.set(0, finalBox.max.y - 0.12, finalBox.min.z + 0.35);
-          this.models.panther.strobePos.set(0, 1.10, -4.2);
+          this.models.panther.strobePos.set(0, 0.72, -4.2);
           this.models.panther.hookMountY = -0.92;
 
           wrap.name = `panther_livery_${liveryId}`;
@@ -5778,12 +5781,12 @@
         bladeAssemblies: [],
         multiRotors: [],
         multiBlurDiscs: [],
-        strobePos: new THREE.Vector3(0, 1.05, -2.3),
-        beaconPos: new THREE.Vector3(0, 1.15, -2.4),
-        searchPos: new THREE.Vector3(0, -0.82, 2.35),
-        portNavPos: new THREE.Vector3(1.22, -0.35, 1.75),
-        stbdNavPos: new THREE.Vector3(-1.22, -0.35, 1.75),
-        aftNavPos: new THREE.Vector3(0, 0.25, -2.45),
+        strobePos: new THREE.Vector3(0, 0.44, -1.78),
+        beaconPos: new THREE.Vector3(0, 0.96, -0.25),
+        searchPos: new THREE.Vector3(0, -0.62, 2.32),
+        portNavPos: new THREE.Vector3(1.22, -0.24, 1.68),
+        stbdNavPos: new THREE.Vector3(-1.22, -0.24, 1.68),
+        aftNavPos: new THREE.Vector3(0, 0.28, -2.35),
         hookMountY: -0.92
       };
 
@@ -6407,7 +6410,7 @@
             }
           });
 
-          const noseChinY = isFinite(chinLowest) ? chinLowest + 0.16 : -0.45;
+          const noseChinY = isFinite(chinLowest) ? Math.min(-0.18, chinLowest + 0.14) : -0.45;
           this.models.phoenix.searchPos.set(0, noseChinY, isFinite(noseMaxZ) ? noseMaxZ - 0.04 : 3.2);
           this.models.phoenix.portNavPos = new THREE.Vector3(cabinMaxX + 0.03, -0.10, 0.35);
           this.models.phoenix.stbdNavPos = new THREE.Vector3(cabinMinX - 0.03, -0.10, 0.35);
