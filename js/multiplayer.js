@@ -163,7 +163,7 @@
         heliId === 'phoenix' ? 'assets/liveries/phoenix_skycrane.glb' :
         heliId === 'gull' ? 'assets/liveries/gull_coastal_utility.glb?v=2' :
         heliId === 'bluejay' ? 'assets/liveries/bluejay_bluejay_classic.glb?v=2' :
-        heliId === 'paladin' ? 'assets/liveries/paladin_naval_slate.glb' :
+        heliId === 'paladin' ? 'assets/liveries/paladin_naval_slate.glb?v=4' :
         'assets/liveries/raven_forestry_huey.glb'
       );
 
