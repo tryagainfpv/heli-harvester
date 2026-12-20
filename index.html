@@ -176,6 +176,30 @@
     </div>
   </div>
 
+  <!-- Tutorial Start: Choose Flight Mode Modal (Acro / Arcade / Kid) -->
+  <div id="flight-mode-modal" class="pause-overlay hidden">
+    <div class="pause-card work-order-card input-setup-card" style="max-width: 520px;">
+      <div class="wo-kicker">HELI-HARVEST LLC &middot; FLIGHT COMPUTER SETUP</div>
+      <h2>Select Flight Mode</h2>
+      <p class="pause-sub">Pick how you want the helicopter to handle before your first training flight. You can switch anytime in <strong>Options &rarr; Controls</strong>.</p>
+
+      <div class="input-choice-grid" style="grid-template-columns: 1fr; gap: 9px; margin-top: 12px;">
+        <button id="btn-fm-acro" class="input-choice-btn" type="button" style="text-align: left; padding: 11px 14px;">
+          <span class="input-choice-title">Acro Mode <span style="font-size:11px;opacity:0.75;">(Default)</span></span>
+          <span class="input-choice-desc">Full manual cyclic, yaw &amp; collective helicopter control for maximum agility and realism.</span>
+        </button>
+        <button id="btn-fm-arcade" class="input-choice-btn" type="button" style="text-align: left; padding: 11px 14px;">
+          <span class="input-choice-title">Arcade Mode <span style="font-size:11px;opacity:0.75;">(35&deg; Auto-Level)</span></span>
+          <span class="input-choice-desc">Manual collective &amp; yaw with aggressive instant self-leveling when sticks are released (max 35&deg; bank).</span>
+        </button>
+        <button id="btn-fm-kid" class="input-choice-btn" type="button" style="text-align: left; padding: 11px 14px;">
+          <span class="input-choice-title">Kid Mode <span style="font-size:11px;opacity:0.75;">(Simplified)</span></span>
+          <span class="input-choice-desc">Auto-hover, gentle directional steering, and one-button takeoff &amp; land.</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
   <!-- Large Start-of-Match Fullscreen Prompt Popup -->
   <div id="fs-prompt-popup" class="fs-popup-overlay hidden">
     <div class="fs-popup-card">
@@ -525,8 +549,9 @@
       <!-- Controls Pane -->
       <div id="opt-pane-controls" class="opt-pane hidden">
         <div class="setting-row">
-          <label for="chk-kid-mode">Kid Mode (Simple Arrow-Key Controls)</label>
-          <input type="checkbox" id="chk-kid-mode" />
+          <label for="btn-opt-flight-mode">Flight Mode</label>
+          <button id="btn-opt-flight-mode" class="btn-opt-input-toggle" type="button">Acro Mode</button>
+          <input type="checkbox" id="chk-kid-mode" class="hidden" />
         </div>
 
         <div class="setting-row">
@@ -1207,13 +1232,13 @@
   <script src="js/world.js?v=20261219g"></script>
   <script src="js/helicopter.js?v=20261219a"></script>
   <script src="js/cockpit.js?v=20261216a"></script>
-  <script src="js/ai_pilot.js?v=20261219h"></script>
-  <script src="js/multiplayer.js?v=20261219i"></script>
+  <script src="js/ai_pilot.js?v=20261219i"></script>
+  <script src="js/multiplayer.js?v=20261219j"></script>
   <script src="js/cow_darts.js?v=20261219b"></script>
   <script src="js/course.js?v=20261219a"></script>
   <script src="js/tower_stack.js?v=20261216a"></script>
   <script src="js/musical_pads.js?v=20261216a"></script>
   <script src="js/hangar.js?v=20261219a"></script>
-  <script src="js/game.js?v=20261219i"></script>
+  <script src="js/game.js?v=20261219k"></script>
 </body>
 </html>

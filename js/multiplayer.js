@@ -1547,9 +1547,29 @@
       for (const p of this.players.values()) {
         if (!p.isAi) continue;
         let startPos;
-        if (this.gameMode === 'musical_pads' && this.game && this.game.musicalPads && Array.isArray(this.game.musicalPads.startPads) && this.game.musicalPads.startPads.length > 0) {
-          const sp = this.game.musicalPads.startPads[p.slotIdx % this.game.musicalPads.startPads.length];
-          startPos = new THREE.Vector3(sp.x, sp.y + 1.35, sp.z);
+        let startYaw = Math.PI / 2;
+        if (this.gameMode === 'musical_pads') {
+          if (this.game && this.game.musicalPads && Array.isArray(this.game.musicalPads.startPads) && this.game.musicalPads.startPads.length > 0) {
+            const tr = this.game.musicalPads.getStartTransform(p.slotIdx);
+            startPos = tr.pos.clone();
+            startYaw = tr.yaw;
+          } else {
+            const cfg = (window.MusicalPadsArena && window.MusicalPadsArena.CONFIG) || { x: 260, z: 0, y: 3.5, startRingRadius: 92 };
+            const s = ((p.slotIdx % 4) + 4) % 4;
+            const ang = (s / 4) * Math.PI * 2 + Math.PI * 0.25;
+            const sx = cfg.x + Math.cos(ang) * cfg.startRingRadius;
+            const sz = cfg.z + Math.sin(ang) * cfg.startRingRadius;
+            const gY = (window.WorldModule && typeof window.WorldModule.getTerrainHeight === 'function')
+              ? window.WorldModule.getTerrainHeight(sx, sz)
+              : cfg.y;
+            startPos = new THREE.Vector3(sx, gY + 0.36 + 1.24, sz);
+            startYaw = Math.atan2(cfg.x - sx, cfg.z - sz);
+          }
+          const vis = this.remoteVisuals.get(p.id);
+          if (vis) {
+            vis.root.position.copy(startPos);
+            vis.targetPos.copy(startPos);
+          }
         } else {
           const pad = this.getCoopPadForSlot(p.slotIdx);
           startPos = pad
@@ -1562,7 +1582,7 @@
           slotIdx: p.slotIdx,
           mode: this.gameMode || 'normal',
           startPos,
-          startYaw: Math.PI / 2,
+          startYaw,
           startAirborne: false,
           onClaimTarget: (aiId, treeId) => {
             this.claimedTargets.set(aiId, treeId);
@@ -1611,7 +1631,15 @@
             if (this.game && this.game._renderMpScoreboardHud) this.game._renderMpScoreboardHud();
           },
           onClaimPad: (aiId, padIdx) => {
-            this.sendMusicalPadsEvent({ kind: 'pad_claimed', pilotId: aiId, padIdx });
+            if (this.game && this.game.mpadsPadOwners && this.game.mpadsPadOwners[padIdx]) return;
+            const ap = this.players.get(aiId);
+            this.sendMusicalPadsEvent({
+              kind: 'pad_claimed',
+              pilotId: aiId,
+              pilotName: (ap && ap.name) || p.name || 'AI Pilot',
+              padIdx,
+              round: this.game ? this.game.mpadsRound : 1
+            });
           },
           onLandedRtb: (aiId, landed) => {
             const ap = this.players.get(aiId);
@@ -1630,12 +1658,24 @@
           },
           onTimeTrialFinish: (aiId, lapMs) => {
             const ap = this.players.get(aiId);
+            const runTimeMs = Math.round(lapMs);
             if (ap) {
               ap.runs = (ap.runs || 0) + 1;
-              ap.bestLapMs = ap.bestLapMs ? Math.min(ap.bestLapMs, lapMs) : lapMs;
-              ap.totalTimeMs = (ap.totalTimeMs || 0) + lapMs;
+              if (runTimeMs > 0 && (!ap.bestLapMs || runTimeMs < ap.bestLapMs)) {
+                ap.bestLapMs = runTimeMs;
+              }
+              ap.totalTimeMs = (ap.totalTimeMs || 0) + runTimeMs;
+              ap.score = ap.bestLapMs || 0;
             }
-            const pkt = { type: 'tt_finish', from: aiId, pilotId: aiId, lapMs };
+            const pkt = {
+              type: 'tt_finish',
+              from: aiId,
+              pilotId: aiId,
+              pilotName: (ap && ap.name) || p.name || 'AI Pilot',
+              runTimeMs,
+              bestLapMs: ap ? ap.bestLapMs : runTimeMs,
+              runs: ap ? ap.runs : 1
+            };
             this._sendToAll(pkt);
             if (this.onTimeTrialFinish) this.onTimeTrialFinish(pkt);
           },
@@ -1707,11 +1747,52 @@
               ap.score = newHeight;
               ap.trees = Math.max(ap.trees || 0, newHeight);
             }
+            const ts = this.game && this.game.towerStack;
+            const pad = ts ? ts.getPad(slotIdx) : null;
+            const crateH = (window.TowerStackArena && window.TowerStackArena.CRATE_H) || 2.2;
             const stackData = [];
-            for (let k = 0; k < newHeight; k++) stackData.push({ dx: 0, dz: 0, rotY: k * 0.15 });
-            const pkt = { type: 'tower_ev', from: aiId, slotIdx, stack: stackData, height: newHeight, peak: newHeight };
-            this._sendToAll(pkt);
-            if (this.onTowerEvent) this.onTowerEvent(pkt);
+            if (pad) {
+              const existing = Array.isArray(pad.stack) ? pad.stack : [];
+              for (let k = 0; k < newHeight; k++) {
+                if (k < existing.length && existing[k]) {
+                  stackData.push({
+                    x: +existing[k].x.toFixed(2),
+                    y: +existing[k].y.toFixed(2),
+                    z: +existing[k].z.toFixed(2),
+                    s: existing[k].shadeIdx !== undefined ? existing[k].shadeIdx : k
+                  });
+                } else {
+                  const jitterX = (Math.random() * 2 - 1) * 0.12;
+                  const jitterZ = (Math.random() * 2 - 1) * 0.12;
+                  stackData.push({
+                    x: +(pad.x + jitterX).toFixed(2),
+                    y: +(pad.surfaceY + crateH * 0.5 + k * crateH).toFixed(2),
+                    z: +(pad.z + jitterZ).toFixed(2),
+                    s: k
+                  });
+                }
+              }
+              ts.applySlotStack(slotIdx, stackData, newHeight);
+            }
+            const pkt = {
+              type: 'tower_ev',
+              from: aiId,
+              pilotName: (ap && ap.name) || p.name || 'AI Pilot',
+              slotIdx,
+              stack: stackData,
+              height: newHeight,
+              peak: newHeight
+            };
+            this._pktSeq = (this._pktSeq || 0) + 1;
+            pkt._pktId = `${aiId}_${this._pktSeq}`;
+            for (const conn of this.clientConns.values()) {
+              if (conn && conn.open) {
+                try { conn.send(pkt); } catch (_) {}
+              }
+            }
+            if (this.bc) {
+              try { this.bc.postMessage(pkt); } catch (_) {}
+            }
             if (this.game && this.game._renderMpScoreboardHud) this.game._renderMpScoreboardHud();
           }
         });

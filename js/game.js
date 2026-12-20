@@ -293,6 +293,7 @@
         musicVolume: 1.0,
         invertCamY: false,
         kidMode: false,
+        flightMode: 'acro',
         assistsEnabled: true,
         keyOverlayEnabled: false
       }
@@ -360,6 +361,12 @@
         }
         if (typeof saved.options.invertCamY === 'boolean') def.options.invertCamY = saved.options.invertCamY;
         if (typeof saved.options.kidMode === 'boolean') def.options.kidMode = saved.options.kidMode;
+        if (saved.options.flightMode === 'acro' || saved.options.flightMode === 'arcade' || saved.options.flightMode === 'kid') {
+          def.options.flightMode = saved.options.flightMode;
+          def.options.kidMode = def.options.flightMode === 'kid';
+        } else {
+          def.options.flightMode = def.options.kidMode ? 'kid' : 'acro';
+        }
         if (typeof saved.options.assistsEnabled === 'boolean') def.options.assistsEnabled = saved.options.assistsEnabled;
         if (typeof saved.options.keyOverlayEnabled === 'boolean') def.options.keyOverlayEnabled = saved.options.keyOverlayEnabled;
       }
@@ -595,7 +602,14 @@
       this.invertCamY = localStorage.getItem(INVERT_Y_KEY) === '1';
       this.keyOverlayEnabled = localStorage.getItem(KEY_OVERLAY_STORAGE) === '1';
       this.heliModel = this.career.selectedHeli || 'r22';
-      this.kidMode = localStorage.getItem(KID_MODE_STORAGE) === '1';
+      const savedFlightMode = localStorage.getItem('hh_flight_mode');
+      const legacyKid = localStorage.getItem(KID_MODE_STORAGE) === '1';
+      this.flightMode = ['acro', 'arcade', 'kid'].includes(savedFlightMode)
+        ? savedFlightMode
+        : (legacyKid ? 'kid' : 'acro');
+      this.kidMode = this.flightMode === 'kid';
+      this.flightModeModalOpen = false;
+      this._tutorialModeChosenThisRun = false;
       this.shiftBasePay = 0;
       this.shiftBonusPay = 0;
       this.shiftMissPay = 0;
@@ -1917,18 +1931,7 @@
       if (chkKidMode) {
         chkKidMode.checked = this.kidMode;
         chkKidMode.addEventListener('change', (e) => {
-          this.kidMode = e.target.checked;
-          localStorage.setItem(KID_MODE_STORAGE, this.kidMode ? '1' : '0');
-          this._saveProfileOptions();
-          if (this.kidMode && this.heli) {
-            const fwd = this.heli.getLocalForward();
-            this.kidYaw = Math.atan2(fwd.x, fwd.z);
-            this.kidPitch = 0;
-            this.kidRoll = 0;
-            this.kidAirborne = !this.heli.onGround;
-          }
-          this._syncControlsLegendUi();
-          this._syncKidModeUi();
+          this._setFlightMode(e.target.checked ? 'kid' : 'acro');
         });
       }
       if (this.btnKidTakeoff) {
@@ -2010,6 +2013,32 @@
           this._setOptionsTab(btn.getAttribute('data-opt-tab'));
         });
       });
+      const btnOptFlightMode = document.getElementById('btn-opt-flight-mode');
+      if (btnOptFlightMode) {
+        btnOptFlightMode.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const order = ['acro', 'arcade', 'kid'];
+          const next = order[(order.indexOf(this.flightMode || 'acro') + 1) % order.length];
+          this._setFlightMode(next);
+        });
+      }
+      const wireFmBtn = (id, mode) => {
+        const b = document.getElementById(id);
+        if (!b) return;
+        b.addEventListener('click', (e) => {
+          e.stopPropagation();
+          this._setFlightMode(mode);
+          this._tutorialModeChosenThisRun = true;
+          this.flightModeModalOpen = false;
+          const modal = document.getElementById('flight-mode-modal');
+          if (modal) modal.classList.add('hidden');
+          this._startTutorial(true);
+        });
+      };
+      wireFmBtn('btn-fm-acro', 'acro');
+      wireFmBtn('btn-fm-arcade', 'arcade');
+      wireFmBtn('btn-fm-kid', 'kid');
+
       const btnOptInputMode = document.getElementById('btn-opt-input-mode');
       if (btnOptInputMode) {
         btnOptInputMode.addEventListener('click', (e) => {
@@ -3068,6 +3097,7 @@
           this.dayComplete ||
           this.tutorialModalOpen ||
           this.inputSetupOpen ||
+          this.flightModeModalOpen ||
           this.gpModalOpen ||
           this.kbModalOpen ||
           this.optionsModalOpen ||
@@ -3379,11 +3409,39 @@
       }
     }
 
+    _setFlightMode(mode) {
+      const valid = ['acro', 'arcade', 'kid'].includes(mode) ? mode : 'acro';
+      this.flightMode = valid;
+      this.kidMode = valid === 'kid';
+      try {
+        localStorage.setItem('hh_flight_mode', valid);
+        localStorage.setItem(KID_MODE_STORAGE, this.kidMode ? '1' : '0');
+      } catch (_) {}
+      if (this.career && this.career.options) {
+        this.career.options.flightMode = valid;
+        this.career.options.kidMode = this.kidMode;
+        if (this._saveCareer) this._saveCareer();
+      }
+      if (this.elChkKidMode) this.elChkKidMode.checked = this.kidMode;
+      this._syncPauseToggleLabels();
+      this._syncKidModeUi();
+      this._syncControlsLegendUi();
+    }
+
     _syncPauseToggleLabels() {
       const btnFc = document.getElementById('btn-pause-freecam');
       if (btnFc) btnFc.textContent = `Free Cam: ${this.freeLookEnabled ? 'ON' : 'OFF'}`;
       const btnXb = document.getElementById('btn-pause-xbox');
       if (btnXb) btnXb.textContent = `Xbox Controls: ${this.gamepadEnabled ? 'ON' : 'OFF'}`;
+      const btnFm = document.getElementById('btn-opt-flight-mode');
+      if (btnFm) {
+        btnFm.textContent =
+          this.flightMode === 'arcade'
+            ? 'Arcade Mode'
+            : this.flightMode === 'kid'
+              ? 'Kid Mode'
+              : 'Acro Mode';
+      }
       const btnOptInp = document.getElementById('btn-opt-input-mode');
       if (btnOptInp) {
         btnOptInp.textContent =
@@ -6048,11 +6106,37 @@
       const myLives = this.mpadsLives[localId] || 0;
       this.mpadsLocalEliminated = myLives <= 0;
 
-      // Update remote heli visibility for eliminated players
+      // Update remote heli visibility for eliminated players & snap AI controllers cleanly to start pads
       if (isMp && this.mp.remoteVisuals) {
         for (const [pid, rv] of this.mp.remoteVisuals.entries()) {
           const alive = (this.mpadsLives[pid] || 0) > 0;
           if (rv && rv.root) rv.root.visible = alive;
+        }
+      }
+      if (isMp && this.mp.role === 'host' && this.mp.aiControllers) {
+        for (const [aiId, ai] of this.mp.aiControllers.entries()) {
+          const alive = (this.mpadsLives[aiId] || 0) > 0;
+          ai.lastMpadsRound = this.mpadsRound;
+          ai.landedOnPad = false;
+          ai.claimedPadIdx = -1;
+          ai.targetPadIdx = -1;
+          if (alive) {
+            const aiStart = this.musicalPads.getStartTransform(ai.slotIdx);
+            ai.position.copy(aiStart.pos);
+            ai.velocity.set(0, 0, 0);
+            ai.yaw = aiStart.yaw;
+            ai.pitch = 0;
+            ai.roll = 0;
+            ai.euler.set(0, ai.yaw, 0, 'YXZ');
+            ai.quaternion.setFromEuler(ai.euler);
+            const rv = this.mp.remoteVisuals && this.mp.remoteVisuals.get(aiId);
+            if (rv) {
+              rv.root.position.copy(aiStart.pos);
+              rv.targetPos.copy(aiStart.pos);
+              rv.root.quaternion.copy(ai.quaternion);
+              rv.targetQuat.copy(ai.quaternion);
+            }
+          }
         }
       }
 
@@ -7534,6 +7618,8 @@
       this.kbModalOpen = false;
       this.kbListening = null;
       this.inputSetupOpen = false;
+      this.flightModeModalOpen = false;
+      this._tutorialModeChosenThisRun = false;
       this.paused = false;
       this.started = false;
       this._needsFreshMapOnPlay = true;
@@ -7578,7 +7664,7 @@
       if (this.elOptionsModal) this.elOptionsModal.classList.add('hidden');
       if (this.elGpModal) this.elGpModal.classList.add('hidden');
       if (this.elKbModal) this.elKbModal.classList.add('hidden');
-      ['debug-modal', 'fs-prompt-popup', 'input-setup-modal'].forEach((id) => {
+      ['debug-modal', 'fs-prompt-popup', 'input-setup-modal', 'flight-mode-modal'].forEach((id) => {
         const el = document.getElementById(id);
         if (el) el.classList.add('hidden');
       });
@@ -7928,6 +8014,7 @@
         'keyboard-modal',
         'gamepad-modal',
         'debug-modal',
+        'flight-mode-modal',
         'input-setup-modal',
         'options-modal',
         'pause-menu',
@@ -8735,7 +8822,11 @@
       this.sfxVolume = typeof opts.sfxVolume === 'number' ? opts.sfxVolume : 1.0;
       this.musicVolume = typeof opts.musicVolume === 'number' ? opts.musicVolume : 1.0;
       this.invertCamY = Boolean(opts.invertCamY);
-      this.kidMode = Boolean(opts.kidMode);
+      const profMode = (opts.flightMode === 'acro' || opts.flightMode === 'arcade' || opts.flightMode === 'kid')
+        ? opts.flightMode
+        : (opts.kidMode ? 'kid' : 'acro');
+      this.flightMode = profMode;
+      this.kidMode = this.flightMode === 'kid';
       this.assistsEnabled = opts.assistsEnabled !== false;
       this.keyOverlayEnabled = Boolean(opts.keyOverlayEnabled);
 
@@ -8759,6 +8850,7 @@
         this.elKeyOverlay.classList.toggle('hidden', !this.started || !this.keyOverlayEnabled);
       }
       if (this._syncKidModeUi) this._syncKidModeUi();
+      if (this._syncPauseToggleLabels) this._syncPauseToggleLabels();
     }
 
     _saveProfileOptions() {
@@ -8770,6 +8862,7 @@
         musicVolume: typeof this.musicVolume === 'number' ? this.musicVolume : 1.0,
         invertCamY: Boolean(this.invertCamY),
         kidMode: Boolean(this.kidMode),
+        flightMode: this.flightMode || (this.kidMode ? 'kid' : 'acro'),
         assistsEnabled: Boolean(this.assistsEnabled),
         keyOverlayEnabled: Boolean(this.keyOverlayEnabled)
       };
@@ -9261,7 +9354,7 @@
       if (this.elOptionsModal) this.elOptionsModal.classList.add('hidden');
       if (this.elGpModal) this.elGpModal.classList.add('hidden');
       if (this.elKbModal) this.elKbModal.classList.add('hidden');
-      ['debug-modal', 'fs-prompt-popup', 'input-setup-modal'].forEach((id) => {
+      ['debug-modal', 'fs-prompt-popup', 'input-setup-modal', 'flight-mode-modal'].forEach((id) => {
         const el = document.getElementById(id);
         if (el) el.classList.add('hidden');
       });
@@ -10776,63 +10869,114 @@
       const invQuat = this.heli.quaternion.clone().invert();
       const localWorldUp = new THREE.Vector3(0, 1, 0).applyQuaternion(invQuat);
 
-      // 1. Rotational Dynamics (weighty ARMA / WARDOGS cyclic & pedals)
+      // 1. Rotational Dynamics: Acro Mode (full manual cyclic) vs. Arcade Mode (Betaflight ANGLE 35° max bank + instant self-level)
       const cyclicPitchTorque = 4.6 * agility * (this.pitchSens || 1.0);
       const cyclicRollTorque = 5.4 * agility * (this.rollSens || 1.0);
       const pedalYawTorque = 5.8 * agility;
+      const isArcadeMode = this.flightMode === 'arcade';
 
       if (!this.heli.onGround) {
-        if (pitchInput !== 0) this.lastPitchDir = Math.sign(pitchInput);
-        if (rollInput !== 0) this.lastRollDir = Math.sign(rollInput);
-        this.heli.angularVelocity.x += pitchInput * cyclicPitchTorque * dt;
-        this.heli.angularVelocity.z += rollInput * cyclicRollTorque * dt;
-        this.heli.angularVelocity.y += yawInput * pedalYawTorque * dt;
-        this.heli.angularVelocity.y -= collInput * 0.32 * dt;
+        if (isArcadeMode) {
+          // Betaflight ANGLE Mode: pitch/roll directly command target bank angle (capped at ±35°) with immediate aggressive self-leveling!
+          const MAX_ANGLE = (35 * Math.PI) / 180; // 35 degrees = 0.610865 rad
+          const curEuler = new THREE.Euler().setFromQuaternion(this.heli.quaternion, 'YXZ');
+          const pCmd = THREE.MathUtils.clamp(pitchInput * (this.pitchSens || 1.0), -1, 1);
+          const rCmd = THREE.MathUtils.clamp(rollInput * (this.rollSens || 1.0), -1, 1);
+          const targetPitch = pCmd * MAX_ANGLE;
+          const targetRoll = rCmd * MAX_ANGLE;
 
-        // Normalize smoothly toward neutral with a very slight residual trim in the last input direction
-        if (this.assistsEnabled) {
-          const uprightBlend = THREE.MathUtils.smoothstep(localWorldUp.y, 0.25, 0.85);
-          const levelGain = 1.15 * uprightBlend;
-          if (pitchInput === 0) {
-            const targetUpZ = (this.lastPitchDir || 0) * 0.016;
-            this.heli.angularVelocity.x += (localWorldUp.z - targetUpZ) * levelGain * dt;
+          // Aggressive self-leveling kicks in immediately on stick release (0 input -> snaps cleanly back to 0° level!)
+          const pRate = (pitchInput === 0 ? 11.5 : 9.0) * agility;
+          const rRate = (rollInput === 0 ? 12.5 : 9.5) * agility;
+          const nextPitch = THREE.MathUtils.clamp(
+            THREE.MathUtils.lerp(curEuler.x, targetPitch, 1 - Math.exp(-pRate * dt)),
+            -MAX_ANGLE,
+            MAX_ANGLE
+          );
+          const nextRoll = THREE.MathUtils.clamp(
+            THREE.MathUtils.lerp(curEuler.z, targetRoll, 1 - Math.exp(-rRate * dt)),
+            -MAX_ANGLE,
+            MAX_ANGLE
+          );
+
+          // Manual yaw pedals + natural weathercock & bank-to-turn yaw coupling
+          this.heli.angularVelocity.y += yawInput * pedalYawTorque * dt;
+          this.heli.angularVelocity.y -= collInput * 0.24 * dt;
+          if (hSpeed > 2.5) {
+            const sideFlowYaw = -vSide * 0.055 * Math.min(1.4, hSpeed / 16);
+            this.heli.angularVelocity.y += sideFlowYaw * dt;
           }
-          if (rollInput === 0) {
-            const targetUpX = -(this.lastRollDir || 0) * 0.016;
-            this.heli.angularVelocity.z += -(localWorldUp.x - targetUpX) * levelGain * dt;
+          const bankTurn = -localWorldUp.x * Math.min(1.0, Math.max(0, vFwd) / 16) * 0.95;
+          this.heli.angularVelocity.y += bankTurn * dt;
+          this.heli.angularVelocity.y *= Math.exp(-3.8 * dt);
+          this.heli.angularVelocity.x = 0;
+          this.heli.angularVelocity.z = 0;
+
+          const nextYaw = curEuler.y + this.heli.angularVelocity.y * dt;
+          this.heli.quaternion.setFromEuler(new THREE.Euler(nextPitch, nextYaw, nextRoll, 'YXZ')).normalize();
+        } else {
+          // Acro Mode (default): full manual weighty helicopter cyclic & pedals
+          if (pitchInput !== 0) this.lastPitchDir = Math.sign(pitchInput);
+          if (rollInput !== 0) this.lastRollDir = Math.sign(rollInput);
+          this.heli.angularVelocity.x += pitchInput * cyclicPitchTorque * dt;
+          this.heli.angularVelocity.z += rollInput * cyclicRollTorque * dt;
+          this.heli.angularVelocity.y += yawInput * pedalYawTorque * dt;
+          this.heli.angularVelocity.y -= collInput * 0.32 * dt;
+
+          // Normalize smoothly toward neutral with a very slight residual trim in the last input direction
+          if (this.assistsEnabled) {
+            const uprightBlend = THREE.MathUtils.smoothstep(localWorldUp.y, 0.25, 0.85);
+            const levelGain = 1.15 * uprightBlend;
+            if (pitchInput === 0) {
+              const targetUpZ = (this.lastPitchDir || 0) * 0.016;
+              this.heli.angularVelocity.x += (localWorldUp.z - targetUpZ) * levelGain * dt;
+            }
+            if (rollInput === 0) {
+              const targetUpX = -(this.lastRollDir || 0) * 0.016;
+              this.heli.angularVelocity.z += -(localWorldUp.x - targetUpX) * levelGain * dt;
+            }
           }
-        }
 
-        // Weathercock tail-fin stability & bank-to-turn yaw coupling
-        if (hSpeed > 2.5) {
-          const sideFlowYaw = -vSide * 0.055 * Math.min(1.4, hSpeed / 16);
-          this.heli.angularVelocity.y += sideFlowYaw * dt;
-        }
-        const bankTurn = -localWorldUp.x * Math.min(1.0, Math.max(0, vFwd) / 16) * 0.95;
-        this.heli.angularVelocity.y += bankTurn * dt;
+          // Weathercock tail-fin stability & bank-to-turn yaw coupling
+          if (hSpeed > 2.5) {
+            const sideFlowYaw = -vSide * 0.055 * Math.min(1.4, hSpeed / 16);
+            this.heli.angularVelocity.y += sideFlowYaw * dt;
+          }
+          const bankTurn = -localWorldUp.x * Math.min(1.0, Math.max(0, vFwd) / 16) * 0.95;
+          this.heli.angularVelocity.y += bankTurn * dt;
 
-        // Realistic rotor-disc flapping damping (retains rotational inertia)
-        const cyclicDamp = Math.exp(-3.5 * dt);
-        const yawDamp = Math.exp(-3.8 * dt);
-        this.heli.angularVelocity.x *= cyclicDamp;
-        this.heli.angularVelocity.z *= cyclicDamp;
-        this.heli.angularVelocity.y *= yawDamp;
+          // Realistic rotor-disc flapping damping (retains rotational inertia)
+          const cyclicDamp = Math.exp(-3.5 * dt);
+          const yawDamp = Math.exp(-3.8 * dt);
+          this.heli.angularVelocity.x *= cyclicDamp;
+          this.heli.angularVelocity.z *= cyclicDamp;
+          this.heli.angularVelocity.y *= yawDamp;
+
+          const dq = new THREE.Quaternion().setFromEuler(
+            new THREE.Euler(
+              this.heli.angularVelocity.x * dt,
+              this.heli.angularVelocity.y * dt,
+              this.heli.angularVelocity.z * dt,
+              'YXZ'
+            )
+          );
+          this.heli.quaternion.multiply(dq).normalize();
+        }
       } else {
         this.heli.angularVelocity.y += yawInput * 2.5 * dt;
         this.heli.angularVelocity.x += (pitchInput * 1.4 + localWorldUp.z * 8.0) * dt;
         this.heli.angularVelocity.z += (rollInput * 1.4 - localWorldUp.x * 8.0) * dt;
         this.heli.angularVelocity.multiplyScalar(Math.exp(-9.0 * dt));
+        const dq = new THREE.Quaternion().setFromEuler(
+          new THREE.Euler(
+            this.heli.angularVelocity.x * dt,
+            this.heli.angularVelocity.y * dt,
+            this.heli.angularVelocity.z * dt,
+            'YXZ'
+          )
+        );
+        this.heli.quaternion.multiply(dq).normalize();
       }
-
-      const dq = new THREE.Quaternion().setFromEuler(
-        new THREE.Euler(
-          this.heli.angularVelocity.x * dt,
-          this.heli.angularVelocity.y * dt,
-          this.heli.angularVelocity.z * dt,
-          'YXZ'
-        )
-      );
-      this.heli.quaternion.multiply(dq).normalize();
 
       this.heli.getLocalForward(localForward);
       this.heli.getLocalUp(localUp);
@@ -13169,7 +13313,19 @@
     // =========================================================================
     // Interactive First-Tree Flight Tutorial (10 Guided Steps + Replay/Skip)
     // =========================================================================
-    _startTutorial() {
+    _startTutorial(skipModePrompt = false) {
+      if (!skipModePrompt && !this._tutorialModeChosenThisRun) {
+        const fmModal = document.getElementById('flight-mode-modal');
+        if (fmModal) {
+          this.flightModeModalOpen = true;
+          fmModal.classList.remove('hidden');
+          if (document.pointerLockElement) {
+            try { document.exitPointerLock(); } catch (_) {}
+          }
+          return;
+        }
+      }
+      this.flightModeModalOpen = false;
       this.tutorialPending = false;
       this.tutorialActive = true;
       this.tutorialModalOpen = false;
@@ -13749,7 +13905,7 @@
       if (this.elOptionsModal) this.elOptionsModal.classList.add('hidden');
       if (this.elGpModal) this.elGpModal.classList.add('hidden');
       if (this.elKbModal) this.elKbModal.classList.add('hidden');
-      ['debug-modal', 'fs-prompt-popup', 'input-setup-modal'].forEach((id) => {
+      ['debug-modal', 'fs-prompt-popup', 'input-setup-modal', 'flight-mode-modal'].forEach((id) => {
         const el = document.getElementById(id);
         if (el) el.classList.add('hidden');
       });
@@ -14077,7 +14233,7 @@
       if (this.elOptionsModal) this.elOptionsModal.classList.add('hidden');
       if (this.elGpModal) this.elGpModal.classList.add('hidden');
       if (this.elKbModal) this.elKbModal.classList.add('hidden');
-      ['debug-modal', 'fs-prompt-popup', 'input-setup-modal'].forEach((id) => {
+      ['debug-modal', 'fs-prompt-popup', 'input-setup-modal', 'flight-mode-modal'].forEach((id) => {
         const el = document.getElementById(id);
         if (el) el.classList.add('hidden');
       });
@@ -15044,6 +15200,7 @@
         !this.tutorialModalOpen &&
         !this.tutorialFrozen &&
         !this.inputSetupOpen &&
+        !this.flightModeModalOpen &&
         !this.gpModalOpen &&
         !this.kbModalOpen &&
         !this.optionsModalOpen &&
@@ -16626,7 +16783,7 @@
       if (this.elOptionsModal) this.elOptionsModal.classList.add('hidden');
       if (this.elGpModal) this.elGpModal.classList.add('hidden');
       if (this.elKbModal) this.elKbModal.classList.add('hidden');
-      ['debug-modal', 'fs-prompt-popup', 'input-setup-modal'].forEach((id) => {
+      ['debug-modal', 'fs-prompt-popup', 'input-setup-modal', 'flight-mode-modal'].forEach((id) => {
         const el = document.getElementById(id);
         if (el) el.classList.add('hidden');
       });

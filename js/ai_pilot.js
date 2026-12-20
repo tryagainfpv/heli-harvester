@@ -93,6 +93,7 @@
       this.ttActiveRun = false;
       this.hasWater = false;
       this.claimedPadIdx = -1;
+      this.targetPadIdx = -1;
       this.landedOnPad = false;
       this.landedForEnd = false;
       this.lastMpadsRound = -1;
@@ -220,8 +221,8 @@
 
       // 1. Helicopter-to-Helicopter 3D Separation Avoidance (never collide with player or sibling AIs!)
       const otherHelis = opts.otherHelis;
-      if (Array.isArray(otherHelis) && otherHelis.length > 0 && !opts.allowLanding) {
-        const minSepH = opts.allowIntercept ? 7.0 : 20.0;
+      if (Array.isArray(otherHelis) && otherHelis.length > 0 && (!opts.allowLanding || opts.minSepH > 0)) {
+        const minSepH = opts.minSepH > 0 ? opts.minSepH : (opts.allowIntercept ? 7.0 : 20.0);
         for (let i = 0; i < otherHelis.length; i++) {
           const o = otherHelis[i];
           if (!o || o.id === this.id || !o.pos) continue;
@@ -235,7 +236,9 @@
             const nz = dH > 0.1 ? oz / dH : (this.slotIdx % 2 === 0 ? -1 : 1);
             vDesX += nx * push;
             vDesZ += nz * push;
-            sepY += (oy >= 0 ? 1 : -1) * ((minSepH - dH) / minSepH) * 5.0;
+            if (!opts.allowLanding) {
+              sepY += (oy >= 0 ? 1 : -1) * ((minSepH - dH) / minSepH) * 5.0;
+            }
           }
         }
       }
@@ -324,6 +327,51 @@
       this.collective = THREE.MathUtils.clamp(0.5 + ay * 0.04, 0.15, 0.95);
 
       this.position.addScaledVector(this.velocity, dt);
+
+      // Hard minimum 3D separation push so AI rotors never intersect another helicopter!
+      if (Array.isArray(otherHelis) && otherHelis.length > 0 && (!opts.allowLanding || opts.minSepH > 0)) {
+        const hardMin3D = opts.allowLanding ? Math.min(6.5, opts.minSepH) : 6.5;
+        for (let i = 0; i < otherHelis.length; i++) {
+          const o = otherHelis[i];
+          if (!o || o.id === this.id || !o.pos) continue;
+          const ox = this.position.x - o.pos.x;
+          const oy = this.position.y - o.pos.y;
+          const oz = this.position.z - o.pos.z;
+          const d3 = Math.hypot(ox, oy, oz);
+          if (d3 < hardMin3D) {
+            let nx, ny, nz;
+            if (d3 > 0.05) {
+              nx = ox / d3;
+              ny = oy / d3;
+              nz = oz / d3;
+            } else {
+              nx = this.slotIdx % 2 === 0 ? 0.71 : -0.71;
+              ny = opts.allowLanding ? 0 : 0.70;
+              nz = opts.allowLanding ? (this.slotIdx % 2 === 0 ? -0.70 : 0.70) : 0;
+            }
+            if (opts.allowLanding) {
+              const dH = Math.hypot(ox, oz);
+              const hnx = dH > 0.05 ? ox / dH : (this.slotIdx % 2 === 0 ? 1 : -1);
+              const hnz = dH > 0.05 ? oz / dH : (this.slotIdx % 2 === 0 ? -1 : 1);
+              const hPush = hardMin3D - d3;
+              this.position.x += hnx * hPush;
+              this.position.z += hnz * hPush;
+            } else {
+              const pushDist = hardMin3D - d3;
+              this.position.x += nx * pushDist;
+              this.position.y += ny * pushDist;
+              this.position.z += nz * pushDist;
+              const inwardV = this.velocity.x * nx + this.velocity.y * ny + this.velocity.z * nz;
+              if (inwardV < 0) {
+                this.velocity.x -= nx * inwardV;
+                this.velocity.y -= ny * inwardV;
+                this.velocity.z -= nz * inwardV;
+              }
+            }
+          }
+        }
+      }
+
       const minAgl = opts.allowLanding ? 1.15 : (opts.exactAlt ? 6.0 : 12.0);
       if (this.position.y < gnd + minAgl) {
         this.position.y = gnd + minAgl;
@@ -600,6 +648,7 @@
         if (dGate < (gt.radius || 10) * 1.05) {
           this.courseGateIdx++;
           const lapNow = Math.floor(this.courseGateIdx / gates.length);
+          this.lapsCompleted = lapNow;
           const gateInLap = this.courseGateIdx % gates.length;
           const finished = lapNow >= totalLaps;
           if (finished) this.finishedRace = true;
@@ -616,11 +665,14 @@
       // =========================================================================
       if (this.mode === 'musical_pads' && game && game.musicalPads) {
         const mp = game.musicalPads;
+        const cfg = (window.MusicalPadsArena && window.MusicalPadsArena.CONFIG) || { x: 260, z: 0, nfzRadius: 64 };
+        const cx = mp.centerX !== undefined ? mp.centerX : cfg.x;
+        const cz = mp.centerZ !== undefined ? mp.centerZ : cfg.z;
+        const nfzR = mp.nfzRadius !== undefined ? mp.nfzRadius : cfg.nfzRadius;
         const livesMap = game.mpadsLives || {};
         if (typeof livesMap[this.id] === 'number' && livesMap[this.id] <= 0) {
+          this.targetPadIdx = -1;
           this.orbitAngle += clampedDt * 0.25;
-          const cx = mp.centerX || 180;
-          const cz = mp.centerZ || 0;
           this._flyToward(clampedDt, cx + Math.cos(this.orbitAngle) * 95, this._getGroundY(cx, cz, world) + 38, cz + Math.sin(this.orbitAngle) * 95, {
             maxSpeed: 16,
             stopAtTarget: false,
@@ -629,41 +681,70 @@
           });
           return;
         }
-        if (this.lastMpadsRound !== game.mpadsRound) {
+        if (this.lastMpadsRound !== game.mpadsRound && Array.isArray(mp.startPads) && mp.startPads.length > 0) {
           this.lastMpadsRound = game.mpadsRound;
           this.landedOnPad = false;
           this.claimedPadIdx = -1;
-          const sp = mp.startPads && mp.startPads[this.slotIdx % Math.max(1, mp.startPads.length)];
+          this.targetPadIdx = -1;
+          const sp = mp.startPads[this.slotIdx % mp.startPads.length];
           if (sp) {
-            this.position.set(sp.x, sp.y + 1.35, sp.z);
+            this.position.set(sp.x, sp.y + 1.24, sp.z);
             this.velocity.set(0, 0, 0);
+            if (typeof sp.yaw === 'number') this.yaw = sp.yaw;
           }
         }
         if (game.mpadsPhase === 'countdown') {
           this._parkIdle(clampedDt, this.position.x, this.position.y, this.position.z, this.yaw);
           return;
         }
-        const cx = mp.centerX || 180;
-        const cz = mp.centerZ || 0;
         if (game.mpadsPhase === 'scramble' && !this.landedOnPad && Array.isArray(mp.pads) && mp.pads.length > 0) {
-          let bestPad = null;
-          let bestD = 1e9;
+          const padOwners = game.mpadsPadOwners || {};
+          const aiCtrls = game.mp && game.mp.aiControllers ? game.mp.aiControllers : null;
+          let bestFree = null;
+          let bestFreeD = 1e9;
+          let bestAny = null;
+          let bestAnyD = 1e9;
           for (let i = 0; i < mp.pads.length; i++) {
             const pd = mp.pads[i];
-            if (pd.claimedBy && pd.claimedBy !== this.id) continue;
+            const owner = padOwners[i];
+            const claimedByOther =
+              (owner && owner.id && owner.id !== this.id) ||
+              (pd.ownerId && pd.ownerId !== this.id) ||
+              (pd.state === 'claimed' && pd.ownerId !== this.id);
+            if (claimedByOther) continue;
             const d = Math.hypot(pd.x - this.position.x, pd.z - this.position.z);
-            if (d < bestD) {
-              bestD = d;
-              bestPad = { pad: pd, idx: i };
+            let contested = false;
+            if (aiCtrls) {
+              for (const [aid, otherAi] of aiCtrls.entries()) {
+                if (aid === this.id || !otherAi || otherAi.landedOnPad) continue;
+                if (typeof livesMap[aid] === 'number' && livesMap[aid] <= 0) continue;
+                const od = Math.hypot(pd.x - otherAi.position.x, pd.z - otherAi.position.z);
+                if (otherAi.targetPadIdx === i || od + 2.0 < d) {
+                  contested = true;
+                  break;
+                }
+              }
+            }
+            if (!contested && d < bestFreeD) {
+              bestFreeD = d;
+              bestFree = { pad: pd, idx: i };
+            }
+            if (d < bestAnyD) {
+              bestAnyD = d;
+              bestAny = { pad: pd, idx: i };
             }
           }
+          const bestPad = bestFree || bestAny;
+          const bestD = bestFree ? bestFreeD : bestAnyD;
           if (bestPad) {
-            const padLandY = bestPad.pad.y + 1.35;
+            this.targetPadIdx = bestPad.idx;
+            const padLandY = bestPad.pad.y + 1.24;
             const targetY = bestD > 12 ? bestPad.pad.y + 14 : padLandY;
             const d = this._flyToward(clampedDt, bestPad.pad.x, targetY, bestPad.pad.z, {
               maxSpeed: 27,
               stopAtTarget: true,
               allowLanding: true,
+              minSepH: bestD > 4.0 ? 7.5 : 0,
               decel: 7.2,
               otherHelis,
               world
@@ -671,6 +752,7 @@
             if (d < 3.0 && Math.abs(this.position.y - padLandY) < 1.6 && Math.hypot(this.velocity.x, this.velocity.z) < 3.2) {
               this.landedOnPad = true;
               this.claimedPadIdx = bestPad.idx;
+              this.targetPadIdx = -1;
               this.position.set(bestPad.pad.x, padLandY, bestPad.pad.z);
               this.velocity.set(0, 0, 0);
               if (this.onClaimPad) this.onClaimPad(this.id, bestPad.idx);
@@ -680,11 +762,13 @@
           }
         }
         if (this.landedOnPad) {
+          this.targetPadIdx = -1;
           this._parkIdle(clampedDt, this.position.x, this.position.y, this.position.z, this.yaw);
           return;
         }
+        this.targetPadIdx = -1;
         this.orbitAngle += clampedDt * 0.42 * this.skill;
-        const rOrbit = (mp.nfzRadius || 58) + 22 + (this.slotIdx % 3) * 6;
+        const rOrbit = nfzR + 22 + (this.slotIdx % 3) * 6;
         const ox = cx + Math.cos(this.orbitAngle) * rOrbit;
         const oz = cz + Math.sin(this.orbitAngle) * rOrbit;
         const oy = this._getGroundY(ox, oz, world) + this.cruiseAgl;
@@ -831,10 +915,11 @@
             carrierPos = game.mp.remoteVisuals.get(game.thiefHolderId).root.position;
           }
           if (carrierPos) {
-            const d = this._flyToward(clampedDt, carrierPos.x, Math.max(this._getGroundY(carrierPos.x, carrierPos.z, world) + 16, carrierPos.y + 3.0), carrierPos.z, {
+            const d = this._flyToward(clampedDt, carrierPos.x, Math.max(this._getGroundY(carrierPos.x, carrierPos.z, world) + 16, carrierPos.y + 6.5), carrierPos.z, {
               maxSpeed: 29,
               stopAtTarget: false,
               allowIntercept: true,
+              exactAlt: true,
               otherHelis,
               world
             });
