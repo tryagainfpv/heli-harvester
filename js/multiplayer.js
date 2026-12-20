@@ -405,11 +405,11 @@
 
       // Velocity dead-reckoning + frame-rate-independent exponential smoothing for silky 60 FPS motion!
       this._tmpPredPos.copy(this.targetPos).addScaledVector(this.targetVel, predT);
-      this._tmpPredHook.copy(this.targetHookPos).addScaledVector(this.targetHookVel, predT * 0.35);
+      this._tmpPredHook.copy(this.targetHookPos).addScaledVector(this.targetHookVel, predT * 0.9);
 
       const posK = 1 - Math.exp(-16.0 * dt);
       const rotK = 1 - Math.exp(-10.5 * dt);
-      const hookK = 1 - Math.exp(-14.0 * dt);
+      const hookK = 1 - Math.exp(-16.0 * dt);
       this.root.position.lerp(this._tmpPredPos, posK);
       this.root.quaternion.slerp(this.targetQuat, rotK);
       this.curHookPos.lerp(this._tmpPredHook, hookK);
@@ -421,7 +421,7 @@
 
       // Update smoothly interpolated rope visual & slung payload (pointing UP from hook->belly to avoid 180° flip singularity!)
       this._tmpTop.copy(this.root.position);
-      this._tmpTop.y -= 0.85;
+      this._tmpTop.y -= 1.0;
       const botPos = this.curHookPos;
       // Gently tether hook within physical rope bounds so network interpolation never stretches or snaps the line
       this._tmpDiff.copy(this._tmpTop).sub(botPos);
@@ -442,13 +442,15 @@
         this.ropeMesh.quaternion.setFromUnitVectors(this._tmpUp, this._tmpDiff);
         this.floatBall.position.copy(botPos).addScaledVector(this._tmpDiff, len * 0.28);
         this.hookMesh.position.copy(botPos);
+        this.hookMesh.quaternion.slerp(this.ropeMesh.quaternion, 1 - Math.exp(-14.0 * dt));
         this.hookMesh.visible = !this.bambiMode;
         if (this.bambiGroup) {
           this.bambiGroup.visible = this.bambiMode;
           this.bambiGroup.position.copy(botPos);
+          this.bambiGroup.quaternion.slerp(this.ropeMesh.quaternion, 1 - Math.exp(-14.0 * dt));
         }
         this.slungTreesGroup.position.copy(botPos);
-        this.slungTreesGroup.quaternion.slerp(this.ropeMesh.quaternion, 1 - Math.exp(-12.0 * dt));
+        this.slungTreesGroup.quaternion.slerp(this.ropeMesh.quaternion, 1 - Math.exp(-14.0 * dt));
         this.slungTreesGroup.visible = !this.bambiMode && this.carriedCount > 0;
       } else {
         this.ropeGroup.visible = false;
@@ -1581,6 +1583,16 @@
             vis.root.position.copy(startPos);
             vis.targetPos.copy(startPos);
           }
+        } else if (this.gameMode === 'cow_darts') {
+          const CD = window.CowDartsArena || {};
+          const padPos = CD.PAD_POS || new THREE.Vector3(6000, 0.34, 220);
+          startPos = new THREE.Vector3(padPos.x - 14 - p.slotIdx * 7, padPos.y + 1.4, padPos.z + 8);
+          startYaw = Math.PI;
+          const vis = this.remoteVisuals.get(p.id);
+          if (vis) {
+            vis.root.position.copy(startPos);
+            vis.targetPos.copy(startPos);
+          }
         } else if (this.gameMode === 'tower_stack' && this.game && this.game.towerStack) {
           const tsPad = this.game.towerStack.getPad(p.slotIdx);
           const sx = 48;
@@ -1642,12 +1654,8 @@
           onDouseFire: (aiId, fx, fz) => {
             const pkt = { type: 'wf_douse', from: aiId, x: +fx.toFixed(2), z: +fz.toFixed(2), radius: 14, power: 1.0 };
             this._sendToAll(pkt);
+            // Let onWildfireDouse award genuine points based on actual burning trees extinguished (no flat +600 exploit!)
             if (this.onWildfireDouse) this.onWildfireDouse(pkt);
-            const ap = this.players.get(aiId);
-            if (ap) {
-              ap.score = (ap.score || 0) + 600;
-              ap.trees = (ap.trees || 0) + 1;
-            }
             if (this.game && this.game._renderMpScoreboardHud) this.game._renderMpScoreboardHud();
           },
           onClaimPad: (aiId, padIdx) => {
@@ -1784,47 +1792,31 @@
             this.sendSupplyEvent({ kind: 'delivered', pilotId: aiId, cabinId: cab ? cab.id : null });
             if (this.game && this.game._renderMpScoreboardHud) this.game._renderMpScoreboardHud();
           },
-          onTowerDrop: (aiId, slotIdx, newHeight) => {
-            const ap = this.players.get(aiId);
-            if (ap) {
-              ap.score = newHeight;
-              ap.trees = Math.max(ap.trees || 0, newHeight);
-            }
+          onTowerDrop: (aiId, slotIdx, dropX, dropY, dropZ, impactSpd) => {
             const ts = this.game && this.game.towerStack;
-            const pad = ts ? ts.getPad(slotIdx) : null;
-            const crateH = (window.TowerStackArena && window.TowerStackArena.CRATE_H) || 2.2;
-            const stackData = [];
-            if (pad) {
-              const existing = Array.isArray(pad.stack) ? pad.stack : [];
-              for (let k = 0; k < newHeight; k++) {
-                if (k < existing.length && existing[k]) {
-                  stackData.push({
-                    x: +existing[k].x.toFixed(2),
-                    y: +existing[k].y.toFixed(2),
-                    z: +existing[k].z.toFixed(2),
-                    s: existing[k].shadeIdx !== undefined ? existing[k].shadeIdx : k
-                  });
-                } else {
-                  const jitterX = (Math.random() * 2 - 1) * 0.12;
-                  const jitterZ = (Math.random() * 2 - 1) * 0.12;
-                  stackData.push({
-                    x: +(pad.x + jitterX).toFixed(2),
-                    y: +(pad.surfaceY + crateH * 0.5 + k * crateH).toFixed(2),
-                    z: +(pad.z + jitterZ).toFixed(2),
-                    s: k
-                  });
-                }
+            const ap = this.players.get(aiId);
+            let res = { stacked: false, toppledCount: 0, height: 0, peak: 0, stackData: [] };
+            if (ts && typeof ts.tryLandCrate === 'function') {
+              res = ts.tryLandCrate(slotIdx, dropX, dropY, dropZ, impactSpd || 8.0);
+              const aiCtrl = this.aiControllers && this.aiControllers.get(aiId);
+              if (aiCtrl) aiCtrl.towerHeight = res.height;
+              if (res.toppledCount > 0 && this.game && this.game._showDropToast) {
+                this.game._showDropToast(`${(ap && ap.name) || p.name || 'AI Pilot'}'S TOWER TOPPLED (-${res.toppledCount})!`, 'warn');
               }
-              ts.applySlotStack(slotIdx, stackData, newHeight);
+            }
+            if (ap) {
+              ap.score = res.height;
+              ap.trees = Math.max(ap.trees || 0, res.peak || res.height);
             }
             const pkt = {
               type: 'tower_ev',
               from: aiId,
               pilotName: (ap && ap.name) || p.name || 'AI Pilot',
               slotIdx,
-              stack: stackData,
-              height: newHeight,
-              peak: newHeight
+              stack: res.stackData || [],
+              height: res.height || 0,
+              peak: res.peak || res.height || 0,
+              toppledCount: res.toppledCount || 0
             };
             this._pktSeq = (this._pktSeq || 0) + 1;
             pkt._pktId = `${aiId}_${this._pktSeq}`;

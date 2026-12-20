@@ -5934,27 +5934,16 @@
       this._towerTimerHudAccum = 0;
 
       // Never trigger a synchronous full-world regenerateMap() when launching Tower Stack (causes 2-4s freeze & PeerJS timeouts!).
-      // Instead, cleanly exit any special weather/fire visuals, ensure mapGroup is visible, and hide any trees inside the Tower Stack lane (<1ms!).
+      // Instead, cleanly exit any special weather/fire visuals, ensure mapGroup is visible, and hide ALL instanced saplings/trees/logs/forest inside the Tower Stack arena (<1ms!).
       if (this.world) {
         if (this.world.mapGroup) this.world.mapGroup.visible = true;
         if (this.world.wildfireMode && this.world.exitWildfireMode) this.world.exitWildfireMode();
         if (this.world.stormMode && this.world.exitStormMode) this.world.exitStormMode();
         if (this.world.overtimeNightMode) this.world.overtimeNightMode = false;
-        this._towerHiddenTrees = [];
-        if (Array.isArray(this.world.trees)) {
-          for (let i = 0; i < this.world.trees.length; i++) {
-            const tr = this.world.trees[i];
-            if (!tr || !tr.group || !tr.position) continue;
-            if (tr.position.x >= 20 && tr.position.x <= 115 && Math.abs(tr.position.z) <= 74) {
-              if (tr.group.visible) {
-                tr.group.visible = false;
-                this._towerHiddenTrees.push(tr);
-              }
-            }
-          }
+        if (this.world.setAreaCleared) {
+          this.world.setAreaCleared({ minX: 22, maxX: 115, minZ: -74, maxZ: 74 });
         }
         this.world._setHarvestPropsVisible(false);
-        this.world.setSingleActiveTree(null);
         this.world.setTargetTree(null);
         this.world.setTruckTargetVisible(false);
       }
@@ -6396,9 +6385,14 @@
           ai.targetPadIdx = -1;
           if (alive) {
             const aiStart = this.musicalPads.getStartTransform(ai.slotIdx);
+            const mCfg = (window.MusicalPadsArena && window.MusicalPadsArena.CONFIG) || { x: 260, z: 0 };
             ai.position.copy(aiStart.pos);
             ai.velocity.set(0, 0, 0);
             ai.yaw = aiStart.yaw;
+            ai.orbitAngle = Math.atan2(aiStart.pos.z - mCfg.z, aiStart.pos.x - mCfg.x);
+            ai.mpadsHoldTimer = 0;
+            ai.mpadsReactionTimer = 0;
+            ai.mpadsLastPhase = 'countdown';
             ai.pitch = 0;
             ai.roll = 0;
             ai.euler.set(0, ai.yaw, 0, 'YXZ');
@@ -7772,11 +7766,8 @@
       this.thiefHolderId = null;
       this.towerStackMode = false;
       if (this.towerStack) this.towerStack.clear();
-      if (Array.isArray(this._towerHiddenTrees) && this._towerHiddenTrees.length > 0) {
-        for (const tr of this._towerHiddenTrees) {
-          if (tr && tr.group && !tr.harvested) tr.group.visible = true;
-        }
-        this._towerHiddenTrees = [];
+      if (this.world && this.world.setAreaCleared) {
+        this.world.setAreaCleared(null);
       }
       if (this.fallingTowerCrates && this.fallingTowerCrates.length > 0) {
         for (const fc of this.fallingTowerCrates) {
@@ -11827,6 +11818,7 @@
             if (!cell) continue;
             for (let i = 0; i < cell.length; i++) {
               const ft = cell[i];
+              if (ft._disabled) continue;
               if (this.heli.position.y > ft.y + ft.height) continue;
               const dx = this.heli.position.x - ft.x;
               const dz = this.heli.position.z - ft.z;

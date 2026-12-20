@@ -345,7 +345,8 @@
       wavePhA: rng() * Math.PI * 2,
       wavePhB: rng() * Math.PI * 2,
       nurseryMaxX: 165,
-      musicalPadsArena: opts.musicalPadsArena || null
+      musicalPadsArena: opts.musicalPadsArena || null,
+      gameplayExclusions: Array.isArray(opts.gameplayExclusions) ? opts.gameplayExclusions : []
     };
 
     // 1. Build ONE full Main Dirt Road Circuit branching off the highway (north) -> looping N/E/S around orchard -> back to highway (south)!
@@ -482,7 +483,9 @@
 
     // Occasional scenic farm ponds inside the orchard (~60% of maps get 1-2 ponds; ?pond=1 forces 2, ?pond=0 disables)
     const pondParam = q.get('pond');
-    const wantPonds = pondParam === '0' ? 0 : pondParam === '1' ? 2 : rng() < 0.62 ? (rng() < 0.45 ? 2 : 1) : 0;
+    const wantPonds = opts.forceNoPonds
+      ? 0
+      : (pondParam === '0' ? 0 : pondParam === '1' ? 2 : rng() < 0.62 ? (rng() < 0.45 ? 2 : 1) : 0);
     for (let pIdx = 0; pIdx < wantPonds; pIdx++) {
       for (let tries = 0; tries < 40; tries++) {
         const px = 215 + rng() * 320;
@@ -773,6 +776,27 @@
   }
 
   // Evaluate whether (x, z) lies inside the current shift's procedural 5x orchard footprint
+  function isInsideGameplayExclusion(x, z, pad = 0) {
+    if (!MAP_STATE) return false;
+    if (MAP_STATE.musicalPadsArena) {
+      const ma = MAP_STATE.musicalPadsArena;
+      if (Math.hypot(x - ma.x, z - ma.z) < ma.radius + 10 + pad) return true;
+    }
+    const ex = MAP_STATE.gameplayExclusions;
+    if (Array.isArray(ex) && ex.length > 0) {
+      for (let i = 0; i < ex.length; i++) {
+        const g = ex[i];
+        if (!g) continue;
+        if (typeof g.radius === 'number') {
+          if (Math.hypot(x - g.x, z - g.z) < g.radius + pad) return true;
+        } else if (typeof g.minX === 'number') {
+          if (x >= g.minX - pad && x <= g.maxX + pad && z >= g.minZ - pad && z <= g.maxZ + pad) return true;
+        }
+      }
+    }
+    return false;
+  }
+
   function isInsideOrchardMask(x, z, pad = 0) {
     if (!MAP_STATE) rollNewMapConfig();
     const m = MAP_STATE;
@@ -3556,6 +3580,9 @@
       this.trees = [];
       this.fallingTrees = [];
       this.forestGrid = new Map();
+      this._clearableInstances = [];
+      this._areaClearedHidden = [];
+      this._areaClearedForest = [];
       this.forestPackMeshes = [];
       this.forestUndergrowth = { bushes: [], flowers: [], grass: [], mushrooms: [], stones: [], stumps: [], logs: [] };
       this.wildfireMode = false;
@@ -7452,10 +7479,7 @@
             if (!isInsideOrchardMask(x, z, 0)) continue;
             if (isInsideOrchardPond(x, z, 5.5)) continue;
             if (isInsideOrchardCluster(x, z, 4.5)) continue;
-            if (MAP_STATE && MAP_STATE.musicalPadsArena) {
-              const ma = MAP_STATE.musicalPadsArena;
-              if (Math.hypot(x - ma.x, z - ma.z) < ma.radius + 12) continue;
-            }
+            if (isInsideGameplayExclusion(x, z, 2)) continue;
             if (Math.hypot(x - 12, z + 55) < 22) continue;
             if (Math.hypot(x - TRUCK_POS.x, z - TRUCK_POS.z) < 28) continue;
             if (Math.hypot(x - FUEL_TRUCK_POS.x, z - FUEL_TRUCK_POS.z) < 26) continue;
@@ -7525,12 +7549,14 @@
 
       // Stage felled cut Christmas trees & twine-baled bundles along the muddy dirt harvest lanes (just like the photo!)
       const stageAlongLane = (x, z, tangentYaw) => {
+        if (isInsideGameplayExclusion(x, z, 4)) return;
         const y = getTerrainHeight(x, z);
         if (Math.abs(z - getRiverZ(x)) < getRiverHalfWidth(x) + 10) return;
         const side = rand() < 0.5 ? -1 : 1;
         const off = side * (1.4 + rand() * 1.6);
         const px = x - Math.sin(tangentYaw) * off;
         const pz = z + Math.cos(tangentYaw) * off;
+        if (isInsideGameplayExclusion(px, pz, 4)) return;
         const py = getTerrainHeight(px, pz);
         if (rand() < 0.68) {
           felledSpecs.push({
@@ -7651,6 +7677,23 @@
         this.mapGroup.add(this.orchardSnowInst);
       }
 
+      // Track ALL orchard instances (including non-harvestable nursery saplings!) for instant <1ms minigame clearing!
+      if (!this._clearableInstances) this._clearableInstances = [];
+      const trunkPts = orchardSpecs.map((s, idx) => ({ x: s.x, z: s.z, idx }));
+      this._clearableInstances.push({ inst: this.orchardTrunkInst, items: trunkPts });
+      if (this.orchardSnowInst) this._clearableInstances.push({ inst: this.orchardSnowInst, items: trunkPts });
+      const sprucePts = [];
+      const bluePts = [];
+      let _si = 0;
+      let _bi = 0;
+      for (let k = 0; k < orchardSpecs.length; k++) {
+        const s = orchardSpecs[k];
+        if (s.type.key === 'spruce') sprucePts.push({ x: s.x, z: s.z, idx: _si++ });
+        else bluePts.push({ x: s.x, z: s.z, idx: _bi++ });
+      }
+      if (sprucePts.length > 0) this._clearableInstances.push({ inst: this.orchardSpruceInst, items: sprucePts });
+      if (bluePts.length > 0) this._clearableInstances.push({ inst: this.orchardBlueInst, items: bluePts });
+
       // Instanced weathered cut tree stumps in selective-harvest clearings
       if (stumpPositions.length > 0) {
         const stumpGeo = new THREE.CylinderGeometry(0.18, 0.28, 0.42, 6);
@@ -7667,6 +7710,7 @@
         stumpInst.castShadow = false;
         stumpInst.receiveShadow = false;
         this.mapGroup.add(stumpInst);
+        this._clearableInstances.push({ inst: stumpInst, items: stumpPositions.map((sp, idx) => ({ x: sp.x, z: sp.z, idx })) });
       }
 
       // Instanced felled freshly-cut Christmas trees lying along the muddy harvest tracks
@@ -7686,6 +7730,7 @@
         felledInst.castShadow = true;
         felledInst.receiveShadow = true;
         this.mapGroup.add(felledInst);
+        this._clearableInstances.push({ inst: felledInst, items: felledSpecs.map((fs, idx) => ({ x: fs.x, z: fs.z, idx })) });
       }
 
       // Instanced twine-netted baled Christmas tree bundles waiting along the dirt lanes!
@@ -7707,6 +7752,7 @@
         baleInst.castShadow = true;
         baleInst.receiveShadow = true;
         this.mapGroup.add(baleInst);
+        this._clearableInstances.push({ inst: baleInst, items: baleSpecs.map((bs, idx) => ({ x: bs.x, z: bs.z, idx })) });
       }
     }
 
@@ -8137,6 +8183,7 @@
       ensureSharedTreeAssets();
 
       const isInsideOrchardOrRoadOrRiver = (x, z) => {
+        if (isInsideGameplayExclusion(x, z, 6)) return true;
         // Keep curved highway & utility corridor clear
         if (Math.abs(x - getRoadX(z)) < 18) return true;
         // Clear tall forest trees widely around BOTH trucks & highway staging area (unobstructed approaches!)
@@ -8592,6 +8639,7 @@
               trunkInst.receiveShadow = false;
               trunkInst.userData._noCelOutline = true;
               this.mapGroup.add(trunkInst);
+              if (this._clearableInstances) this._clearableInstances.push({ inst: trunkInst, items: list.map((p, idx) => ({ x: p.x, z: p.z, idx })) });
             }
             if (canopyInst) {
               canopyInst.instanceMatrix.needsUpdate = true;
@@ -8600,6 +8648,7 @@
               canopyInst.receiveShadow = false;
               canopyInst.userData._isDistantFoliage = true;
               this.mapGroup.add(canopyInst);
+              if (this._clearableInstances) this._clearableInstances.push({ inst: canopyInst, items: list.map((p, idx) => ({ x: p.x, z: p.z, idx })) });
             }
           } else {
             // Single-mesh atlas-textured trees (AmiPolyGon, Temperate, & ZipTree / ZipSnowTree)
@@ -8656,6 +8705,7 @@
             inst.receiveShadow = false;
             inst.userData._isDistantFoliage = true;
             this.mapGroup.add(inst);
+            if (this._clearableInstances) this._clearableInstances.push({ inst, items: list.map((p, idx) => ({ x: p.x, z: p.z, idx })) });
           }
         }
       } else {
@@ -8768,6 +8818,7 @@
           if (Math.abs(px - getRoadX(pz)) < 14) return null;
           if (Math.abs(pz - getRiverZ(px)) < getRiverHalfWidth(px) + 3.5) return null;
           if (isOnDirtRoad(px, pz, 3.2)) return null;
+          if (isInsideGameplayExclusion(px, pz, 4)) return null;
           const py = getTerrainHeight(px, pz);
           if (py < -1.0) return null;
           return { x: px, y: py, z: pz };
@@ -9061,6 +9112,9 @@
       this.trees = [];
       this.fallingTrees = [];
       this.forestGrid = new Map();
+      this._clearableInstances = [];
+      this._areaClearedHidden = [];
+      this._areaClearedForest = [];
       this.stumps = [];
       this.harvestHistory = [];
       this._replayHarvestCount = -1;
@@ -9103,6 +9157,67 @@
 
       this.setTargetTree(null);
       return this.mapState;
+    }
+
+    /**
+     * Instantly (<1ms) clears or restores ALL instanced saplings, trees, felled logs, bales, forest trees & grass tufts
+     * inside an axis-aligned box { minX, maxX, minZ, maxZ } without triggering a slow full-world regenerateMap()!
+     */
+    setAreaCleared(box) {
+      if (Array.isArray(this._areaClearedHidden) && this._areaClearedHidden.length > 0) {
+        const dirty = new Set();
+        for (let i = 0; i < this._areaClearedHidden.length; i++) {
+          const rec = this._areaClearedHidden[i];
+          if (rec && rec.inst && rec.origMatrix) {
+            rec.inst.setMatrixAt(rec.idx, rec.origMatrix);
+            dirty.add(rec.inst);
+          }
+        }
+        for (const inst of dirty) {
+          if (inst.instanceMatrix) inst.instanceMatrix.needsUpdate = true;
+        }
+        this._areaClearedHidden = [];
+      }
+      if (Array.isArray(this._areaClearedForest) && this._areaClearedForest.length > 0) {
+        for (let i = 0; i < this._areaClearedForest.length; i++) {
+          this._areaClearedForest[i]._disabled = false;
+        }
+        this._areaClearedForest = [];
+      }
+      if (!box) return;
+
+      const zeroMat = new THREE.Matrix4().makeScale(0, 0, 0);
+      const dirty = new Set();
+      if (Array.isArray(this._clearableInstances)) {
+        for (let b = 0; b < this._clearableInstances.length; b++) {
+          const entry = this._clearableInstances[b];
+          if (!entry || !entry.inst || !Array.isArray(entry.items)) continue;
+          for (let i = 0; i < entry.items.length; i++) {
+            const it = entry.items[i];
+            if (it.x >= box.minX && it.x <= box.maxX && it.z >= box.minZ && it.z <= box.maxZ) {
+              const orig = new THREE.Matrix4();
+              entry.inst.getMatrixAt(it.idx, orig);
+              this._areaClearedHidden.push({ inst: entry.inst, idx: it.idx, origMatrix: orig });
+              entry.inst.setMatrixAt(it.idx, zeroMat);
+              dirty.add(entry.inst);
+            }
+          }
+        }
+      }
+      for (const inst of dirty) {
+        if (inst.instanceMatrix) inst.instanceMatrix.needsUpdate = true;
+      }
+      if (this.forestGrid && this.forestGrid.size > 0) {
+        for (const cell of this.forestGrid.values()) {
+          for (let i = 0; i < cell.length; i++) {
+            const ft = cell[i];
+            if (ft && ft.x >= box.minX && ft.x <= box.maxX && ft.z >= box.minZ && ft.z <= box.maxZ) {
+              ft._disabled = true;
+              this._areaClearedForest.push(ft);
+            }
+          }
+        }
+      }
     }
 
     _setHarvestPropsVisible(visible) {
@@ -9194,6 +9309,9 @@
       this.trees = [];
       this.fallingTrees = [];
       this.forestGrid = new Map();
+      this._clearableInstances = [];
+      this._areaClearedHidden = [];
+      this._areaClearedForest = [];
       this.stumps = [];
       this.harvestHistory = [];
       this._replayHarvestCount = -1;
@@ -13273,7 +13391,7 @@
         // Never spawn grass tufts underwater (river, orchard ponds, or wildfire lake basin!)
         if (ty < -1.15) continue;
         if (isInsideOrchardPond(tx, tz, 4.0)) continue;
-        if (MAP_STATE && MAP_STATE.musicalPadsArena && Math.hypot(tx - MAP_STATE.musicalPadsArena.x, tz - MAP_STATE.musicalPadsArena.z) < MAP_STATE.musicalPadsArena.radius + 10) continue;
+        if (isInsideGameplayExclusion(tx, tz, 0)) continue;
         if (MAP_STATE && MAP_STATE.wildfireLake) {
           const lk = MAP_STATE.wildfireLake;
           if (Math.hypot((tx - lk.x) / (lk.rx * 1.15), (tz - lk.z) / (lk.rz * 1.15)) < 1.0) continue;
@@ -13293,6 +13411,7 @@
       });
       if (tuftInst.instanceColor) tuftInst.instanceColor.needsUpdate = true;
       cGroup.add(tuftInst);
+      if (this._clearableInstances) this._clearableInstances.push({ inst: tuftInst, items: tuftCoords.map((tc, idx) => ({ x: tc.x, z: tc.z, idx })) });
 
       this.mapGroup.add(cGroup);
     }

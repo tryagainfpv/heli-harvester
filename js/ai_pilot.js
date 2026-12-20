@@ -49,7 +49,17 @@
       this.name = opts.name || AI_CALLSIGNS[0];
       this.slotIdx = opts.slotIdx || 1;
       this.mode = opts.mode || 'normal';
-      this.skill = opts.skill !== undefined ? opts.skill : (0.90 + Math.random() * 0.20);
+      this.skill = opts.skill !== undefined ? opts.skill : (0.86 + Math.random() * 0.24);
+      // Seeded per-pilot human personality profile (distinct flight feel, reaction time, steadiness & aggression!)
+      this.personality = {
+        aggression: 0.80 + Math.random() * 0.38,     // 0.80..1.18 (cruise speed, bank angle, flare intensity)
+        steadiness: 0.68 + Math.random() * 0.30,     // 0.68..0.98 (hover micro-sway, drop precision)
+        reactionTime: 0.20 + Math.random() * 0.45,   // 0.20..0.65s (human reaction/decision pause)
+        smoothness: 0.80 + Math.random() * 0.30,     // 0.80..1.10 (attitude spring omega/zeta)
+        swayPhase: Math.random() * Math.PI * 2,
+        towerSkill: 0.78 + Math.random() * 0.28      // 0.78..1.06 (Tower Stack patience & precision)
+      };
+      this._humanTime = Math.random() * 100;
 
       // Stagger cruise altitude per slot so sibling AI pilots naturally fly in separate vertical lanes!
       this.cruiseAgl = this.mode === 'title_demo'
@@ -72,10 +82,11 @@
       this.collective = 0.55;
       this.rotorRpm = opts.startAirborne ? 1.0 : 0.25;
 
-      // Pendulum long-line state
+      // Pendulum long-line state (smooth payout/retraction instead of instant teleport)
       this.ropeLowered = Boolean(opts.startAirborne);
+      this.currentRopeLen = opts.startAirborne ? ROPE_LEN : 1.4;
       this.carriedCount = 0;
-      this.hookPos = this.position.clone().add(new THREE.Vector3(0, -ROPE_LEN, 0));
+      this.hookPos = this.position.clone().add(new THREE.Vector3(0, -this.currentRopeLen, 0));
       this.hookVel = new THREE.Vector3();
 
       // Mission state machine
@@ -104,11 +115,19 @@
       this.landedOnPad = false;
       this.landedForEnd = false;
       this.lastMpadsRound = -1;
+      this.mpadsLastPhase = '';
+      this.mpadsReactionTimer = 0;
+      this.mpadsHoldTimer = 0;
       this.cdTurnStage = 'idle';
       this.cdLastTurnIdx = -1;
       this.supplyCrateRef = null;
       this.towerStage = 'pickup';
       this.towerHeight = 0;
+      this._towerReqHold = 0;
+      this._courseAimOffX = 0;
+      this._courseAimOffY = 0;
+      this._courseAimOffZ = 0;
+      this._courseLastGateAim = -1;
 
       // Callbacks
       this.onClaimTarget = opts.onClaimTarget || null;
@@ -130,6 +149,7 @@
     }
 
     _getGroundY(x, z, world) {
+      if (this.mode === 'cow_darts') return 0;
       if (window.WorldModule && typeof window.WorldModule.getTerrainHeight === 'function') {
         return window.WorldModule.getTerrainHeight(x, z);
       }
@@ -212,10 +232,12 @@
      * - Building obstacle repulsion & safe above-tree AGL clearance
      */
     _flyToward(dt, tx, ty, tz, opts = {}) {
+      this._humanTime = (this._humanTime || 0) + dt;
+      const pers = this.personality || { aggression: 1, steadiness: 0.85, reactionTime: 0.35, smoothness: 1, swayPhase: 0 };
       const maxSpeed = (opts.maxSpeed || 25.0) * this.skill;
       const stopAtTarget = opts.stopAtTarget !== false;
       const allowFlare = opts.allowFlare !== false;
-      const maxAccel = opts.maxAccel || 14.5;
+      const maxAccel = opts.maxAccel || (14.5 * (0.9 + 0.15 * pers.aggression));
       const dragRate = opts.dragRate !== undefined ? opts.dragRate : 0.14;
       const world = opts.world || null;
 
@@ -225,9 +247,9 @@
 
       let desiredSpd = maxSpeed;
       if (stopAtTarget) {
-        const decel = opts.decel || 5.5;
+        const decel = opts.decel || 5.2;
         desiredSpd = Math.min(maxSpeed, Math.sqrt(Math.max(0, 2 * decel * distH)));
-        if (distH < 1.2) desiredSpd *= distH / 1.2;
+        if (distH < 1.4) desiredSpd *= distH / 1.4;
       }
 
       const dirX = distH > 0.05 ? dx / distH : Math.sin(this.yaw);
@@ -236,26 +258,29 @@
       let vDesZ = dirZ * desiredSpd;
       let sepY = 0;
 
-      // 1. Helicopter-to-Helicopter 3D Separation Avoidance (never collide or crowd player or sibling AIs!)
+      // 1. Helicopter-to-Helicopter 3D Separation Avoidance (with interceptTargetId exception for Tree Thief!)
       const otherHelis = opts.otherHelis;
+      const interceptId = opts.interceptTargetId || null;
       if (Array.isArray(otherHelis) && otherHelis.length > 0 && (!opts.allowLanding || opts.minSepH > 0)) {
         const defaultSep = this.mode === 'title_demo' ? 52.0 : 28.0;
-        const minSepH = opts.minSepH > 0 ? opts.minSepH : (opts.allowIntercept ? 7.0 : defaultSep);
+        const baseMinSepH = opts.minSepH > 0 ? opts.minSepH : (opts.allowIntercept ? 7.0 : defaultSep);
         const sepVBand = this.mode === 'title_demo' ? 20.0 : 12.0;
         for (let i = 0; i < otherHelis.length; i++) {
           const o = otherHelis[i];
           if (!o || o.id === this.id || !o.pos) continue;
+          const isInterceptTgt = interceptId && o.id === interceptId;
+          const minSepH = isInterceptTgt ? 3.5 : baseMinSepH;
           const ox = this.position.x - o.pos.x;
           const oz = this.position.z - o.pos.z;
           const oy = this.position.y - o.pos.y;
           const dH = Math.hypot(ox, oz);
           if (dH < minSepH && Math.abs(oy) < sepVBand) {
-            const push = ((minSepH - dH) / minSepH) * (this.mode === 'title_demo' ? 24.0 : 18.0);
+            const push = ((minSepH - dH) / minSepH) * (isInterceptTgt ? 6.0 : (this.mode === 'title_demo' ? 24.0 : 18.0));
             const nx = dH > 0.1 ? ox / dH : (this.slotIdx % 2 === 0 ? 1 : -1);
             const nz = dH > 0.1 ? oz / dH : (this.slotIdx % 2 === 0 ? -1 : 1);
             vDesX += nx * push;
             vDesZ += nz * push;
-            if (!opts.allowLanding) {
+            if (!opts.allowLanding && !isInterceptTgt) {
               sepY += (oy >= 0 ? 1 : -1) * ((minSepH - dH) / minSepH) * 6.0;
             }
           }
@@ -293,22 +318,31 @@
       }
 
       const curSpd = Math.hypot(this.velocity.x, this.velocity.z);
+      // Organic human hover micro-sway, collective breathing & subtle pedal drift!
+      const ht = this._humanTime + pers.swayPhase;
+      const hoverBlend = 1.0 - THREE.MathUtils.clamp(curSpd / 9.0, 0, 1);
+      const swayAmp = (1.18 - pers.steadiness) * (0.25 + 0.75 * hoverBlend);
+      const swayPitch = (Math.sin(ht * 0.95) * 0.6 + Math.sin(ht * 2.13) * 0.4) * 0.042 * swayAmp;
+      const swayRoll = (Math.cos(ht * 0.83) * 0.6 + Math.sin(ht * 1.87) * 0.4) * 0.048 * swayAmp;
+      const breathY = (Math.sin(ht * 0.62) * 0.65 + Math.cos(ht * 1.37) * 0.35) * 0.48 * swayAmp;
+      const yawDrift = Math.sin(ht * 0.51) * 0.055 * hoverBlend * (1.15 - pers.steadiness);
+
       let desiredYaw = this.yaw;
       if (opts.lockYaw !== undefined) {
         desiredYaw = opts.lockYaw;
       } else if (curSpd > 4.5 && distH > 12) {
         desiredYaw = Math.atan2(this.velocity.x, this.velocity.z);
       } else if (distH > 4.0) {
-        desiredYaw = Math.atan2(dx, dz);
+        desiredYaw = Math.atan2(dx, dz) + yawDrift;
       }
       const yawErr = wrapAngle(desiredYaw - this.yaw);
-      const maxYawRate = 1.65;
-      const rawYawRate = THREE.MathUtils.clamp(yawErr * 2.2, -maxYawRate, maxYawRate);
-      const filtK = 1 - Math.exp(-3.6 * dt);
+      const maxYawRate = opts.maxYawRate || (1.65 + (pers.aggression - 0.9) * 0.65);
+      const rawYawRate = THREE.MathUtils.clamp(yawErr * 2.35, -maxYawRate, maxYawRate);
+      const filtK = 1 - Math.exp(-4.2 * dt);
       this._filtYawRate = THREE.MathUtils.lerp(this._filtYawRate || 0, rawYawRate, filtK);
       this.yaw = wrapAngle(this.yaw + this._filtYawRate * dt);
 
-      // Low-pass filter horizontal acceleration so sudden separation/target shifts never snap pitch or roll
+      // Low-pass filter desired horizontal acceleration before cyclic tilt
       this._filtAx = THREE.MathUtils.lerp(this._filtAx || 0, ax, filtK);
       this._filtAz = THREE.MathUtils.lerp(this._filtAz || 0, az, filtK);
 
@@ -317,37 +351,64 @@
       const fwdAcc = this._filtAx * sinY + this._filtAz * cosY;
       const leftAcc = this._filtAx * cosY - this._filtAz * sinY;
 
-      let targetPitch = THREE.MathUtils.clamp(fwdAcc * 0.030, allowFlare ? -0.32 : -0.14, 0.26);
+      const maxPitchFwd = 0.28 + (pers.aggression - 0.9) * 0.08;
+      const maxPitchFlare = allowFlare ? (-0.36 - (pers.aggression - 0.9) * 0.06) : -0.16;
+      let targetPitch = THREE.MathUtils.clamp(fwdAcc * 0.032, maxPitchFlare, maxPitchFwd);
       const fwdSpd = this.velocity.x * sinY + this.velocity.z * cosY;
       if (fwdAcc >= -1.0) {
-        targetPitch = THREE.MathUtils.clamp(targetPitch + fwdSpd * 0.0042, -0.32, 0.26);
+        targetPitch = THREE.MathUtils.clamp(targetPitch + fwdSpd * 0.0042, maxPitchFlare, maxPitchFwd);
       }
-      const centripetal = this._filtYawRate * Math.min(Math.max(0, fwdSpd), 26) * 0.024;
-      const targetRoll = THREE.MathUtils.clamp(-(leftAcc * 0.032 + centripetal), -0.44, 0.44);
+      if (opts.flarePitchBias) {
+        targetPitch = THREE.MathUtils.clamp(targetPitch + opts.flarePitchBias, -0.44, maxPitchFwd);
+      }
+      targetPitch += swayPitch;
 
-      // 2nd-order critically damped attitude response for weighty, silky-smooth helicopter banking & flaring
-      const omega = 4.4;
-      const zeta = 0.94;
+      const centripetal = this._filtYawRate * Math.min(Math.max(0, fwdSpd), 28) * 0.026;
+      const maxRoll = 0.42 + (pers.aggression - 0.9) * 0.14;
+      const targetRoll = THREE.MathUtils.clamp(-(leftAcc * 0.034 + centripetal) + swayRoll, -maxRoll, maxRoll);
+
+      // 2nd-order slightly underdamped attitude response (natural human cyclic feel + gentle overshoot!)
+      const omega = (opts.allowIntercept ? 5.6 : 4.2) * pers.smoothness;
+      const zeta = opts.allowIntercept ? 0.80 : (0.76 + pers.steadiness * 0.12);
       const pAcc = (targetPitch - this.pitch) * (omega * omega) - (this.pitchRate || 0) * (2 * zeta * omega);
       const rAcc = (targetRoll - this.roll) * (omega * omega) - (this.rollRate || 0) * (2 * zeta * omega);
-      this.pitchRate = THREE.MathUtils.clamp((this.pitchRate || 0) + pAcc * dt, -1.6, 1.6);
-      this.rollRate = THREE.MathUtils.clamp((this.rollRate || 0) + rAcc * dt, -2.0, 2.0);
-      this.pitch = THREE.MathUtils.clamp(this.pitch + this.pitchRate * dt, -0.40, 0.34);
-      this.roll = THREE.MathUtils.clamp(this.roll + this.rollRate * dt, -0.50, 0.50);
+      this.pitchRate = THREE.MathUtils.clamp((this.pitchRate || 0) + pAcc * dt, -2.2, 2.2);
+      this.rollRate = THREE.MathUtils.clamp((this.rollRate || 0) + rAcc * dt, -2.6, 2.6);
+      this.pitch = THREE.MathUtils.clamp(this.pitch + this.pitchRate * dt, -0.46, 0.36);
+      this.roll = THREE.MathUtils.clamp(this.roll + this.rollRate * dt, -0.54, 0.54);
 
-      this.velocity.x += ax * dt;
-      this.velocity.z += az * dt;
+      // Rotor-disc-coupled inertial lag: thrust responds smoothly behind cyclic tilt (~0.16s human phase lag)
+      // plus gentle organic hover micro-sway so the helicopter visibly pitches/banks BEFORE accelerating,
+      // while preserving full top speed & crisp aggressive intercept authority!
+      const thrustRate = opts.allowIntercept ? 9.5 : (opts.allowLanding ? 7.5 : 5.4);
+      const thrustK = 1 - Math.exp(-thrustRate * dt);
+      const swayAccFwd = swayPitch * 14.0;
+      const swayAccLeft = -swayRoll * 14.0;
+      const swayAx = swayAccFwd * sinY + swayAccLeft * cosY;
+      const swayAz = swayAccFwd * cosY - swayAccLeft * sinY;
+      this._thrustAx = THREE.MathUtils.lerp(this._thrustAx || 0, ax + swayAx, thrustK);
+      this._thrustAz = THREE.MathUtils.lerp(this._thrustAz || 0, az + swayAz, thrustK);
+
+      this.velocity.x += this._thrustAx * dt;
+      this.velocity.z += this._thrustAz * dt;
       const drag = Math.exp(-dragRate * dt);
       this.velocity.x *= drag;
       this.velocity.z *= drag;
+      // Cap horizontal speed cleanly
+      const newSpd = Math.hypot(this.velocity.x, this.velocity.z);
+      const hardCap = maxSpeed * 1.12;
+      if (newSpd > hardCap) {
+        const sc = hardCap / newSpd;
+        this.velocity.x *= sc;
+        this.velocity.z *= sc;
+      }
 
       // Enforce safe above-tree & forest-canopy altitude so AI helicopters NEVER clip tall forest trees!
       const gnd = this._getGroundY(this.position.x, this.position.z, world);
-      const overForest = this.position.x < 25 || this.position.x > 370 || Math.abs(this.position.z) > 135;
-      let safeTy = ty + sepY;
+      const overForest = this.mode !== 'cow_darts' && (this.position.x < 25 || this.position.x > 370 || Math.abs(this.position.z) > 135);
+      let safeTy = ty + sepY + (opts.allowLanding ? 0 : breathY);
       if (!opts.allowLanding) {
         if (overForest) {
-          // Strict 24m+ AGL clearance above the tallest perimeter forest conifers
           safeTy = Math.max(safeTy, gnd + 24.5);
         } else if (!opts.exactAlt) {
           const treeFloor = distH > 22 ? gnd + this.cruiseAgl : gnd + 14.0;
@@ -355,24 +416,26 @@
         }
       }
 
-      const flareLift = this.pitch < -0.12 ? Math.min(2.2, (-this.pitch - 0.12) * fwdSpd * 0.45) : 0;
+      const flareLift = this.pitch < -0.12 ? Math.min(2.4, (-this.pitch - 0.12) * Math.max(0, fwdSpd) * 0.45) : 0;
       const altErr = safeTy - this.position.y;
-      const altKp = opts.allowLanding ? 2.4 : 1.7;
-      const vyDes = THREE.MathUtils.clamp(altErr * altKp, opts.allowLanding ? -9.5 : -8.0, 9.5);
-      const ay = THREE.MathUtils.clamp((vyDes - this.velocity.y) * 3.0 + flareLift * 0.3, -12, 14);
+      const altKp = opts.allowLanding ? 2.0 : 1.65;
+      const vyDes = THREE.MathUtils.clamp(altErr * altKp, opts.allowLanding ? -7.5 : -8.0, 9.5);
+      const ay = THREE.MathUtils.clamp((vyDes - this.velocity.y) * 2.8 + flareLift * 0.3, -12, 14);
       this.velocity.y += ay * dt;
       this.collective = THREE.MathUtils.clamp(0.5 + ay * 0.04, 0.15, 0.95);
 
       this.position.addScaledVector(this.velocity, dt);
 
-      // Hard minimum 3D separation push so AI rotors never intersect or crowd another helicopter!
+      // Hard minimum 3D separation push so AI rotors never intersect (with target exception in Tree Thief!)
       if (Array.isArray(otherHelis) && otherHelis.length > 0 && (!opts.allowLanding || opts.minSepH > 0)) {
-        const hardMin3D = opts.allowLanding
+        const baseHardMin3D = opts.allowLanding
           ? Math.min(6.5, opts.minSepH)
-          : (this.mode === 'title_demo' ? 28.0 : 12.0);
+          : (this.mode === 'title_demo' ? 28.0 : 11.0);
         for (let i = 0; i < otherHelis.length; i++) {
           const o = otherHelis[i];
           if (!o || o.id === this.id || !o.pos) continue;
+          const isInterceptTgt = interceptId && o.id === interceptId;
+          const hardMin3D = isInterceptTgt ? 3.8 : baseHardMin3D;
           const ox = this.position.x - o.pos.x;
           const oy = this.position.y - o.pos.y;
           const oz = this.position.z - o.pos.z;
@@ -425,35 +488,53 @@
 
     _updatePendulumRope(dt, world) {
       const belly = this._tmpVec.set(this.position.x, this.position.y - 1.0, this.position.z);
-      if (!this.ropeLowered && this.carriedCount === 0) {
+      const targetLen = (this.ropeLowered || this.carriedCount > 0) ? ROPE_LEN : 1.4;
+      if (this.currentRopeLen === undefined) this.currentRopeLen = targetLen;
+      // Smooth winch payout/retraction (no single-frame teleport!)
+      const maxDelta = 11.5 * dt;
+      if (this.currentRopeLen < targetLen) {
+        this.currentRopeLen = Math.min(targetLen, this.currentRopeLen + maxDelta);
+      } else if (this.currentRopeLen > targetLen) {
+        this.currentRopeLen = Math.max(targetLen, this.currentRopeLen - maxDelta);
+      }
+      if (!this.ropeLowered && this.carriedCount === 0 && this.currentRopeLen <= 1.55) {
         this.hookPos.set(belly.x, belly.y - 1.4, belly.z);
         this.hookVel.copy(this.velocity);
         return;
       }
-      // Sub-stepped taut spherical pendulum (2 sub-steps) for rock-solid, zero-spazz natural rope swing!
+
+      // Sub-stepped taut spherical pendulum with TRUE world-space aerodynamic drag:
+      // - Trails naturally behind the helicopter during fast cruise
+      // - Visibly whips forward past vertical when the pilot flares nose-up to drop!
       const subSteps = 2;
       const sdt = dt / subSteps;
-      const airDrag = Math.exp(-(this.carriedCount > 0 ? 1.15 : 1.65) * sdt);
+      const worldAirDrag = Math.exp(-(this.carriedCount > 0 ? 0.28 : 0.56) * sdt);
+      const pivotDamp = Math.exp(-(this.carriedCount > 0 ? 0.16 : 0.28) * sdt);
+      const curLen = Math.max(1.4, this.currentRopeLen);
+
       for (let s = 0; s < subSteps; s++) {
         this.hookVel.y -= GRAVITY * sdt;
-        // Gentle aerodynamic damping relative to helicopter velocity so the rope trails smoothly behind flight
+        // True world-space air drag (produces natural cruise trail-back & preserves forward momentum on flare!)
+        this.hookVel.x *= worldAirDrag;
+        this.hookVel.z *= worldAirDrag;
+        // Light pivot damping so hover oscillations settle gently without killing flare swings
         const relVx0 = this.hookVel.x - this.velocity.x;
         const relVz0 = this.hookVel.z - this.velocity.z;
-        this.hookVel.x = this.velocity.x + relVx0 * airDrag;
-        this.hookVel.z = this.velocity.z + relVz0 * airDrag;
+        this.hookVel.x = this.velocity.x + relVx0 * pivotDamp;
+        this.hookVel.z = this.velocity.z + relVz0 * pivotDamp;
+
         this.hookPos.addScaledVector(this.hookVel, sdt);
 
         const relX = this.hookPos.x - belly.x;
         const relY = this.hookPos.y - belly.y;
         const relZ = this.hookPos.z - belly.z;
         const dist = Math.hypot(relX, relY, relZ) || 0.001;
-        // Keep taut on the pendulum sphere (eliminates slack-snap bounce!)
         const nx = relX / dist;
         const ny = relY / dist;
         const nz = relZ / dist;
-        this.hookPos.set(belly.x + nx * ROPE_LEN, belly.y + ny * ROPE_LEN, belly.z + nz * ROPE_LEN);
+        this.hookPos.set(belly.x + nx * curLen, belly.y + ny * curLen, belly.z + nz * curLen);
 
-        // Remove radial velocity component & damp excessive tangential whip
+        // Remove radial velocity component
         const rvx = this.hookVel.x - this.velocity.x;
         const rvy = this.hookVel.y - this.velocity.y;
         const rvz = this.hookVel.z - this.velocity.z;
@@ -462,13 +543,13 @@
         this.hookVel.y -= radialV * ny;
         this.hookVel.z -= radialV * nz;
 
-        // Clamp max relative swing velocity so sudden heli maneuvers never whip the rope wildly
+        // Clamp max relative swing velocity so extreme maneuvers stay realistic
         const trvx = this.hookVel.x - this.velocity.x;
         const trvy = this.hookVel.y - this.velocity.y;
         const trvz = this.hookVel.z - this.velocity.z;
         const tSpd = Math.hypot(trvx, trvy, trvz);
-        if (tSpd > 14.0) {
-          const sc = 14.0 / tSpd;
+        if (tSpd > 16.5) {
+          const sc = 16.5 / tSpd;
           this.hookVel.x = this.velocity.x + trvx * sc;
           this.hookVel.y = this.velocity.y + trvy * sc;
           this.hookVel.z = this.velocity.z + trvz * sc;
@@ -574,7 +655,7 @@
             this.stateTimer = 0;
           }
         } else if (this.cdTurnStage === 'flare_toss') {
-          // HARD NOSE-UP FLARE right before the NFZ line so the cow whips forward on the pendulum rope!
+          // HARD NOSE-UP FLARE right before the NFZ line so the cow visibly whips forward on the pendulum rope!
           this.ropeLowered = true;
           const stopZ = nfzZ + 12.0; // safely south of NFZ wall!
           this._flyToward(clampedDt, tgtPos.x, 22.0, stopZ, {
@@ -583,33 +664,36 @@
             decel: 12.0,
             maxAccel: 22,
             allowFlare: true,
+            flarePitchBias: -0.34,
             exactAlt: true,
             world
           });
-          // Emphasize crisp visible nose-up flare while whipping the rope forward!
-          this.pitch = THREE.MathUtils.lerp(this.pitch, -0.38, Math.min(1, clampedDt * 8));
-          this.euler.set(this.pitch, this.yaw, this.roll, 'YXZ');
-          this.quaternion.setFromEuler(this.euler);
 
-          // Release once the pendulum swings forward past vertical (or after 0.65s of flare!)
-          const swungForward = this.hookPos.z < this.position.z - 1.8;
-          if ((swungForward && this.stateTimer > 0.25) || this.stateTimer > 0.72) {
-            // Blend real swung momentum with skill-scattered bullseye aim!
-            const scatter = 11.0 / this.skill;
+          // Release once the pendulum swings forward past vertical (or after 0.72s of flare!)
+          const swungForward = this.hookPos.z < this.position.z - 2.2;
+          if ((swungForward && this.stateTimer > 0.28) || this.stateTimer > 0.78) {
+            const pers = this.personality || { steadiness: 0.85 };
+            // Humanized scatter + 35% real pendulum hookVel momentum!
+            const scatter = 16.5 / (this.skill * (0.82 + 0.25 * pers.steadiness));
             const aimX = tgtPos.x + (Math.random() + Math.random() - 1.0) * scatter;
             const aimZ = tgtPos.z + (Math.random() + Math.random() - 1.0) * scatter;
             const dx = aimX - this.hookPos.x;
             const dz = aimZ - this.hookPos.z;
-            const flightT = THREE.MathUtils.clamp(Math.hypot(dx, dz) / 28, 1.35, 2.35);
+            const flightT = THREE.MathUtils.clamp(Math.hypot(dx, dz) / 27, 1.35, 2.35);
             const dropH = Math.max(2.0, this.hookPos.y - (tgtPos.y + 0.55));
-            const lVel = new THREE.Vector3(
+            const idealVel = new THREE.Vector3(
               dx / flightT,
               (0.5 * GRAVITY * flightT * flightT - dropH) / flightT,
               dz / flightT
             );
+            const lVel = idealVel.clone().lerp(
+              new THREE.Vector3(this.hookVel.x, Math.max(idealVel.y * 0.85, this.hookVel.y + 6.0), this.hookVel.z),
+              0.32
+            );
+            const nfzFoul = this.position.z < nfzZ || (this.skill < 0.96 && Math.random() < 0.06);
             this.carriedCount = 0;
             this.cdTurnStage = 'launched';
-            if (this.onCowDartsLaunch) this.onCowDartsLaunch(this.id, this.hookPos.clone(), lVel, false);
+            if (this.onCowDartsLaunch) this.onCowDartsLaunch(this.id, this.hookPos.clone(), lVel, nfzFoul);
           }
         } else {
           // Flare and hold safely south of the NFZ wall while watching cow land
@@ -633,30 +717,42 @@
         if (!this.ttActiveRun) {
           this.ttActiveRun = true;
           this.courseGateIdx = 0;
+          this._courseLastGateAim = -1;
           this.ttRunStartMs = performance.now();
           if (gates.length > 0) {
             const g0 = gates[0];
-            this.position.set(g0.center.x - g0.normal.x * 18, g0.center.y, g0.center.z - g0.normal.z * 18);
-            this.velocity.set(g0.normal.x * 18, 0, g0.normal.z * 18);
+            this.position.set(g0.center.x - g0.normal.x * 20, g0.center.y, g0.center.z - g0.normal.z * 20);
+            this.velocity.set(g0.normal.x * 8, 0, g0.normal.z * 8);
           }
         }
         if (gates.length > 0) {
           const gt = gates[this.courseGateIdx % gates.length];
           const nextGt = gates[(this.courseGateIdx + 1) % gates.length];
-          const dGate = Math.hypot(gt.center.x - this.position.x, gt.center.z - this.position.z);
-          const blend = dGate < 24 ? THREE.MathUtils.clamp((24 - dGate) / 24, 0, 0.35) : 0;
-          const aimX = THREE.MathUtils.lerp(gt.center.x, nextGt.center.x, blend);
-          const aimY = THREE.MathUtils.lerp(gt.center.y, nextGt.center.y, blend);
-          const aimZ = THREE.MathUtils.lerp(gt.center.z, nextGt.center.z, blend);
+          if (this._courseLastGateAim !== this.courseGateIdx) {
+            this._courseLastGateAim = this.courseGateIdx;
+            const jitter = 2.0 / this.skill;
+            this._courseAimOffX = (Math.random() * 2 - 1) * jitter;
+            this._courseAimOffY = (Math.random() * 2 - 1) * (jitter * 0.65);
+            this._courseAimOffZ = (Math.random() * 2 - 1) * jitter;
+          }
+          const dGate3D = Math.hypot(
+            gt.center.x - this.position.x,
+            gt.center.y - this.position.y,
+            gt.center.z - this.position.z
+          );
+          const blend = dGate3D < 20 ? THREE.MathUtils.clamp((20 - dGate3D) / 20, 0, 0.28) : 0;
+          const aimX = THREE.MathUtils.lerp(gt.center.x + this._courseAimOffX, nextGt.center.x, blend);
+          const aimY = THREE.MathUtils.lerp(gt.center.y + this._courseAimOffY, nextGt.center.y, blend);
+          const aimZ = THREE.MathUtils.lerp(gt.center.z + this._courseAimOffZ, nextGt.center.z, blend);
           this._flyToward(clampedDt, aimX, aimY, aimZ, {
-            maxSpeed: 36,
+            maxSpeed: 29,
             stopAtTarget: false,
-            maxAccel: 21,
-            dragRate: 0.06,
+            maxAccel: 16.5,
+            dragRate: 0.09,
             exactAlt: true,
             world
           });
-          if (dGate < (gt.radius || 10) * 1.05) {
+          if (dGate3D < (gt.radius || 10) * 0.96) {
             this.courseGateIdx++;
             if (this.courseGateIdx >= gates.length) {
               const lapMs = Math.max(8000, Math.round(performance.now() - this.ttRunStartMs));
@@ -689,21 +785,32 @@
         }
         const gt = gates[this.courseGateIdx % gates.length];
         const nextGt = gates[(this.courseGateIdx + 1) % gates.length];
-        const dGate = Math.hypot(gt.center.x - this.position.x, gt.center.z - this.position.z);
-        const blend = dGate < 24 ? THREE.MathUtils.clamp((24 - dGate) / 24, 0, 0.35) : 0;
-        const aimX = THREE.MathUtils.lerp(gt.center.x, nextGt.center.x, blend);
-        const aimY = THREE.MathUtils.lerp(gt.center.y, nextGt.center.y, blend);
-        const aimZ = THREE.MathUtils.lerp(gt.center.z, nextGt.center.z, blend);
+        if (this._courseLastGateAim !== this.courseGateIdx) {
+          this._courseLastGateAim = this.courseGateIdx;
+          const jitter = 2.1 / this.skill;
+          this._courseAimOffX = (Math.random() * 2 - 1) * jitter;
+          this._courseAimOffY = (Math.random() * 2 - 1) * (jitter * 0.65);
+          this._courseAimOffZ = (Math.random() * 2 - 1) * jitter;
+        }
+        const dGate3D = Math.hypot(
+          gt.center.x - this.position.x,
+          gt.center.y - this.position.y,
+          gt.center.z - this.position.z
+        );
+        const blend = dGate3D < 20 ? THREE.MathUtils.clamp((20 - dGate3D) / 20, 0, 0.28) : 0;
+        const aimX = THREE.MathUtils.lerp(gt.center.x + this._courseAimOffX, nextGt.center.x, blend);
+        const aimY = THREE.MathUtils.lerp(gt.center.y + this._courseAimOffY, nextGt.center.y, blend);
+        const aimZ = THREE.MathUtils.lerp(gt.center.z + this._courseAimOffZ, nextGt.center.z, blend);
         this._flyToward(clampedDt, aimX, aimY, aimZ, {
-          maxSpeed: 35,
+          maxSpeed: 29,
           stopAtTarget: false,
-          maxAccel: 20,
-          dragRate: 0.06,
+          maxAccel: 16.5,
+          dragRate: 0.09,
           exactAlt: true,
           otherHelis,
           world
         });
-        if (dGate < (gt.radius || 10) * 1.05) {
+        if (dGate3D < (gt.radius || 10) * 0.96) {
           this.courseGateIdx++;
           const lapNow = Math.floor(this.courseGateIdx / gates.length);
           this.lapsCompleted = lapNow;
@@ -745,18 +852,35 @@
           this.landedOnPad = false;
           this.claimedPadIdx = -1;
           this.targetPadIdx = -1;
+          this.mpadsHoldTimer = 0;
+          this.mpadsReactionTimer = 0;
+          this.mpadsLastPhase = game.mpadsPhase || 'countdown';
           const sp = mp.startPads[this.slotIdx % mp.startPads.length];
           if (sp) {
             this.position.set(sp.x, sp.y + 1.24, sp.z);
             this.velocity.set(0, 0, 0);
             if (typeof sp.yaw === 'number') this.yaw = sp.yaw;
+            // Sync orbitAngle directly to the start pad's azimuth so AI NEVER cuts chords through the NFZ!
+            this.orbitAngle = Math.atan2(this.position.z - cz, this.position.x - cx);
           }
         }
         if (game.mpadsPhase === 'countdown' || game.introCutsceneActive) {
+          this.mpadsLastPhase = game.mpadsPhase || 'countdown';
+          this.mpadsHoldTimer = 0;
           this._parkIdle(clampedDt, this.position.x, this.position.y, this.position.z, this.yaw);
           return;
         }
-        if (game.mpadsPhase === 'scramble' && !this.landedOnPad && Array.isArray(mp.pads) && mp.pads.length > 0) {
+        // Human reaction delay when music cuts out and scramble begins!
+        if (game.mpadsPhase === 'scramble' && this.mpadsLastPhase !== 'scramble') {
+          const pers = this.personality || { reactionTime: 0.35 };
+          this.mpadsReactionTimer = (0.45 + pers.reactionTime * 0.95 + Math.random() * 0.35) / this.skill;
+          this.mpadsHoldTimer = 0;
+        }
+        this.mpadsLastPhase = game.mpadsPhase || '';
+        if (this.mpadsReactionTimer > 0) {
+          this.mpadsReactionTimer = Math.max(0, this.mpadsReactionTimer - clampedDt);
+        }
+        if (game.mpadsPhase === 'scramble' && this.mpadsReactionTimer <= 0 && !this.landedOnPad && Array.isArray(mp.pads) && mp.pads.length > 0) {
           const padOwners = game.mpadsPadOwners || {};
           const aiCtrls = game.mp && game.mp.aiControllers ? game.mp.aiControllers : null;
           let bestFree = null;
@@ -778,7 +902,8 @@
                 if (aid === this.id || !otherAi || otherAi.landedOnPad) continue;
                 if (typeof livesMap[aid] === 'number' && livesMap[aid] <= 0) continue;
                 const od = Math.hypot(pd.x - otherAi.position.x, pd.z - otherAi.position.z);
-                if (otherAi.targetPadIdx === i || od + 2.0 < d) {
+                // Only yield if another AI is visibly close to landing on that pad (no omniscient full-map partitioning!)
+                if (od < 22.0 && od + 4.0 < d) {
                   contested = true;
                   break;
                 }
@@ -798,23 +923,30 @@
           if (bestPad) {
             this.targetPadIdx = bestPad.idx;
             const padLandY = bestPad.pad.y + 1.24;
-            const targetY = bestD > 12 ? bestPad.pad.y + 14 : padLandY;
+            const targetY = bestD > 16 ? bestPad.pad.y + 15.0 : padLandY;
             const d = this._flyToward(clampedDt, bestPad.pad.x, targetY, bestPad.pad.z, {
-              maxSpeed: 27,
+              maxSpeed: 21,
               stopAtTarget: true,
               allowLanding: true,
-              minSepH: bestD > 4.0 ? 7.5 : 0,
-              decel: 7.2,
+              minSepH: bestD > 4.0 ? 8.0 : 0,
+              decel: 5.0,
               otherHelis,
               world
             });
-            if (d < 3.0 && Math.abs(this.position.y - padLandY) < 1.6 && Math.hypot(this.velocity.x, this.velocity.z) < 3.2) {
-              this.landedOnPad = true;
-              this.claimedPadIdx = bestPad.idx;
-              this.targetPadIdx = -1;
-              this.position.set(bestPad.pad.x, padLandY, bestPad.pad.z);
-              this.velocity.set(0, 0, 0);
-              if (this.onClaimPad) this.onClaimPad(this.id, bestPad.idx);
+            const hSpd = Math.hypot(this.velocity.x, this.velocity.z);
+            if (d < 2.5 && Math.abs(this.position.y - padLandY) < 0.75 && hSpd < 1.5) {
+              this.mpadsHoldTimer = (this.mpadsHoldTimer || 0) + clampedDt;
+              if (this.mpadsHoldTimer >= 0.65) {
+                this.landedOnPad = true;
+                this.claimedPadIdx = bestPad.idx;
+                this.targetPadIdx = -1;
+                this.mpadsHoldTimer = 0;
+                this.position.set(bestPad.pad.x, padLandY, bestPad.pad.z);
+                this.velocity.set(0, 0, 0);
+                if (this.onClaimPad) this.onClaimPad(this.id, bestPad.idx);
+              }
+            } else {
+              this.mpadsHoldTimer = Math.max(0, (this.mpadsHoldTimer || 0) - clampedDt * 1.8);
             }
             this._updatePendulumRope(clampedDt, world);
             return;
@@ -825,13 +957,37 @@
           this._parkIdle(clampedDt, this.position.x, this.position.y, this.position.z, this.yaw);
           return;
         }
+        // Tangential orbit strictly OUTSIDE the red NFZ cylinder!
         this.targetPadIdx = -1;
-        this.orbitAngle += clampedDt * 0.24 * this.skill;
-        const rOrbit = nfzR + 26 + (this.slotIdx % 3) * 8;
+        const curAng = Math.atan2(this.position.z - cz, this.position.x - cx);
+        this.orbitAngle = curAng + 0.28;
+        const rOrbit = nfzR + 32 + (this.slotIdx % 3) * 10;
         const ox = cx + Math.cos(this.orbitAngle) * rOrbit;
         const oz = cz + Math.sin(this.orbitAngle) * rOrbit;
         const oy = this._getGroundY(ox, oz, world) + this.cruiseAgl;
-        this._flyToward(clampedDt, ox, oy, oz, { maxSpeed: 26, stopAtTarget: false, otherHelis, world });
+        this._flyToward(clampedDt, ox, oy, oz, { maxSpeed: 24, stopAtTarget: false, otherHelis, world });
+        // Hard NFZ wall enforcement: AI pilots can NEVER enter the red NFZ while music is playing!
+        if (mp.nfzActive) {
+          if (typeof mp.enforceNfzBarrier === 'function') {
+            mp.enforceNfzBarrier(this);
+          } else {
+            const ndx = this.position.x - cx;
+            const ndz = this.position.z - cz;
+            const nd = Math.hypot(ndx, ndz);
+            const minR = nfzR + 6.0;
+            if (nd < minR) {
+              const nx = nd > 0.01 ? ndx / nd : 1;
+              const nz = nd > 0.01 ? ndz / nd : 0;
+              this.position.x = cx + nx * (minR + 0.5);
+              this.position.z = cz + nz * (minR + 0.5);
+              const inward = this.velocity.x * nx + this.velocity.z * nz;
+              if (inward < 0) {
+                this.velocity.x -= nx * inward * 1.4;
+                this.velocity.z -= nz * inward * 1.4;
+              }
+            }
+          }
+        }
         this._updatePendulumRope(clampedDt, world);
         return;
       }
@@ -855,7 +1011,7 @@
             world
           });
           this.ropeLowered = true;
-          if (d < 10.0 && this.position.y < lk.waterY + 18.0 && this.stateTimer > 1.0) {
+          if (d < 9.0 && this.position.y < lk.waterY + 14.8 && this.stateTimer > 1.5) {
             this.hasWater = true;
             this.stateTimer = 0;
           }
@@ -892,9 +1048,12 @@
             });
             if (d < 10.0 && this.dropCooldown <= 0) {
               this.hasWater = false;
-              this.dropCooldown = 2.0;
+              this.dropCooldown = 2.2;
               this.stateTimer = 0;
-              if (this.onDouseFire) this.onDouseFire(this.id, fx, fz);
+              const dropScat = 4.0 / this.skill;
+              const dxOff = (Math.random() * 2 - 1) * dropScat;
+              const dzOff = (Math.random() * 2 - 1) * dropScat;
+              if (this.onDouseFire) this.onDouseFire(this.id, fx + dxOff, fz + dzOff);
             }
           } else {
             this.orbitAngle += clampedDt * 0.3;
@@ -919,20 +1078,56 @@
         if (game.thiefHolderId === this.id) {
           this.carriedCount = 1;
           this.ropeLowered = true;
-          const d = this._flyToward(clampedDt, truckPos.x, truckGnd + 15.5, truckPos.z, {
-            maxSpeed: 27,
-            stopAtTarget: true,
-            decel: 6.5,
+          // Evasive carrier flight: weave laterally & vertically whenever a pursuer closes within 48m!
+          let aimX = truckPos.x;
+          let aimZ = truckPos.z;
+          let aimY = truckGnd + 16.5;
+          const distToTruck = Math.hypot(truckPos.x - this.position.x, truckPos.z - this.position.z);
+          if (distToTruck > 22 && Array.isArray(otherHelis)) {
+            let nearestThreat = null;
+            let nearestD = 48.0;
+            for (let i = 0; i < otherHelis.length; i++) {
+              const o = otherHelis[i];
+              if (!o || o.id === this.id || !o.pos) continue;
+              const td = Math.hypot(o.pos.x - this.position.x, o.pos.z - this.position.z);
+              if (td < nearestD) {
+                nearestD = td;
+                nearestThreat = o;
+              }
+            }
+            if (nearestThreat) {
+              const toTrkX = (truckPos.x - this.position.x) / (distToTruck || 1);
+              const toTrkZ = (truckPos.z - this.position.z) / (distToTruck || 1);
+              const perpX = -toTrkZ;
+              const perpZ = toTrkX;
+              const jinkSide = Math.sin((this._humanTime || 0) * 2.1 + this.slotIdx * 1.7) >= 0 ? 1 : -1;
+              const awayX = this.position.x - nearestThreat.pos.x;
+              const awayZ = this.position.z - nearestThreat.pos.z;
+              const awayDot = awayX * perpX + awayZ * perpZ;
+              const weaveDir = Math.abs(awayDot) > 2.0 ? Math.sign(awayDot) : jinkSide;
+              const weaveAmt = 14.0 * ((48.0 - nearestD) / 48.0);
+              aimX = this.position.x + toTrkX * Math.min(distToTruck, 34) + perpX * weaveDir * weaveAmt;
+              aimZ = this.position.z + toTrkZ * Math.min(distToTruck, 34) + perpZ * weaveDir * weaveAmt;
+              aimY = truckGnd + 17.0 + Math.sin((this._humanTime || 0) * 2.6) * 4.5;
+            }
+          }
+          const d = this._flyToward(clampedDt, aimX, aimY, aimZ, {
+            maxSpeed: 31,
+            maxAccel: 20,
+            stopAtTarget: distToTruck < 22,
+            decel: 8.5,
+            dragRate: 0.09,
             otherHelis,
             world
           });
-          if (d < 5.0 && this.dropCooldown <= 0) {
+          const dTruck = Math.hypot(truckPos.x - this.position.x, truckPos.z - this.position.z);
+          if (dTruck < 6.0 && this.dropCooldown <= 0) {
             this.carriedCount = 0;
             this.dropCooldown = 1.6;
             if (this.onTreeThiefScore) this.onTreeThiefScore(this.id, this.hookPos.clone(), this.hookVel.clone());
           }
         } else if (!game.thiefHolderId) {
-          // Race to the EXACT synced golden tree!
+          // Aggressive race to the EXACT synced golden tree!
           this.carriedCount = 0;
           this.ropeLowered = true;
           let tx = null;
@@ -952,9 +1147,17 @@
             tz = world.targetTree.position.z;
           }
           if (tx !== null) {
-            const ty = this._getGroundY(tx, tz, world) + 14.5;
-            const d = this._flyToward(clampedDt, tx, ty, tz, { maxSpeed: 27, stopAtTarget: true, otherHelis, world });
-            if (d < 5.5 && this.dropCooldown <= 0) {
+            const ty = this._getGroundY(tx, tz, world) + 14.2;
+            const d = this._flyToward(clampedDt, tx, ty, tz, {
+              maxSpeed: 33,
+              maxAccel: 22,
+              decel: 8.5,
+              dragRate: 0.08,
+              stopAtTarget: true,
+              otherHelis,
+              world
+            });
+            if (d < 5.8 && this.dropCooldown <= 0) {
               this.carriedCount = 1;
               this.dropCooldown = 1.2;
               this.stealCooldown = 2.8;
@@ -962,27 +1165,64 @@
             }
           }
         } else {
-          // ACTIVE STEALING: Intercept the current carrier (human OR sibling AI) and snatch the golden tree!
+          // AGGRESSIVE PREDICTIVE INTERCEPT & TRUCK CUTOFF: Lead the carrier's velocity & cut off their route to the truck!
           this.carriedCount = 0;
           this.ropeLowered = true;
           let carrierPos = null;
+          let carrierVel = null;
           if (game.mp && game.thiefHolderId === game.mp.localId && game.heli) {
             carrierPos = game.heli.position;
+            carrierVel = game.heli.velocity;
           } else if (game.mp && game.mp.aiControllers && game.mp.aiControllers.has(game.thiefHolderId)) {
-            carrierPos = game.mp.aiControllers.get(game.thiefHolderId).position;
+            const ctrl = game.mp.aiControllers.get(game.thiefHolderId);
+            carrierPos = ctrl.position;
+            carrierVel = ctrl.velocity;
           } else if (game.mp && game.mp.remoteVisuals && game.mp.remoteVisuals.has(game.thiefHolderId)) {
-            carrierPos = game.mp.remoteVisuals.get(game.thiefHolderId).root.position;
+            const rv = game.mp.remoteVisuals.get(game.thiefHolderId);
+            carrierPos = rv.root.position;
+            carrierVel = rv.targetVel;
           }
           if (carrierPos) {
-            const d = this._flyToward(clampedDt, carrierPos.x, Math.max(this._getGroundY(carrierPos.x, carrierPos.z, world) + 16, carrierPos.y + 6.5), carrierPos.z, {
-              maxSpeed: 29,
+            const distToCarrier = Math.hypot(carrierPos.x - this.position.x, carrierPos.z - this.position.z);
+            const tLead = THREE.MathUtils.clamp(distToCarrier / 29.0, 0.12, 2.2);
+            const cvx = carrierVel ? carrierVel.x : 0;
+            const cvz = carrierVel ? carrierVel.z : 0;
+            let aimX = carrierPos.x + cvx * tLead;
+            let aimZ = carrierPos.z + cvz * tLead;
+
+            // Truck-cutoff bias: if carrier is heading toward the logging truck, aggressively cut across their front!
+            const trkDx = truckPos.x - carrierPos.x;
+            const trkDz = truckPos.z - carrierPos.z;
+            const trkDist = Math.hypot(trkDx, trkDz);
+            if (trkDist > 8 && trkDist < 180) {
+              const ux = trkDx / trkDist;
+              const uz = trkDz / trkDist;
+              const towardTruck = cvx * ux + cvz * uz;
+              if (towardTruck > 3.5) {
+                const cutAhead = THREE.MathUtils.clamp(distToCarrier * 0.42, 8, Math.min(28, trkDist - 4));
+                const cutX = carrierPos.x + ux * cutAhead;
+                const cutZ = carrierPos.z + uz * cutAhead;
+                aimX = THREE.MathUtils.lerp(aimX, cutX, 0.48);
+                aimZ = THREE.MathUtils.lerp(aimZ, cutZ, 0.48);
+              }
+            }
+
+            const aimY = Math.max(this._getGroundY(aimX, aimZ, world) + 14.0, carrierPos.y + 3.5);
+            this._flyToward(clampedDt, aimX, aimY, aimZ, {
+              maxSpeed: 35,
+              maxAccel: 24,
+              kpV: 2.35,
+              dragRate: 0.08,
+              maxYawRate: 2.5,
               stopAtTarget: false,
               allowIntercept: true,
+              interceptTargetId: game.thiefHolderId,
               exactAlt: true,
               otherHelis,
               world
             });
-            if (d < 6.8 && this.stealCooldown <= 0 && this.dropCooldown <= 0 && (game._thiefStealCooldown || 0) <= 0) {
+            const actualDistH = Math.hypot(carrierPos.x - this.position.x, carrierPos.z - this.position.z);
+            if (actualDistH < 7.0 && this.stealCooldown <= 0 && this.dropCooldown <= 0 && (game._thiefStealCooldown || 0) <= 0) {
               this.carriedCount = 1;
               this.stealCooldown = 3.5;
               this.dropCooldown = 1.4;
@@ -1008,6 +1248,7 @@
             const d = this._flyToward(clampedDt, cr.x, cy, cr.z, { maxSpeed: 25, stopAtTarget: true, otherHelis, world });
             if (d < 5.5 && this.stateTimer > 1.3) {
               this.carriedCount = 1;
+              cr.pickedUp = true;
               this.supplyCrateRef = cr;
               this.stateTimer = 0;
             }
@@ -1035,32 +1276,71 @@
       }
 
       // =========================================================================
-      // 8. TOWER STACK (VS 3 Min)
+      // 8. TOWER STACK (VS 3 Min — Humanized Pace, Caution & Real Topple Physics!)
       // =========================================================================
       if (this.mode === 'tower_stack' && game && game.towerStack && Array.isArray(game.towerStack.pads)) {
         const pad = game.towerStack.pads[this.slotIdx % game.towerStack.pads.length];
         if (pad) {
           this.ropeLowered = true;
+          const pers = this.personality || { towerSkill: 0.9, steadiness: 0.85, reactionTime: 0.35 };
+          const tSkill = pers.towerSkill || this.skill;
+          // Keep AI's internal towerHeight synced with the real stack (including topples!)
+          const liveHeight = Array.isArray(pad.stack) ? pad.stack.length : this.towerHeight;
+          this.towerHeight = liveHeight;
+
           if (this.towerStage === 'pickup') {
             const sx = pad.stageX !== undefined ? pad.stageX : (pad.x + 14);
             const sz = pad.stageZ !== undefined ? pad.stageZ : pad.z;
             const sy = this._getGroundY(sx, sz, world) + 14.0;
-            const d = this._flyToward(clampedDt, sx, sy, sz, { maxSpeed: 18, stopAtTarget: true, exactAlt: true, otherHelis, world });
-            if (d < 4.0 && this.stateTimer > 1.2) {
+            const d = this._flyToward(clampedDt, sx, sy, sz, {
+              maxSpeed: 13.0,
+              decel: 4.5,
+              stopAtTarget: true,
+              exactAlt: true,
+              otherHelis,
+              world
+            });
+            const hSpd = Math.hypot(this.velocity.x, this.velocity.z);
+            const reqPickupTime = 1.85 + pers.reactionTime * 0.8;
+            if (d < 2.6 && hSpd < 1.65 && this.stateTimer > reqPickupTime) {
               this.carriedCount = 1;
               this.towerStage = 'stack';
               this.stateTimer = 0;
+              this._towerReqHold = 1.9 + this.towerHeight * 0.42 + (1.12 - tSkill) * 1.6 + Math.random() * 0.7;
             }
           } else {
-            const targetH = (pad.baseY || this._getGroundY(pad.x, pad.z, world)) + 1.0 + this.towerHeight * 2.2 + 13.5;
-            const d = this._flyToward(clampedDt, pad.x, targetH, pad.z, { maxSpeed: 14, stopAtTarget: true, decel: 6.5, exactAlt: true, otherHelis, world });
-            if (d < 2.2 && Math.hypot(this.velocity.x, this.velocity.z) < 2.0 && this.stateTimer > 1.2 && this.dropCooldown <= 0) {
+            const baseSurfY = pad.surfaceY !== undefined ? pad.surfaceY : (this._getGroundY(pad.x, pad.z, world) + 1.0);
+            const targetH = baseSurfY + this.towerHeight * 2.2 + 13.6;
+            const cautiousSpeed = Math.max(7.0, 11.5 - this.towerHeight * 0.42);
+            const d = this._flyToward(clampedDt, pad.x, targetH, pad.z, {
+              maxSpeed: cautiousSpeed,
+              stopAtTarget: true,
+              decel: 4.2,
+              exactAlt: true,
+              otherHelis,
+              world
+            });
+            const hSpd = Math.hypot(this.velocity.x, this.velocity.z);
+            const hookDist = Math.hypot(this.hookPos.x - pad.x, this.hookPos.z - pad.z);
+            const reqHold = this._towerReqHold || (2.0 + this.towerHeight * 0.4);
+            if (d < 1.85 && hSpd < 1.25 && hookDist < 2.6 && this.stateTimer > reqHold && this.dropCooldown <= 0) {
               this.carriedCount = 0;
-              this.towerHeight += 1;
               this.towerStage = 'pickup';
-              this.dropCooldown = 1.6;
+              this.dropCooldown = 2.4;
               this.stateTimer = 0;
-              if (this.onTowerDrop) this.onTowerDrop(this.id, this.slotIdx, this.towerHeight);
+              // Humanized drop accuracy: gets trickier as the tower grows taller, with occasional slips/topples!
+              const baseScat = (0.38 + this.towerHeight * 0.17) / Math.max(0.75, tSkill);
+              const slipChance = Math.min(0.28, 0.04 + this.towerHeight * 0.022) / Math.max(0.75, tSkill);
+              const extraSlip = Math.random() < slipChance ? (1.15 + Math.random() * 1.25) : 0;
+              const ang = Math.random() * Math.PI * 2;
+              const mag = (Math.random() + Math.random()) * 0.5 * baseScat + extraSlip;
+              const dropX = this.hookPos.x + Math.cos(ang) * mag;
+              const dropZ = this.hookPos.z + Math.sin(ang) * mag;
+              const dropY = baseSurfY + this.towerHeight * 2.2 + 1.1;
+              const impactSpd = 6.5 + Math.random() * 4.5 + (extraSlip > 0 ? 5.5 : 0);
+              if (this.onTowerDrop) {
+                this.onTowerDrop(this.id, this.slotIdx, dropX, dropY, dropZ, impactSpd);
+              }
             }
           }
         }
@@ -1158,9 +1438,9 @@
           const approachY = distTruck > 40
             ? Math.max(this._getGroundY(this.position.x, this.position.z, world) + this.cruiseAgl, truckGnd + this.cruiseAgl)
             : truckGnd + 16.5;
-          if (distTruck > 20) {
+          if (distTruck > 24) {
             this._flyToward(clampedDt, truckPos.x, approachY, truckPos.z, {
-              maxSpeed: distTruck > 42 ? 26 : 19,
+              maxSpeed: distTruck > 42 ? 26 : 23,
               stopAtTarget: false,
               exactAlt: distTruck <= 40,
               otherHelis,
@@ -1170,15 +1450,13 @@
             this.state = 'FLARE_SWING_DROP';
             this.stateTimer = 0;
             // Bell-curve human-like drop accuracy centered directly on the TRAILER BED!
-            // ~65% land dead inside the ±1.48m x ±6.6m trailer, ~35% clip the rim or land right beside the trailer
             this.dropAimOffX = (Math.random() + Math.random() - 1.0) * 1.45;
             this.dropAimOffZ = (Math.random() + Math.random() - 1.0) * 3.4;
-            // Compute a brake/flare stop point 6m BEFORE the trailer along our incoming vector so the rope swings OVER the trailer!
             const inX = this.position.x - truckPos.x;
             const inZ = this.position.z - truckPos.z;
             const inLen = Math.hypot(inX, inZ) || 1;
-            this._flareStopX = truckPos.x + (inX / inLen) * 5.5 + this.dropAimOffX * 0.5;
-            this._flareStopZ = truckPos.z + (inZ / inLen) * 5.5 + this.dropAimOffZ * 0.5;
+            this._flareStopX = truckPos.x + (inX / inLen) * 6.0 + this.dropAimOffX * 0.5;
+            this._flareStopZ = truckPos.z + (inZ / inLen) * 6.0 + this.dropAimOffZ * 0.5;
           }
         }
       } else if (this.state === 'FLARE_SWING_DROP') {
@@ -1186,26 +1464,21 @@
         const dropHoverY = truckGnd + 15.2;
         const aimX = truckPos.x + (this.dropAimOffX || 0);
         const aimZ = truckPos.z + (this.dropAimOffZ || 0);
-        // Pull back HARD to brake at the flare point (for the first 1.2s) so the pendulum swings forward over the trailer,
-        // then slide directly over the trailer if the swing didn't reach!
-        const tgtX = this.stateTimer < 1.3 ? (this._flareStopX !== undefined ? this._flareStopX : aimX) : aimX;
-        const tgtZ = this.stateTimer < 1.3 ? (this._flareStopZ !== undefined ? this._flareStopZ : aimZ) : aimZ;
+        // Smoothly blend from flare brake stop point to trailer center (zero sudden waypoint jump!)
+        const slideBlend = THREE.MathUtils.clamp((this.stateTimer - 0.9) / 0.7, 0, 1);
+        const tgtX = THREE.MathUtils.lerp(this._flareStopX !== undefined ? this._flareStopX : aimX, aimX, slideBlend);
+        const tgtZ = THREE.MathUtils.lerp(this._flareStopZ !== undefined ? this._flareStopZ : aimZ, aimZ, slideBlend);
         this._flyToward(clampedDt, tgtX, dropHoverY, tgtZ, {
-          maxSpeed: 10,
+          maxSpeed: 11,
           stopAtTarget: true,
           decel: 10.5,
           maxAccel: 20,
           allowFlare: true,
+          flarePitchBias: this.stateTimer < 0.75 ? -0.30 : 0,
           exactAlt: true,
           otherHelis,
           world
         });
-        if (this.stateTimer < 0.75) {
-          // Smooth, graceful nose-up flare as we brake and swing the tree forward into the trailer!
-          this.pitch = THREE.MathUtils.lerp(this.pitch, -0.30, 1 - Math.exp(-3.8 * clampedDt));
-          this.euler.set(this.pitch, this.yaw, this.roll, 'YXZ');
-          this.quaternion.setFromEuler(this.euler);
-        }
         // Ballistic trailer-bed swing predictor: ONLY release AFTER flaring right at the trailer (never 20m early!)
         const fallH = Math.max(0.5, this.hookPos.y - (truckGnd + 2.2));
         const tFall = Math.sqrt((2 * fallH) / GRAVITY);
