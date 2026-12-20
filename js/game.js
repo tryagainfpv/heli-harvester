@@ -15044,80 +15044,121 @@
       this.menuDroneGroup = grp;
       this.scene.add(grp);
 
-      // Clone our ACTUAL loaded cel-shaded fleet models (Robin, Sparrow, Phoenix, Raven) with spinning rotors + slung spruce trees!
+      // Clone our ACTUAL loaded cel-shaded fleet models (Robin, Sparrow, Phoenix, Raven) with dynamic lowering ropes, swinging trees & ballistic drops!
+      this.menuFallingTrees = [];
+      this._menuTruckActiveId = null;
       const buildRealAiHeli = (modelId) => {
         const h = new THREE.Group();
 
-        // Long-line cable + swinging Christmas spruce tree(s) hanging below the belly!
-        const ropePivot = new THREE.Group();
-        ropePivot.position.set(0, -0.85, 0);
-        const ropeLen = modelId === 'phoenix' || modelId === 'md500' ? 16.5 : 13.5;
-        const cable = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.035, 0.035, ropeLen, 6),
+        // World-space dynamic long-line rope + orange float + gold hook + detachable spruce bundle!
+        const ropeGroup = new THREE.Group();
+        const ropeMesh = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.042, 0.042, 1, 6),
           new THREE.MeshBasicMaterial({ color: 0xe2e8f0 })
         );
-        cable.position.y = -ropeLen * 0.5;
-        ropePivot.add(cable);
+        const floatBall = new THREE.Mesh(
+          new THREE.SphereGeometry(0.24, 10, 8),
+          new THREE.MeshToonMaterial({ color: 0xf97316 })
+        );
+        const hookMesh = new THREE.Mesh(
+          new THREE.ConeGeometry(0.22, 0.45, 6),
+          new THREE.MeshToonMaterial({ color: 0xfacc15 })
+        );
+        hookMesh.rotation.x = Math.PI;
+        const bundleGroup = new THREE.Group();
 
-        // Real cel-shaded Christmas spruce tree(s) hanging on the cable!
+        // Real cel-shaded Christmas spruce tree(s) hanging on the hook!
         // (Phoenix carries a 2-tree bundle; Raven carries a 3-tree bundle!)
         const bundleCount = modelId === 'uh60' ? 3 : modelId === 'phoenix' ? 2 : 1;
         for (let b = 0; b < bundleCount; b++) {
           const treeMesh = this.world.createSlungTreeMesh(b === 1 ? 'blueSpruce' : 'spruce');
           if (b === 0) {
-            treeMesh.position.set(bundleCount === 2 ? -0.42 : 0, -ropeLen - 4.2, 0);
+            treeMesh.position.set(bundleCount === 2 ? -0.42 : 0, -4.2, 0);
             treeMesh.rotation.set(0.05, 0, -0.05);
           } else if (b === 1) {
-            treeMesh.position.set(bundleCount === 2 ? 0.42 : -0.74, -ropeLen - 4.32, bundleCount === 2 ? 0.12 : 0.42);
+            treeMesh.position.set(bundleCount === 2 ? 0.42 : -0.74, -4.32, bundleCount === 2 ? 0.12 : 0.42);
             treeMesh.rotation.set(0.10, 2.1, 0.14);
           } else {
-            treeMesh.position.set(0.74, -ropeLen - 4.32, -0.40);
+            treeMesh.position.set(0.74, -4.32, -0.40);
             treeMesh.rotation.set(-0.09, 4.2, -0.14);
           }
-          ropePivot.add(treeMesh);
+          bundleGroup.add(treeMesh);
         }
-
-        h.add(ropePivot);
+        bundleGroup.visible = false;
+        ropeGroup.add(ropeMesh, floatBall, hookMesh, bundleGroup);
+        ropeGroup.visible = false;
+        grp.add(ropeGroup);
         grp.add(h);
         const entry = {
           modelId,
+          bundleCount,
           root: h,
           modelClone: null,
           rotor: null,
           tailRotor: null,
           srcMainRotorRef: null,
           srcChildCount: -1,
-          ropePivot
+          ropeGroup,
+          ropeMesh,
+          floatBall,
+          hookMesh,
+          bundleGroup,
+          curRopeLen: 1.2,
+          visHookPos: new THREE.Vector3()
         };
         this._attachMenuAiHeliModel(entry);
         return entry;
       };
 
-      // 2 well-spaced showcase helicopters (Robin + Raven) in staggered altitude lanes so the title screen stays clean & cinematic
+      // All 4 showcase helicopters in staggered altitude lanes & phases — ATC ensures only 1 drops at the truck at a time!
       this.menuAiHelis = [
         {
           ...buildRealAiHeli('r22'),
           slotIdx: 0,
-          cx: 120,
-          cz: -45,
+          cx: 95,
+          cz: -35,
           rx: 95,
           rz: 68,
           alt: 32,
           speed: 0.19,
-          phase: 0.3,
+          phase: 0.2,
           dir: 1
         },
         {
-          ...buildRealAiHeli('uh60'),
+          ...buildRealAiHeli('md500'),
+          slotIdx: 1,
+          cx: 175,
+          cz: 25,
+          rx: 82,
+          rz: 88,
+          alt: 38,
+          speed: 0.15,
+          phase: 1.8,
+          dir: -1
+        },
+        {
+          ...buildRealAiHeli('phoenix'),
           slotIdx: 2,
-          cx: 185,
-          cz: 65,
-          rx: 110,
-          rz: 60,
+          cx: 155,
+          cz: 75,
+          rx: 105,
+          rz: 64,
           alt: 44,
           speed: 0.14,
-          phase: 3.4,
+          phase: 3.1,
           dir: -1
+        },
+        {
+          ...buildRealAiHeli('uh60'),
+          slotIdx: 3,
+          cx: 145,
+          cz: -85,
+          rx: 118,
+          rz: 54,
+          alt: 50,
+          speed: 0.13,
+          phase: 4.8,
+          dir: 1
         }
       ];
 
@@ -15139,11 +15180,13 @@
         // 2: Low river-edge skim looking up the glowing orchard toward the Cascade peaks
         { mode: 'pan', p0: [48, 22, 118], p1: [148, 28, 108], l0: [110, 14, 10], l1: [155, 18, -35] },
         // 3: Chase-drone tracking the Raven hauling a 3-tree bundle over the orchard!
-        { mode: 'follow', heliIdx: 1, offset: [28, 13, 24], orbitSpeed: -0.14 },
+        { mode: 'follow', heliIdx: 3, offset: [28, 13, 24], orbitSpeed: -0.14 },
         // 4: Highway & logging truck dramatic flyby looking deep into the farm
         { mode: 'pan', p0: [-28, 20, 48], p1: [-18, 34, -42], l0: [75, 12, -18], l1: [135, 18, -22] },
-        // 5: Orbiting drone tracking the Robin over the ridge
-        { mode: 'follow', heliIdx: 0, offset: [-24, 9, 26], orbitSpeed: 0.16 }
+        // 5: Orbiting drone tracking the Sparrow over the ridge
+        { mode: 'follow', heliIdx: 1, offset: [-24, 9, 26], orbitSpeed: 0.16 },
+        // 6: Dramatic chase-drone tracking the Phoenix hauling a 2-tree heavy lift bundle!
+        { mode: 'follow', heliIdx: 2, offset: [26, 11, -24], orbitSpeed: 0.13 }
       ];
       let next = Math.floor(Math.random() * shots.length);
       if (next === this.menuDroneShotIdx) next = (next + 1) % shots.length;
@@ -15167,19 +15210,38 @@
         this.heli.updateVisuals(dt, timeSec, FUEL_PAD_CENTER.y, FUEL_PAD_CENTER.y, 0.15);
       }
 
-      // Build live separation & target-claim lists so title-screen helicopters NEVER fly into or through one another!
+      // Build live separation, target-claim, and Truck ATC queue so NO TWO helicopters ever arrive at the truck at the same time!
       const menuOtherHelis = [];
       const menuClaimed = new Set();
+      let activeTruckPilot = null;
       for (const h of this.menuAiHelis) {
         if (h.pilot) {
           menuOtherHelis.push({ id: h.pilot.id, pos: h.pilot.position });
           if (h.pilot.targetTree && h.pilot.targetTree.id !== undefined) {
             menuClaimed.add(h.pilot.targetTree.id);
           }
+          if (h.pilot.id === this._menuTruckActiveId && (h.pilot.state === 'FLY_TO_TRUCK' || h.pilot.state === 'FLARE_SWING_DROP')) {
+            activeTruckPilot = h.pilot;
+          }
         }
       }
+      if (!activeTruckPilot) {
+        // Assign truck clearance to the closest helicopter currently inbound with a tree!
+        let bestD = Infinity;
+        for (const h of this.menuAiHelis) {
+          if (h.pilot && (h.pilot.state === 'FLY_TO_TRUCK' || h.pilot.state === 'FLARE_SWING_DROP')) {
+            const d = Math.hypot(h.pilot.position.x - TRUCK_DROP_POS.x, h.pilot.position.z - TRUCK_DROP_POS.z);
+            if (d < bestD) { bestD = d; activeTruckPilot = h.pilot; }
+          }
+        }
+        this._menuTruckActiveId = activeTruckPilot ? activeTruckPilot.id : null;
+      }
 
-      // Animate the Title Screen AI fleet using our realistic PID helicopter autopilot (banking, flaring, tree pickup & swing-drops!)
+      const upAxis = new THREE.Vector3(0, 1, 0);
+      const tmpTop = new THREE.Vector3();
+      const tmpDiff = new THREE.Vector3();
+
+      // Animate the Title Screen AI fleet using our realistic PID helicopter autopilot (banking, flaring, lowering rope, tree pickup & ballistic drops!)
       for (const ai of this.menuAiHelis) {
         const src = this.heli && this.heli.models && this.heli.models[ai.modelId];
         if (
@@ -15202,42 +15264,112 @@
             startYaw: ai.phase,
             startAirborne: true,
             phase: ai.phase,
-            skill: 0.92 + (ai.phase % 0.15),
-            onDropTree: (_id, dropPos) => {
-              if (this.world && this.world.spawnBurst) {
-                this.world.spawnBurst(dropPos.clone(), 0x4ade80, 12);
+            skill: 0.90 + (ai.slotIdx || 0) * 0.04,
+            onDropTree: (_id, dropPos, dropVel) => {
+              if (this._menuTruckActiveId === `title_${ai.modelId}`) {
+                this._menuTruckActiveId = null;
+              }
+              // Spawn actual ballistic falling cel-shaded spruce tree(s) arcing into the logging trailer!
+              const cnt = ai.bundleCount || 1;
+              for (let b = 0; b < cnt; b++) {
+                const m = this.world.createSlungTreeMesh(b === 1 ? 'blueSpruce' : 'spruce');
+                m.position.copy(dropPos).add(new THREE.Vector3((b - (cnt - 1) * 0.5) * 0.55, -2.8, 0));
+                this.menuDroneGroup.add(m);
+                this.menuFallingTrees.push({
+                  mesh: m,
+                  vel: (dropVel ? dropVel.clone() : new THREE.Vector3()).add(new THREE.Vector3((b - 0.5) * 0.4, -0.5, 0)),
+                  life: 3.5,
+                  landed: false
+                });
               }
             }
           });
-          // Stagger initial mission states so one heli is hauling back while the other is out in the orchard!
-          if (ai.phase > 2.0) {
+          // Stagger initial mission states cleanly: ONLY 1 starts inbound to truck, the other 3 are spread out harvesting!
+          if (ai.slotIdx === 0) {
             ai.pilot.carriedCount = 1;
+            ai.pilot.ropeLowered = true;
             ai.pilot.state = 'FLY_TO_TRUCK';
+            this._menuTruckActiveId = ai.pilot.id;
           }
+          ai.visHookPos.copy(ai.pilot.hookPos);
           menuOtherHelis.push({ id: ai.pilot.id, pos: ai.pilot.position });
         }
         if (ai.pilot) {
+          const truckBusyForMe = Boolean(this._menuTruckActiveId && this._menuTruckActiveId !== ai.pilot.id);
           ai.pilot.update(dt, timeSec, {
             world: this.world,
             otherHelis: menuOtherHelis,
-            claimedTargets: menuClaimed
+            claimedTargets: menuClaimed,
+            truckBusy: truckBusyForMe
           });
           ai.root.position.copy(ai.pilot.position);
           ai.root.quaternion.copy(ai.pilot.quaternion);
           if (ai.rotor) ai.rotor.rotation.y += dt * (24 + ai.pilot.collective * 8);
           if (ai.tailRotor) ai.tailRotor.rotation.x += dt * 42;
-          if (ai.ropePivot) {
-            ai.ropePivot.visible = ai.pilot.carriedCount > 0;
-            if (ai.ropePivot.visible) {
-              // Orient ropePivot smoothly along the real 3D pendulum vector (hookPos - heliPos) in local frame!
-              const rel = new THREE.Vector3().subVectors(ai.pilot.hookPos, ai.pilot.position);
-              const invQ = ai.pilot.quaternion.clone().invert();
-              rel.applyQuaternion(invQ);
-              const rLen = Math.max(0.5, rel.length());
-              const targetRx = THREE.MathUtils.clamp(Math.atan2(rel.z, -rel.y), -0.75, 0.75);
-              const targetRz = THREE.MathUtils.clamp(-Math.atan2(rel.x, -rel.y), -0.75, 0.75);
-              ai.ropePivot.rotation.set(targetRx, 0, targetRz);
+
+          // Dynamic world-space lowering/retracting rope + smooth pendulum swing + detachable spruce bundle!
+          if (ai.ropeGroup) {
+            const wantLowered = Boolean(ai.pilot.ropeLowered || ai.pilot.carriedCount > 0);
+            const targetLen = wantLowered ? 12.0 : 1.0;
+            ai.curRopeLen = THREE.MathUtils.lerp(ai.curRopeLen || 1.0, targetLen, 1 - Math.exp(-3.4 * dt));
+
+            if (ai.curRopeLen > 1.35 || ai.pilot.carriedCount > 0) {
+              ai.ropeGroup.visible = true;
+              tmpTop.copy(ai.pilot.position);
+              tmpTop.y -= 0.85;
+
+              // Smoothly track the real 2-substep pendulum direction, scaled by curRopeLen so you see it lower/retract!
+              tmpDiff.copy(tmpTop).sub(ai.pilot.hookPos);
+              const rawLen = tmpDiff.length() || 1.0;
+              tmpDiff.multiplyScalar(ai.curRopeLen / rawLen);
+              const desiredHook = tmpTop.clone().sub(tmpDiff);
+              ai.visHookPos.lerp(desiredHook, 1 - Math.exp(-16.0 * dt));
+
+              // Point UP (hook -> belly) so setFromUnitVectors NEVER hits the 180° flip singularity!
+              tmpDiff.copy(tmpTop).sub(ai.visHookPos);
+              const len = Math.max(0.5, tmpDiff.length());
+              ai.ropeMesh.position.copy(ai.visHookPos).addScaledVector(tmpDiff, 0.5);
+              ai.ropeMesh.scale.set(1, len, 1);
+              tmpDiff.divideScalar(len);
+              ai.ropeMesh.quaternion.setFromUnitVectors(upAxis, tmpDiff);
+              ai.floatBall.position.copy(ai.visHookPos).addScaledVector(tmpDiff, len * 0.28);
+              ai.hookMesh.position.copy(ai.visHookPos);
+              ai.bundleGroup.position.copy(ai.visHookPos);
+              ai.bundleGroup.quaternion.slerp(ai.ropeMesh.quaternion, 1 - Math.exp(-12.0 * dt));
+              ai.bundleGroup.visible = ai.pilot.carriedCount > 0;
+            } else {
+              ai.ropeGroup.visible = false;
+              ai.visHookPos.set(ai.pilot.position.x, ai.pilot.position.y - 2.0, ai.pilot.position.z);
             }
+          }
+        }
+      }
+
+      // Animate ballistic falling trees dropped by title-screen helicopters into the yellow logging trailer!
+      if (this.menuFallingTrees && this.menuFallingTrees.length > 0) {
+        for (let i = this.menuFallingTrees.length - 1; i >= 0; i--) {
+          const ft = this.menuFallingTrees[i];
+          ft.life -= dt;
+          if (!ft.landed) {
+            ft.vel.y -= 19.6 * dt;
+            ft.mesh.position.addScaledVector(ft.vel, dt);
+            ft.mesh.rotation.x += dt * 1.6;
+            ft.mesh.rotation.z += dt * 1.1;
+            const gY = getTerrainHeight(ft.mesh.position.x, ft.mesh.position.z);
+            const inTrailer = Math.abs(ft.mesh.position.x - TRUCK_DROP_POS.x) <= 2.1 && Math.abs(ft.mesh.position.z - TRUCK_DROP_POS.z) <= 6.8;
+            const floorY = inTrailer ? gY + 1.6 : gY + 0.5;
+            if (ft.mesh.position.y <= floorY) {
+              ft.mesh.position.y = floorY;
+              ft.landed = true;
+              ft.vel.set(0, 0, 0);
+              if (this.world && this.world.spawnBurst) {
+                this.world.spawnBurst(ft.mesh.position.clone(), 0x4ade80, 10);
+              }
+            }
+          }
+          if (ft.life <= 0) {
+            if (ft.mesh.parent) ft.mesh.parent.remove(ft.mesh);
+            this.menuFallingTrees.splice(i, 1);
           }
         }
       }

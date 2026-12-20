@@ -1077,12 +1077,13 @@
           this.stateTimer = 0;
         }
       } else if (this.state === 'FLY_TO_TREE') {
-        this.ropeLowered = true;
         // Re-pick if another player harvested our target tree first!
         if (this.targetTree && this.targetTree.harvested) {
           this._pickOrchardTarget(world, claimedTargets);
         }
         const dist = Math.hypot(this.targetPos.x - this.position.x, this.targetPos.z - this.position.z);
+        // Retract rope during high-speed cruise, then lower it cleanly as we descend onto the target tree!
+        this.ropeLowered = dist < 48;
         const desiredY = dist < 24 ? this.targetPos.y : this._getGroundY(this.position.x, this.position.z, world) + this.cruiseAgl;
         const d = this._flyToward(clampedDt, this.targetPos.x, desiredY, this.targetPos.z, {
           maxSpeed: 26,
@@ -1115,30 +1116,45 @@
         this.ropeLowered = true;
         // Aim straight at the open-top TRAILER BED (never in front of the cab!), descending smoothly as we close in!
         const distTruck = Math.hypot(truckPos.x - this.position.x, truckPos.z - this.position.z);
-        const approachY = distTruck > 40
-          ? Math.max(this._getGroundY(this.position.x, this.position.z, world) + this.cruiseAgl, truckGnd + this.cruiseAgl)
-          : truckGnd + 16.5;
-        if (distTruck > 20) {
-          this._flyToward(clampedDt, truckPos.x, approachY, truckPos.z, {
-            maxSpeed: distTruck > 42 ? 26 : 19,
+        // ATC Holding Pattern: if another helicopter currently has clearance at the truck, orbit cleanly at 75m until clear!
+        if (ctx && ctx.truckBusy && distTruck < 82) {
+          this.orbitAngle += clampedDt * 0.42;
+          const holdR = 76 + (this.slotIdx % 3) * 10;
+          const hx = truckPos.x + Math.max(22, Math.cos(this.orbitAngle) * holdR);
+          const hz = truckPos.z + Math.sin(this.orbitAngle) * holdR;
+          const hy = Math.max(this._getGroundY(hx, hz, world) + this.cruiseAgl + 8, truckGnd + this.cruiseAgl + 8);
+          this._flyToward(clampedDt, hx, hy, hz, {
+            maxSpeed: 20,
             stopAtTarget: false,
-            exactAlt: distTruck <= 40,
             otherHelis,
             world
           });
         } else {
-          this.state = 'FLARE_SWING_DROP';
-          this.stateTimer = 0;
-          // Bell-curve human-like drop accuracy centered directly on the TRAILER BED!
-          // ~65% land dead inside the ±1.48m x ±6.6m trailer, ~35% clip the rim or land right beside the trailer
-          this.dropAimOffX = (Math.random() + Math.random() - 1.0) * 1.45;
-          this.dropAimOffZ = (Math.random() + Math.random() - 1.0) * 3.4;
-          // Compute a brake/flare stop point 6m BEFORE the trailer along our incoming vector so the rope swings OVER the trailer!
-          const inX = this.position.x - truckPos.x;
-          const inZ = this.position.z - truckPos.z;
-          const inLen = Math.hypot(inX, inZ) || 1;
-          this._flareStopX = truckPos.x + (inX / inLen) * 5.5 + this.dropAimOffX * 0.5;
-          this._flareStopZ = truckPos.z + (inZ / inLen) * 5.5 + this.dropAimOffZ * 0.5;
+          const approachY = distTruck > 40
+            ? Math.max(this._getGroundY(this.position.x, this.position.z, world) + this.cruiseAgl, truckGnd + this.cruiseAgl)
+            : truckGnd + 16.5;
+          if (distTruck > 20) {
+            this._flyToward(clampedDt, truckPos.x, approachY, truckPos.z, {
+              maxSpeed: distTruck > 42 ? 26 : 19,
+              stopAtTarget: false,
+              exactAlt: distTruck <= 40,
+              otherHelis,
+              world
+            });
+          } else {
+            this.state = 'FLARE_SWING_DROP';
+            this.stateTimer = 0;
+            // Bell-curve human-like drop accuracy centered directly on the TRAILER BED!
+            // ~65% land dead inside the ±1.48m x ±6.6m trailer, ~35% clip the rim or land right beside the trailer
+            this.dropAimOffX = (Math.random() + Math.random() - 1.0) * 1.45;
+            this.dropAimOffZ = (Math.random() + Math.random() - 1.0) * 3.4;
+            // Compute a brake/flare stop point 6m BEFORE the trailer along our incoming vector so the rope swings OVER the trailer!
+            const inX = this.position.x - truckPos.x;
+            const inZ = this.position.z - truckPos.z;
+            const inLen = Math.hypot(inX, inZ) || 1;
+            this._flareStopX = truckPos.x + (inX / inLen) * 5.5 + this.dropAimOffX * 0.5;
+            this._flareStopZ = truckPos.z + (inZ / inLen) * 5.5 + this.dropAimOffZ * 0.5;
+          }
         }
       } else if (this.state === 'FLARE_SWING_DROP') {
         this.ropeLowered = true;
