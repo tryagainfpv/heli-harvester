@@ -52,7 +52,9 @@
       this.skill = opts.skill !== undefined ? opts.skill : (0.90 + Math.random() * 0.20);
 
       // Stagger cruise altitude per slot so sibling AI pilots naturally fly in separate vertical lanes!
-      this.cruiseAgl = 28.0 + (this.slotIdx % 4) * 4.5;
+      this.cruiseAgl = this.mode === 'title_demo'
+        ? (26.0 + (this.slotIdx % 4) * 10.0)
+        : (28.0 + (this.slotIdx % 4) * 5.5);
 
       this.homePadPos = (opts.startPos ? opts.startPos.clone() : new THREE.Vector3(-24, 3.0, 14));
       this.position = this.homePadPos.clone();
@@ -146,15 +148,27 @@
             if (pid !== this.id && tid !== null && tid !== undefined) claimedIds.add(tid);
           }
         }
-        // Pick from mature, unharvested trees across the ENTIRE orchard (not just the front saplings!)
+        // Pick from mature, unharvested trees across the ENTIRE orchard (and in title_demo, keep each heli in its own orchard quadrant!)
         const candidates = [];
+        const quadCandidates = [];
+        const wantNorth = (this.slotIdx % 4) < 2;
+        const wantFar = (this.slotIdx % 4) === 1 || (this.slotIdx % 4) === 2;
         for (let i = 0; i < treeList.length; i++) {
           const t = treeList[i];
           if (t && !t.harvested && !claimedIds.has(t.id) && t.position && (!t.isSapling)) {
             candidates.push(t);
+            if (this.mode === 'title_demo') {
+              const isNorth = t.position.z < 0;
+              const isFar = t.position.x > 165;
+              if (isNorth === wantNorth && isFar === wantFar && t.position.x > 65) {
+                quadCandidates.push(t);
+              }
+            }
           }
         }
-        const pool = candidates.length > 0 ? candidates : treeList.filter((t) => t && !t.harvested && t.position);
+        const pool = quadCandidates.length > 0
+          ? quadCandidates
+          : (candidates.length > 0 ? candidates : treeList.filter((t) => t && !t.harvested && t.position));
         if (pool.length > 0) {
           const t = pool[Math.floor(Math.random() * pool.length)];
           this.targetTree = t;
@@ -224,10 +238,12 @@
       let vDesZ = dirZ * desiredSpd;
       let sepY = 0;
 
-      // 1. Helicopter-to-Helicopter 3D Separation Avoidance (never collide with player or sibling AIs!)
+      // 1. Helicopter-to-Helicopter 3D Separation Avoidance (never collide or crowd player or sibling AIs!)
       const otherHelis = opts.otherHelis;
       if (Array.isArray(otherHelis) && otherHelis.length > 0 && (!opts.allowLanding || opts.minSepH > 0)) {
-        const minSepH = opts.minSepH > 0 ? opts.minSepH : (opts.allowIntercept ? 7.0 : 20.0);
+        const defaultSep = this.mode === 'title_demo' ? 52.0 : 28.0;
+        const minSepH = opts.minSepH > 0 ? opts.minSepH : (opts.allowIntercept ? 7.0 : defaultSep);
+        const sepVBand = this.mode === 'title_demo' ? 20.0 : 12.0;
         for (let i = 0; i < otherHelis.length; i++) {
           const o = otherHelis[i];
           if (!o || o.id === this.id || !o.pos) continue;
@@ -235,14 +251,14 @@
           const oz = this.position.z - o.pos.z;
           const oy = this.position.y - o.pos.y;
           const dH = Math.hypot(ox, oz);
-          if (dH < minSepH && Math.abs(oy) < 11.0) {
-            const push = ((minSepH - dH) / minSepH) * 18.0;
+          if (dH < minSepH && Math.abs(oy) < sepVBand) {
+            const push = ((minSepH - dH) / minSepH) * (this.mode === 'title_demo' ? 24.0 : 18.0);
             const nx = dH > 0.1 ? ox / dH : (this.slotIdx % 2 === 0 ? 1 : -1);
             const nz = dH > 0.1 ? oz / dH : (this.slotIdx % 2 === 0 ? -1 : 1);
             vDesX += nx * push;
             vDesZ += nz * push;
             if (!opts.allowLanding) {
-              sepY += (oy >= 0 ? 1 : -1) * ((minSepH - dH) / minSepH) * 5.0;
+              sepY += (oy >= 0 ? 1 : -1) * ((minSepH - dH) / minSepH) * 6.0;
             }
           }
         }
@@ -345,9 +361,11 @@
 
       this.position.addScaledVector(this.velocity, dt);
 
-      // Hard minimum 3D separation push so AI rotors never intersect another helicopter!
+      // Hard minimum 3D separation push so AI rotors never intersect or crowd another helicopter!
       if (Array.isArray(otherHelis) && otherHelis.length > 0 && (!opts.allowLanding || opts.minSepH > 0)) {
-        const hardMin3D = opts.allowLanding ? Math.min(6.5, opts.minSepH) : 6.5;
+        const hardMin3D = opts.allowLanding
+          ? Math.min(6.5, opts.minSepH)
+          : (this.mode === 'title_demo' ? 28.0 : 12.0);
         for (let i = 0; i < otherHelis.length; i++) {
           const o = otherHelis[i];
           if (!o || o.id === this.id || !o.pos) continue;
@@ -1116,13 +1134,13 @@
         this.ropeLowered = true;
         // Aim straight at the open-top TRAILER BED (never in front of the cab!), descending smoothly as we close in!
         const distTruck = Math.hypot(truckPos.x - this.position.x, truckPos.z - this.position.z);
-        // ATC Holding Pattern: if another helicopter currently has clearance at the truck, orbit cleanly at 75m until clear!
-        if (ctx && ctx.truckBusy && distTruck < 82) {
-          this.orbitAngle += clampedDt * 0.42;
-          const holdR = 76 + (this.slotIdx % 3) * 10;
-          const hx = truckPos.x + Math.max(22, Math.cos(this.orbitAngle) * holdR);
+        // ATC Holding Pattern: if another helicopter currently has clearance at the truck, orbit widely at 95–155m until clear!
+        if (ctx && ctx.truckBusy && distTruck < 115) {
+          this.orbitAngle += clampedDt * 0.32;
+          const holdR = 95 + (this.slotIdx % 4) * 20;
+          const hx = truckPos.x + Math.max(35, Math.cos(this.orbitAngle) * holdR);
           const hz = truckPos.z + Math.sin(this.orbitAngle) * holdR;
-          const hy = Math.max(this._getGroundY(hx, hz, world) + this.cruiseAgl + 8, truckGnd + this.cruiseAgl + 8);
+          const hy = Math.max(this._getGroundY(hx, hz, world) + this.cruiseAgl + 10, truckGnd + this.cruiseAgl + 10);
           this._flyToward(clampedDt, hx, hy, hz, {
             maxSpeed: 20,
             stopAtTarget: false,

@@ -15110,16 +15110,16 @@
         return entry;
       };
 
-      // All 4 showcase helicopters in staggered altitude lanes & phases — ATC ensures only 1 drops at the truck at a time!
+      // All 4 showcase helicopters spread widely across the 4 orchard quadrants & staggered altitude lanes — ATC ensures only 1 drops at the truck at a time!
       this.menuAiHelis = [
         {
           ...buildRealAiHeli('r22'),
           slotIdx: 0,
           cx: 95,
-          cz: -35,
-          rx: 95,
-          rz: 68,
-          alt: 32,
+          cz: -95,
+          rx: 55,
+          rz: 45,
+          alt: 28,
           speed: 0.19,
           phase: 0.2,
           dir: 1
@@ -15127,10 +15127,10 @@
         {
           ...buildRealAiHeli('md500'),
           slotIdx: 1,
-          cx: 175,
-          cz: 25,
-          rx: 82,
-          rz: 88,
+          cx: 235,
+          cz: -75,
+          rx: 55,
+          rz: 45,
           alt: 38,
           speed: 0.15,
           phase: 1.8,
@@ -15139,11 +15139,11 @@
         {
           ...buildRealAiHeli('phoenix'),
           slotIdx: 2,
-          cx: 155,
-          cz: 75,
-          rx: 105,
-          rz: 64,
-          alt: 44,
+          cx: 245,
+          cz: 95,
+          rx: 55,
+          rz: 45,
+          alt: 48,
           speed: 0.14,
           phase: 3.1,
           dir: -1
@@ -15151,11 +15151,11 @@
         {
           ...buildRealAiHeli('uh60'),
           slotIdx: 3,
-          cx: 145,
-          cz: -85,
-          rx: 118,
-          rz: 54,
-          alt: 50,
+          cx: 115,
+          cz: 110,
+          rx: 55,
+          rz: 45,
+          alt: 58,
           speed: 0.13,
           phase: 4.8,
           dir: 1
