@@ -405,32 +405,42 @@
 
       // Velocity dead-reckoning + frame-rate-independent exponential smoothing for silky 60 FPS motion!
       this._tmpPredPos.copy(this.targetPos).addScaledVector(this.targetVel, predT);
-      this._tmpPredHook.copy(this.targetHookPos).addScaledVector(this.targetHookVel, predT);
+      this._tmpPredHook.copy(this.targetHookPos).addScaledVector(this.targetHookVel, predT * 0.35);
 
-      const posK = 1 - Math.exp(-18.0 * dt);
-      const rotK = 1 - Math.exp(-16.0 * dt);
+      const posK = 1 - Math.exp(-16.0 * dt);
+      const rotK = 1 - Math.exp(-10.5 * dt);
+      const hookK = 1 - Math.exp(-14.0 * dt);
       this.root.position.lerp(this._tmpPredPos, posK);
       this.root.quaternion.slerp(this.targetQuat, rotK);
-      this.curHookPos.lerp(this._tmpPredHook, posK);
+      this.curHookPos.lerp(this._tmpPredHook, hookK);
 
       // Spin rotors
       const spin = Math.max(0.25, this.rotorRPM) * 26.0 * dt;
       if (this.mainRotor) this.mainRotor.rotation.y += spin;
       if (this.tailRotor) this.tailRotor.rotation.x += spin * 2.4;
 
-      // Update smoothly interpolated rope visual & slung Christmas tree bundle
+      // Update smoothly interpolated rope visual & slung payload (pointing UP from hook->belly to avoid 180° flip singularity!)
       this._tmpTop.copy(this.root.position);
       this._tmpTop.y -= 0.85;
       const botPos = this.curHookPos;
-      this._tmpDiff.copy(botPos).sub(this._tmpTop);
-      const len = this._tmpDiff.length();
+      // Gently tether hook within physical rope bounds so network interpolation never stretches or snaps the line
+      this._tmpDiff.copy(this._tmpTop).sub(botPos);
+      let len = this._tmpDiff.length();
       if ((this.ropeLowered || this.carriedCount > 0) && len > 0.3 && len < 42) {
+        const clampedLen = THREE.MathUtils.clamp(len, 1.2, 13.5);
+        if (Math.abs(clampedLen - len) > 0.05) {
+          this._tmpDiff.multiplyScalar(clampedLen / len);
+          botPos.copy(this._tmpTop).sub(this._tmpDiff);
+          len = clampedLen;
+        }
         this.ropeGroup.visible = true;
-        this.ropeMesh.position.copy(this._tmpTop).addScaledVector(this._tmpDiff, 0.5);
+        // Midpoint between hook and belly
+        this.ropeMesh.position.copy(botPos).addScaledVector(this._tmpDiff, 0.5);
         this.ropeMesh.scale.set(1, len, 1);
+        // Unit vector pointing UP along the rope (always near +Y, zero antiparallel gimbal flip!)
         this._tmpDiff.divideScalar(len);
         this.ropeMesh.quaternion.setFromUnitVectors(this._tmpUp, this._tmpDiff);
-        this.floatBall.position.copy(this._tmpTop).addScaledVector(this._tmpDiff, len * 0.72);
+        this.floatBall.position.copy(botPos).addScaledVector(this._tmpDiff, len * 0.28);
         this.hookMesh.position.copy(botPos);
         this.hookMesh.visible = !this.bambiMode;
         if (this.bambiGroup) {
@@ -438,6 +448,7 @@
           this.bambiGroup.position.copy(botPos);
         }
         this.slungTreesGroup.position.copy(botPos);
+        this.slungTreesGroup.quaternion.slerp(this.ropeMesh.quaternion, 1 - Math.exp(-12.0 * dt));
         this.slungTreesGroup.visible = !this.bambiMode && this.carriedCount > 0;
       } else {
         this.ropeGroup.visible = false;

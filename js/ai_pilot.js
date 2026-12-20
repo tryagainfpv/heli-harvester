@@ -60,6 +60,11 @@
       this.yaw = opts.startYaw || 0;
       this.pitch = 0;
       this.roll = 0;
+      this.pitchRate = 0;
+      this.rollRate = 0;
+      this._filtAx = 0;
+      this._filtAz = 0;
+      this._filtYawRate = 0;
       this.quaternion = new THREE.Quaternion();
       this.euler = new THREE.Euler(0, this.yaw, 0, 'YXZ');
       this.collective = 0.55;
@@ -283,26 +288,38 @@
         desiredYaw = Math.atan2(dx, dz);
       }
       const yawErr = wrapAngle(desiredYaw - this.yaw);
-      const maxYawRate = 1.95;
-      const yawRate = THREE.MathUtils.clamp(yawErr * 2.8, -maxYawRate, maxYawRate);
-      this.yaw = wrapAngle(this.yaw + yawRate * dt);
+      const maxYawRate = 1.65;
+      const rawYawRate = THREE.MathUtils.clamp(yawErr * 2.2, -maxYawRate, maxYawRate);
+      const filtK = 1 - Math.exp(-3.6 * dt);
+      this._filtYawRate = THREE.MathUtils.lerp(this._filtYawRate || 0, rawYawRate, filtK);
+      this.yaw = wrapAngle(this.yaw + this._filtYawRate * dt);
+
+      // Low-pass filter horizontal acceleration so sudden separation/target shifts never snap pitch or roll
+      this._filtAx = THREE.MathUtils.lerp(this._filtAx || 0, ax, filtK);
+      this._filtAz = THREE.MathUtils.lerp(this._filtAz || 0, az, filtK);
 
       const sinY = Math.sin(this.yaw);
       const cosY = Math.cos(this.yaw);
-      const fwdAcc = ax * sinY + az * cosY;
-      const rightAcc = ax * cosY - az * sinY;
+      const fwdAcc = this._filtAx * sinY + this._filtAz * cosY;
+      const leftAcc = this._filtAx * cosY - this._filtAz * sinY;
 
-      let targetPitch = THREE.MathUtils.clamp(fwdAcc * 0.032, allowFlare ? -0.34 : -0.14, 0.28);
+      let targetPitch = THREE.MathUtils.clamp(fwdAcc * 0.030, allowFlare ? -0.32 : -0.14, 0.26);
       const fwdSpd = this.velocity.x * sinY + this.velocity.z * cosY;
       if (fwdAcc >= -1.0) {
-        targetPitch = THREE.MathUtils.clamp(targetPitch + fwdSpd * 0.0045, -0.34, 0.28);
+        targetPitch = THREE.MathUtils.clamp(targetPitch + fwdSpd * 0.0042, -0.32, 0.26);
       }
-      const centripetal = yawRate * Math.min(fwdSpd, 28) * 0.022;
-      const targetRoll = THREE.MathUtils.clamp(-(rightAcc * 0.036 + centripetal), -0.46, 0.46);
+      const centripetal = this._filtYawRate * Math.min(Math.max(0, fwdSpd), 26) * 0.024;
+      const targetRoll = THREE.MathUtils.clamp(-(leftAcc * 0.032 + centripetal), -0.44, 0.44);
 
-      const attAlpha = 1 - Math.exp(-5.6 * dt);
-      this.pitch = THREE.MathUtils.lerp(this.pitch, targetPitch, attAlpha);
-      this.roll = THREE.MathUtils.lerp(this.roll, targetRoll, attAlpha);
+      // 2nd-order critically damped attitude response for weighty, silky-smooth helicopter banking & flaring
+      const omega = 4.4;
+      const zeta = 0.94;
+      const pAcc = (targetPitch - this.pitch) * (omega * omega) - (this.pitchRate || 0) * (2 * zeta * omega);
+      const rAcc = (targetRoll - this.roll) * (omega * omega) - (this.rollRate || 0) * (2 * zeta * omega);
+      this.pitchRate = THREE.MathUtils.clamp((this.pitchRate || 0) + pAcc * dt, -1.6, 1.6);
+      this.rollRate = THREE.MathUtils.clamp((this.rollRate || 0) + rAcc * dt, -2.0, 2.0);
+      this.pitch = THREE.MathUtils.clamp(this.pitch + this.pitchRate * dt, -0.40, 0.34);
+      this.roll = THREE.MathUtils.clamp(this.roll + this.rollRate * dt, -0.50, 0.50);
 
       this.velocity.x += ax * dt;
       this.velocity.z += az * dt;
@@ -385,42 +402,61 @@
     }
 
     _updatePendulumRope(dt, world) {
-      const belly = this._tmpVec.set(this.position.x, this.position.y - 1.1, this.position.z);
+      const belly = this._tmpVec.set(this.position.x, this.position.y - 1.0, this.position.z);
       if (!this.ropeLowered && this.carriedCount === 0) {
-        this.hookPos.copy(belly).add(new THREE.Vector3(0, -1.6, 0));
+        this.hookPos.set(belly.x, belly.y - 1.4, belly.z);
         this.hookVel.copy(this.velocity);
         return;
       }
-      this.hookVel.y -= GRAVITY * dt;
-      const airDrag = Math.exp(-(this.carriedCount > 0 ? 0.55 : 0.85) * dt);
-      this.hookVel.x *= airDrag;
-      this.hookVel.z *= airDrag;
-      this.hookPos.addScaledVector(this.hookVel, dt);
+      // Sub-stepped taut spherical pendulum (2 sub-steps) for rock-solid, zero-spazz natural rope swing!
+      const subSteps = 2;
+      const sdt = dt / subSteps;
+      const airDrag = Math.exp(-(this.carriedCount > 0 ? 1.15 : 1.65) * sdt);
+      for (let s = 0; s < subSteps; s++) {
+        this.hookVel.y -= GRAVITY * sdt;
+        // Gentle aerodynamic damping relative to helicopter velocity so the rope trails smoothly behind flight
+        const relVx0 = this.hookVel.x - this.velocity.x;
+        const relVz0 = this.hookVel.z - this.velocity.z;
+        this.hookVel.x = this.velocity.x + relVx0 * airDrag;
+        this.hookVel.z = this.velocity.z + relVz0 * airDrag;
+        this.hookPos.addScaledVector(this.hookVel, sdt);
 
-      const relX = this.hookPos.x - belly.x;
-      const relY = this.hookPos.y - belly.y;
-      const relZ = this.hookPos.z - belly.z;
-      const dist = Math.hypot(relX, relY, relZ) || 0.001;
-      if (dist > ROPE_LEN) {
+        const relX = this.hookPos.x - belly.x;
+        const relY = this.hookPos.y - belly.y;
+        const relZ = this.hookPos.z - belly.z;
+        const dist = Math.hypot(relX, relY, relZ) || 0.001;
+        // Keep taut on the pendulum sphere (eliminates slack-snap bounce!)
         const nx = relX / dist;
         const ny = relY / dist;
         const nz = relZ / dist;
         this.hookPos.set(belly.x + nx * ROPE_LEN, belly.y + ny * ROPE_LEN, belly.z + nz * ROPE_LEN);
-        const relVx = this.hookVel.x - this.velocity.x;
-        const relVy = this.hookVel.y - this.velocity.y;
-        const relVz = this.hookVel.z - this.velocity.z;
-        const radialV = relVx * nx + relVy * ny + relVz * nz;
-        if (radialV > 0) {
-          this.hookVel.x -= radialV * nx;
-          this.hookVel.y -= radialV * ny;
-          this.hookVel.z -= radialV * nz;
+
+        // Remove radial velocity component & damp excessive tangential whip
+        const rvx = this.hookVel.x - this.velocity.x;
+        const rvy = this.hookVel.y - this.velocity.y;
+        const rvz = this.hookVel.z - this.velocity.z;
+        const radialV = rvx * nx + rvy * ny + rvz * nz;
+        this.hookVel.x -= radialV * nx;
+        this.hookVel.y -= radialV * ny;
+        this.hookVel.z -= radialV * nz;
+
+        // Clamp max relative swing velocity so sudden heli maneuvers never whip the rope wildly
+        const trvx = this.hookVel.x - this.velocity.x;
+        const trvy = this.hookVel.y - this.velocity.y;
+        const trvz = this.hookVel.z - this.velocity.z;
+        const tSpd = Math.hypot(trvx, trvy, trvz);
+        if (tSpd > 14.0) {
+          const sc = 14.0 / tSpd;
+          this.hookVel.x = this.velocity.x + trvx * sc;
+          this.hookVel.y = this.velocity.y + trvy * sc;
+          this.hookVel.z = this.velocity.z + trvz * sc;
         }
       }
       const gnd = this._getGroundY(this.hookPos.x, this.hookPos.z, world);
-      const minY = gnd + (this.carriedCount > 0 ? 3.5 : 0.6);
+      const minY = gnd + (this.carriedCount > 0 ? 3.2 : 0.6);
       if (this.hookPos.y < minY) {
         this.hookPos.y = minY;
-        if (this.hookVel.y < 0) this.hookVel.y *= -0.15;
+        if (this.hookVel.y < 0) this.hookVel.y = 0;
       }
     }
 
@@ -1124,8 +1160,8 @@
           world
         });
         if (this.stateTimer < 0.75) {
-          // Pronounced nose-up flare as we brake and whip the tree forward into the trailer!
-          this.pitch = THREE.MathUtils.lerp(this.pitch, -0.34, Math.min(1, clampedDt * 7));
+          // Smooth, graceful nose-up flare as we brake and swing the tree forward into the trailer!
+          this.pitch = THREE.MathUtils.lerp(this.pitch, -0.30, 1 - Math.exp(-3.8 * clampedDt));
           this.euler.set(this.pitch, this.yaw, this.roll, 'YXZ');
           this.quaternion.setFromEuler(this.euler);
         }

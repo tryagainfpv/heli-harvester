@@ -5801,11 +5801,22 @@
       this.fallingTowerCrates = [];
       this._towerTimerHudAccum = 0;
 
-      this.world.regenerateMap({ seed: 2026088, season: 'summer', shape: 'round' });
+      // Avoid expensive full-world regeneration if a standard orchard map is already loaded (eliminates load lag/freezes!)
+      const needsMapRegen = Boolean(
+        !this.world.trees ||
+        this.world.trees.length === 0 ||
+        this.world.wildfireMode ||
+        this.world.stormMode ||
+        this.world.overtimeNightMode
+      );
+      if (needsMapRegen) {
+        this.world.regenerateMap({ seed: 2026088, season: 'summer', shape: 'round' });
+        this._buildTopoMapCanvas();
+      }
       this.world._setHarvestPropsVisible(false);
+      this.world.setSingleActiveTree(null);
       this.world.setTargetTree(null);
       this.world.setTruckTargetVisible(false);
-      this._buildTopoMapCanvas();
 
       this.towerStack.build(playerCount);
       if (isMp && this.mp.clearCoopHelipads) this.mp.clearCoopHelipads();

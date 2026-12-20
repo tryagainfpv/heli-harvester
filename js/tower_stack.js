@@ -168,9 +168,6 @@
         this.spawnStagedCrate(i);
       }
 
-      if (window.applyGlobalCelShading) {
-        window.applyGlobalCelShading(this.root, { outlineWidth: 0.014, addCreases: false });
-      }
       this.active = true;
       this.root.visible = true;
     }
@@ -440,9 +437,6 @@
         mesh.position.set(item.x, item.y, item.z);
         pad.stackGroup.add(mesh);
         pad.stack.push({ x: item.x, y: item.y, z: item.z, shadeIdx: item.s || 0, mesh });
-      }
-      if (window.applyGlobalCelShading) {
-        window.applyGlobalCelShading(pad.stackGroup, { outlineWidth: 0.014, addCreases: false });
       }
       pad.peak = Math.max(pad.peak || 0, peak || pad.stack.length);
     }
