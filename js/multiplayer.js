@@ -1546,10 +1546,16 @@
       if (this.role !== 'host' || typeof window.AiHeliPilot !== 'function') return;
       for (const p of this.players.values()) {
         if (!p.isAi) continue;
-        const pad = this.getCoopPadForSlot(p.slotIdx);
-        const startPos = pad
-          ? new THREE.Vector3(pad.x, pad.y + 1.4, pad.z)
-          : new THREE.Vector3(-24 + p.slotIdx * 10, 4.0, 14);
+        let startPos;
+        if (this.gameMode === 'musical_pads' && this.game && this.game.musicalPads && Array.isArray(this.game.musicalPads.startPads) && this.game.musicalPads.startPads.length > 0) {
+          const sp = this.game.musicalPads.startPads[p.slotIdx % this.game.musicalPads.startPads.length];
+          startPos = new THREE.Vector3(sp.x, sp.y + 1.35, sp.z);
+        } else {
+          const pad = this.getCoopPadForSlot(p.slotIdx);
+          startPos = pad
+            ? new THREE.Vector3(pad.x, pad.y + 1.4, pad.z)
+            : new THREE.Vector3(-24 + p.slotIdx * 10, 4.0, 14);
+        }
         const ai = new window.AiHeliPilot({
           id: p.id,
           name: p.name,
@@ -1558,6 +1564,18 @@
           startPos,
           startYaw: Math.PI / 2,
           startAirborne: false,
+          onClaimTarget: (aiId, treeId) => {
+            this.claimedTargets.set(aiId, treeId);
+            this._sendToAll({ type: 'target_claim', from: aiId, treeId });
+          },
+          onPickupTree: (aiId, tree) => {
+            if (tree && !tree.harvested && this.game && this.game.world && typeof this.game.world.harvestTree === 'function') {
+              this.game.world.harvestTree(tree);
+              if (this.game.world.spawnBurst && tree.position) {
+                this.game.world.spawnBurst(tree.position.clone().add(new THREE.Vector3(0, 2, 0)), 0x4ade80, 12);
+              }
+            }
+          },
           onDropTree: (aiId, dropPos, dropVel, isBullseye) => {
             const dropPkt = {
               type: 'tree_dropped',
@@ -1641,9 +1659,20 @@
             this._sendToAll(pkt);
             if (this.onCowDartsLaunch) this.onCowDartsLaunch(pkt);
           },
-          onTreeThiefGrab: (aiId) => {
-            if (this.game) this.game.thiefHolderId = aiId;
-            this.sendTreeThiefEvent('grabbed', { holderId: aiId });
+          onTreeThiefGrab: (aiId, isSteal) => {
+            if (this.game) {
+              // If stealing from local human player, detach their carried golden tree!
+              if (isSteal && this.game.thiefHolderId === this.localId && this.game.heli && this.game.heli.releaseAllTrees) {
+                this.game.heli.releaseAllTrees();
+                if (this.game._showDropToast) this.game._showDropToast(`${p.name} STOLE YOUR GOLDEN TREE!`, 'warn');
+              }
+              // If stealing from another AI pilot, drop its carriedCount!
+              if (isSteal && this.aiControllers && this.aiControllers.has(this.game.thiefHolderId)) {
+                this.aiControllers.get(this.game.thiefHolderId).carriedCount = 0;
+              }
+              this.game.thiefHolderId = aiId;
+            }
+            this.sendTreeThiefEvent(isSteal ? 'stolen' : 'grabbed', { holderId: aiId });
           },
           onTreeThiefScore: (aiId, dropPos, dropVel) => {
             const ap = this.players.get(aiId);
@@ -1734,9 +1763,21 @@
       const now = performance.now();
       const sendAiNow = now - (this._lastAiSendMs || 0) >= SEND_INTERVAL_MS;
       if (this.role === 'host' && this.aiControllers && this.aiControllers.size > 0) {
+        // Build live separation list of ALL helicopters (human + remote + sibling AIs)
+        const otherHelis = [];
+        if (heli && heli.position) otherHelis.push({ id: this.localId, pos: heli.position });
+        for (const [aid, aCtrl] of this.aiControllers.entries()) {
+          otherHelis.push({ id: aid, pos: aCtrl.position });
+        }
+        for (const [rid, rVis] of this.remoteVisuals.entries()) {
+          if (!this.aiControllers.has(rid) && rVis && rVis.root) {
+            otherHelis.push({ id: rid, pos: rVis.root.position });
+          }
+        }
         const aiCtx = {
           world: this.game ? this.game.world : null,
-          game: this.game || null
+          game: this.game || null,
+          otherHelis
         };
         const timeSec = now * 0.001;
         for (const [aiId, ai] of this.aiControllers.entries()) {
