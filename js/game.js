@@ -17867,38 +17867,40 @@
           if (this.audio.playWaterPourTick) this.audio.playWaterPourTick(0.18);
         }
 
-        // Spawn wide atomizing cel-shaded water shower (fans out in the air into a big rain cloud!)
+        // Spawn Concept A sculpted billowing cel-shaded water mist clouds cascading from the Bambi bucket!
         this._wfDouseTickAccum = (this._wfDouseTickAccum || 0) + dt;
-        if (this._wfDouseTickAccum >= 0.045 && this._wfDropGroup) {
+        if (this._wfDouseTickAccum >= 0.048 && this._wfDropGroup) {
           this._wfDouseTickAccum = 0;
           const ww = this.world.wildfireWind;
           for (let k = 0; k < 3; k++) {
-            const isMist = k > 0;
-            const dropMesh = new THREE.Mesh(
-              new THREE.DodecahedronGeometry(isMist ? 1.45 : 1.15, 0),
-              new THREE.MeshToonMaterial({
-                color: isMist ? 0xbae6fd : 0x38bdf8,
-                transparent: true,
-                opacity: isMist ? 0.58 : 0.82
-              })
-            );
+            const kind = k === 0 ? 'water_core' : (k === 1 ? 'water_mist' : 'water_foam');
+            const dropMesh = (window.CelCloudFactory && window.CelCloudFactory.createPuff)
+              ? window.CelCloudFactory.createPuff(kind)
+              : new THREE.Mesh(
+                  new THREE.IcosahedronGeometry(1.1, 1),
+                  new THREE.MeshToonMaterial({ color: k === 0 ? 0x38bdf8 : 0xbae6fd })
+                );
             dropMesh.position.set(
-              hp.x + (Math.random() - 0.5) * 1.6,
-              hp.y - 3.1,
-              hp.z + (Math.random() - 0.5) * 1.6
+              hp.x + (Math.random() - 0.5) * 1.5,
+              hp.y - 3.0,
+              hp.z + (Math.random() - 0.5) * 1.5
             );
+            dropMesh.scale.setScalar(k === 0 ? 0.85 : 0.72);
             this._wfDropGroup.add(dropMesh);
             const spreadAng = Math.random() * Math.PI * 2;
-            const spreadSpd = isMist ? 4.5 + Math.random() * 5.2 : 1.5 + Math.random() * 2.5;
+            const spreadSpd = k > 0 ? 4.2 + Math.random() * 4.8 : 1.4 + Math.random() * 2.4;
             this.wfWaterDrops.push({
               mesh: dropMesh,
               age: 0,
               isCore: k === 0,
+              isSplash: false,
+              spinX: (Math.random() - 0.5) * 2.2,
+              spinY: (Math.random() - 0.5) * 2.4,
               vx:
                 this.heli.velocity.x * 0.65 +
                 (ww ? ww.dirX * ww.speedKt * 0.35 : 0) +
                 Math.cos(spreadAng) * spreadSpd,
-              vy: Math.min(-4.0, this.heli.velocity.y - (isMist ? 4.2 : 6.0)),
+              vy: Math.min(-4.2, this.heli.velocity.y - (k > 0 ? 4.0 : 6.0)),
               vz:
                 this.heli.velocity.z * 0.65 +
                 (ww ? ww.dirZ * ww.speedKt * 0.35 : 0) +
@@ -17908,11 +17910,37 @@
         }
       }
 
-      // 3. Update expanding water shower clouds & douse a generous 28m area on impact!
+      // 3. Update cascading cel-cloud water drops & rolling ground-impact mist puffs!
       for (let i = this.wfWaterDrops.length - 1; i >= 0; i--) {
         const d = this.wfWaterDrops[i];
         d.age += dt;
-        // Air drag slows horizontal fan-out while the water blooms into a wide shower cloud
+        d.mesh.rotation.x += (d.spinX || 0) * dt;
+        d.mesh.rotation.y += (d.spinY || 0) * dt;
+
+        // Rolling cel-cloud impact splash puffs that billow across the burning pines then pop-shrink away!
+        if (d.isSplash) {
+          const t = d.age / (d.maxAge || 0.95);
+          if (t >= 1.0) {
+            if (this._wfDropGroup) this._wfDropGroup.remove(d.mesh);
+            this.wfWaterDrops.splice(i, 1);
+            continue;
+          }
+          const sDrag = Math.exp(-2.6 * dt);
+          d.vx *= sDrag;
+          d.vz *= sDrag;
+          d.mesh.position.x += d.vx * dt;
+          d.mesh.position.y += d.vy * dt;
+          d.mesh.position.z += d.vz * dt;
+          d.vy *= Math.exp(-3.0 * dt);
+          const peak = d.peakScale || 2.3;
+          const sc = t < 0.58
+            ? 0.65 + (peak - 0.65) * (1 - Math.pow(1 - Math.min(1, t / 0.38), 2))
+            : Math.max(0.01, peak * (1 - Math.pow((t - 0.58) / 0.42, 2)));
+          d.mesh.scale.set(sc * 1.15, sc * 0.88, sc * 1.15);
+          continue;
+        }
+
+        // Air drag slows horizontal fan-out while the water blooms into a billowing cel-cloud cascade
         const drag = Math.exp(-1.1 * dt);
         d.vx *= drag;
         d.vz *= drag;
@@ -17920,8 +17948,8 @@
         d.mesh.position.x += d.vx * dt;
         d.mesh.position.y += d.vy * dt;
         d.mesh.position.z += d.vz * dt;
-        const bloom = 1.0 + Math.min(3.4, d.age * 2.9);
-        d.mesh.scale.set(bloom * 1.35, bloom * 0.95, bloom * 1.35);
+        const bloom = 0.85 + Math.min(2.4, d.age * 2.1);
+        d.mesh.scale.set(bloom * 1.18, bloom * 0.92, bloom * 1.18);
 
         const gY = this._getGroundSurfaceHeight(d.mesh.position.x, d.mesh.position.z);
         if (d.mesh.position.y <= gY + 3.0) {
@@ -17935,6 +17963,31 @@
               res.extinguished > 0 ? 0xf8fafc : 0x7dd3fc,
               res.extinguished > 0 ? 15 : 8
             );
+            // Spawn 3 Concept A billowing white & cyan cel-cloud splash puffs rolling outward across the canopy!
+            if (this._wfDropGroup && window.CelCloudFactory && window.CelCloudFactory.createPuff && this.wfWaterDrops.length < 160) {
+              for (let s = 0; s < 3; s++) {
+                const sKind = s === 0 ? 'water_foam' : (s === 1 ? 'water_mist' : 'water_core');
+                const sm = window.CelCloudFactory.createPuff(sKind);
+                const sAng = (s / 3) * Math.PI * 2 + Math.random() * 0.9;
+                const sSpd = 6.5 + Math.random() * 5.5;
+                sm.position.set(d.mesh.position.x, gY + 1.8 + Math.random() * 1.2, d.mesh.position.z);
+                sm.scale.setScalar(0.65);
+                this._wfDropGroup.add(sm);
+                this.wfWaterDrops.push({
+                  mesh: sm,
+                  age: 0,
+                  maxAge: 0.78 + Math.random() * 0.35,
+                  isCore: false,
+                  isSplash: true,
+                  peakScale: 2.0 + Math.random() * 0.95,
+                  spinX: (Math.random() - 0.5) * 2.0,
+                  spinY: (Math.random() - 0.5) * 2.2,
+                  vx: Math.cos(sAng) * sSpd,
+                  vy: 2.4 + Math.random() * 2.2,
+                  vz: Math.sin(sAng) * sSpd
+                });
+              }
+            }
           }
           if (isMpWf) {
             this.mp.sendWildfireDouse(d.mesh.position.x, d.mesh.position.z, dRad, dPow);
@@ -17950,7 +18003,6 @@
             }
           }
           if (this._wfDropGroup) this._wfDropGroup.remove(d.mesh);
-          try { d.mesh.geometry.dispose(); d.mesh.material.dispose(); } catch (_) {}
           this.wfWaterDrops.splice(i, 1);
         }
       }

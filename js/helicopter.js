@@ -6340,38 +6340,38 @@
       if (!this.cropDustMode) return;
       if (!this._cropSprayPuffs) this._cropSprayPuffs = [];
       if (!this._cropPuffGeo) {
-        this._cropPuffGeo = new THREE.IcosahedronGeometry(0.45, 0);
+        this._cropPuffGeo = new THREE.IcosahedronGeometry(0.48, 1);
       }
 
       if (isSpraying && !this.crashed && !this.onGround && this.cropBoomGroup) {
         this._cropSprayAccum = (this._cropSprayAccum || 0) + dt;
-        if (this._cropSprayAccum >= 0.032) {
+        if (this._cropSprayAccum >= 0.038) {
           this._cropSprayAccum = 0;
           const xs = this._cropNozzleLocalXs || [-5.4, -3.6, -1.8, 1.8, 3.6, 5.4];
           this.root.updateMatrixWorld(true);
-          // Spawn 4 mist puffs per tick across alternating nozzles for lush dense spray curtains at 60 FPS!
+          // Emit Concept A sculpted billowing cel-shaded mist clouds from alternating boom nozzles!
           const startOff = Math.floor(Math.random() * 2);
           for (let i = startOff; i < xs.length; i += 2) {
-            if (this._cropSprayPuffs.length >= 140) break;
+            if (this._cropSprayPuffs.length >= 135) break;
             const localPt = new THREE.Vector3(xs[i], this._cropBoomLocalY !== undefined ? this._cropBoomLocalY : -0.95, this._cropBoomLocalZ !== undefined ? this._cropBoomLocalZ : -0.18);
             const worldPt = localPt.applyMatrix4(this.bodyTiltGroup.matrixWorld);
-            const mat = new THREE.MeshBasicMaterial({
-              color: i % 4 === 0 ? 0xecfccb : 0xf7fee7,
-              transparent: true,
-              opacity: 0.62,
-              depthWrite: false
-            });
-            const m = new THREE.Mesh(this._cropPuffGeo, mat);
+            const kind = (i % 4 === 0) ? 'crop_mint' : 'crop_white';
+            const m = (window.CelCloudFactory && window.CelCloudFactory.createPuff)
+              ? window.CelCloudFactory.createPuff(kind)
+              : new THREE.Mesh(this._cropPuffGeo, new THREE.MeshToonMaterial({ color: 0xf8fafc }));
             m.position.copy(worldPt);
-            m.scale.setScalar(0.55 + Math.random() * 0.3);
+            m.scale.setScalar(0.32);
             this.scene.add(m);
             this._cropSprayPuffs.push({
               mesh: m,
-              vx: this.velocity.x * 0.25 + (Math.random() - 0.5) * 1.4,
-              vy: -5.8 - Math.random() * 2.2,
-              vz: this.velocity.z * 0.25 + (Math.random() - 0.5) * 1.4,
+              vx: this.velocity.x * 0.28 + (Math.random() - 0.5) * 1.8,
+              vy: -5.4 - Math.random() * 2.0,
+              vz: this.velocity.z * 0.28 + (Math.random() - 0.5) * 1.8,
+              spinX: (Math.random() - 0.5) * 1.4,
+              spinY: (Math.random() - 0.5) * 1.6,
+              peakScale: 1.45 + Math.random() * 0.55,
               age: 0,
-              maxAge: 1.05 + Math.random() * 0.35
+              maxAge: 1.25 + Math.random() * 0.45
             });
           }
         }
@@ -6382,7 +6382,6 @@
         pf.age += dt;
         if (pf.age >= pf.maxAge) {
           if (pf.mesh.parent) pf.mesh.parent.remove(pf.mesh);
-          if (pf.mesh.material) pf.mesh.material.dispose();
           this._cropSprayPuffs.splice(i, 1);
           continue;
         }
@@ -6390,17 +6389,27 @@
         pf.mesh.position.x += pf.vx * dt;
         pf.mesh.position.y += pf.vy * dt;
         pf.mesh.position.z += pf.vz * dt;
-        pf.vx *= Math.exp(-1.8 * dt);
-        pf.vz *= Math.exp(-1.8 * dt);
+        pf.mesh.rotation.x += pf.spinX * dt;
+        pf.mesh.rotation.y += pf.spinY * dt;
+        pf.vx *= Math.exp(-1.9 * dt);
+        pf.vz *= Math.exp(-1.9 * dt);
         const gY = typeof getGroundYFn === 'function' ? getGroundYFn(pf.mesh.position.x, pf.mesh.position.z) : 0;
-        if (pf.mesh.position.y < gY + 0.65) {
-          pf.mesh.position.y = gY + 0.65;
-          pf.vy = 0;
-          pf.vx += (Math.random() - 0.5) * 3.5 * dt;
-          pf.vz += (Math.random() - 0.5) * 3.5 * dt;
+        if (pf.mesh.position.y < gY + 0.85) {
+          pf.mesh.position.y = gY + 0.85;
+          pf.vy = 0.25; // gently billow & roll along the top of the corn/wheat rows!
+          pf.vx += (Math.random() - 0.5) * 4.5 * dt;
+          pf.vz += (Math.random() - 0.5) * 4.5 * dt;
         }
-        pf.mesh.scale.setScalar(0.65 + t * 2.55);
-        pf.mesh.material.opacity = (1 - t) * 0.58;
+        // Wind Waker / Concept A puff curve: swell rapidly into a sculpted cloud, hold, then pop-shrink cleanly!
+        let sc;
+        if (t < 0.70) {
+          const grow = Math.min(1, t / 0.45);
+          sc = 0.32 + (pf.peakScale - 0.32) * (1 - Math.pow(1 - grow, 2.2));
+        } else {
+          const shrink = (t - 0.70) / 0.30;
+          sc = Math.max(0.01, pf.peakScale * (1 - shrink * shrink));
+        }
+        pf.mesh.scale.setScalar(sc);
       }
     }
 

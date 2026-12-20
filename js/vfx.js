@@ -1669,6 +1669,84 @@
     }
   }
 
+  // ============================================================================
+  // Concept A: Billowing Cel-Cloud Puff Factory (Crop Dusting & Bambi Bucket)
+  // Sculpted 3-lobe cumulus clusters with crisp 2-tone toon shading & dark comic ink outlines!
+  // Zero per-puff geometry or material allocation for silky-smooth 60 FPS!
+  // ============================================================================
+  var _celCloudAssets = null;
+  function getCelCloudAssets() {
+    if (_celCloudAssets) return _celCloudAssets;
+    // Crisp 3-step toon gradient (bright sunlit crest + soft cool shadow band, Wind Waker / Ghibli style)
+    var gradData = new Uint8Array([
+      152, 168, 186, 255,
+      218, 232, 244, 255,
+      255, 255, 255, 255
+    ]);
+    var gradTex = new THREE.DataTexture(gradData, 3, 1, THREE.RGBAFormat);
+    gradTex.minFilter = THREE.NearestFilter;
+    gradTex.magFilter = THREE.NearestFilter;
+    gradTex.generateMipmaps = false;
+    gradTex.needsUpdate = true;
+
+    var mainGeo = new THREE.IcosahedronGeometry(0.62, 1);
+    var lobeGeoA = new THREE.IcosahedronGeometry(0.46, 1);
+    var lobeGeoB = new THREE.IcosahedronGeometry(0.38, 1);
+    var inkMat = new THREE.MeshBasicMaterial({
+      color: 0x1e293b,
+      side: THREE.BackSide
+    });
+    var waterInkMat = new THREE.MeshBasicMaterial({
+      color: 0x0f2942,
+      side: THREE.BackSide
+    });
+
+    var mats = {
+      crop_white: new THREE.MeshToonMaterial({ color: 0xf8fafc, gradientMap: gradTex }),
+      crop_mint:  new THREE.MeshToonMaterial({ color: 0xe6f7ee, gradientMap: gradTex }),
+      water_foam: new THREE.MeshToonMaterial({ color: 0xf8fafc, gradientMap: gradTex }),
+      water_mist: new THREE.MeshToonMaterial({ color: 0xbae6fd, gradientMap: gradTex }),
+      water_core: new THREE.MeshToonMaterial({ color: 0x38bdf8, gradientMap: gradTex })
+    };
+
+    _celCloudAssets = { mainGeo: mainGeo, lobeGeoA: lobeGeoA, lobeGeoB: lobeGeoB, inkMat: inkMat, waterInkMat: waterInkMat, mats: mats };
+    return _celCloudAssets;
+  }
+
+  function createCelCloudPuff(kind) {
+    var a = getCelCloudAssets();
+    var mat = a.mats[kind] || a.mats.crop_white;
+    var outlineMat = (kind && kind.indexOf('water') === 0) ? a.waterInkMat : a.inkMat;
+    var g = new THREE.Group();
+    g.userData._noCelOutline = true;
+
+    // Main central cloud lobe + dark ink silhouette hull
+    var m0 = new THREE.Mesh(a.mainGeo, mat);
+    var o0 = new THREE.Mesh(a.mainGeo, outlineMat);
+    o0.scale.setScalar(1.09);
+    g.add(m0, o0);
+
+    // Secondary sculpted cumulus lobe (+X, slight +Y)
+    var m1 = new THREE.Mesh(a.lobeGeoA, mat);
+    m1.position.set(0.42, 0.14, 0.12);
+    var o1 = new THREE.Mesh(a.lobeGeoA, outlineMat);
+    o1.position.copy(m1.position);
+    o1.scale.setScalar(1.10);
+    g.add(m1, o1);
+
+    // Third smaller cumulus lobe (-X, -Z) for organic puffy silhouette
+    var m2 = new THREE.Mesh(a.lobeGeoB, mat);
+    m2.position.set(-0.36, -0.06, -0.22);
+    var o2 = new THREE.Mesh(a.lobeGeoB, outlineMat);
+    o2.position.copy(m2.position);
+    o2.scale.setScalar(1.11);
+    g.add(m2, o2);
+
+    g.rotation.set(Math.random() * 6.28, Math.random() * 6.28, Math.random() * 6.28);
+    return g;
+  }
+
   global.VfxSystem = VfxSystem;
   global.VFX_EXHAUST_CONFIG = EXHAUST_CONFIG;
+  global.CelCloudFactory = { createPuff: createCelCloudPuff };
 })(typeof window !== 'undefined' ? window : this);
