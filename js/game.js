@@ -14083,23 +14083,34 @@
             if (vis && vis.update) vis.update(dt);
           }
         }
-        const boardPos = (window.CowDartsArena && window.CowDartsArena.BOARD_POS) || new THREE.Vector3(0, 0, -140);
-        const cowPos = (window.CowDartsArena && window.CowDartsArena.COW_POS) || new THREE.Vector3(0, 0, -24);
-        const padPos = (window.CowDartsArena && window.CowDartsArena.PAD_POS) || new THREE.Vector3(0, 0.3, 12);
+        const padPos = (window.CowDartsArena && window.CowDartsArena.PAD_POS) || new THREE.Vector3(6000, 0.34, 220);
+        const arenaX = padPos.x;
+        const cowPos = (window.CowDartsArena && window.CowDartsArena.COW_PEN_POS) || new THREE.Vector3(arenaX, 0, 182);
+        const boardPos = (window.CowDartsArena && window.CowDartsArena.BULLSEYE_POS) || new THREE.Vector3(arenaX, 0, -68);
         if (t < 5.0) {
+          // Shot 1: Sweeping orbit directly over the Giant 5-Ring Dartboard Bullseye!
           const p = Math.min(1, t / 5.0);
-          const ang = -0.7 + p * 1.3;
-          const dist = 66 - p * 16;
-          this.camera.position.set(boardPos.x + Math.cos(ang) * dist, 38 - p * 12, boardPos.z + Math.sin(ang) * dist);
+          const ang = -0.65 + p * 1.25;
+          const dist = 68 - p * 14;
+          this.camera.position.set(boardPos.x + Math.cos(ang) * dist, 42 - p * 10, boardPos.z + Math.sin(ang) * dist);
           this.camera.lookAt(boardPos.x, 1.0, boardPos.z);
         } else if (t < 9.5) {
+          // Shot 2: Sweeping aerial flight down the Cow Darts corridor & NFZ foul line toward the Cow Pickup Pen!
           const p = Math.min(1, (t - 5.0) / 4.5);
-          this.camera.position.set(THREE.MathUtils.lerp(-36, 32, p), 16 + Math.sin(p * Math.PI) * 6, cowPos.z + 24);
-          this.camera.lookAt(cowPos.x, 2.0, cowPos.z - 12);
+          const cz = THREE.MathUtils.lerp(boardPos.z + 45, cowPos.z + 18, p);
+          const cx = arenaX + THREE.MathUtils.lerp(-28, 22, p);
+          const cy = THREE.MathUtils.lerp(28, 13, p);
+          this.camera.position.set(cx, cy, cz);
+          this.camera.lookAt(cowPos.x, 2.5, cowPos.z - 15 * (1 - p));
         } else {
+          // Shot 3: Framing the Cow Pen and pulling back smoothly behind the Launch Helipad!
           const p = Math.min(1, (t - 9.5) / 5.0);
-          this.camera.position.set(THREE.MathUtils.lerp(28, padPos.x, p), THREE.MathUtils.lerp(20, padPos.y + 8.5, p), THREE.MathUtils.lerp(padPos.z + 32, padPos.z + 18, p));
-          this.camera.lookAt(padPos.x, padPos.y + 2.0, padPos.z - 6);
+          this.camera.position.set(
+            THREE.MathUtils.lerp(arenaX + 22, padPos.x, p),
+            THREE.MathUtils.lerp(13, padPos.y + 9.0, p),
+            THREE.MathUtils.lerp(cowPos.z + 18, padPos.z + 20, p)
+          );
+          this.camera.lookAt(padPos.x, padPos.y + 2.2, cowPos.z);
         }
         return;
       }
