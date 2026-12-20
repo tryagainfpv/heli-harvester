@@ -28,12 +28,12 @@
   ];
 
   const AI_FLEET_POOL = [
-    { heliId: 'r22', heliName: 'Robin', liveryId: 'cascade_air', liveryUrl: 'assets/liveries/r22_cascade_air.glb' },
-    { heliId: 'bluejay', heliName: 'Blue Jay', liveryId: 'pacific_blue', liveryUrl: 'assets/liveries/bluejay_pacific_blue.glb?v=2' },
+    { heliId: 'r22', heliName: 'Robin', liveryId: 'alpine_tour', liveryUrl: 'assets/liveries/r22_alpine_tour.glb' },
+    { heliId: 'bluejay', heliName: 'Blue Jay', liveryId: 'bluejay_classic', liveryUrl: 'assets/liveries/bluejay_bluejay_classic.glb?v=2' },
     { heliId: 'md500', heliName: 'Sparrow', liveryId: 'blueprint', liveryUrl: 'assets/liveries/sparrow_blueprint.glb?v=2' },
     { heliId: 'littlebird', heliName: 'Peregrine', liveryId: 'dazzle_maritime', liveryUrl: 'assets/liveries/peregrine_dazzle_maritime.glb?v=2' },
     { heliId: 'phoenix', heliName: 'Phoenix', liveryId: 'royal_emerald', liveryUrl: 'assets/liveries/phoenix_royal_emerald.glb?v=2' },
-    { heliId: 'uh60', heliName: 'Raven', liveryId: 'timber_rescue', liveryUrl: 'assets/liveries/raven_timber_rescue.glb' },
+    { heliId: 'uh60', heliName: 'Raven', liveryId: 'timber_ridge', liveryUrl: 'assets/liveries/raven_timber_ridge.glb' },
     { heliId: 'gull', heliName: 'Gull', liveryId: 'origami_prism', liveryUrl: 'assets/liveries/gull_origami_prism.glb?v=2' }
   ];
 
@@ -454,20 +454,45 @@
             if (this.onCowDartsPickup) this.onCowDartsPickup(this.id);
           }
         } else if (this.cdTurnStage === 'runup') {
-          // Fly straight North (-Z) down the corridor, staying cleanly South of NFZ_FRONT_Z (-34)!
+          // Sprint straight North (-Z) down the corridor at high speed to build pendulum momentum!
           this.ropeLowered = true;
-          const releaseZ = nfzZ + 20.0; // z = -14 (20m safely before the NFZ wall!)
-          const d = this._flyToward(clampedDt, tgtPos.x, 22.0, releaseZ, {
-            maxSpeed: 28,
+          const flareStartZ = nfzZ + 28.0; // z = -6 (28m south of NFZ wall — room to pull back & whip the rope!)
+          this._flyToward(clampedDt, tgtPos.x, 20.5, flareStartZ - 12.0, {
+            maxSpeed: 30,
             stopAtTarget: false,
+            maxAccel: 18,
             exactAlt: true,
             world
           });
-          if (this.position.z <= releaseZ + 4.0 || d < 6.0 || this.stateTimer > 9.5) {
-            // Compute ballistic launch directly onto TARGET_CENTER (6000, 0, -68) with natural skill scatter!
-            const scatter = 9.0 / this.skill;
-            const aimX = tgtPos.x + (Math.random() - 0.5) * scatter;
-            const aimZ = tgtPos.z + (Math.random() - 0.5) * scatter;
+          if (this.position.z <= flareStartZ || this.stateTimer > 8.5) {
+            this.cdTurnStage = 'flare_toss';
+            this.stateTimer = 0;
+          }
+        } else if (this.cdTurnStage === 'flare_toss') {
+          // HARD NOSE-UP FLARE right before the NFZ line so the cow whips forward on the pendulum rope!
+          this.ropeLowered = true;
+          const stopZ = nfzZ + 12.0; // safely south of NFZ wall!
+          this._flyToward(clampedDt, tgtPos.x, 22.0, stopZ, {
+            maxSpeed: 6,
+            stopAtTarget: true,
+            decel: 12.0,
+            maxAccel: 22,
+            allowFlare: true,
+            exactAlt: true,
+            world
+          });
+          // Emphasize crisp visible nose-up flare while whipping the rope forward!
+          this.pitch = THREE.MathUtils.lerp(this.pitch, -0.38, Math.min(1, clampedDt * 8));
+          this.euler.set(this.pitch, this.yaw, this.roll, 'YXZ');
+          this.quaternion.setFromEuler(this.euler);
+
+          // Release once the pendulum swings forward past vertical (or after 0.65s of flare!)
+          const swungForward = this.hookPos.z < this.position.z - 1.8;
+          if ((swungForward && this.stateTimer > 0.25) || this.stateTimer > 0.72) {
+            // Blend real swung momentum with skill-scattered bullseye aim!
+            const scatter = 11.0 / this.skill;
+            const aimX = tgtPos.x + (Math.random() + Math.random() - 1.0) * scatter;
+            const aimZ = tgtPos.z + (Math.random() + Math.random() - 1.0) * scatter;
             const dx = aimX - this.hookPos.x;
             const dz = aimZ - this.hookPos.z;
             const flightT = THREE.MathUtils.clamp(Math.hypot(dx, dz) / 28, 1.35, 2.35);
@@ -940,47 +965,66 @@
         }
       } else if (this.state === 'FLY_TO_TRUCK') {
         this.ropeLowered = true;
-        const approachX = truckPos.x + 26;
-        const approachZ = truckPos.z + (this.mode === 'title_demo' ? ((this.orbitAngle % 2) - 1) * 8 : 0);
+        // Aim straight at the open-top TRAILER BED (never in front of the cab!), descending smoothly as we close in!
         const distTruck = Math.hypot(truckPos.x - this.position.x, truckPos.z - this.position.z);
-        const cruiseY = Math.max(this._getGroundY(this.position.x, this.position.z, world) + this.cruiseAgl, truckGnd + this.cruiseAgl);
-        if (distTruck > 38) {
-          this._flyToward(clampedDt, approachX, cruiseY, approachZ, {
-            maxSpeed: 26,
+        const approachY = distTruck > 40
+          ? Math.max(this._getGroundY(this.position.x, this.position.z, world) + this.cruiseAgl, truckGnd + this.cruiseAgl)
+          : truckGnd + 16.5;
+        if (distTruck > 20) {
+          this._flyToward(clampedDt, truckPos.x, approachY, truckPos.z, {
+            maxSpeed: distTruck > 42 ? 26 : 19,
             stopAtTarget: false,
+            exactAlt: distTruck <= 40,
             otherHelis,
             world
           });
         } else {
           this.state = 'FLARE_SWING_DROP';
           this.stateTimer = 0;
-          // Bell-curve human-like drop accuracy (mostly bullseyes, some near-misses beside the trailer!)
-          const spread = (1.15 - Math.min(1.05, this.skill * 0.85)) * 4.5;
-          this.dropAimOffX = (Math.random() + Math.random() - 1.0) * (1.8 + spread);
-          this.dropAimOffZ = (Math.random() + Math.random() - 1.0) * (3.2 + spread * 1.4);
+          // Bell-curve human-like drop accuracy centered directly on the TRAILER BED!
+          // ~65% land dead inside the ±1.48m x ±6.6m trailer, ~35% clip the rim or land right beside the trailer
+          this.dropAimOffX = (Math.random() + Math.random() - 1.0) * 1.45;
+          this.dropAimOffZ = (Math.random() + Math.random() - 1.0) * 3.4;
+          // Compute a brake/flare stop point 6m BEFORE the trailer along our incoming vector so the rope swings OVER the trailer!
+          const inX = this.position.x - truckPos.x;
+          const inZ = this.position.z - truckPos.z;
+          const inLen = Math.hypot(inX, inZ) || 1;
+          this._flareStopX = truckPos.x + (inX / inLen) * 5.5 + this.dropAimOffX * 0.5;
+          this._flareStopZ = truckPos.z + (inZ / inLen) * 5.5 + this.dropAimOffZ * 0.5;
         }
       } else if (this.state === 'FLARE_SWING_DROP') {
         this.ropeLowered = true;
-        const dropHoverY = truckGnd + 14.8;
+        const dropHoverY = truckGnd + 15.2;
         const aimX = truckPos.x + (this.dropAimOffX || 0);
         const aimZ = truckPos.z + (this.dropAimOffZ || 0);
-        this._flyToward(clampedDt, aimX, dropHoverY, aimZ, {
-          maxSpeed: 14,
+        // Pull back HARD to brake at the flare point (for the first 1.2s) so the pendulum swings forward over the trailer,
+        // then slide directly over the trailer if the swing didn't reach!
+        const tgtX = this.stateTimer < 1.3 ? (this._flareStopX !== undefined ? this._flareStopX : aimX) : aimX;
+        const tgtZ = this.stateTimer < 1.3 ? (this._flareStopZ !== undefined ? this._flareStopZ : aimZ) : aimZ;
+        this._flyToward(clampedDt, tgtX, dropHoverY, tgtZ, {
+          maxSpeed: 10,
           stopAtTarget: true,
-          decel: 7.2,
+          decel: 10.5,
+          maxAccel: 20,
           allowFlare: true,
           exactAlt: true,
           otherHelis,
           world
         });
-        // Ballistic trailer-bed swing predictor: release when swinging trajectory reaches our (slightly scattered) aim point!
+        if (this.stateTimer < 0.75) {
+          // Pronounced nose-up flare as we brake and whip the tree forward into the trailer!
+          this.pitch = THREE.MathUtils.lerp(this.pitch, -0.34, Math.min(1, clampedDt * 7));
+          this.euler.set(this.pitch, this.yaw, this.roll, 'YXZ');
+          this.quaternion.setFromEuler(this.euler);
+        }
+        // Ballistic trailer-bed swing predictor: release at the exact moment the swinging tree lands on our trailer aim!
         const fallH = Math.max(0.5, this.hookPos.y - (truckGnd + 2.2));
         const tFall = Math.sqrt((2 * fallH) / GRAVITY);
         const predX = this.hookPos.x + this.hookVel.x * tFall;
         const predZ = this.hookPos.z + this.hookVel.z * tFall;
-        const nearAim = Math.abs(predX - aimX) < 1.4 && Math.abs(predZ - aimZ) < 3.6;
-        const inBed = Math.abs(predX - truckPos.x) < 1.45 && Math.abs(predZ - truckPos.z) < 5.6;
-        if ((nearAim || this.stateTimer > 8.0) && this.dropCooldown <= 0) {
+        const nearAim = Math.abs(predX - aimX) < 1.15 && Math.abs(predZ - aimZ) < 2.8;
+        const inBed = Math.abs(predX - truckPos.x) < 1.45 && Math.abs(predZ - truckPos.z) < 5.8;
+        if ((nearAim || (inBed && this.stateTimer > 0.3) || this.stateTimer > 6.5) && this.dropCooldown <= 0) {
           const dropPos = this.hookPos.clone();
           const dropVel = this.hookVel.clone();
           this.carriedCount = 0;

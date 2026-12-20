@@ -2318,6 +2318,7 @@
         p.trees = 0;
       }
       if (this.onReturnToLobby) this.onReturnToLobby();
+      this.setShowroomActive(true);
       this._emitLobby();
     }
 

@@ -9073,7 +9073,14 @@
         if (this.world && this.world.spawnBurst) {
           this.world.spawnBurst(this.cdLandedPos.clone(), 0xfacc15, 22);
         }
-        if (isMyTurn) {
+        const isAiTurnOnHost = Boolean(
+          this.mp &&
+          this.mp.role === 'host' &&
+          this.cdActivePlayerId &&
+          this.mp.aiControllers &&
+          this.mp.aiControllers.has(this.cdActivePlayerId)
+        );
+        if (isMyTurn || isAiTurnOnHost) {
           const sc = this.cowDarts.evaluateScore(res.x, res.z, this.cdLaunchFoul);
           if (this.cowDartsSolo) {
             this.cdSoloTotalScore = (this.cdSoloTotalScore || 0) + sc.points;
@@ -9087,10 +9094,11 @@
               totalScore: this.cdSoloTotalScore
             });
           } else if (this.mp) {
-            const me = this.mp.players.get(this.mp.localId);
+            const scorerId = isAiTurnOnHost ? this.cdActivePlayerId : this.mp.localId;
+            const scorer = this.mp.players.get(scorerId);
             this.mp.sendCowDartsScore(
-              this.mp.localId,
-              me ? me.name : 'Pilot',
+              scorerId,
+              scorer ? scorer.name : 'Pilot',
               sc.points,
               sc.label,
               sc.dist
