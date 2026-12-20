@@ -7566,8 +7566,18 @@
           bankDeposited = 5000;
           payoutBreakdown = `Co-op Mission Reward: +$${bankDeposited.toLocaleString()}`;
         } else if (isTeamCropDust) {
-          bankDeposited = 5000;
-          payoutBreakdown = `Co-op Crop Dust Reward: +$${bankDeposited.toLocaleString()}`;
+          // Team Crop Dust (Co-op): $3,000 per field completed + Crew Bonus (2P=20%, 3P=30%, 4P=50%!)
+          const myEntry = ranked.find((p) => p.id === this.mp.localId);
+          const myFields = myEntry ? Math.max(0, myEntry.trees || 0) : 0;
+          const basePay = myFields * 3000;
+          const pCount = Math.max(1, ranked.length);
+          const bonusRate = pCount >= 4 ? 0.50 : pCount === 3 ? 0.30 : pCount === 2 ? 0.20 : 0;
+          const crewBonus = Math.round(basePay * bonusRate);
+          bankDeposited = basePay + crewBonus;
+          const pctLabel = Math.round(bonusRate * 100);
+          payoutBreakdown = bonusRate > 0
+            ? `${myFields} Field${myFields === 1 ? '' : 's'} ($${basePay.toLocaleString()}) + ${pctLabel}% Crew Bonus ($${crewBonus.toLocaleString()}) = +$${bankDeposited.toLocaleString()}`
+            : `${myFields} Field${myFields === 1 ? '' : 's'} × $3,000 = +$${bankDeposited.toLocaleString()}`;
         } else if (isTeamWf) {
           bankDeposited = this._wfMpWon === false ? 0 : 5000;
           payoutBreakdown = bankDeposited > 0 ? `Co-op Wildfire Reward: +$${bankDeposited.toLocaleString()}` : '';
