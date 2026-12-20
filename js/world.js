@@ -3551,6 +3551,7 @@
       this.riverWaterTex = null;
       this.riverWaterMat = null;
       this.waterMaterials = [];
+      this.mapObstacles = [];
 
       this.trees = [];
       this.fallingTrees = [];
@@ -5217,6 +5218,23 @@
       });
 
       const grp = new THREE.Group();
+      const moundMat = new THREE.MeshStandardMaterial({
+        color: isWinter ? 0x9aa3ab : 0x7c6244,
+        roughness: 0.96
+      });
+      const culvertSteelMat = new THREE.MeshStandardMaterial({
+        color: 0x64748b,
+        roughness: 0.55,
+        metalness: 0.5
+      });
+      const culvertDarkMat = new THREE.MeshBasicMaterial({ color: 0x0f172a });
+      const riprapMat = new THREE.MeshStandardMaterial({
+        color: isWinter ? 0x9fb0bf : 0x6b7280,
+        roughness: 0.94,
+        flatShading: true
+      });
+      const riprapGeo = new THREE.DodecahedronGeometry(0.62, 0);
+
       for (const dr of roads) {
         const pts = dr.pts;
         if (!pts || pts.length < 2) continue;
@@ -5242,8 +5260,8 @@
           const lz = p.z - nz * dr.halfW;
           const rx = p.x + nx * dr.halfW;
           const rz = p.z + nz * dr.halfW;
-          const ly = Math.max(getTerrainHeight(lx, lz) + 0.26, -1.12);
-          const ry = Math.max(getTerrainHeight(rx, rz) + 0.26, -1.12);
+          const ly = Math.max(getTerrainHeight(lx, lz) + 0.26, -0.35);
+          const ry = Math.max(getTerrainHeight(rx, rz) + 0.26, -0.35);
 
           const v0 = i * 2;
           const v1 = v0 + 1;
@@ -5282,6 +5300,70 @@
         const mesh = new THREE.Mesh(geo, dirtMat);
         mesh.receiveShadow = true;
         grp.add(mesh);
+
+        // Build earthen causeway dirt mounds + corrugated steel culvert pipes wherever this dirt road crosses water!
+        let culvertAccum = 0;
+        for (let i = 1; i < n; i++) {
+          const p0 = pts[i - 1];
+          const p1 = pts[i];
+          const mx = (p0.x + p1.x) * 0.5;
+          const mz = (p0.z + p1.z) * 0.5;
+          const gY = getTerrainHeight(mx, mz);
+          if (gY >= -1.05) {
+            culvertAccum = 0;
+            continue;
+          }
+          const sdx = p1.x - p0.x;
+          const sdz = p1.z - p0.z;
+          const segLen = Math.hypot(sdx, sdz);
+          if (segLen < 0.2) continue;
+          const segYaw = Math.atan2(sdx, sdz);
+          const topHalfW = dr.halfW + 0.35;
+          const botHalfW = dr.halfW + 3.9;
+          const moundH = 4.0;
+
+          // Trapezoidal dirt embankment mound under the road surface
+          const mShape = new THREE.Shape();
+          mShape.moveTo(-botHalfW, -moundH);
+          mShape.lineTo(-topHalfW, 0);
+          mShape.lineTo(topHalfW, 0);
+          mShape.lineTo(botHalfW, -moundH);
+          mShape.closePath();
+          const mGeo = new THREE.ExtrudeGeometry(mShape, { depth: segLen + 0.6, bevelEnabled: false });
+          mGeo.translate(0, 0, -(segLen + 0.6) * 0.5);
+          const mMesh = new THREE.Mesh(mGeo, moundMat);
+          mMesh.position.set(mx, -0.39, mz);
+          mMesh.rotation.y = segYaw;
+          mMesh.receiveShadow = true;
+          grp.add(mMesh);
+
+          // Corrugated steel culvert pipes running under the dirt mound to let river water flow through!
+          culvertAccum += segLen;
+          if (culvertAccum >= 5.2 && gY < -1.55) {
+            culvertAccum = 0;
+            const pipeLen = (dr.halfW + 2.8) * 2;
+            const cGroup = new THREE.Group();
+            cGroup.position.set(mx, -1.48, mz);
+            cGroup.rotation.y = segYaw;
+            const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.68, pipeLen, 12), culvertSteelMat);
+            pipe.rotation.z = Math.PI / 2;
+            cGroup.add(pipe);
+            // Dark hollow pipe openings on both upstream & downstream sides + stone riprap boulders
+            [-1, 1].forEach((side) => {
+              const hole = new THREE.Mesh(new THREE.CircleGeometry(0.56, 12), culvertDarkMat);
+              hole.position.set(side * (pipeLen * 0.5 + 0.02), 0, 0);
+              hole.rotation.y = side > 0 ? Math.PI / 2 : -Math.PI / 2;
+              cGroup.add(hole);
+              [-1.05, 1.05].forEach((rz) => {
+                const rk = new THREE.Mesh(riprapGeo, riprapMat);
+                rk.position.set(side * (pipeLen * 0.46), -0.35, rz);
+                rk.scale.set(1.1, 0.75, 1.0);
+                cGroup.add(rk);
+              });
+            });
+            grp.add(cGroup);
+          }
+        }
       }
 
       this.mapGroup.add(grp);
@@ -7747,7 +7829,8 @@
         gltf.scene.updateMatrixWorld(true);
         gltf.scene.traverse((obj) => {
           if (!obj.isMesh || !obj.geometry) return;
-          const nm = (obj.name || (obj.parent && obj.parent.name) || '').trim();
+          const rawNm = (obj.name || (obj.parent && obj.parent.name) || '').trim();
+          const nm = rawNm.replace(/_Mesh$/i, '');
           if (!nm) return;
           const geo = cloneBakedGeo(obj);
 
@@ -7757,7 +7840,7 @@
           let scaleMul = 1.0;
           let colliderRadFactor = 0.26;
 
-          if (nm === 'tc_tree_021') {
+          if (nm === 'tc_tree_021' || nm === 'tc_tree_014' || nm.toLowerCase().includes('dead')) {
             species = 'dead';
             subType = 'snag';
             isDead = true;
@@ -7846,10 +7929,19 @@
         const tempTrees = processTemperatePack(tempGltf);
         processUndergrowthPack(ugGltf, undergrowth);
 
-        // Keep forestPackMeshes strictly LIVE TREES ONLY (strip all tall bare dark-brown dead/snag trees!)
-        const allTrees = [...baseTrees, ...amiTrees, ...tempTrees].filter(
-          (t) => !t.isDead && t.species !== 'dead' && t.subType !== 'snag'
-        );
+        // Keep forestPackMeshes strictly LIVE TREES ONLY (strip all bare dark-brown dead/snag/pipe trees!)
+        const allTrees = [...baseTrees, ...amiTrees, ...tempTrees].filter((t) => {
+          const low = (t.name || '').toLowerCase();
+          return (
+            !t.isDead &&
+            t.species !== 'dead' &&
+            t.subType !== 'snag' &&
+            !low.includes('dead') &&
+            !low.includes('snag') &&
+            !low.includes('tc_tree_021') &&
+            !low.includes('tc_tree_014')
+          );
+        });
         this.forestPackMeshes = allTrees;
         this.forestUndergrowth = undergrowth;
         const propCount =
@@ -8395,28 +8487,14 @@
           }
         }
       } else {
-        // Fallback procedural snags & boulders ONLY when GLB packs are unavailable
-        for (let i = 0; i < 120; i++) {
+        // Fallback boulders ONLY when GLB packs are unavailable (no bare dead snags!)
+        for (let i = 0; i < 65; i++) {
           const x = -560 + fRand() * 1640;
           const z = -820 + fRand() * 1640;
           if (Math.hypot(x - 260, z) > 880 || isInsideOrchardOrRoadOrRiver(x, z)) continue;
           const y = getTerrainHeight(x, z);
           if (y < -1.0) continue;
-          if (i < 55) snagPositions.push({ x, y, z, scale: 1.2 + fRand() * 1.3 });
-          else boulderPositions.push({ x, y, z, scale: 1.4 + fRand() * 2.8 });
-        }
-        if (snagPositions.length > 0) {
-          const sMain = new THREE.CylinderGeometry(0.10, 0.28, 8.2, 6);
-          sMain.translate(0, 4.1, 0);
-          const snagInst = new THREE.InstancedMesh(sMain, new THREE.MeshStandardMaterial({ color: 0x3d2817, roughness: 0.95 }), snagPositions.length);
-          snagPositions.forEach((sp, idx) => {
-            dummy.position.set(sp.x, sp.y, sp.z);
-            dummy.rotation.set(0, fRand() * Math.PI * 2, (fRand() - 0.5) * 0.08);
-            dummy.scale.setScalar(sp.scale);
-            dummy.updateMatrix();
-            snagInst.setMatrixAt(idx, dummy.matrix);
-          });
-          this.mapGroup.add(snagInst);
+          boulderPositions.push({ x, y, z, scale: 1.4 + fRand() * 2.8 });
         }
         if (boulderPositions.length > 0) {
           const bGeo = new THREE.DodecahedronGeometry(1.0, 1);
@@ -8822,6 +8900,7 @@
       this.mapState = MAP_STATE;
       // Keep only the persistent river water material and sync its Winter ice state
       this.waterMaterials = this.riverWaterMat ? [this.riverWaterMat] : [];
+      this.mapObstacles = [];
       if (this.riverWaterMat && this.riverWaterMat.uniforms) {
         this.riverWaterMat.uniforms.uIsWinter.value = MAP_STATE.season === 'winter' ? 1.0 : 0.0;
       }
@@ -9283,6 +9362,8 @@
       }
 
       this.mapGroup.add(grp);
+      if (!this.mapObstacles) this.mapObstacles = [];
+      this.mapObstacles.push({ x, z, radius: 6.4, height: 7.8 });
       this.wildfireStructures.push({
         id: `cabin_${idx}`,
         type: 'cabin',
@@ -9642,6 +9723,20 @@
       );
 
       this.mapGroup.add(grp);
+      if (!this.mapObstacles) this.mapObstacles = [];
+      const fCos = Math.cos(rotY);
+      const fSin = Math.sin(rotY);
+      const addFarmObs = (lx, lz, radius, height) => {
+        this.mapObstacles.push({
+          x: x + lx * fCos + lz * fSin,
+          z: z - lx * fSin + lz * fCos,
+          radius,
+          height
+        });
+      };
+      addFarmObs(-2.0, -13.0, 8.2, 10.5);   // Farm Barn
+      addFarmObs(10.5, -15.0, 3.2, 13.5);   // Farm Silo
+      addFarmObs(-15.5, 9.5, 6.8, 8.8);     // Farm House
       this.wildfireStructures.push({
         id: `farm_${idx}`,
         type: 'farm',
@@ -10302,6 +10397,22 @@
       }
 
       this.mapGroup.add(grp);
+      if (!this.mapObstacles) this.mapObstacles = [];
+      const rCosO = Math.cos(rotY);
+      const rSinO = Math.sin(rotY);
+      const addRanchObs = (lx, lz, radius, height) => {
+        this.mapObstacles.push({
+          x: x + lx * rCosO + lz * rSinO,
+          z: z - lx * rSinO + lz * rCosO,
+          radius,
+          height
+        });
+      };
+      addRanchObs(-14.5, -11.5, 10.2, 9.6); // Main Stone Ranch House
+      addRanchObs(-19.5, 11.5, 6.2, 6.5);   // Bunkhouse
+      addRanchObs(11.5, -13.0, 9.6, 7.6);   // Horse Stable
+      addRanchObs(-4.0, -21.5, 6.0, 4.8);   // Equipment Shed
+      addRanchObs(22.5, -4.5, 3.4, 4.4);    // Tool Shed
       this.wildfireStructures.push({
         id: `ranch_${idx}`,
         type: 'ranch',
@@ -11423,8 +11534,17 @@
         shedG.add(stack);
       });
       bGroup.add(shedG);
+      this.obstacles.push(
+        { x: 16, z: -72, radius: 3.6, height: 13.5 },
+        { x: 12, z: -82, radius: 7.2, height: 10.5 },
+        { x: 30, z: -48, radius: 6.2, height: 5.0 }
+      );
 
       this.scene.add(bGroup);
+    }
+
+    getAllBuildingObstacles() {
+      return (this.obstacles || []).concat(this.mapObstacles || []);
     }
 
     _loadCrewUtv() {

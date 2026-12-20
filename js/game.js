@@ -10303,6 +10303,13 @@
             lx = ft.mesh.position.x - TRUCK_DROP_POS.x;
           }
 
+          // D. Building Collisions for Dropped Trees (deflect off walls & bounce off roofs!)
+          if (this._collideDroppedItemWithBuildings(ft.mesh.position, ft.velocity, 0.85)) {
+            playWallHit();
+            lx = ft.mesh.position.x - TRUCK_DROP_POS.x;
+            lz = ft.mesh.position.z - TRUCK_DROP_POS.z;
+          }
+
           const distTruck = Math.hypot(lx, lz);
           const speedBonus = Math.max(0, Math.round((45 - ft.runTime) * 10));
           const tStr = `${ft.runTime.toFixed(1)}s`;
@@ -10363,9 +10370,21 @@
             continue;
           }
 
-          // 2. Ground impact outside the trailer -> distance-scaled bonus ($150 touching truck -> $0 edge) or $10 outside!
+          // 2. Ground impact outside the trailer -> subtle realistic bounce before settling & scoring!
           const groundY = this._getGroundSurfaceHeight(ft.mesh.position.x, ft.mesh.position.z);
           if (ft.mesh.position.y <= groundY + 0.35) {
+            if ((ft.bounces || 0) < 2 && Math.abs(ft.velocity.y) > 3.2) {
+              ft.bounces = (ft.bounces || 0) + 1;
+              ft.mesh.position.y = groundY + 0.38;
+              ft.velocity.y = Math.min(4.8, Math.abs(ft.velocity.y) * 0.32);
+              ft.velocity.x *= 0.58;
+              ft.velocity.z *= 0.58;
+              ft.spinX = (ft.spinX || 1.4) * 0.52;
+              ft.spinZ = (ft.spinZ || 0.9) * 0.52;
+              this.audio.playBump();
+              if (this.vfx) this.vfx.spawnTreeImpact(ft.mesh.position, 'ground', 0.45);
+              continue;
+            }
             ft.mesh.position.y = groundY + 0.35;
             ft.landed = true;
             if (this.vfx) this.vfx.spawnTreeImpact(ft.mesh.position, 'ground', 0.95);
@@ -11277,13 +11296,17 @@
         }
       }
 
-      // 6d. Barn & World Obstacles
-      for (const obs of this.world.obstacles) {
+      // 6d. All World Buildings (Home Barn, Farmhouse, Silo, Sawmill Shed + Woodland Cabins, Farms & Ranches)
+      const buildingObs = this.world.getAllBuildingObstacles
+        ? this.world.getAllBuildingObstacles()
+        : (this.world.obstacles || []);
+      for (const obs of buildingObs) {
         const dx = this.heli.position.x - obs.x;
         const dz = this.heli.position.z - obs.z;
         const d = Math.hypot(dx, dz);
         const obsGround = getTerrainHeight(obs.x, obs.z);
-        if (d < obs.radius + 1.5 && this.heli.position.y < obsGround + obs.height + 1.0) {
+        const topY = obsGround + obs.height;
+        if (d < obs.radius + 1.5 && this.heli.position.y < topY + 1.0) {
           const nx = dx / (d || 1);
           const nz = dz / (d || 1);
           const impactSpd = Math.hypot(vel.x, vel.z, vel.y);
@@ -11295,6 +11318,16 @@
             'BUILDING IMPACT',
             impactSpd >= 11.0
           );
+        } else if (
+          !this.heli.bladesBroken &&
+          !this.heli.crashed &&
+          d < obs.radius + rotorRadius &&
+          rotorY < topY + 0.55 &&
+          rotorY > obsGround + 0.4
+        ) {
+          const nx = dx / (d || 1);
+          const nz = dz / (d || 1);
+          this._triggerRotorBladeStrike(nx, nz, 'BUILDING ROTOR STRIKE');
         }
       }
 
@@ -16015,6 +16048,44 @@
       );
     }
 
+    _collideDroppedItemWithBuildings(pos, vel, itemRadius = 0.8) {
+      if (!this.world) return false;
+      const obsList = this.world.getAllBuildingObstacles
+        ? this.world.getAllBuildingObstacles()
+        : (this.world.obstacles || []);
+      for (let i = 0; i < obsList.length; i++) {
+        const obs = obsList[i];
+        const dx = pos.x - obs.x;
+        const dz = pos.z - obs.z;
+        const d = Math.hypot(dx, dz);
+        const hitR = obs.radius + itemRadius;
+        if (d >= hitR) continue;
+        const roofY = getTerrainHeight(obs.x, obs.z) + obs.height;
+        if (pos.y > roofY + itemRadius) continue;
+        if (pos.y >= roofY - 1.5 && vel.y <= 0) {
+          pos.y = roofY + itemRadius + 0.04;
+          vel.y = Math.min(4.8, Math.max(1.8, Math.abs(vel.y) * 0.34));
+          vel.x *= 0.72;
+          vel.z *= 0.72;
+          return true;
+        }
+        const nx = dx / (d || 1);
+        const nz = dz / (d || 1);
+        pos.x = obs.x + nx * (hitR + 0.08);
+        pos.z = obs.z + nz * (hitR + 0.08);
+        const vn = vel.x * nx + vel.z * nz;
+        if (vn < 0) {
+          vel.x -= 1.42 * vn * nx;
+          vel.z -= 1.42 * vn * nz;
+        } else {
+          vel.x += nx * 2.0;
+          vel.z += nz * 2.0;
+        }
+        return true;
+      }
+      return false;
+    }
+
     _updateCowRoundupGameplay(dt, timeSec) {
       if (!this.cowRoundupDone) {
         this.cowElapsedSec = (this.cowElapsedSec || 0) + dt;
@@ -16028,10 +16099,26 @@
           fc.mesh.rotation.x += dt * fc.spinX;
           fc.mesh.rotation.z += dt * fc.spinZ;
 
+          if (this._collideDroppedItemWithBuildings(fc.mesh.position, fc.velocity, 0.9)) {
+            this.audio.playBump();
+            this.world.spawnBurst(fc.mesh.position.clone(), 0xd97706, 6);
+          }
           const wx = fc.mesh.position.x;
           const wz = fc.mesh.position.z;
           const groundY = getTerrainHeight(wx, wz);
           if (fc.mesh.position.y <= groundY + 0.95) {
+            if ((fc.bounces || 0) < 2 && Math.abs(fc.velocity.y) > 3.0) {
+              fc.bounces = (fc.bounces || 0) + 1;
+              fc.mesh.position.y = groundY + 0.98;
+              fc.velocity.y = Math.min(4.6, Math.abs(fc.velocity.y) * 0.34);
+              fc.velocity.x *= 0.58;
+              fc.velocity.z *= 0.58;
+              fc.spinX *= 0.52;
+              fc.spinZ *= 0.52;
+              this.audio.playBump();
+              this.world.spawnBurst(new THREE.Vector3(wx, groundY + 0.6, wz), 0xd97706, 6);
+              continue;
+            }
             this.scene.remove(fc.mesh);
             this.fallingCows.splice(i, 1);
 
