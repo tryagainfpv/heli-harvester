@@ -16549,10 +16549,10 @@
       this._showDropToast(`CROP DUSTING · SPRAY ALL ${this.cropFieldsTotal} HIGHLIGHTED FARM FIELDS!`, 'bullseye');
       this._playRadioTransmission(
         'cropdust_start',
-        'Pilot, the valley farms need their crops dusted! Fly low over the highlighted fields, hold Space to spray, and refill both fuel and chemicals at the fuel truck.',
+        "Pilot, this is your flight controller. Local farmers have contracted us to crop dust some of their fields. They're marked on your tac map.",
         null,
         null,
-        'FARM DISPATCH'
+        'FLIGHT CONTROLLER'
       );
       this._relockCameraIfEnabled();
     }
@@ -16606,10 +16606,10 @@
               this._showDropToast('ALL FIELDS DUSTED! RETURN TO FUEL TRUCK TO FINISH!', 'bullseye');
               this._playRadioTransmission(
                 'cropdust_win',
-                'Great flying, pilot! Every crop field is covered. Head back to the fuel truck to wrap up.',
+                'Pilot, this is your flight controller. That ought to do it for now. Go ahead and proceed to the fuel truck and end your shift.',
                 null,
                 null,
-                'FARM DISPATCH'
+                'FLIGHT CONTROLLER'
               );
             } else {
               this._playRadioTransmission(
