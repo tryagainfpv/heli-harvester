@@ -471,7 +471,7 @@
       this.players = new Map(); // id -> { id, name, heliId, heliName, liveryId, liveryUrl, ready, isHost, slotIdx, score, trees }
       this.remoteVisuals = new Map(); // id -> RemoteHeliVisual
       this.claimedTargets = new Map(); // playerId -> treeId (ensures every pilot gets a distinct target tree!)
-      this.coopPads = []; // Dedicated ground helipads for Slots 1..3 (Slot 0 uses the single Fuel Truck pad!)
+      this.coopPads = []; // Dedicated ground helipads for ALL multiplayer players (Slots 0..3), keeping the Fuel Truck clear for refueling!
       this._coopPadsGroup = null;
       this._showroomActive = false;
       this._hangarGroup = null;
@@ -1816,16 +1816,14 @@
         if (p.id === this.localId) continue;
         const vis = new RemoteHeliVisual(this.game.scene, p.id, p, p.liveryUrl);
         // Place remote visual immediately on its assigned helipad so it never flashes at (0,0,0)!
-        if (p.slotIdx === 0 && window.HeliWorld && window.HeliWorld.HELI_START_POS) {
-          const sp = window.HeliWorld.HELI_START_POS;
+        const pad = this.getCoopPadForSlot(p.slotIdx);
+        if (pad) {
+          vis.root.position.set(pad.x, pad.y + 1.24, pad.z);
+          vis.targetPos.set(pad.x, pad.y + 1.24, pad.z);
+        } else if (p.slotIdx === 0 && window.WorldModule && window.WorldModule.HELI_START_POS) {
+          const sp = window.WorldModule.HELI_START_POS;
           vis.root.position.set(sp.x, sp.y, sp.z);
           vis.targetPos.set(sp.x, sp.y, sp.z);
-        } else {
-          const pad = this.getCoopPadForSlot(p.slotIdx);
-          if (pad) {
-            vis.root.position.set(pad.x, pad.y + 1.24, pad.z);
-            vis.targetPos.set(pad.x, pad.y + 1.24, pad.z);
-          }
         }
         this.remoteVisuals.set(p.id, vis);
       }
@@ -1951,19 +1949,20 @@
     }
 
     /**
-     * Spawns dedicated cel-shaded ground helipads for Players 2..4 (Slots 1..3)
-     * while keeping ONLY ONE Fuel Truck on the map (at Slot 0)!
+     * Spawns dedicated cel-shaded ground helipads for ALL multiplayer players (Slots 0..3)
+     * so even the Host gets a clean ground pad and the Fuel Truck stays clear for refueling!
      */
     syncCoopHelipads(playerCount, getTerrainHeightFn) {
       this.clearCoopHelipads();
-      if (!this.game || !this.game.scene || playerCount <= 1) return;
+      if (!this.game || !this.game.scene || playerCount < 1) return;
 
       const padLayouts = [
+        { slotIdx: 0, label: 'PAD 1', x: 10.5, z: -2.0 },
         { slotIdx: 1, label: 'PAD 2', x: 10.5, z: 16.0 },
         { slotIdx: 2, label: 'PAD 3', x: 10.5, z: 34.0 },
         { slotIdx: 3, label: 'PAD 4', x: -4.5, z: 34.0 }
       ];
-      const needed = Math.min(padLayouts.length, Math.max(0, playerCount - 1));
+      const needed = Math.min(padLayouts.length, Math.max(1, playerCount));
       if (needed <= 0) return;
 
       const g = new THREE.Group();

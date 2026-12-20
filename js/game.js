@@ -4528,7 +4528,7 @@
           this.mp.syncCoopHelipads(this.mp.players.size, getTerrainHeight);
           this._resetFlight();
 
-          if (slotIdx > 0 && this.heli) {
+          if (this.heli) {
             const pad = this.mp.getCoopPadForSlot(slotIdx);
             if (pad) {
               this.heli.position.set(pad.x, pad.y + 1.24, pad.z);
@@ -4633,13 +4633,13 @@
             this._buildTopoMapCanvas();
           }
 
-          // Spawn dedicated ground helipads for Players 2..4 (Slot 0 uses the single Fuel Truck!)
+          // Spawn dedicated ground helipads for all multiplayer pilots (Slots 0..3) so the Fuel Truck stays clear!
           this.mp.syncCoopHelipads(this.mp.players.size, getTerrainHeight);
 
           this._resetFlight();
 
-          // Position Player 2+ cleanly centered on their own dedicated helipad!
-          if (slotIdx > 0 && this.heli) {
+          // Position every pilot (including Host Slot 0) cleanly centered on their own dedicated helipad!
+          if (this.heli) {
             const pad = this.mp.getCoopPadForSlot(slotIdx);
             if (pad) {
               this.heli.position.set(pad.x, pad.y + 1.24, pad.z);
@@ -4828,7 +4828,7 @@
       if (this.elFuelWrap) this.elFuelWrap.classList.add('hidden');
 
       const slotIdx = isMp ? (opts.slotIdx !== undefined ? opts.slotIdx : this.mp.getLocalSlotIndex()) : 0;
-      if (isMp && mode === 'race' && slotIdx > 0 && this.heli) {
+      if (isMp && mode === 'race' && this.heli) {
         const pad = this.mp.getCoopPadForSlot(slotIdx);
         if (pad) {
           this.heli.position.set(pad.x, pad.y + 1.24, pad.z);
@@ -4993,10 +4993,8 @@
         let spawnPos = HELI_START_POS.clone();
         if (this.mp && this.mp.active && this.mp.inShift && this.courseMode === 'race') {
           const slotIdx = this.mp.getLocalSlotIndex();
-          if (slotIdx > 0) {
-            const pad = this.mp.getCoopPadForSlot(slotIdx);
-            if (pad) spawnPos = new THREE.Vector3(pad.x, pad.y + 1.24, pad.z);
-          }
+          const pad = this.mp.getCoopPadForSlot(slotIdx);
+          if (pad) spawnPos = new THREE.Vector3(pad.x, pad.y + 1.24, pad.z);
         }
         this.heli.reset(spawnPos, Math.PI / 2);
         this._showDropToast('RESET TO START PAD', 'good');
@@ -5167,10 +5165,8 @@
               // Move finished racer's helicopter cleanly back to their landing pad so they clear the Finish Gate!
               const slotIdx = this.mp.getLocalSlotIndex();
               let padPos = HELI_START_POS.clone();
-              if (slotIdx > 0) {
-                const pad = this.mp.getCoopPadForSlot(slotIdx);
-                if (pad) padPos = new THREE.Vector3(pad.x, pad.y + 1.24, pad.z);
-              }
+              const pad = this.mp.getCoopPadForSlot(slotIdx);
+              if (pad) padPos = new THREE.Vector3(pad.x, pad.y + 1.24, pad.z);
               if (this.heli) {
                 this.heli.reset(padPos, Math.PI / 2);
                 this.heli.onGround = true;
@@ -5254,7 +5250,7 @@
 
       this.mp.syncCoopHelipads(this.mp.players.size, getTerrainHeight);
       this._resetFlight();
-      if (slotIdx > 0 && this.heli) {
+      if (this.heli) {
         const pad = this.mp.getCoopPadForSlot(slotIdx);
         if (pad) {
           this.heli.position.set(pad.x, pad.y + 1.24, pad.z);
@@ -5607,7 +5603,7 @@
       this.world.setTruckTargetVisible(false);
       this.mp.syncCoopHelipads(playerCount, getTerrainHeight);
       this._resetFlight();
-      if (slotIdx > 0 && this.heli) {
+      if (this.heli) {
         const pad = this.mp.getCoopPadForSlot(slotIdx);
         if (pad) {
           this.heli.position.set(pad.x, pad.y + 1.24, pad.z);
@@ -8764,11 +8760,9 @@
       }
       const slotIdx = this.mp.getLocalSlotIndex();
       let spawnPos = HELI_START_POS.clone();
-      if (slotIdx > 0) {
-        const pad = this.mp.getCoopPadForSlot(slotIdx);
-        if (pad) {
-          spawnPos = new THREE.Vector3(pad.x, pad.y + 1.24, pad.z);
-        }
+      const pad = this.mp.getCoopPadForSlot(slotIdx);
+      if (pad) {
+        spawnPos = new THREE.Vector3(pad.x, pad.y + 1.24, pad.z);
       }
       this.heli.reset(spawnPos, Math.PI / 2);
       if (this.wildfireMode) {
@@ -12165,7 +12159,7 @@
       let targetPos = this.shiftEndingRTB
         ? (carriedCount > 0
           ? TRUCK_DROP_POS
-          : (this.mp && this.mp.active && this.mp.inShift && this.mp.getLocalSlotIndex() > 0 && this.mp.getCoopPadForSlot(this.mp.getLocalSlotIndex()))
+          : (this.mp && this.mp.active && this.mp.inShift && this.mp.getCoopPadForSlot(this.mp.getLocalSlotIndex()))
             ? this.mp.getCoopPadForSlot(this.mp.getLocalSlotIndex())
             : FUEL_PAD_CENTER)
         : fullBundle
@@ -12193,7 +12187,7 @@
         const wfs = this.world.wildfireState;
         if (this.wfAwaitingLanding || this.shiftEndingRTB) {
           const mpPad =
-            this.mp && this.mp.active && this.mp.inShift && this.mp.getLocalSlotIndex() > 0
+            this.mp && this.mp.active && this.mp.inShift
               ? this.mp.getCoopPadForSlot(this.mp.getLocalSlotIndex())
               : null;
           targetPos = mpPad ? { x: mpPad.x, z: mpPad.z } : { x: FUEL_PAD_CENTER.x, z: FUEL_PAD_CENTER.z };
@@ -12213,7 +12207,7 @@
       } else if (this.supplyDropMode) {
         if (this.supplyDropDone || this.shiftEndingRTB) {
           const mpPad =
-            this.mp && this.mp.active && this.mp.inShift && this.mp.getLocalSlotIndex() > 0
+            this.mp && this.mp.active && this.mp.inShift
               ? this.mp.getCoopPadForSlot(this.mp.getLocalSlotIndex())
               : null;
           targetPos = mpPad ? { x: mpPad.x, z: mpPad.z } : { x: FUEL_PAD_CENTER.x, z: FUEL_PAD_CENTER.z };
