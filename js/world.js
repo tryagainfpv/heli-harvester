@@ -5218,22 +5218,19 @@
       });
 
       const grp = new THREE.Group();
-      const moundMat = new THREE.MeshStandardMaterial({
-        color: isWinter ? 0x9aa3ab : 0x7c6244,
-        roughness: 0.96
+      const timberDeckMat = new THREE.MeshStandardMaterial({
+        color: isWinter ? 0x8b7e74 : 0x8b5e34,
+        roughness: 0.92
       });
-      const culvertSteelMat = new THREE.MeshStandardMaterial({
-        color: 0x64748b,
-        roughness: 0.55,
-        metalness: 0.5
+      const timberDarkMat = new THREE.MeshStandardMaterial({
+        color: isWinter ? 0x5c524a : 0x5c3a1e,
+        roughness: 0.94
       });
-      const culvertDarkMat = new THREE.MeshBasicMaterial({ color: 0x0f172a });
-      const riprapMat = new THREE.MeshStandardMaterial({
-        color: isWinter ? 0x9fb0bf : 0x6b7280,
-        roughness: 0.94,
-        flatShading: true
+      const timberRailMat = new THREE.MeshStandardMaterial({
+        color: isWinter ? 0x9e9288 : 0x9c6b3b,
+        roughness: 0.9
       });
-      const riprapGeo = new THREE.DodecahedronGeometry(0.62, 0);
+      const BRIDGE_DECK_Y = -0.22;
 
       for (const dr of roads) {
         const pts = dr.pts;
@@ -5260,8 +5257,11 @@
           const lz = p.z - nz * dr.halfW;
           const rx = p.x + nx * dr.halfW;
           const rz = p.z + nz * dr.halfW;
-          const ly = Math.max(getTerrainHeight(lx, lz) + 0.26, -0.35);
-          const ry = Math.max(getTerrainHeight(rx, rz) + 0.26, -0.35);
+          const rawLy = getTerrainHeight(lx, lz) + 0.26;
+          const rawRy = getTerrainHeight(rx, rz) + 0.26;
+          // Keep dirt road ribbon slightly underneath the wooden bridge deck over river spans (zero z-fighting!)
+          const ly = rawLy < -1.05 ? BRIDGE_DECK_Y - 0.16 : rawLy;
+          const ry = rawRy < -1.05 ? BRIDGE_DECK_Y - 0.16 : rawRy;
 
           const v0 = i * 2;
           const v1 = v0 + 1;
@@ -5301,67 +5301,105 @@
         mesh.receiveShadow = true;
         grp.add(mesh);
 
-        // Build earthen causeway dirt mounds + corrugated steel culvert pipes wherever this dirt road crosses water!
-        let culvertAccum = 0;
-        for (let i = 1; i < n; i++) {
-          const p0 = pts[i - 1];
-          const p1 = pts[i];
-          const mx = (p0.x + p1.x) * 0.5;
-          const mz = (p0.z + p1.z) * 0.5;
-          const gY = getTerrainHeight(mx, mz);
-          if (gY >= -1.05) {
-            culvertAccum = 0;
-            continue;
-          }
-          const sdx = p1.x - p0.x;
-          const sdz = p1.z - p0.z;
-          const segLen = Math.hypot(sdx, sdz);
-          if (segLen < 0.2) continue;
-          const segYaw = Math.atan2(sdx, sdz);
-          const topHalfW = dr.halfW + 0.35;
-          const botHalfW = dr.halfW + 3.9;
-          const moundH = 4.0;
+        // Bespoke Wooden Timber Bridges with railings, riverbed pilings & short shallow approach ramps at every water crossing!
+        let spanStart = -1;
+        for (let i = 0; i <= n; i++) {
+          const inWater = i < n && getTerrainHeight(pts[i].x, pts[i].z) < -1.05;
+          if (inWater && spanStart === -1) {
+            spanStart = Math.max(0, i - 1);
+          } else if (!inWater && spanStart !== -1) {
+            const spanEnd = Math.min(n - 1, i);
+            const pA = pts[spanStart];
+            const pB = pts[spanEnd];
+            const sdx = pB.x - pA.x;
+            const sdz = pB.z - pA.z;
+            const spanLen = Math.hypot(sdx, sdz);
+            if (spanLen > 2.0) {
+              const segYaw = Math.atan2(sdx, sdz);
+              const deckW = dr.halfW * 2 + 0.7;
+              const halfDW = deckW * 0.5;
+              const bGrp = new THREE.Group();
+              bGrp.position.set((pA.x + pB.x) * 0.5, BRIDGE_DECK_Y, (pA.z + pB.z) * 0.5);
+              bGrp.rotation.y = segYaw;
 
-          // Trapezoidal dirt embankment mound under the road surface
-          const mShape = new THREE.Shape();
-          mShape.moveTo(-botHalfW, -moundH);
-          mShape.lineTo(-topHalfW, 0);
-          mShape.lineTo(topHalfW, 0);
-          mShape.lineTo(botHalfW, -moundH);
-          mShape.closePath();
-          const mGeo = new THREE.ExtrudeGeometry(mShape, { depth: segLen + 0.6, bevelEnabled: false });
-          mGeo.translate(0, 0, -(segLen + 0.6) * 0.5);
-          const mMesh = new THREE.Mesh(mGeo, moundMat);
-          mMesh.position.set(mx, -0.39, mz);
-          mMesh.rotation.y = segYaw;
-          mMesh.receiveShadow = true;
-          grp.add(mMesh);
+              // Main timber plank deck + underside dark stringer beams
+              const deck = new THREE.Mesh(new THREE.BoxGeometry(deckW, 0.34, spanLen), timberDeckMat);
+              deck.position.set(0, -0.17, 0);
+              deck.castShadow = true;
+              deck.receiveShadow = true;
+              bGrp.add(deck);
 
-          // Corrugated steel culvert pipes running under the dirt mound to let river water flow through!
-          culvertAccum += segLen;
-          if (culvertAccum >= 5.2 && gY < -1.55) {
-            culvertAccum = 0;
-            const pipeLen = (dr.halfW + 2.8) * 2;
-            const cGroup = new THREE.Group();
-            cGroup.position.set(mx, -1.48, mz);
-            cGroup.rotation.y = segYaw;
-            const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.68, pipeLen, 12), culvertSteelMat);
-            pipe.rotation.z = Math.PI / 2;
-            cGroup.add(pipe);
-            // Dark hollow pipe openings on both upstream & downstream sides + stone riprap boulders
-            [-1, 1].forEach((side) => {
-              const hole = new THREE.Mesh(new THREE.CircleGeometry(0.56, 12), culvertDarkMat);
-              hole.position.set(side * (pipeLen * 0.5 + 0.02), 0, 0);
-              hole.rotation.y = side > 0 ? Math.PI / 2 : -Math.PI / 2;
-              cGroup.add(hole);
-              [-1.05, 1.05].forEach((rz) => {
-                const rk = new THREE.Mesh(riprapGeo, riprapMat);
-                rk.position.set(side * (pipeLen * 0.46), -0.35, rz);
-                rk.scale.set(1.1, 0.75, 1.0);
-                cGroup.add(rk);
+              // Transverse wooden deck planks for handcrafted timber detail
+              const plankCount = Math.max(6, Math.floor(spanLen / 1.05));
+              for (let pk = 0; pk < plankCount; pk++) {
+                const pz = -spanLen * 0.5 + (pk + 0.5) * (spanLen / plankCount);
+                const plank = new THREE.Mesh(new THREE.BoxGeometry(deckW + 0.08, 0.08, 0.78), pk % 2 === 0 ? timberDeckMat : timberRailMat);
+                plank.position.set(0, 0.03, pz);
+                plank.receiveShadow = true;
+                bGrp.add(plank);
+              }
+
+              // Heavy dark timber underside stringers + side curb timbers + double wooden railings
+              [-halfDW + 0.25, halfDW - 0.25].forEach((sx) => {
+                const stringer = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.44, spanLen + 0.4), timberDarkMat);
+                stringer.position.set(sx, -0.52, 0);
+                const curb = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.22, spanLen), timberDarkMat);
+                curb.position.set(sx, 0.14, 0);
+                const topRail = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.14, spanLen + 0.2), timberRailMat);
+                topRail.position.set(sx, 1.12, 0);
+                const midRail = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.12, spanLen + 0.2), timberRailMat);
+                midRail.position.set(sx, 0.66, 0);
+                bGrp.add(stringer, curb, topRail, midRail);
+
+                // Wooden railing posts every ~3.2m
+                const postSteps = Math.max(3, Math.round(spanLen / 3.2));
+                for (let pi = 0; pi <= postSteps; pi++) {
+                  const pz = -spanLen * 0.5 + (pi / postSteps) * spanLen;
+                  const post = new THREE.Mesh(new THREE.BoxGeometry(0.18, 1.24, 0.18), timberDarkMat);
+                  post.position.set(sx, 0.62, pz);
+                  post.castShadow = true;
+                  bGrp.add(post);
+                }
               });
-            });
-            grp.add(cGroup);
+
+              // Riverbed wooden support pilings + cross-caps every ~6.5m
+              const pileSteps = Math.max(2, Math.round(spanLen / 6.5));
+              for (let bi = 1; bi < pileSteps; bi++) {
+                const pz = -spanLen * 0.5 + (bi / pileSteps) * spanLen;
+                const cap = new THREE.Mesh(new THREE.BoxGeometry(deckW + 0.3, 0.34, 0.36), timberDarkMat);
+                cap.position.set(0, -0.82, pz);
+                bGrp.add(cap);
+                [-halfDW + 0.55, 0, halfDW - 0.55].forEach((px) => {
+                  const piling = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.26, 4.6, 8), timberDarkMat);
+                  piling.position.set(px, -3.1, pz);
+                  bGrp.add(piling);
+                });
+              }
+
+              // Short shallow wooden/gravel approach ramps on BOTH ends connecting cleanly to the dirt banks!
+              const rampLen = 4.6;
+              [-1, 1].forEach((endSign) => {
+                const endPt = endSign < 0 ? pA : pB;
+                const bankY = getTerrainHeight(endPt.x, endPt.z) + 0.12;
+                const dy = Math.max(-1.4, Math.min(0.6, bankY - BRIDGE_DECK_Y));
+                const slopeAng = Math.atan2(-dy, rampLen) * endSign;
+                const ramp = new THREE.Mesh(new THREE.BoxGeometry(deckW - 0.1, 0.28, rampLen), timberDeckMat);
+                ramp.position.set(0, -0.14 + dy * 0.5, endSign * (spanLen * 0.5 + rampLen * 0.48));
+                ramp.rotation.x = slopeAng;
+                ramp.receiveShadow = true;
+                bGrp.add(ramp);
+                // Short sloped end-curbs on the approach ramps
+                [-halfDW + 0.25, halfDW - 0.25].forEach((sx) => {
+                  const rCurb = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.24, rampLen), timberDarkMat);
+                  rCurb.position.set(sx, 0.08 + dy * 0.5, endSign * (spanLen * 0.5 + rampLen * 0.48));
+                  rCurb.rotation.x = slopeAng;
+                  bGrp.add(rCurb);
+                });
+              });
+
+              grp.add(bGrp);
+            }
+            spanStart = -1;
           }
         }
       }
@@ -7929,7 +7967,7 @@
         const tempTrees = processTemperatePack(tempGltf);
         processUndergrowthPack(ugGltf, undergrowth);
 
-        // Keep forestPackMeshes strictly LIVE TREES ONLY (strip all bare dark-brown dead/snag/pipe trees!)
+        // Keep forestPackMeshes strictly LIVE LEAFY TREES ONLY (strip all bare dark-brown dead/snag/pipe-branch trees!)
         const allTrees = [...baseTrees, ...amiTrees, ...tempTrees].filter((t) => {
           const low = (t.name || '').toLowerCase();
           return (
@@ -7939,7 +7977,11 @@
             !low.includes('dead') &&
             !low.includes('snag') &&
             !low.includes('tc_tree_021') &&
-            !low.includes('tc_tree_014')
+            !low.includes('tc_tree_014') &&
+            !low.includes('low_poly_forest_tree01') &&
+            !low.includes('low_poly_forest_tree04') &&
+            !low.includes('low_poly_forest_treethin02') &&
+            !low.includes('low_poly_forest_treetall02')
           );
         });
         this.forestPackMeshes = allTrees;
