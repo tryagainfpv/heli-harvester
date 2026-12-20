@@ -1557,7 +1557,8 @@
         supply_intro: 'assets/radio/19_supply_intro.m4a',
         supply_win: 'assets/radio/20_supply_win.m4a',
         cropdust_start: 'assets/radio/21_cropdust_intro.m4a',
-        cropdust_win: 'assets/radio/22_cropdust_win.m4a'
+        cropdust_win: 'assets/radio/22_cropdust_win.m4a',
+        tree_thief_intro: 'assets/radio/23_tree_thief_intro.m4a'
       };
       const FALLBACK_DUR = {
         welcome: 5.8,
@@ -1581,7 +1582,8 @@
         supply_intro: 9.2,
         supply_win: 5.8,
         cropdust_start: 9.0,
-        cropdust_win: 7.0
+        cropdust_win: 7.0,
+        tree_thief_intro: 20.0
       };
 
       this.stopRadioVoice();

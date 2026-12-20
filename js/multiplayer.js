@@ -1884,7 +1884,7 @@
 
       const now = performance.now();
       const sendAiNow = now - (this._lastAiSendMs || 0) >= SEND_INTERVAL_MS;
-      if (this.role === 'host' && this.aiControllers && this.aiControllers.size > 0) {
+      if (this.role === 'host' && this.aiControllers && this.aiControllers.size > 0 && !(this.game && this.game.introCutsceneActive)) {
         // Build live separation list of ALL helicopters (human + remote + sibling AIs)
         const otherHelis = [];
         if (heli && heli.position) otherHelis.push({ id: this.localId, pos: heli.position });

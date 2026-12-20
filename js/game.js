@@ -5338,6 +5338,37 @@
         this._handleTreeThiefEvent(msg);
       };
       this._renderMpScoreboardHud();
+
+      // Cinematic Tree Thief Map Intro Cutscene + Flight Controller Dialogue Box!
+      this.introCutsceneActive = true;
+      this.introCutsceneKind = 'tree_thief';
+      this.introCutsceneTime = 0;
+      if (this.heli && this.heli.cockpit) this.heli.cockpit.forceRestore();
+      if (this.elMfdWrap) this.elMfdWrap.classList.add('hidden');
+      if (this.elCamHint) this.elCamHint.classList.add('hidden');
+
+      const thiefBriefing =
+        'Pilots, welcome to Tree Thief. Only one tree is available. All pilots must try to steal the tree and take it to the truck to score. Any pilot can fly into your helicopter to steal the tree, or use their rotors to cut your rope and drop the tree on the ground. First to five wins. Good luck.';
+      this._playRadioTransmission(
+        'tree_thief_intro',
+        thiefBriefing,
+        () => {
+          if (!this.introCutsceneActive || this.introCutsceneKind !== 'tree_thief') return;
+          if (this._introCutsceneTimer) clearTimeout(this._introCutsceneTimer);
+          this._introCutsceneTimer = setTimeout(() => {
+            this._introCutsceneTimer = null;
+            if (!this.introCutsceneActive || this.introCutsceneKind !== 'tree_thief') return;
+            this.introCutsceneActive = false;
+            this.introCutsceneKind = null;
+            this.lastTime = performance.now();
+            if (this.elMfdWrap) this.elMfdWrap.classList.remove('hidden');
+            this._relockCameraIfEnabled();
+            this._showDropToast('GO! RACE TO THE SINGLE TREE — FIRST TO 5 WINS!', 'bullseye');
+          }, 350);
+        },
+        null,
+        'FLIGHT CONTROLLER'
+      );
     }
 
     _pickFarthestThiefTree() {
@@ -13943,6 +13974,52 @@
       this.camera.near = 0.25;
       this.camera.updateProjectionMatrix();
       this.camera.up.set(0, 1, 0);
+
+      // 0. Tree Thief Opening Map Cutscene: Shot 1 = Orchard & Single Target Tree -> Shot 2 = Yellow Logging Truck -> Shot 3 = Multiplayer Helipad Lineup!
+      if (this.introCutsceneKind === 'tree_thief') {
+        this.world.update(dt, timeSec, this.camera.position, dayProgress);
+        this.heli.updateVisuals(dt * 0.45, timeSec, groundY, groundY, this.world.lowLightFactor);
+        this.audio.updateRotor(true, 0.14, false, false);
+        if (this.mp && this.mp.remoteVisuals) {
+          for (const vis of this.mp.remoteVisuals.values()) {
+            if (vis && vis.update) vis.update(dt);
+          }
+        }
+
+        const treePos = (this.selectedTree && this.selectedTree.position) || new THREE.Vector3(190, 8, 0);
+        if (t < 6.8) {
+          // Shot 1: High sweeping aerial overview of the orchard closing in on the single glowing tree
+          const p = Math.min(1, t / 6.8);
+          const ang = -0.9 + p * 1.15;
+          const dist = 110 - p * 68;
+          const cx = treePos.x + Math.cos(ang) * dist;
+          const cz = treePos.z + Math.sin(ang) * dist;
+          const cy = Math.max(getTerrainHeight(cx, cz) + 14, treePos.y + 44 - p * 24);
+          this.camera.position.set(cx, cy, cz);
+          this.camera.lookAt(treePos.x, treePos.y + 4.0, treePos.z);
+        } else if (t < 13.5) {
+          // Shot 2: Sweeping orbit around the yellow logging truck drop zone
+          const p = Math.min(1, (t - 6.8) / 6.7);
+          const ang = 0.25 + p * 1.25;
+          const dist = 42 - p * 10;
+          const cx = TRUCK_DROP_POS.x + Math.cos(ang) * dist;
+          const cz = TRUCK_DROP_POS.z + Math.sin(ang) * dist;
+          const ty = getTerrainHeight(TRUCK_DROP_POS.x, TRUCK_DROP_POS.z);
+          const cy = Math.max(getTerrainHeight(cx, cz) + 8, ty + 18 + Math.sin(p * Math.PI) * 6);
+          this.camera.position.set(cx, cy, cz);
+          this.camera.lookAt(TRUCK_DROP_POS.x, ty + 3.0, TRUCK_DROP_POS.z);
+        } else {
+          // Shot 3: Cinematic flyby across the multiplayer helipads settling in toward your helicopter!
+          const p = Math.min(1, (t - 13.5) / 6.5);
+          const hp = this.heli ? this.heli.position : new THREE.Vector3(10.5, 2, -2);
+          const cx = THREE.MathUtils.lerp(42, hp.x - 16, p);
+          const cz = THREE.MathUtils.lerp(46, hp.z - 6, p);
+          const cy = THREE.MathUtils.lerp(24, hp.y + 8, p);
+          this.camera.position.set(cx, cy, cz);
+          this.camera.lookAt(hp.x, hp.y + 1.5, hp.z);
+        }
+        return;
+      }
 
       // 1. Wildfire Mode Opening Drone Cinematic: Shot 1 = Burning Orchard Fire -> Shot 2 = Water Source Lake!
       if (this.introCutsceneKind === 'wildfire') {
