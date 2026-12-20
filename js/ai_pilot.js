@@ -411,7 +411,8 @@
 
       // Enforce safe above-tree & forest-canopy altitude so AI helicopters NEVER clip tall forest trees!
       const gnd = this._getGroundY(this.position.x, this.position.z, world);
-      const overForest = this.mode !== 'cow_darts' && (this.position.x < 25 || this.position.x > 370 || Math.abs(this.position.z) > 135);
+      const isCropMode = this.mode === 'team_cropdust' || this.mode === 'dust_devil';
+      const overForest = this.mode !== 'cow_darts' && !isCropMode && !opts.exactAlt && (this.position.x < 25 || this.position.x > 370 || Math.abs(this.position.z) > 135);
       let safeTy = ty + sepY + (opts.allowLanding ? 0 : breathY);
       if (!opts.allowLanding) {
         if (overForest) {
@@ -1052,14 +1053,27 @@
               otherHelis,
               world
             });
-            if (d < 10.0 && this.dropCooldown <= 0) {
-              this.hasWater = false;
-              this.dropCooldown = 2.2;
-              this.stateTimer = 0;
-              const dropScat = 4.0 / this.skill;
-              const dxOff = (Math.random() * 2 - 1) * dropScat;
-              const dzOff = (Math.random() * 2 - 1) * dropScat;
-              if (this.onDouseFire) this.onDouseFire(this.id, fx + dxOff, fz + dzOff);
+            if (d < 12.0 && this.dropCooldown <= 0 && !this._wfPouring) {
+              this._wfPouring = true;
+              this._wfPourTimer = 1.65;
+              this._wfPourTick = 0;
+            }
+            if (this._wfPouring) {
+              this._wfPourTimer -= clampedDt;
+              this._wfPourTick += clampedDt;
+              if (this._wfPourTick >= 0.45) {
+                this._wfPourTick = 0;
+                const dropScat = 3.5 / this.skill;
+                const dxOff = (Math.random() * 2 - 1) * dropScat;
+                const dzOff = (Math.random() * 2 - 1) * dropScat;
+                if (this.onDouseFire) this.onDouseFire(this.id, this.position.x + dxOff, this.position.z + dzOff);
+              }
+              if (this._wfPourTimer <= 0) {
+                this._wfPouring = false;
+                this.hasWater = false;
+                this.dropCooldown = 2.2;
+                this.stateTimer = 0;
+              }
             }
           } else {
             this.orbitAngle += clampedDt * 0.3;
@@ -1255,6 +1269,8 @@
             if (d < 5.5 && this.stateTimer > 1.3) {
               this.carriedCount = 1;
               cr.pickedUp = true;
+              if (cr.mesh && cr.mesh.parent) cr.mesh.parent.remove(cr.mesh);
+              if (cr.ring && cr.ring.parent) cr.ring.parent.remove(cr.ring);
               this.supplyCrateRef = cr;
               this.stateTimer = 0;
             }
@@ -1309,6 +1325,9 @@
             const hSpd = Math.hypot(this.velocity.x, this.velocity.z);
             const reqPickupTime = 1.85 + pers.reactionTime * 0.8;
             if (d < 2.6 && hSpd < 1.65 && this.stateTimer > reqPickupTime) {
+              if (game.towerStack && typeof game.towerStack.takeStagedCrate === 'function') {
+                game.towerStack.takeStagedCrate(this.slotIdx);
+              }
               this.carriedCount = 1;
               this.towerStage = 'stack';
               this.stateTimer = 0;
@@ -1422,7 +1441,7 @@
       // =========================================================================
       // If already carrying a tree when shift ends, finish delivering that load first; otherwise RTB immediately (no new pickups)!
       if (game && game.shiftEndingRTB && this.mode !== 'title_demo') {
-        const finishingCarriedTree = this.carriedCount > 0 && (this.mode === 'coop' || this.mode === 'vs');
+        const finishingCarriedTree = this.carriedCount > 0 && (this.mode === 'normal' || this.mode === 'timber_rush' || this.mode === 'coop' || this.mode === 'vs');
         if (!finishingCarriedTree) {
           this._flyHomeAndLand(clampedDt, world, otherHelis);
           this._updatePendulumRope(clampedDt, world);
@@ -1630,6 +1649,7 @@
         col: +this.collective.toFixed(2),
         wf: (this.mode === 'team_wildfire' || this.mode === 'firestorm') ? 1 : 0,
         bf: this.hasWater ? 1.0 : 0.0,
+        wp: this._wfPouring ? 1 : 0,
         cd: (this.mode === 'team_cropdust' || this.mode === 'dust_devil') ? 1 : 0,
         sp: this.isSpraying ? 1 : 0,
         sl: 0

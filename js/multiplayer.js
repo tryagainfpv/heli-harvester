@@ -384,6 +384,7 @@
       this.ropeLowered = pkt.rl !== undefined ? Boolean(pkt.rl) : true;
       this.isRefueling = Boolean(pkt.rf);
       this.bambiMode = Boolean(pkt.wf);
+      this.isPouringWater = Boolean(pkt.wp);
       this.cropDustMode = Boolean(pkt.cd);
       this.isSpraying = Boolean(pkt.sp);
       if (this.cropDustMode) {
@@ -449,7 +450,7 @@
       // Gently tether hook within physical rope bounds so network interpolation never stretches or snaps the line
       this._tmpDiff.copy(this._tmpTop).sub(botPos);
       let len = this._tmpDiff.length();
-      if (!this.cropDustMode && (this.ropeLowered || this.carriedCount > 0) && len > 0.3 && len < 42) {
+      if (!this.cropDustMode && (this.ropeLowered || this.carriedCount > 0 || this.bambiMode) && len > 0.3 && len < 42) {
         const clampedLen = THREE.MathUtils.clamp(len, 1.2, 13.5);
         if (Math.abs(clampedLen - len) > 0.05) {
           this._tmpDiff.multiplyScalar(clampedLen / len);
@@ -477,6 +478,54 @@
         this.slungTreesGroup.visible = !this.bambiMode && this.carriedCount > 0;
       } else {
         this.ropeGroup.visible = false;
+      }
+
+      // Concept A billowing cel-cloud water drops pouring from remote/AI Bambi Buckets!
+      if (!this._remoteWaterPuffs) this._remoteWaterPuffs = [];
+      if (this.bambiMode && this.isPouringWater && window.CelCloudFactory && window.CelCloudFactory.createPuff) {
+        this._remoteWaterAccum = (this._remoteWaterAccum || 0) + dt;
+        if (this._remoteWaterAccum >= 0.065 && this._remoteWaterPuffs.length < 54) {
+          this._remoteWaterAccum = 0;
+          const bp = this.curHookPos;
+          for (let k = 0; k < 2; k++) {
+            const m = window.CelCloudFactory.createPuff(k === 0 ? 'water_core' : 'water_foam');
+            m.position.set(bp.x + (Math.random() - 0.5) * 1.4, bp.y - 2.4, bp.z + (Math.random() - 0.5) * 1.4);
+            m.scale.setScalar(0.75);
+            this.scene.add(m);
+            const ang = Math.random() * Math.PI * 2;
+            const spd = 2.0 + Math.random() * 3.5;
+            this._remoteWaterPuffs.push({
+              mesh: m,
+              vx: this.targetVel.x * 0.55 + Math.cos(ang) * spd,
+              vy: -5.5 - Math.random() * 2.5,
+              vz: this.targetVel.z * 0.55 + Math.sin(ang) * spd,
+              age: 0,
+              maxAge: 1.35 + Math.random() * 0.35
+            });
+          }
+        }
+      }
+      const getGndH = (window.WorldModule && typeof window.WorldModule.getTerrainHeight === 'function')
+        ? window.WorldModule.getTerrainHeight
+        : () => 0;
+      for (let i = this._remoteWaterPuffs.length - 1; i >= 0; i--) {
+        const pf = this._remoteWaterPuffs[i];
+        pf.age += dt;
+        const gY = getGndH(pf.mesh.position.x, pf.mesh.position.z);
+        if (pf.age >= pf.maxAge || pf.mesh.position.y <= gY + 1.2) {
+          if (pf.mesh.parent) pf.mesh.parent.remove(pf.mesh);
+          this._remoteWaterPuffs.splice(i, 1);
+          continue;
+        }
+        const drag = Math.exp(-1.1 * dt);
+        pf.vx *= drag;
+        pf.vz *= drag;
+        pf.vy -= 14.5 * dt;
+        pf.mesh.position.x += pf.vx * dt;
+        pf.mesh.position.y += pf.vy * dt;
+        pf.mesh.position.z += pf.vz * dt;
+        const bloom = 0.8 + Math.min(2.2, pf.age * 2.0);
+        pf.mesh.scale.set(bloom * 1.15, bloom * 0.9, bloom * 1.15);
       }
 
       // Concept A billowing cel-cloud spray mist on remote/AI crop-dusting helicopters!
@@ -526,6 +575,12 @@
     }
 
     dispose() {
+      if (this._remoteWaterPuffs && this._remoteWaterPuffs.length > 0) {
+        for (const pf of this._remoteWaterPuffs) {
+          if (pf.mesh && pf.mesh.parent) pf.mesh.parent.remove(pf.mesh);
+        }
+        this._remoteWaterPuffs = [];
+      }
       if (this._remoteSprayPuffs && this._remoteSprayPuffs.length > 0) {
         for (const pf of this._remoteSprayPuffs) {
           if (pf.mesh && pf.mesh.parent) pf.mesh.parent.remove(pf.mesh);
@@ -916,10 +971,10 @@
     }
 
     _sendToAll(msg) {
-      msg.from = this.localId;
+      if (!msg.from) msg.from = this.localId;
       if (msg.type && msg.type !== 'heli_state' && !msg._pktId) {
         this._pktSeq = (this._pktSeq || 0) + 1;
-        msg._pktId = `${this.localId}_${this._pktSeq}`;
+        msg._pktId = `${msg.from}_${this._pktSeq}`;
       }
       if (this.role === 'host') {
         for (const conn of this.clientConns.values()) {
@@ -1718,6 +1773,7 @@
           onPickupTree: (aiId, tree) => {
             if (tree && !tree.harvested && this.game && this.game.world && typeof this.game.world.harvestTree === 'function') {
               this.game.world.harvestTree(tree);
+              this._sendToAll({ type: 'tree_hooked', from: aiId, treeId: tree.id });
               if (this.game.world.spawnBurst && tree.position) {
                 this.game.world.spawnBurst(tree.position.clone().add(new THREE.Vector3(0, 2, 0)), 0x4ade80, 12);
               }
@@ -1743,7 +1799,14 @@
               ap.score = (ap.score || 0) + pts;
               ap.trees = (ap.trees || 0) + 1;
             }
-            this._sendToAll({ type: 'tree_scored', from: aiId, points: pts, bullseye: Boolean(isBullseye) });
+            this._sendToAll({
+              type: 'tree_scored',
+              from: aiId,
+              pilotName: (ap && ap.name) || p.name || 'AI Pilot',
+              points: pts,
+              isBullseye: Boolean(isBullseye),
+              bullseye: Boolean(isBullseye)
+            });
             if (this.game && this.game._renderMpScoreboardHud) this.game._renderMpScoreboardHud();
           },
           onDouseFire: (aiId, fx, fz) => {
@@ -1844,6 +1907,21 @@
           },
           onTreeThiefScore: (aiId, dropPos, dropVel) => {
             const ap = this.players.get(aiId);
+            if (dropPos && dropVel) {
+              const dropPkt = {
+                type: 'tree_dropped',
+                from: aiId,
+                px: +dropPos.x.toFixed(2),
+                py: +dropPos.y.toFixed(2),
+                pz: +dropPos.z.toFixed(2),
+                vx: +dropVel.x.toFixed(2),
+                vy: +dropVel.y.toFixed(2),
+                vz: +dropVel.z.toFixed(2),
+                count: 1
+              };
+              this._sendToAll(dropPkt);
+              if (this.onRemoteTreeDropped) this.onRemoteTreeDropped(dropPkt);
+            }
             if (ap) {
               ap.score = (ap.score || 0) + 1;
               ap.trees = (ap.trees || 0) + 1;
@@ -1876,15 +1954,20 @@
               if (crateRef.mesh && crateRef.mesh.parent) crateRef.mesh.parent.remove(crateRef.mesh);
               if (crateRef.ring && crateRef.ring.parent) crateRef.ring.parent.remove(crateRef.ring);
             }
-            if (cab && !cab.delivered && this.game && this.game.world && this.game.world.placeDeliveredSupplyCrate) {
-              this.game.world.placeDeliveredSupplyCrate(cab, cab.x, cab.z);
-            }
             const ap = this.players.get(aiId);
             if (ap) {
               ap.score = (ap.score || 0) + 3000;
               ap.trees = (ap.trees || 0) + 1;
             }
-            this.sendSupplyEvent({ kind: 'delivered', pilotId: aiId, cabinId: cab ? cab.id : null });
+            this.sendSupplyEvent({
+              kind: 'deliver',
+              from: aiId,
+              pilotId: aiId,
+              pilotName: (ap && ap.name) || p.name || 'AI Pilot',
+              cabinIdx: cab ? cab.idx : -1,
+              wx: cab ? cab.x : 0,
+              wz: cab ? cab.z : 0
+            });
             if (this.game && this.game._renderMpScoreboardHud) this.game._renderMpScoreboardHud();
           },
           onCropDustFieldDone: (aiId, fieldIdx) => {
@@ -2057,9 +2140,10 @@
           slot: this.getLocalSlotIndex(),
           wf: (this.gameMode === 'team_wildfire' || this.gameMode === 'firestorm') ? 1 : 0,
           bf: +(this.game && this.game.wfBucketFill ? this.game.wfBucketFill : 0).toFixed(2),
+          wp: (this.game && this.game._localWfPouring) ? 1 : 0,
           cd: (this.gameMode === 'team_cropdust' || this.gameMode === 'dust_devil') ? 1 : 0,
           sp: (this.game && this.game._localCropSpraying) ? 1 : 0,
-          rl,
+          rl: (this.gameMode === 'musical_pads' || this.gameMode === 'race' || this.gameMode === 'time_trial' || this.gameMode === 'team_cropdust' || this.gameMode === 'dust_devil') ? 0 : rl,
           rf
         });
       }

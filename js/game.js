@@ -3175,7 +3175,7 @@
             this._respawnAtMpPad();
             return;
           }
-          if (this.cropDustMode) {
+          if (this.cropDustMode || this.musicalPadsMode || this.courseMode) {
             // Spacebar is held to spray crops in Crop Dusting mode (no rope!)
             return;
           }
@@ -6971,6 +6971,9 @@
                   (this.heli.position.z + rPos.z) * 0.5
                 );
                 this.vfx.spawnHeliBumpSparks(mid, 1.35);
+                if (this.mp && this.mp.notifyVfx) {
+                  this.mp.notifyVfx('sparks', mid, { nx, ny, nz, intensity: 1.35 });
+                }
               }
               break;
             }
@@ -8967,7 +8970,7 @@
           }
           if (readActionJustPressed(kb.ropeDrop)) {
             this.audio.init();
-            if (this.cropDustMode) {
+            if (this.cropDustMode || this.musicalPadsMode || this.courseMode) {
             // Spacebar is held to spray crops in Crop Dusting mode (no rope!)
             return;
           }
@@ -8999,7 +9002,7 @@
 
           if (readActionJustPressed(rb.ropeDrop)) {
             this.audio.init();
-            if (this.cropDustMode) {
+            if (this.cropDustMode || this.musicalPadsMode || this.courseMode) {
             // Spacebar is held to spray crops in Crop Dusting mode (no rope!)
             return;
           }
@@ -13223,7 +13226,7 @@
         const remFwd = new THREE.Vector3();
         const padM = 14;
         for (const [pid, vis] of this.mp.remoteVisuals.entries()) {
-          if (!vis || !vis.root) continue;
+          if (!vis || !vis.root || !vis.root.visible) continue;
           const rp = vis.root.position;
           const rx = (rp.x - p.x) * pxPerMeter;
           const ry = (rp.z - p.z) * pxPerMeter;
@@ -17328,6 +17331,18 @@
         }
       }
 
+      // Live row-by-row green swath visuals for remote human & AI crop-dusting helicopters (zero extra network bandwidth!)
+      if (isMpCd && this.mp && this.mp.remoteVisuals) {
+        const remRight = new THREE.Vector3();
+        for (const [pid, vis] of this.mp.remoteVisuals.entries()) {
+          if (!vis || !vis.root || !vis.cropDustMode || !vis.isSpraying) continue;
+          const pInfo = this.mp.players.get(pid);
+          const pSlot = pInfo && typeof pInfo.slotIdx === 'number' ? pInfo.slotIdx : -1;
+          remRight.set(1, 0, 0).applyQuaternion(vis.root.quaternion);
+          this.world.sprayCropSwath(vis.root.position, remRight, 6.5, isDustDevil && pSlot >= 0 ? { ownerSlot: pSlot } : {});
+        }
+      }
+
       if (canSpray) {
         // ~38 seconds of continuous spraying per full chemical tank -> requires 1-2 quick Fuel Truck refills!
         this.cropChemLevel = Math.max(0, (this.cropChemLevel || 0) - 2.6 * dt);
@@ -18273,6 +18288,7 @@
         this._showDropToast('SPREAD CONTAINED! MOP UP REMAINING HOTSPOTS!', 'bullseye');
       }
 
+      this._localWfPouring = isDropping;
       this._syncWildfireHud(isFilling, isDropping);
 
       // 5. Multiplayer Wildfire Sync & Win/Fail Handoff (Host authoritative)
