@@ -7846,8 +7846,10 @@
         const tempTrees = processTemperatePack(tempGltf);
         processUndergrowthPack(ugGltf, undergrowth);
 
-        // Keep forestPackMeshes strictly TREES ONLY so Cow Darts automatically gets richer trees without scaling props!
-        const allTrees = [...baseTrees, ...amiTrees, ...tempTrees];
+        // Keep forestPackMeshes strictly LIVE TREES ONLY (strip all tall bare dark-brown dead/snag trees!)
+        const allTrees = [...baseTrees, ...amiTrees, ...tempTrees].filter(
+          (t) => !t.isDead && t.species !== 'dead' && t.subType !== 'snag'
+        );
         this.forestPackMeshes = allTrees;
         this.forestUndergrowth = undergrowth;
         const propCount =
@@ -7925,34 +7927,39 @@
       const phB = MAP_STATE ? MAP_STATE.wavePhB : 1.1;
       const fRand = makeRng(seedBase + 777);
 
-      // Seeded 2D Organic Species-Grove / Biome Field:
-      // Groups trees into cohesive conifer stands, broadleaf groves, slender birch/alder pockets & natural outer clearings!
+      // Seeded 2D Organic Tree-Family Biome Field:
+      // Spawns trees MOSTLY in large cohesive family stands (~240m conifer, broadleaf, or birch groves)
+      // with only slight (~12%) intermingling near grove transitions!
       const sampleGroveBiome = (x, z, y, isRiparian = false) => {
-        // Domain-warped low-frequency grove coordinates (~130-190m grove patches)
-        const wx = x + Math.sin(z * 0.0085 + phA) * 58;
-        const wz = z + Math.cos(x * 0.0085 - phB) * 58;
+        // Domain-warped low-frequency family stand coordinates (~220-280m family zones)
+        const wx = x + Math.sin(z * 0.0062 + phA) * 72;
+        const wz = z + Math.cos(x * 0.0062 - phB) * 72;
         const standVal =
-          Math.sin(wx * 0.0115 + phA) * Math.cos(wz * 0.0108 + phB) * 0.62 +
-          Math.sin((wx * 0.72 - wz * 0.68) * 0.0185 + phB) * 0.38;
-        const birchVal = Math.cos(wx * 0.016 - wz * 0.014 + phA * 1.7);
+          Math.sin(wx * 0.0078 + phA) * Math.cos(wz * 0.0074 + phB) * 0.65 +
+          Math.sin((wx * 0.72 - wz * 0.68) * 0.0115 + phB) * 0.35;
+        const birchVal = Math.cos(wx * 0.0105 - wz * 0.0095 + phA * 1.7);
         const clearingVal =
           Math.sin(x * 0.0048 + phB) * Math.cos(z * 0.0052 - phA) * 0.65 +
           Math.cos((x + z) * 0.0036 + phA) * 0.35;
-        const paletteIdx = Math.abs(Math.floor((Math.sin(wx * 0.019 + wz * 0.015) * 0.5 + 0.5) * 8));
+        const paletteIdx = Math.abs(Math.floor((Math.sin(wx * 0.010 + wz * 0.009) * 0.5 + 0.5) * 8));
 
         let biome;
+        let nearBorder = false;
         if (isRiparian) {
-          biome = birchVal > -0.15 ? 'birch' : 'broadleaf';
-        } else if (y > 16 || (isWinter && standVal > -0.22)) {
-          biome = standVal > -0.35 ? 'conifer' : 'mixed';
-        } else if (standVal > 0.16) {
+          biome = birchVal > -0.1 ? 'birch' : 'broadleaf';
+        } else if (y > 22 || (isWinter && standVal > -0.25)) {
           biome = 'conifer';
-        } else if (standVal < -0.16) {
-          biome = birchVal > 0.48 ? 'birch' : 'broadleaf';
+        } else if (standVal > 0.06) {
+          biome = 'conifer';
+          nearBorder = standVal < 0.18;
+        } else if (birchVal > 0.38) {
+          biome = 'birch';
+          nearBorder = birchVal < 0.50;
         } else {
-          biome = birchVal > 0.28 ? 'birch' : 'mixed';
+          biome = 'broadleaf';
+          nearBorder = standVal > -0.06;
         }
-        return { biome, paletteIdx, clearingVal };
+        return { biome, paletteIdx, clearingVal, nearBorder };
       };
 
       const allForestPositions = [];
@@ -7962,19 +7969,17 @@
 
       const pushForestTree = (x, y, z, scale, isRiparian = false, forcedBiome = null, isOrchardCluster = false) => {
         const g = sampleGroveBiome(x, z, y, isRiparian);
-        const biome = forcedBiome || g.biome;
-        // Occasional organic dead snag tucked inside stands (higher in winter)
-        const deadChance = isOrchardCluster ? 0.0 : isWinter ? 0.075 : 0.024;
-        const isDead = fRand() < deadChance;
-        const kind = isDead
-          ? 'dead'
-          : biome === 'conifer'
-            ? 'con'
-            : biome === 'birch'
-              ? 'birch'
-              : biome === 'mixed'
-                ? (fRand() < 0.48 ? 'con' : 'dec')
-                : 'dec';
+        let biome = forcedBiome || g.biome;
+        // Slight natural intermingling (~14% near borders, ~6% inside stands) while keeping families strongly grouped!
+        if (!forcedBiome && !isOrchardCluster) {
+          const mixChance = g.nearBorder ? 0.14 : 0.06;
+          if (fRand() < mixChance) {
+            if (biome === 'conifer') biome = fRand() < 0.65 ? 'broadleaf' : 'birch';
+            else if (biome === 'broadleaf') biome = fRand() < 0.6 ? 'conifer' : 'birch';
+            else biome = fRand() < 0.6 ? 'broadleaf' : 'conifer';
+          }
+        }
+        const kind = biome === 'conifer' ? 'con' : biome === 'birch' ? 'birch' : 'dec';
         allForestPositions.push({
           x,
           y,
@@ -7988,9 +7993,9 @@
         });
       };
 
-      // Ring 0: Solid unbroken perimeter treeline wall right outside the 5x orchard boundary (5..95m outside farm edge)
+      // Ring 0: Dense unbroken perimeter treeline wall right outside the 5x orchard boundary (5..95m outside farm edge)
       let wallAttempts = 0;
-      while (allForestPositions.length < 1850 && wallAttempts < 28000) {
+      while (allForestPositions.length < 2400 && wallAttempts < 38000) {
         wallAttempts++;
         const x = -120 + fRand() * 940;
         const z = -460 + fRand() * 920;
@@ -7999,7 +8004,7 @@
 
         const y = getTerrainHeight(x, z);
         if (y < -1.5) continue;
-        if (!claimSpot(x, z, 6.2)) continue;
+        if (!claimSpot(x, z, 5.2)) continue;
 
         const scale = 2.05 + fRand() * 1.25;
         pushForestTree(x, y, z, scale, false);
@@ -8010,9 +8015,9 @@
         }
       }
 
-      // Band 1: Continuous mid-valley forest pockets around the farmland quilt out to ~980m from center
+      // Band 1: Dense mid-valley woodland filling all non-farmland / non-orchard areas out to ~980m from center
       let attempts = 0;
-      while (allForestPositions.length < 3600 && attempts < 34000) {
+      while (allForestPositions.length < 5600 && attempts < 62000) {
         attempts++;
         const x = -720 + fRand() * 1960;
         const z = -980 + fRand() * 1960;
@@ -8021,16 +8026,16 @@
 
         const y = getTerrainHeight(x, z);
         if (y < -1.5) continue;
-        if (!claimSpot(x, z, 8.2)) continue;
+        if (!claimSpot(x, z, 6.4)) continue;
 
-        const scale = 2.2 + fRand() * 1.55;
+        const scale = 2.25 + fRand() * 1.55;
         pushForestTree(x, y, z, scale, false);
       }
 
-      // Band 2: Outer valley forest transitioning smoothly into thickening foothills (820m..1720m)
+      // Band 2: Dense outer valley forest transitioning smoothly into thickening foothills (820m..1720m)
       let outerAttempts = 0;
       const outerCells = new Set();
-      while (allForestPositions.length < 5600 && outerAttempts < 32000) {
+      while (allForestPositions.length < 7800 && outerAttempts < 48000) {
         outerAttempts++;
         const ang = fRand() * Math.PI * 2;
         const rad = 820 + Math.sqrt(fRand()) * 900;
@@ -8042,16 +8047,16 @@
 
         const g = sampleGroveBiome(x, z, y, false);
         const foothillT = THREE.MathUtils.smoothstep(rad, 950, 1620);
-        const clearingCut = THREE.MathUtils.lerp(-0.24, -0.82, foothillT);
+        const clearingCut = THREE.MathUtils.lerp(-0.48, -0.88, foothillT);
         if (g.clearingVal < clearingCut) continue;
 
-        const cellSize = THREE.MathUtils.lerp(18.5, 13.5, foothillT);
+        const cellSize = THREE.MathUtils.lerp(14.5, 11.0, foothillT);
         const ck = `${Math.floor(x / cellSize)},${Math.floor(z / cellSize)}`;
         if (outerCells.has(ck)) continue;
         outerCells.add(ck);
 
         const scale = THREE.MathUtils.lerp(3.6, 5.1, foothillT) + fRand() * 2.2;
-        const forcedB = foothillT > 0.55 && fRand() < foothillT * 0.72 ? 'conifer' : null;
+        const forcedB = foothillT > 0.55 && fRand() < foothillT * 0.78 ? 'conifer' : null;
         pushForestTree(x, y, z, scale, false, forcedB);
       }
 
@@ -8059,7 +8064,7 @@
       // Optimized instance count + slightly wider mountain canopy scale keeps the mountains lush at ~40% the triangles!
       let slopeAttempts = 0;
       const slopeCells = new Set();
-      while (allForestPositions.length < 8400 && slopeAttempts < 42000) {
+      while (allForestPositions.length < 10400 && slopeAttempts < 52000) {
         slopeAttempts++;
         const ang = fRand() * Math.PI * 2;
         const u = fRand();
@@ -8247,23 +8252,21 @@
         for (let i = 0; i < allForestPositions.length; i++) {
           const p = allForestPositions[i];
           let chosen;
-          if (p.kind === 'dead') {
-            chosen = safeDead[(i * 5 + p.paletteIdx) % safeDead.length];
-          } else if (isWinter && snowVariants.length > 0 && p.kind === 'con' && i % 3 === 0) {
+          if (isWinter && snowVariants.length > 0 && p.kind === 'con' && i % 3 === 0) {
             chosen = snowVariants[i % snowVariants.length];
           } else if (p.kind === 'con') {
-            // Cohesive grove sub-selection: bias within a small 2-3 variant subset per grove paletteIdx
-            const stride = Math.min(3, safeConifer.length);
-            const baseOff = (p.paletteIdx * 2) % safeConifer.length;
-            chosen = safeConifer[(baseOff + (i % stride)) % safeConifer.length];
+            // Strongly cohesive family stand: ~75% primary variant + 1 sibling variant per grove!
+            const baseOff = p.paletteIdx % safeConifer.length;
+            const sibOff = (i % 4 === 0) ? 1 : 0;
+            chosen = safeConifer[(baseOff + sibOff) % safeConifer.length];
           } else if (p.kind === 'birch') {
-            const stride = Math.min(3, safeBirch.length);
-            const baseOff = (p.paletteIdx * 2) % safeBirch.length;
-            chosen = safeBirch[(baseOff + (i % stride)) % safeBirch.length];
+            const baseOff = p.paletteIdx % safeBirch.length;
+            const sibOff = (i % 4 === 0) ? 1 : 0;
+            chosen = safeBirch[(baseOff + sibOff) % safeBirch.length];
           } else {
-            const stride = Math.min(4, safeBroadleaf.length);
-            const baseOff = (p.paletteIdx * 2) % safeBroadleaf.length;
-            chosen = safeBroadleaf[(baseOff + (i % stride)) % safeBroadleaf.length];
+            const baseOff = p.paletteIdx % safeBroadleaf.length;
+            const sibOff = (i % 4 === 0) ? 1 : 0;
+            chosen = safeBroadleaf[(baseOff + sibOff) % safeBroadleaf.length];
           }
           const bIdx = packIdxMap.get(chosen);
           if (bIdx !== undefined) buckets[bIdx].push(p);
