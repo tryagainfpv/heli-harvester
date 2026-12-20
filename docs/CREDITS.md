@@ -6,7 +6,7 @@
 
 ---
 
-## 1. Playable Helicopter 3D Models (11 Aircraft)
+## 1. Playable Helicopter 3D Models (12 Aircraft)
 
 | In-Game Name | Airframe / Base Model | Repo Asset(s) | Source Platform | Author | License | Source URL / Notes |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -21,6 +21,7 @@
 | **Paladin** | SH-60B Seahawk Helicopter | `assets/liveries/paladin_*.glb` | Sketchfab | **Muhamad Mirza Arrafi** (`https://sketchfab.com/nazidefenseforceofficial`) | **CC-BY-4.0** (`http://creativecommons.org/licenses/by/4.0/`) | `https://sketchfab.com/3d-models/sh-60b-seahawk-helicopter-558373489bc145e292342efbe4b982ed` |
 | **Albatross** | Airbus-Helicopter S365 Dauphin | `assets/liveries/albatross_*.glb` | Sketchfab | **helijah** (`https://sketchfab.com/helijah`) | **CC-BY-4.0** (`http://creativecommons.org/licenses/by/4.0/`) | `https://sketchfab.com/3d-models/airbus-helicopter-s365-dauphin-43d8641e790c45cbb698773cbc9ad51c` |
 | **Panther** | Sud-Aviation SA340/341/342 Gazelle | `assets/liveries/panther_*.glb` | Sketchfab | **helijah** (`https://sketchfab.com/helijah`) | **SKETCHFAB Standard** (`https://sketchfab.com/licenses`) | `https://sketchfab.com/3d-models/sud-aviation-sa340341342-gazelle-75904aac2782461a9179edf21654e622` |
+| **Spark** | Jetson ONE Flying Sports Car | `assets/liveries/spark_*.glb` | Sketchfab | **VTX** (`https://sketchfab.com/VTX_car`) | **CC-BY-NC-SA-4.0** (`http://creativecommons.org/licenses/by-nc-sa/4.0/`) | `https://sketchfab.com/3d-models/jetson-one-flying-sports-car-9d597607a50a4cad86f184f7d6c7ae17` |
 
 ---
 

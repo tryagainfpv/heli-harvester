@@ -14,6 +14,7 @@
     uh60: 14.63,
     gull: 13.20,
     bluejay: 11.32,
+    spark: 3.35,
     panther: 8.83,
     albatross: 11.94,
     paladin: 15.20
@@ -165,6 +166,7 @@
         heliId === 'phoenix' ? 'assets/liveries/phoenix_skycrane.glb' :
         heliId === 'gull' ? 'assets/liveries/gull_coastal_utility.glb?v=2' :
         heliId === 'bluejay' ? 'assets/liveries/bluejay_bluejay_classic.glb?v=7' :
+        heliId === 'spark' ? 'assets/liveries/spark_formula_electric.glb' :
         heliId === 'panther' ? 'assets/liveries/panther_olive_scout.glb' :
         heliId === 'albatross' ? 'assets/liveries/albatross_maritime_rescue.glb' :
         heliId === 'paladin' ? 'assets/liveries/paladin_naval_slate.glb?v=7' :

@@ -1664,6 +1664,46 @@ void main() {
         g.userData.animColl = coll;
         g.userData.animPedals = pedals;
       }
+    },
+
+    // ========================================================================
+    // 12. SPARK (spark) — Jetson ONE Open-Air Electric eVTOL Sports Cockpit
+    //    - Ultra-open futuristic motorsport exo-cage with unobstructed 360 view
+    //    - Compact carbon-fiber central eVTOL telemetry pod & electric-cyan trim
+    //    - Dual 4:5 portrait GPS & Electric Power MFDs + racing joystick
+    // ========================================================================
+    spark: {
+      eye: [0.0, 0.08, 0.32],
+      fov: 80,
+      hide: () => false,
+      cuts: [{ min: [-0.62, -0.78, -0.10], max: [0.62, 0.58, 1.55] }],
+      build: (g, heli, mgr) => {
+        const carbonMat = toonMat(0x14171f);
+        const browMat = toonMat(0x0a0d12);
+        const cyanMat = toonMat(0x22d3ee);
+
+        // Compact floating eVTOL carbon center dash pod
+        const dash = new THREE.Group();
+        dash.position.set(0.0, -0.22, 1.18);
+        dash.rotation.set(0.22, 0.0, 0);
+
+        addBox(dash, 0.74, 0.28, 0.14, [0, 0, 0.02], carbonMat, { ink: 0.006 });
+        addBox(dash, 0.76, 0.032, 0.18, [0, 0.155, 0.04], browMat, { ink: 0.005 });
+        addBox(dash, 0.70, 0.014, 0.022, [0, 0.132, -0.042], cyanMat, { ink: 0.003 });
+
+        addSingleMfd(dash, heli.cockpitGpsTex, { pos: [0.16, -0.01, -0.052], scrH: 0.185, bezelPad: 0.011, bezelColor: 0x060a10 });
+        addSingleMfd(dash, heli.cockpitFuelTex, { pos: [-0.16, -0.01, -0.052], scrH: 0.185, bezelPad: 0.011, bezelColor: 0x060a10 });
+        g.add(dash);
+
+        // Side-mounted eVTOL fighter joystick (right) & electric power throttle (left)
+        const cyclic = addCyclicStick(g, [-0.36, -0.52, 0.78], 0.82, 'modern', 0x22d3ee);
+        const coll = addCollective(g, [0.36, -0.48, 0.62], 0.80, 0x22d3ee);
+        const pedals = addRudderPedals(g, [0.0, -0.58, 1.24], 0.28, 0.82);
+
+        g.userData.animCyclic = cyclic;
+        g.userData.animColl = coll;
+        g.userData.animPedals = pedals;
+      }
     }
   };
 

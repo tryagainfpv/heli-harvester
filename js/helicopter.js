@@ -502,6 +502,7 @@
       this._buildPaladinAirframe();
       this._buildAlbatrossAirframe();
       this._buildPantherAirframe();
+      this._buildSparkAirframe();
       if (window.applyGlobalCelShading) {
         window.applyGlobalCelShading(this.root, { outlineWidth: 0.012, addCreases: true });
       }
@@ -3403,6 +3404,8 @@
         this._loadGullVariant(lid, url || 'assets/liveries/gull_coastal_utility.glb?v=7');
       } else if (modelId === 'bluejay') {
         this._loadBlueJayVariant(lid, url || 'assets/liveries/bluejay_bluejay_classic.glb?v=7');
+      } else if (modelId === 'spark') {
+        this._loadSparkVariant(lid, url || 'assets/liveries/spark_formula_electric.glb');
       } else if (modelId === 'panther') {
         this._loadPantherVariant(lid, url || 'assets/liveries/panther_olive_scout.glb');
       } else if (modelId === 'albatross') {
@@ -3653,7 +3656,7 @@
         if (blurDisc) {
           if (blurDisc.parent) blurDisc.parent.remove(blurDisc);
           blurDisc.userData._isRotorBlurDisc = true;
-          const bladeCounts = { r22: 2, bluejay: 2, service1a: 2, md500: 5, littlebird: 5, phoenix: 4, uh60: 4, panther: 3, gull: 4, albatross: 4, paladin: 4 };
+          const bladeCounts = { r22: 2, bluejay: 2, spark: 2, service1a: 2, md500: 5, littlebird: 5, phoenix: 4, uh60: 4, panther: 3, gull: 4, albatross: 4, paladin: 4 };
           if (blurDisc.material) {
             blurDisc.material.map = createFleetRotorBlurTexture(bladeCounts[modelId] || 4);
             blurDisc.material.color.setHex(0xffffff);
@@ -5753,6 +5756,149 @@
     }
 
     /**
+     * Spark (Jetson ONE 8-rotor coaxial electric eVTOL personal aircraft, assets/liveries/spark_*.glb)
+     * 4 upper + 4 lower counter-rotating electric rotors with 8 individual small rotor blur discs,
+     * zero exhaust, zero fuel burn, and open-frame sports exo-cage.
+     */
+    _buildSparkAirframe() {
+      const spkGroup = new THREE.Group();
+      spkGroup.visible = false;
+      this.bodyTiltGroup.add(spkGroup);
+
+      const fallbackMainRotor = new THREE.Group();
+      const fallbackTailRotor = new THREE.Group();
+      spkGroup.add(fallbackMainRotor, fallbackTailRotor);
+
+      this._sparkGroup = spkGroup;
+      this.models.spark = {
+        group: spkGroup,
+        mainRotor: fallbackMainRotor,
+        rotorBlurDisc: null, // Spark uses 8 individual small coaxial rotor blur discs!
+        tailRotor: fallbackTailRotor,
+        bladeAssemblies: [],
+        multiRotors: [],
+        multiBlurDiscs: [],
+        strobePos: new THREE.Vector3(0, 1.05, -2.3),
+        beaconPos: new THREE.Vector3(0, 1.15, -2.4),
+        searchPos: new THREE.Vector3(0, -0.82, 2.35),
+        portNavPos: new THREE.Vector3(1.22, -0.35, 1.75),
+        stbdNavPos: new THREE.Vector3(-1.22, -0.35, 1.75),
+        aftNavPos: new THREE.Vector3(0, 0.25, -2.45),
+        hookMountY: -0.92
+      };
+
+      this._liveryVariants = this._liveryVariants || {};
+      this._liveryVariants.spark = this._liveryVariants.spark || {};
+      this.activeLiveries = this.activeLiveries || {};
+      if (!this.activeLiveries.spark) this.activeLiveries.spark = 'stock';
+      this._loadSparkVariant('stock', 'assets/liveries/spark_formula_electric.glb');
+    }
+
+    _loadSparkVariant(liveryId, url) {
+      if (typeof THREE.GLTFLoader === 'undefined') return;
+      const spkGroup = this._sparkGroup || (this.models.spark && this.models.spark.group);
+      if (!spkGroup) return;
+      this._liveryVariants = this._liveryVariants || {};
+      this._liveryVariants.spark = this._liveryVariants.spark || {};
+      this._liveryLoading = this._liveryLoading || {};
+      const key = `spark:${liveryId}`;
+      if (this._liveryVariants.spark[liveryId] || this._liveryLoading[key]) return;
+      this._liveryLoading[key] = true;
+
+      const loader = new THREE.GLTFLoader();
+      loader.load(
+        url,
+        (gltf) => {
+          delete this._liveryLoading[key];
+          const root = gltf.scene;
+          const multiRotors = [];
+          const multiBlurDiscs = [];
+
+          // Shared blur material for all 8 small coaxial eVTOL propellers
+          const smallBlurMat = new THREE.MeshBasicMaterial({
+            map: createFleetRotorBlurTexture(2),
+            transparent: true,
+            opacity: 0.0,
+            depthWrite: false,
+            side: THREE.DoubleSide
+          });
+          const smallBlurGeo = new THREE.CircleGeometry(0.36, 32);
+          smallBlurGeo.rotateX(-Math.PI / 2);
+
+          root.traverse((obj) => {
+            if (/^Rotor_[1-8]$/.test(obj.name || '')) {
+              const idx = parseInt(obj.name.split('_')[1], 10);
+              // Counter-rotating octocopter torque balance: upper (1,4) & lower (6,7) CW; upper (2,3) & lower (5,8) CCW
+              const dir = (idx === 1 || idx === 4 || idx === 6 || idx === 7) ? 1 : -1;
+              multiRotors.push({ obj, dir });
+              const disc = new THREE.Mesh(smallBlurGeo, smallBlurMat);
+              disc.userData._isRotorBlurDisc = true;
+              disc.userData._noCelOutline = true;
+              disc.userData._noCelCrease = true;
+              disc.visible = false;
+              obj.add(disc);
+              multiBlurDiscs.push(disc);
+            }
+            if (obj.isMesh && !obj.userData._isRotorBlurDisc) {
+              obj.castShadow = true;
+              obj.receiveShadow = true;
+              if (obj.material) {
+                const mapMat = (m) => { if (m) m.side = THREE.DoubleSide; return m; };
+                obj.material = Array.isArray(obj.material) ? obj.material.map(mapMat) : mapMat(obj.material);
+              }
+            }
+          });
+
+          const wrap = new THREE.Group();
+          wrap.add(root);
+          wrap.updateMatrixWorld(true);
+
+          // Scale 1.35x (~4.95m length, 3.35m width) for crisp on-pad presence while staying compact & zippy
+          const scale = 1.35;
+          wrap.scale.setScalar(scale);
+          wrap.updateMatrixWorld(true);
+
+          const scaledBox = new THREE.Box3().setFromObject(wrap);
+          const cx = 0.5 * (scaledBox.min.x + scaledBox.max.x);
+          const cz = 0.5 * (scaledBox.min.z + scaledBox.max.z);
+          wrap.position.set(-cx, -1.22 - scaledBox.min.y, -cz);
+          wrap.updateMatrixWorld(true);
+
+          wrap.name = `spark_livery_${liveryId}`;
+          wrap.visible = false;
+          spkGroup.add(wrap);
+          if (window.applyGlobalCelShading) {
+            window.applyGlobalCelShading(wrap, { outlineWidth: 0.012, addCreases: false });
+          }
+
+          this._liveryVariants.spark[liveryId] = {
+            wrap,
+            mainRotor: this.models.spark.mainRotor,
+            tailRotor: this.models.spark.tailRotor,
+            multiRotors,
+            multiBlurDiscs,
+            multiBlurMat: smallBlurMat,
+            scale
+          };
+          if ((this.activeLiveries && this.activeLiveries.spark) === liveryId) {
+            this._activateFleetVariant('spark', liveryId);
+          }
+
+          console.log(
+            `[GLB] Loaded Spark eVTOL (${liveryId}):`,
+            'scale=', scale,
+            'coaxialRotors=', multiRotors.length
+          );
+        },
+        undefined,
+        (err) => {
+          delete this._liveryLoading[key];
+          console.error(`[GLB] Failed to load Spark (${liveryId}):`, err);
+        }
+      );
+    }
+
+    /**
      * Blue Jay (Westland-Bell 47G Sioux AH.1, assets/liveries/bluejay_*.glb)
      * Free starter helicopter alongside Robin. 1:1 11.32m main rotor + Bell stabilizer bar,
      * welded steel-tube truss tail boom, twin saddle fuel tanks, and opaque slate-grey bubble canopy.
@@ -7329,6 +7475,31 @@
         this.tailRotor.rotation.x += dt * (rotorSpeed * 1.6);
         if (this.rotorBlurDisc && this.rotorBlurDisc.parent !== this.mainRotor) {
           this.rotorBlurDisc.rotation.y += dt * rotorSpeed;
+        }
+        // Multi-rotor coaxial eVTOL support (Spark 8x counter-rotating electric rotors)
+        const _spkVar = (this.modelId === 'spark' && this._liveryVariants && this._liveryVariants.spark)
+          ? this._liveryVariants.spark[(this.activeLiveries && this.activeLiveries.spark) || 'stock']
+          : null;
+        if (_spkVar && _spkVar.multiRotors) {
+          const eSpeed = rotorSpeed * 1.75;
+          for (let i = 0; i < _spkVar.multiRotors.length; i++) {
+            const mr = _spkVar.multiRotors[i];
+            mr.obj.rotation.y += dt * eSpeed * mr.dir;
+          }
+        }
+      }
+
+      // Update 8 individual small coaxial rotor blur discs on Spark
+      const _spkBlurVar = (this.modelId === 'spark' && this._liveryVariants && this._liveryVariants.spark)
+        ? this._liveryVariants.spark[(this.activeLiveries && this.activeLiveries.spark) || 'stock']
+        : null;
+      if (_spkBlurVar && _spkBlurVar.multiBlurDiscs && _spkBlurVar.multiBlurMat) {
+        const showDiscs = !(this._hangarStatic || this._silhouetteActive || this.bladesBroken) && (this.rotorRpm || 0) > 0.08;
+        _spkBlurVar.multiBlurMat.opacity = showDiscs
+          ? THREE.MathUtils.clamp(0.34 + this.collective * 0.34, 0.34, 0.68) * this.rotorRpm
+          : 0.0;
+        for (let i = 0; i < _spkBlurVar.multiBlurDiscs.length; i++) {
+          _spkBlurVar.multiBlurDiscs[i].visible = showDiscs;
         }
       }
 

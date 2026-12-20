@@ -59,6 +59,21 @@
       handlingMult: 1.02
     },
     {
+      id: 'spark',
+      name: 'Spark',
+      price: 15000,
+      speed: 80,
+      load: 55,
+      handling: 96,
+      abilityTitle: 'Electric Power',
+      abilityDesc: '8-rotor coaxial eVTOL personal aircraft — electric power, no fuel needed! Zero refueling stops and ultra-nimble handling.',
+      fuelBurnMult: 0,
+      payoutMult: 1.05,
+      speedMult: 1.08,
+      maxCapacity: 1,
+      handlingMult: 1.15
+    },
+    {
       id: 'service1a',
       name: 'Kestrel',
       price: 20000,
@@ -255,6 +270,15 @@
         url: 'assets/liveries/r22_obsidian_sovereign.glb?v=7'
       }
     ],
+    spark: [
+      { id: 'stock',        name: 'Formula Electric',   price: 0,    colors: ['#f8fafc', '#18181b', '#22d3ee'], url: 'assets/liveries/spark_formula_electric.glb' },
+      { id: 'volt_yellow',  name: 'High-Voltage Racer', price: 1200, colors: ['#facc15', '#111318', '#f8fafc'], url: 'assets/liveries/spark_volt_yellow.glb' },
+      { id: 'scuderia',     name: 'Scuderia Rosso',     price: 1800, flagship: true, colors: ['#dc2626', '#f8fafc', '#eab308'], url: 'assets/liveries/spark_scuderia.glb' },
+      { id: 'mint_cyber',   name: 'Hyper Mint Cyber',   price: 2400, flagship: true, colors: ['#2dd4bf', '#f8fafc', '#18181b'], url: 'assets/liveries/spark_mint_cyber.glb' },
+      { id: 'miami_outrun', name: 'Miami Outrun',       price: 3000, flagship: true, colors: ['#2e1065', '#ec4899', '#f97316'], url: 'assets/liveries/spark_miami_outrun.glb' },
+      { id: 'torn_circuit', name: 'Torn Circuit',       price: 3600, flagship: true, colors: ['#f8fafc', '#0284c7', '#22d3ee'], url: 'assets/liveries/spark_torn_circuit.glb' },
+      { id: 'supernova',    name: 'Solar Supernova',    price: 4500, flagship: true, colors: ['#111318', '#f59e0b', '#ec4899'], url: 'assets/liveries/spark_supernova.glb' }
+    ],
     service1a: [
       { id: 'stock',          name: 'Classic Racing',    price: 0,    colors: ['#f8fafc', '#1e3a8a', '#dc2626'], url: 'assets/liveries/kestrel_stock.glb?v=7' },
       { id: 'timberline',     name: 'Alpine Rescue',     price: 1800, colors: ['#ea580c', '#f8fafc', '#334155'], url: 'assets/liveries/kestrel_timberline.glb?v=7' },
@@ -355,8 +379,8 @@
       totalTrees: 0,
       ownedHelis: ['r22', 'bluejay'],
       selectedHeli: 'r22',
-      ownedLiveries: { r22: ['stock'], bluejay: ['stock'], service1a: ['stock'], md500: ['stock'], littlebird: ['stock'], phoenix: ['stock'], uh60: ['stock'], panther: ['stock'], gull: ['stock'], albatross: ['stock'], paladin: ['stock'] },
-      selectedLiveries: { r22: 'stock', bluejay: 'stock', service1a: 'stock', md500: 'stock', littlebird: 'stock', phoenix: 'stock', uh60: 'stock', panther: 'stock', gull: 'stock', albatross: 'stock', paladin: 'stock' },
+      ownedLiveries: { r22: ['stock'], bluejay: ['stock'], spark: ['stock'], service1a: ['stock'], md500: ['stock'], littlebird: ['stock'], phoenix: ['stock'], uh60: ['stock'], panther: ['stock'], gull: ['stock'], albatross: ['stock'], paladin: ['stock'] },
+      selectedLiveries: { r22: 'stock', bluejay: 'stock', spark: 'stock', service1a: 'stock', md500: 'stock', littlebird: 'stock', phoenix: 'stock', uh60: 'stock', panther: 'stock', gull: 'stock', albatross: 'stock', paladin: 'stock' },
       debugUnlockAll: false,
       debugAuthed: false,
       tutorialCompleted: false,
@@ -13626,7 +13650,8 @@
           // Burn through a full tank in ~3 minutes (180s), or 5 minutes (300s) with MD 500E Extended Fuel Tank!
           let burnRate = 0;
           if (!fullStopAtTruck) {
-            const fuelMult = this._getActiveHeliSpec().fuelBurnMult || 1.0;
+            const _rawFuelMult = this._getActiveHeliSpec().fuelBurnMult;
+            const fuelMult = (typeof _rawFuelMult === 'number') ? _rawFuelMult : 1.0;
             burnRate =
               (this.heli.onGround ? 0.08 : 0.48 + this.heli.collective * 0.16) * fuelMult;
           }

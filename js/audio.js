@@ -167,6 +167,29 @@
       whineGain: 0.0056,
       masterScale: 1.12
     },
+    spark: {
+      // Spark (Jetson ONE 8-rotor coaxial electric eVTOL): whisper-smooth electric brushless octocopter hum, zero piston/turbine exhaust roar
+      useSample: false,
+      bpf: 42.0,
+      washFreq: 460,
+      washQ: 1.10,
+      washGain: 0.14,
+      washDepth: 0.24,
+      thumpFreq: 135,
+      thumpGain: 0.08,
+      thumpDepth: 0.20,
+      pistonFreq: 0,
+      pistonGain: 0,
+      exhaustFreq: 0,
+      exhaustGain: 0,
+      tailFreq: 0,
+      tailBandFreq: 1400,
+      tailGain: 0.025,
+      notarGain: 0,
+      whineFreq: 1680,
+      whineGain: 0.016,
+      masterScale: 0.92
+    },
     panther: {
       // Panther (SA342 Gazelle 3-blade Astazou turbine + Fenestron shrouded tail): signature high-pitched 387 RPM (19.35 Hz) 3-blade whip + classic Gazelle Fenestron whistle
       useSample: false,

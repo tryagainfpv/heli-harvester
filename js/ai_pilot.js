@@ -35,6 +35,7 @@
     { heliId: 'phoenix', heliName: 'Phoenix', liveryId: 'royal_emerald', liveryUrl: 'assets/liveries/phoenix_royal_emerald.glb?v=2' },
     { heliId: 'uh60', heliName: 'Raven', liveryId: 'timber_ridge', liveryUrl: 'assets/liveries/raven_timber_ridge.glb' },
     { heliId: 'gull', heliName: 'Gull', liveryId: 'origami_prism', liveryUrl: 'assets/liveries/gull_origami_prism.glb?v=2' },
+    { heliId: 'spark', heliName: 'Spark', liveryId: 'volt_yellow', liveryUrl: 'assets/liveries/spark_volt_yellow.glb' },
     { heliId: 'panther', heliName: 'Panther', liveryId: 'backcountry', liveryUrl: 'assets/liveries/panther_backcountry.glb' },
     { heliId: 'albatross', heliName: 'Albatross', liveryId: 'alpine_moonrise', liveryUrl: 'assets/liveries/albatross_alpine_moonrise.glb' },
     { heliId: 'paladin', heliName: 'Paladin', liveryId: 'valkyrie_plume', liveryUrl: 'assets/liveries/paladin_valkyrie_plume.glb?v=7' }
