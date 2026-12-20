@@ -6,7 +6,7 @@
 
 ---
 
-## 1. Playable Helicopter 3D Models (8 Aircraft)
+## 1. Playable Helicopter 3D Models (9 Aircraft)
 
 | In-Game Name | Airframe / Base Model | Repo Asset(s) | Source Platform | Author | License | Source URL / Notes |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -18,14 +18,15 @@
 | **Phoenix** | Airbus-Helicopter S365 Dauphin | `assets/phoenix.glb`, `assets/liveries/phoenix_*.glb` | Sketchfab | **helijah** (`https://sketchfab.com/helijah`) | **CC-BY-4.0** (`http://creativecommons.org/licenses/by/4.0/`) | `https://sketchfab.com/3d-models/airbus-helicopter-s365-dauphin-43d8641e790c45cbb698773cbc9ad51c` |
 | **Raven** | UH-1N Twin Huey | `assets/raven.glb`, `assets/liveries/raven_*.glb` | Sketchfab | **Pavluha (`klopikc`)** or **helijah** *(confirm — 3ds Max material `wire_224086086` suggests Pavluha)* | *[License TBD]* | Upgraded to UH-1N Twin Huey in `6e92561` |
 | **Gull** | HAL ALH Dhruv | `assets/liveries/gull_*.glb` | Sketchfab | **Ankur (`@anx450z`)** *(likely match — confirm)* | *[License TBD]* | Sketchfab "ALH Dhruv Helicopter" by Ankur (`@anx450z`) |
+| **Paladin** | SH-60B Seahawk Helicopter | `assets/liveries/paladin_*.glb` | Sketchfab | **Muhamad Mirza Arrafi** (`https://sketchfab.com/nazidefenseforceofficial`) | **CC-BY-4.0** (`http://creativecommons.org/licenses/by/4.0/`) | `https://sketchfab.com/3d-models/sh-60b-seahawk-helicopter-558373489bc145e292342efbe4b982ed` |
 
 ---
 
-## 2. Custom Helicopter Liveries (55 Assets)
+## 2. Custom Helicopter Liveries (62 Assets)
 
 | Asset Group | Repo Path | Author | License / Notes |
 | --- | --- | --- | --- |
-| Custom Paint Shop Liveries (55 `.glb` files across Robin, Blue Jay, Kestrel, Sparrow, Peregrine, Phoenix, Raven, and Gull) | `assets/liveries/*.glb` | **David G. / Heli-Harvest** (authored in Blender) | Original custom paint textures & cel-shaded hub/fuselage prep built atop the base helicopter models above |
+| Custom Paint Shop Liveries (62 `.glb` files across Robin, Blue Jay, Kestrel, Sparrow, Peregrine, Phoenix, Raven, Gull, and Paladin) | `assets/liveries/*.glb` | **David G. / Heli-Harvest** (authored in Blender) | Original custom paint textures & cel-shaded hub/fuselage prep built atop the base helicopter models above |
 
 ---
 
@@ -84,6 +85,5 @@ These original Sketchfab `.glb` files were found in `C:\Users\David\Downloads` w
 | Download Filename | Sketchfab Title | Author | License | Source URL |
 | --- | --- | --- | --- | --- |
 | `helicopter.glb` | Helicopter | **mohamed ouartassi** (`https://sketchfab.com/mohamedouartassi`) | **CC-BY-4.0** (`http://creativecommons.org/licenses/by/4.0/`) | `https://sketchfab.com/3d-models/helicopter-1172f6d424964e6388068076738be429` |
-| `sh-60b_seahawk_helicopter.glb` | SH-60B Seahawk Helicopter | **Muhamad Mirza Arrafi** (`https://sketchfab.com/nazidefenseforceofficial`) | **CC-BY-4.0** (`http://creativecommons.org/licenses/by/4.0/`) | `https://sketchfab.com/3d-models/sh-60b-seahawk-helicopter-558373489bc145e292342efbe4b982ed` |
 | `sud-aviation_sa340341342_gazelle.glb` | Sud-Aviation SA340/341/342 Gazelle | **helijah** (`https://sketchfab.com/helijah`) | **SKETCHFAB Standard** (`https://sketchfab.com/licenses`) | `https://sketchfab.com/3d-models/sud-aviation-sa340341342-gazelle-75904aac2782461a9179edf21654e622` |
 | `boeing_ch-47_chinook.glb` | Boeing CH-47 Chinook | **drcrazzie** (`https://sketchfab.com/drcrazzie`) | **CC-BY-4.0** (`http://creativecommons.org/licenses/by/4.0/`) | `https://sketchfab.com/3d-models/boeing-ch-47-chinook-1346cdc687954f74b52e3aaa6d920b3e` |

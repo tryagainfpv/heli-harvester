@@ -499,6 +499,7 @@
       this._buildPhoenixAirframe();
       this._buildGullAirframe();
       this._buildBlueJayAirframe();
+      this._buildPaladinAirframe();
       if (window.applyGlobalCelShading) {
         window.applyGlobalCelShading(this.root, { outlineWidth: 0.012, addCreases: true });
       }
@@ -3396,6 +3397,8 @@
         this._loadGullVariant(lid, url || 'assets/liveries/gull_coastal_utility.glb?v=2');
       } else if (modelId === 'bluejay') {
         this._loadBlueJayVariant(lid, url || 'assets/liveries/bluejay_bluejay_classic.glb?v=2');
+      } else if (modelId === 'paladin') {
+        this._loadPaladinVariant(lid, url || 'assets/liveries/paladin_naval_slate.glb');
       }
     }
 
@@ -3640,7 +3643,7 @@
         if (blurDisc) {
           if (blurDisc.parent) blurDisc.parent.remove(blurDisc);
           blurDisc.userData._isRotorBlurDisc = true;
-          const bladeCounts = { r22: 2, bluejay: 2, service1a: 2, md500: 5, littlebird: 5, phoenix: 4, uh60: 4, gull: 4 };
+          const bladeCounts = { r22: 2, bluejay: 2, service1a: 2, md500: 5, littlebird: 5, phoenix: 4, uh60: 4, gull: 4, paladin: 4 };
           if (blurDisc.material) {
             blurDisc.material.map = createFleetRotorBlurTexture(bladeCounts[modelId] || 4);
             blurDisc.material.color.setHex(0xffffff);
@@ -5127,6 +5130,214 @@
     }
 
     /**
+     * Paladin (Sikorsky SH-60B Seahawk twin-turbine heavy-lift flagship, assets/liveries/paladin_*.glb)
+     * 1:1 15.20m 4-blade swept-tip main rotor, 4-blade starboard tail rotor, twin T700 HIRSS exhausts,
+     * tricycle landing gear, and opaque slate-grey tactical glass.
+     */
+    _buildPaladinAirframe() {
+      const palGroup = new THREE.Group();
+      palGroup.visible = false;
+      this.bodyTiltGroup.add(palGroup);
+
+      // High-RPM spinning rotor blur disc (auto-aligned to MainRotor hub & exact radial blade-tip span on GLB load)
+      const blurGeo = new THREE.CircleGeometry(7.60, 48);
+      blurGeo.rotateX(-Math.PI / 2);
+      const blurMat = new THREE.MeshBasicMaterial({
+        map: createFleetRotorBlurTexture(4),
+        transparent: true,
+        opacity: 0.0,
+        depthWrite: false,
+        side: THREE.DoubleSide
+      });
+      const palBlurDisc = new THREE.Mesh(blurGeo, blurMat);
+      palBlurDisc.userData._noCelOutline = true;
+      palBlurDisc.userData._noCelCrease = true;
+      palBlurDisc.userData._isRotorBlurDisc = true;
+      palBlurDisc.position.set(0, 2.74, 0);
+      palGroup.add(palBlurDisc);
+
+      // Network-safe fallback rotor groups until GLB finishes streaming
+      const fallbackMainRotor = new THREE.Group();
+      const fallbackTailRotor = new THREE.Group();
+      palGroup.add(fallbackMainRotor, fallbackTailRotor);
+
+      this._paladinGroup = palGroup;
+      this.models.paladin = {
+        group: palGroup,
+        mainRotor: fallbackMainRotor,
+        rotorBlurDisc: palBlurDisc,
+        tailRotor: fallbackTailRotor,
+        bladeAssemblies: [],
+        strobePos: new THREE.Vector3(0, 2.15, -7.8),
+        beaconPos: new THREE.Vector3(0, 4.45, -10.5),
+        searchPos: new THREE.Vector3(0, -0.45, 5.2),
+        portNavPos: new THREE.Vector3(1.42, 0.18, 0.35),
+        stbdNavPos: new THREE.Vector3(-1.42, 0.18, 0.35),
+        aftNavPos: new THREE.Vector3(0, 1.85, -10.9),
+        hookMountY: -0.92
+      };
+
+      this._liveryVariants = this._liveryVariants || {};
+      this._liveryVariants.paladin = this._liveryVariants.paladin || {};
+      this.activeLiveries = this.activeLiveries || {};
+      if (!this.activeLiveries.paladin) this.activeLiveries.paladin = 'stock';
+      this._loadPaladinVariant('stock', 'assets/liveries/paladin_naval_slate.glb');
+    }
+
+    _loadPaladinVariant(liveryId, url) {
+      if (typeof THREE.GLTFLoader === 'undefined') return;
+      const palGroup = this._paladinGroup || (this.models.paladin && this.models.paladin.group);
+      if (!palGroup) return;
+      this._liveryVariants = this._liveryVariants || {};
+      this._liveryVariants.paladin = this._liveryVariants.paladin || {};
+      this._liveryLoading = this._liveryLoading || {};
+      const key = `paladin:${liveryId}`;
+      if (this._liveryVariants.paladin[liveryId] || this._liveryLoading[key]) return;
+      this._liveryLoading[key] = true;
+
+      const loader = new THREE.GLTFLoader();
+      const clearGlassMat = new THREE.MeshToonMaterial({
+        color: 0x475569,
+        transparent: false,
+        opacity: 1.0,
+        depthWrite: true,
+        side: THREE.DoubleSide
+      });
+
+      loader.load(
+        url,
+        (gltf) => {
+          delete this._liveryLoading[key];
+          const root = gltf.scene;
+          let foundMain = null;
+          let foundTail = null;
+
+          root.traverse((obj) => {
+            if (obj.name === 'MainRotor') foundMain = obj;
+            if (obj.name === 'TailRotor') foundTail = obj;
+            if (obj.isMesh) {
+              const nm = (obj.name || '').toLowerCase();
+              if (nm === 'glass' || nm.includes('window')) {
+                obj.material = clearGlassMat;
+                obj.castShadow = false;
+                obj.receiveShadow = true;
+                obj.userData._noCelOutline = true;
+                return;
+              }
+              obj.castShadow = true;
+              obj.receiveShadow = true;
+              if (obj.material) {
+                const mapMat = (m) => {
+                  if (!m) return m;
+                  const mn = (m.name || '').toLowerCase();
+                  if (mn.includes('glass')) return clearGlassMat;
+                  m.side = THREE.DoubleSide;
+                  return m;
+                };
+                obj.material = Array.isArray(obj.material) ? obj.material.map(mapMat) : mapMat(obj.material);
+              }
+            }
+          });
+
+          const wrap = new THREE.Group();
+          wrap.add(root);
+          wrap.updateMatrixWorld(true);
+
+          // Exact 1:1 SH-60B Seahawk scale (15.20m rotor diameter) + true radial blade-tip distance for blur disc
+          let scale = 1.2852;
+          let rawTipRadius = 6.885;
+          if (foundMain) {
+            const mBox = new THREE.Box3().setFromObject(foundMain);
+            const mSize = new THREE.Vector3();
+            mBox.getSize(mSize);
+            const rawRotorDia = Math.max(mSize.x, mSize.z);
+            if (rawRotorDia > 1.0) scale = 15.20 / rawRotorDia;
+            let maxR = 0;
+            foundMain.traverse((ch) => {
+              if (!ch.isMesh || !ch.geometry || !ch.geometry.attributes.position) return;
+              const mPos = ch.geometry.attributes.position;
+              for (let i = 0; i < mPos.count; i++) {
+                const r = Math.hypot(mPos.getX(i), mPos.getZ(i));
+                if (r > maxR) maxR = r;
+              }
+            });
+            if (maxR > 1.0) rawTipRadius = maxR;
+          }
+          wrap.scale.setScalar(scale);
+          wrap.updateMatrixWorld(true);
+
+          // Ground exact lowest wheel vertex flush on y = -1.22 & center (x=0, z=0) on MainRotor mast
+          const tmpV = new THREE.Vector3();
+          let trueMinY = Infinity;
+          root.traverse((obj) => {
+            if (!obj.isMesh || !obj.geometry || !obj.geometry.attributes.position) return;
+            if (obj.name === 'MainRotor' || obj.name === 'TailRotor') return;
+            const pos = obj.geometry.attributes.position;
+            const mat = obj.matrixWorld;
+            for (let i = 0; i < pos.count; i++) {
+              tmpV.fromBufferAttribute(pos, i).applyMatrix4(mat);
+              if (tmpV.y < trueMinY) trueMinY = tmpV.y;
+            }
+          });
+          const scaledBox = new THREE.Box3().setFromObject(wrap);
+          if (!isFinite(trueMinY)) trueMinY = scaledBox.min.y;
+
+          let cgX = 0;
+          let cgZ = 0;
+          if (foundMain) {
+            const mastPos = new THREE.Vector3();
+            foundMain.getWorldPosition(mastPos);
+            cgX = mastPos.x;
+            cgZ = mastPos.z;
+          }
+
+          wrap.position.set(-cgX, -1.22 - trueMinY, -cgZ);
+          wrap.updateMatrixWorld(true);
+
+          // Flush light mounts from final world-space fuselage bounds
+          const finalBox = new THREE.Box3().setFromObject(wrap);
+          this.models.paladin.searchPos.set(0, -0.42, Math.min(5.4, finalBox.max.z - 0.20));
+          this.models.paladin.portNavPos = new THREE.Vector3(1.42, 0.18, 0.35);
+          this.models.paladin.stbdNavPos = new THREE.Vector3(-1.42, 0.18, 0.35);
+          this.models.paladin.aftNavPos = new THREE.Vector3(0, 1.85, finalBox.min.z + 0.15);
+          this.models.paladin.beaconPos.set(0, finalBox.max.y - 0.18, finalBox.min.z + 0.75);
+          this.models.paladin.strobePos.set(0, 2.15, -7.8);
+          this.models.paladin.hookMountY = -0.92;
+
+          wrap.name = `paladin_livery_${liveryId}`;
+          wrap.visible = false;
+          palGroup.add(wrap);
+          if (window.applyGlobalCelShading) {
+            window.applyGlobalCelShading(wrap, { outlineWidth: 0.015, addCreases: false });
+          }
+
+          this._liveryVariants.paladin[liveryId] = {
+            wrap,
+            mainRotor: foundMain,
+            tailRotor: foundTail,
+            scale,
+            rawTipRadius
+          };
+          if ((this.activeLiveries && this.activeLiveries.paladin) === liveryId) {
+            this._activateFleetVariant('paladin', liveryId);
+          }
+
+          console.log(
+            `[GLB] Loaded Paladin SH-60B (${liveryId}):`,
+            'scale=', +scale.toFixed(4),
+            'mainRotor=', Boolean(foundMain),
+            'tailRotor=', Boolean(foundTail)
+          );
+        },
+        undefined,
+        (err) => {
+          delete this._liveryLoading[key];
+          console.error(`[GLB] Failed to load Paladin (${liveryId}):`, err);
+        }
+      );
+    }
+
+    /**
      * Blue Jay (Westland-Bell 47G Sioux AH.1, assets/liveries/bluejay_*.glb)
      * Free starter helicopter alongside Robin. 1:1 11.32m main rotor + Bell stabilizer bar,
      * welded steel-tube truss tail boom, twin saddle fuel tanks, and opaque slate-grey bubble canopy.
@@ -5881,8 +6092,8 @@
         this.ropeMaxLen = 15.5;
         this.smartLineMagnet = false;
       } else {
-        this.maxCapacity = (id === 'uh60' || id === 'gull') ? 3 : id === 'phoenix' ? 2 : 1;
-        this.ropeMaxLen = id === 'md500' || id === 'littlebird' || id === 'phoenix' || id === 'gull' ? 21.5 : 15.5;
+        this.maxCapacity = (id === 'uh60' || id === 'gull' || id === 'paladin') ? 3 : id === 'phoenix' ? 2 : 1;
+        this.ropeMaxLen = id === 'md500' || id === 'littlebird' || id === 'phoenix' || id === 'gull' || id === 'paladin' ? 21.5 : 15.5;
         this.smartLineMagnet = id === 'md500' || id === 'littlebird';
       }
     }

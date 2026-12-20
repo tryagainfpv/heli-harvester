@@ -150,6 +150,22 @@
       maxCapacity: 3,
       handlingMult: 0.90,
       isLarge: true
+    },
+    {
+      id: 'paladin',
+      name: 'Paladin',
+      price: 165000,
+      speed: 98,
+      load: 100,
+      handling: 86,
+      abilityTitle: 'Naval Heavy-Lift Flagship',
+      abilityDesc: 'Twin-turbine SH-60B Seahawk flagship capable of bundling up to 3 trees at once with superior range and +25% shift payout.',
+      fuelBurnMult: 0.70,
+      payoutMult: 1.25,
+      speedMult: 1.18,
+      maxCapacity: 3,
+      handlingMult: 0.92,
+      isLarge: true
     }
   ];
 
@@ -270,6 +286,15 @@
       { id: 'riveted_brass', name: 'Riveted Brass',    price: 4000, flagship: true, colors: ['#b45309', '#eab308', '#1f2937'], url: 'assets/liveries/bluejay_riveted_brass.glb?v=2' },
       { id: 'nordic_frost',  name: 'Fjord Geometric',  price: 4600, flagship: true, colors: ['#f8fafc', '#2563eb', '#be123c'], url: 'assets/liveries/bluejay_nordic_frost.glb?v=2' },
       { id: 'neon_mirage',   name: 'Neon Mirage',      price: 5200, flagship: true, colors: ['#2e1065', '#c084fc', '#34d399'], url: 'assets/liveries/bluejay_neon_mirage.glb?v=2' }
+    ],
+    paladin: [
+      { id: 'stock',            name: 'Naval Slate',      price: 0,    colors: ['#5b6b7c', '#1e293b', '#e2e8f0'], url: 'assets/liveries/paladin_naval_slate.glb' },
+      { id: 'alpine_amber',     name: 'Timber Rescue',    price: 4200, colors: ['#f5f7f6', '#0f5c52', '#f59e0b'], url: 'assets/liveries/paladin_alpine_amber.glb' },
+      { id: 'knight_herald',    name: 'Templar Crest',    price: 6200, flagship: true, colors: ['#f4efe4', '#7f1d1d', '#d97706'], url: 'assets/liveries/paladin_knight_herald.glb' },
+      { id: 'abyssal_sonar',    name: 'Deep Sonar',       price: 7200, flagship: true, colors: ['#082f49', '#2dd4bf', '#0f172a'], url: 'assets/liveries/paladin_abyssal_sonar.glb' },
+      { id: 'desert_sandstorm', name: 'Dune Striker',     price: 7800, flagship: true, colors: ['#d6b88d', '#8c5327', '#2c2520'], url: 'assets/liveries/paladin_desert_sandstorm.glb' },
+      { id: 'copper_forge',     name: 'Bronze Sentinel',  price: 8600, flagship: true, colors: ['#22242a', '#b45309', '#f59e0b'], url: 'assets/liveries/paladin_copper_forge.glb' },
+      { id: 'valkyrie_plume',   name: 'Valkyrie Wing',    price: 9500, flagship: true, colors: ['#2e1065', '#f3e8ff', '#a855f7'], url: 'assets/liveries/paladin_valkyrie_plume.glb' }
     ]
   };
 
@@ -280,8 +305,8 @@
       totalTrees: 0,
       ownedHelis: ['r22', 'bluejay'],
       selectedHeli: 'r22',
-      ownedLiveries: { r22: ['stock'], bluejay: ['stock'], service1a: ['stock'], md500: ['stock'], littlebird: ['stock'], phoenix: ['stock'], uh60: ['stock'], gull: ['stock'] },
-      selectedLiveries: { r22: 'stock', bluejay: 'stock', service1a: 'stock', md500: 'stock', littlebird: 'stock', phoenix: 'stock', uh60: 'stock', gull: 'stock' },
+      ownedLiveries: { r22: ['stock'], bluejay: ['stock'], service1a: ['stock'], md500: ['stock'], littlebird: ['stock'], phoenix: ['stock'], uh60: ['stock'], gull: ['stock'], paladin: ['stock'] },
+      selectedLiveries: { r22: 'stock', bluejay: 'stock', service1a: 'stock', md500: 'stock', littlebird: 'stock', phoenix: 'stock', uh60: 'stock', gull: 'stock', paladin: 'stock' },
       debugUnlockAll: false,
       debugAuthed: false,
       tutorialCompleted: false,

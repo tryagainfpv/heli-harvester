@@ -34,7 +34,8 @@
     { heliId: 'littlebird', heliName: 'Peregrine', liveryId: 'dazzle_maritime', liveryUrl: 'assets/liveries/peregrine_dazzle_maritime.glb?v=2' },
     { heliId: 'phoenix', heliName: 'Phoenix', liveryId: 'royal_emerald', liveryUrl: 'assets/liveries/phoenix_royal_emerald.glb?v=2' },
     { heliId: 'uh60', heliName: 'Raven', liveryId: 'timber_ridge', liveryUrl: 'assets/liveries/raven_timber_ridge.glb' },
-    { heliId: 'gull', heliName: 'Gull', liveryId: 'origami_prism', liveryUrl: 'assets/liveries/gull_origami_prism.glb?v=2' }
+    { heliId: 'gull', heliName: 'Gull', liveryId: 'origami_prism', liveryUrl: 'assets/liveries/gull_origami_prism.glb?v=2' },
+    { heliId: 'paladin', heliName: 'Paladin', liveryId: 'knight_herald', liveryUrl: 'assets/liveries/paladin_knight_herald.glb' }
   ];
 
   function wrapAngle(a) {

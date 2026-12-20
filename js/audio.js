@@ -167,6 +167,29 @@
       whineGain: 0.0056,
       masterScale: 1.12
     },
+    paladin: {
+      // Paladin (Sikorsky SH-60B Seahawk 4-blade twin GE T700 heavy utility): authoritative low 258 RPM (17.2 Hz) blade-slap thump + deep twin-turbine whine
+      useSample: false,
+      bpf: 17.2,
+      washFreq: 220,
+      washQ: 0.72,
+      washGain: 0.34,
+      washDepth: 0.52,
+      thumpFreq: 72,
+      thumpGain: 0.44,
+      thumpDepth: 0.60,
+      pistonFreq: 0,
+      pistonGain: 0,
+      exhaustFreq: 260,
+      exhaustGain: 0.135,
+      tailFreq: 56,
+      tailBandFreq: 560,
+      tailGain: 0.040,
+      notarGain: 0,
+      whineFreq: 2520,
+      whineGain: 0.0058,
+      masterScale: 1.24
+    },
     bluejay: {
       // Blue Jay (Bell 47G Sioux 2-blade Lycoming flat-6 piston): iconic slow 360 RPM (12.0 Hz) deep 2-blade blade-slap + vintage piston rumble
       useSample: false,

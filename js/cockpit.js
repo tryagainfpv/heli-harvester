@@ -1385,6 +1385,103 @@ void main() {
         g.userData.animColl = coll;
         g.userData.animPedals = pedals;
       }
+    },
+
+    // ========================================================================
+    // 9. PALADIN (paladin) — Sikorsky SH-60B Seahawk Tactical Glass Cockpit
+    //    - Wide armored dark-charcoal naval glareshield with amber-gold accent
+    //    - Dual 4:5 portrait tactical MFDs + twin GE T700 engine-tape column
+    //    - Wide center sonar/avionics pedestal, sloped Seahawk twin-windscreen
+    //      center post & overhead T700 power-quadrant console
+    // ========================================================================
+    paladin: {
+      eye: [-0.48, 0.72, 2.72],
+      fov: 76,
+      hide: (mesh) => {
+        const nm = (mesh.name || '').toLowerCase();
+        return nm === 'glass' || nm.includes('window') || Boolean(mesh.material && mesh.material.transparent);
+      },
+      cuts: [{ min: [-1.55, -0.95, 1.25], max: [1.55, 2.30, 5.85] }],
+      build: (g, heli, mgr) => {
+        const armorMat = toonMat(0x18202c);
+        const browMat = toonMat(0x0c1118);
+        const panelMat = toonMat(0x243040);
+        const amberMat = toonMat(0xf59e0b);
+
+        // Lower Seahawk chin-bubble floor viewport for crisp longline sightlines
+        addFloorWindow(g, [0, -0.34, 3.42], [1.52, 0.012, 1.08], 0x18202c, mgr.floorGlassMat);
+        addBox(g, 0.16, 0.12, 1.82, [-0.84, -0.26, 3.16], armorMat, { ink: 0.007 });
+        addBox(g, 0.16, 0.12, 1.82, [0.84, -0.26, 3.16], armorMat, { ink: 0.007 });
+
+        // Wide angular SH-60B Seahawk tactical glareshield & dual-MFD bay
+        const dash = new THREE.Group();
+        dash.position.set(-0.04, 0.42, 3.48);
+        dash.rotation.set(0.10, 0.03, 0);
+
+        const brow = new THREE.Shape();
+        brow.moveTo(-0.70, -0.22);
+        brow.lineTo(0.70, -0.22);
+        brow.lineTo(0.74, 0.08);
+        brow.lineTo(0.60, 0.22);
+        brow.lineTo(-0.60, 0.22);
+        brow.lineTo(-0.74, 0.08);
+        brow.closePath();
+        addExtrude(dash, brow, 0.28, [0, 0, 0.02], panelMat, { bevelSize: 0.014, ink: 0.007 });
+
+        // Padded dark armored glare-shield hood + amber tactical caution strip
+        addBox(dash, 1.44, 0.058, 0.36, [0, 0.235, 0.13], browMat, { ink: 0.006 });
+        addBox(dash, 1.36, 0.018, 0.03, [0, 0.205, -0.005], amberMat, { ink: 0.003 });
+
+        // Master caution annunciator + Twin GE T700 engine tape + Dual 4:5 portrait MFDs
+        const ann = new THREE.Mesh(new THREE.PlaneGeometry(0.56, 0.042), new THREE.MeshBasicMaterial({ map: getAnnunTex() }));
+        ann.position.set(-0.14, 0.166, 0.001);
+        ann.rotation.y = Math.PI;
+        dash.add(ann);
+
+        const engCol = new THREE.Mesh(new THREE.PlaneGeometry(0.115, 0.23), new THREE.MeshBasicMaterial({ map: getEngTapeTex() }));
+        engCol.position.set(-0.14, -0.01, 0.001);
+        engCol.rotation.y = Math.PI;
+        dash.add(engCol);
+
+        addSingleMfd(dash, heli.cockpitGpsTex, { pos: [0.06, -0.01, -0.001], scrH: 0.23, bezelPad: 0.014, bezelColor: 0x090e16 });
+        addSingleMfd(dash, heli.cockpitFuelTex, { pos: [-0.34, -0.01, -0.001], scrH: 0.23, bezelPad: 0.014, bezelColor: 0x090e16 });
+        addAnalogDial(dash, [0.35, 0.058, 0.001], 0.048, 'ASI', '#f59e0b', browMat);
+        addAnalogDial(dash, [0.35, -0.062, 0.001], 0.048, 'RAD', '#f59e0b', browMat);
+        addAnalogDial(dash, [0.52, 0.0, 0.001], 0.054, 'TRQ', '#22c55e', browMat);
+
+        // Wide center naval avionics / comms pedestal
+        addCenterPedestal(dash, {
+          pos: [0.06, -0.50, 0.06],
+          rotX: -0.22,
+          width: 0.42,
+          height: 0.54,
+          depth: 0.38,
+          bodyMat: armorMat,
+          accentColor: 0xf59e0b,
+          switchColor: 0xf59e0b,
+          switches: 10
+        });
+        g.add(dash);
+
+        // Iconic sloped Sikorsky SH-60B canopy posts, center post & overhead T700 power quadrant
+        addPillar(g, [-0.84, -0.20, 3.96], [-0.70, 1.34, 3.10], 0.044, armorMat, 6, 0.008);
+        addPillar(g, [0.84, -0.20, 3.96], [0.70, 1.34, 3.10], 0.044, armorMat, 6, 0.008);
+        addPillar(g, [0.0, 0.64, 3.84], [0.0, 1.34, 3.10], 0.026, browMat, 6, 0.006);
+        addPillar(g, [-0.84, -0.20, 2.78], [-0.72, 1.34, 2.50], 0.042, armorMat, 6, 0.008);
+        addPillar(g, [0.84, -0.20, 2.78], [0.72, 1.34, 2.50], 0.042, armorMat, 6, 0.008);
+        addPillar(g, [-0.70, 1.34, 3.10], [0.70, 1.34, 3.10], 0.044, armorMat, 6, 0.008);
+        addBox(g, 0.48, 0.11, 0.70, [0, 1.36, 2.82], browMat, { ink: 0.007 });
+
+        // Live-Animated Cyclic, Collective, Rudder Pedals & Armored Co-Pilot Seat
+        const cyclic = addCyclicStick(g, [-0.48, -0.26, 3.14], 1.14, 'modern', 0xf59e0b);
+        const coll = addCollective(g, [-0.06, -0.14, 2.64], 1.08, 0xf59e0b);
+        const pedals = addRudderPedals(g, [-0.48, -0.26, 3.68], 0.34, 1.08);
+        addCopilotSeat(g, [0.48, -0.08, 2.56], 1.12, 0x18202c, 0xf59e0b);
+
+        g.userData.animCyclic = cyclic;
+        g.userData.animColl = coll;
+        g.userData.animPedals = pedals;
+      }
     }
   };
 
