@@ -15093,50 +15093,31 @@
         return entry;
       };
 
+      // 2 well-spaced showcase helicopters (Robin + Raven) in staggered altitude lanes so the title screen stays clean & cinematic
       this.menuAiHelis = [
         {
           ...buildRealAiHeli('r22'),
-          cx: 95,
-          cz: -25,
+          slotIdx: 0,
+          cx: 120,
+          cz: -45,
           rx: 95,
           rz: 68,
-          alt: 34,
+          alt: 32,
           speed: 0.19,
-          phase: 0.2,
+          phase: 0.3,
           dir: 1
-        },
-        {
-          ...buildRealAiHeli('md500'),
-          cx: 165,
-          cz: 18,
-          rx: 82,
-          rz: 88,
-          alt: 42,
-          speed: 0.15,
-          phase: 2.3,
-          dir: -1
-        },
-        {
-          ...buildRealAiHeli('phoenix'),
-          cx: 140,
-          cz: 42,
-          rx: 105,
-          rz: 64,
-          alt: 40,
-          speed: 0.14,
-          phase: 1.1,
-          dir: -1
         },
         {
           ...buildRealAiHeli('uh60'),
-          cx: 130,
-          cz: -72,
-          rx: 118,
-          rz: 54,
-          alt: 38,
-          speed: 0.13,
-          phase: 4.4,
-          dir: 1
+          slotIdx: 2,
+          cx: 185,
+          cz: 65,
+          rx: 110,
+          rz: 60,
+          alt: 44,
+          speed: 0.14,
+          phase: 3.4,
+          dir: -1
         }
       ];
 
@@ -15158,13 +15139,11 @@
         // 2: Low river-edge skim looking up the glowing orchard toward the Cascade peaks
         { mode: 'pan', p0: [48, 22, 118], p1: [148, 28, 108], l0: [110, 14, 10], l1: [155, 18, -35] },
         // 3: Chase-drone tracking the Raven hauling a 3-tree bundle over the orchard!
-        { mode: 'follow', heliIdx: 3, offset: [28, 13, 24], orbitSpeed: -0.14 },
+        { mode: 'follow', heliIdx: 1, offset: [28, 13, 24], orbitSpeed: -0.14 },
         // 4: Highway & logging truck dramatic flyby looking deep into the farm
         { mode: 'pan', p0: [-28, 20, 48], p1: [-18, 34, -42], l0: [75, 12, -18], l1: [135, 18, -22] },
-        // 5: Orbiting drone tracking the Sparrow over the ridge
-        { mode: 'follow', heliIdx: 1, offset: [-24, 9, 26], orbitSpeed: 0.16 },
-        // 6: Dramatic chase-drone tracking the Phoenix hauling a 2-tree heavy lift bundle!
-        { mode: 'follow', heliIdx: 2, offset: [26, 11, -24], orbitSpeed: 0.13 }
+        // 5: Orbiting drone tracking the Robin over the ridge
+        { mode: 'follow', heliIdx: 0, offset: [-24, 9, 26], orbitSpeed: 0.16 }
       ];
       let next = Math.floor(Math.random() * shots.length);
       if (next === this.menuDroneShotIdx) next = (next + 1) % shots.length;
@@ -15188,6 +15167,18 @@
         this.heli.updateVisuals(dt, timeSec, FUEL_PAD_CENTER.y, FUEL_PAD_CENTER.y, 0.15);
       }
 
+      // Build live separation & target-claim lists so title-screen helicopters NEVER fly into or through one another!
+      const menuOtherHelis = [];
+      const menuClaimed = new Set();
+      for (const h of this.menuAiHelis) {
+        if (h.pilot) {
+          menuOtherHelis.push({ id: h.pilot.id, pos: h.pilot.position });
+          if (h.pilot.targetTree && h.pilot.targetTree.id !== undefined) {
+            menuClaimed.add(h.pilot.targetTree.id);
+          }
+        }
+      }
+
       // Animate the Title Screen AI fleet using our realistic PID helicopter autopilot (banking, flaring, tree pickup & swing-drops!)
       for (const ai of this.menuAiHelis) {
         const src = this.heli && this.heli.models && this.heli.models[ai.modelId];
@@ -15205,26 +15196,32 @@
           ai.pilot = new window.AiHeliPilot({
             id: `title_${ai.modelId}`,
             name: ai.modelId,
+            slotIdx: ai.slotIdx || 0,
             mode: 'title_demo',
             startPos: new THREE.Vector3(sx, sy, sz),
             startYaw: ai.phase,
             startAirborne: true,
             phase: ai.phase,
-            skill: 0.92 + (ai.phase % 0.2),
+            skill: 0.92 + (ai.phase % 0.15),
             onDropTree: (_id, dropPos) => {
               if (this.world && this.world.spawnBurst) {
                 this.world.spawnBurst(dropPos.clone(), 0x4ade80, 12);
               }
             }
           });
-          // Stagger initial mission states so some helis are hauling trees & flaring while others approach pickup!
+          // Stagger initial mission states so one heli is hauling back while the other is out in the orchard!
           if (ai.phase > 2.0) {
             ai.pilot.carriedCount = 1;
             ai.pilot.state = 'FLY_TO_TRUCK';
           }
+          menuOtherHelis.push({ id: ai.pilot.id, pos: ai.pilot.position });
         }
         if (ai.pilot) {
-          ai.pilot.update(dt, timeSec, { world: this.world });
+          ai.pilot.update(dt, timeSec, {
+            world: this.world,
+            otherHelis: menuOtherHelis,
+            claimedTargets: menuClaimed
+          });
           ai.root.position.copy(ai.pilot.position);
           ai.root.quaternion.copy(ai.pilot.quaternion);
           if (ai.rotor) ai.rotor.rotation.y += dt * (24 + ai.pilot.collective * 8);
