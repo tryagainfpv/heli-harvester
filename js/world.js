@@ -5749,7 +5749,10 @@
         if (f.rowAxis === 'z') {
           for (let rx = f.minX + margin; rx <= f.maxX - margin; rx += step) {
             for (let rz = f.minZ + margin + segLen * 0.5; rz <= f.maxZ - margin - segLen * 0.35; rz += segLen) {
-              const y = getTerrainHeight(rx, rz);
+              const yC = getTerrainHeight(rx, rz);
+              const yA = getTerrainHeight(rx, rz - segLen * 0.45);
+              const yB = getTerrainHeight(rx, rz + segLen * 0.45);
+              const y = Math.max(yC, yA, yB);
               if (y < 0.0) continue;
               targetArr.push({ x: rx, y, z: rz, rotY: 0, shade: f.shade, fieldIdx: fi });
             }
@@ -5757,7 +5760,10 @@
         } else {
           for (let rz = f.minZ + margin; rz <= f.maxZ - margin; rz += step) {
             for (let rx = f.minX + margin + segLen * 0.5; rx <= f.maxX - margin - segLen * 0.35; rx += segLen) {
-              const y = getTerrainHeight(rx, rz);
+              const yC = getTerrainHeight(rx, rz);
+              const yA = getTerrainHeight(rx - segLen * 0.45, rz);
+              const yB = getTerrainHeight(rx + segLen * 0.45, rz);
+              const y = Math.max(yC, yA, yB);
               if (y < 0.0) continue;
               targetArr.push({ x: rx, y, z: rz, rotY: Math.PI * 0.5, shade: f.shade, fieldIdx: fi });
             }
@@ -5772,10 +5778,10 @@
       const cornOrigCols = [];
       const soyOrigCols = [];
 
-      // Build 1 single InstancedMesh for ALL Cornfield 3D sculpted stalk rows
+      // Build 1 single InstancedMesh for ALL Cornfield 3D sculpted stalk rows (tall & proud above terrain!)
       if (cornRows.length > 0) {
-        const cH = isWinter ? 0.65 : 2.65;
-        const cornGeo = buildSculptedCropRowGeo(3.2, cH, segLen - 0.3);
+        const cH = isWinter ? 1.1 : 3.65;
+        const cornGeo = buildSculptedCropRowGeo(3.4, cH, segLen - 0.3);
         const cornMat = new THREE.MeshToonMaterial({
           color: 0xffffff,
           map: this._cornRowTexV2,
@@ -5795,9 +5801,9 @@
             : [new THREE.Color(0xd9b048), new THREE.Color(0xc49c3c), new THREE.Color(0xb4a442)];
         for (let i = 0; i < cornRows.length; i++) {
           const r = cornRows[i];
-          dummy.position.set(r.x, r.y - 0.14, r.z);
+          dummy.position.set(r.x, r.y + 0.06, r.z);
           dummy.rotation.set(0, r.rotY, 0);
-          dummy.scale.set(1, 0.90 + ((i * 19) % 10) * 0.02, 1);
+          dummy.scale.set(1, 0.92 + ((i * 19) % 10) * 0.02, 1);
           dummy.updateMatrix();
           cornInst.setMatrixAt(i, dummy.matrix);
           const col = cornPalette[(r.shade + (i % 2)) % cornPalette.length].clone();
@@ -5809,10 +5815,10 @@
         grp.add(cornInst);
       }
 
-      // Build 1 single InstancedMesh for ALL Wheat 3D sculpted grain rows
+      // Build 1 single InstancedMesh for ALL Wheat 3D sculpted grain rows (tall & proud above terrain!)
       if (soyRows.length > 0) {
-        const sH = isWinter ? 0.42 : 1.55;
-        const soyGeo = buildSculptedCropRowGeo(3.4, sH, segLen - 0.3);
+        const sH = isWinter ? 0.78 : 2.45;
+        const soyGeo = buildSculptedCropRowGeo(3.6, sH, segLen - 0.3);
         const soyMat = new THREE.MeshToonMaterial({
           color: 0xffffff,
           map: this._soyRowTexV2,
@@ -5832,9 +5838,9 @@
             : [new THREE.Color(0xd6aa3a), new THREE.Color(0xc29832), new THREE.Color(0xe0ba4e)];
         for (let i = 0; i < soyRows.length; i++) {
           const r = soyRows[i];
-          dummy.position.set(r.x, r.y - 0.12, r.z);
+          dummy.position.set(r.x, r.y + 0.06, r.z);
           dummy.rotation.set(0, r.rotY, 0);
-          dummy.scale.set(1, 0.88 + ((i * 13) % 10) * 0.024, 1);
+          dummy.scale.set(1, 0.90 + ((i * 13) % 10) * 0.024, 1);
           dummy.updateMatrix();
           soyInst.setMatrixAt(i, dummy.matrix);
           const col = soyPalette[(r.shade + (i % 2)) % soyPalette.length].clone();
@@ -11848,18 +11854,73 @@
 
     startCropDusting(opts = {}) {
       this.clearCropDusting();
-      const targetFieldCount = opts.fieldCount || 3;
+      const targetFieldCount = opts.fieldCount || 6;
       const allFields = (MAP_STATE && Array.isArray(MAP_STATE.farmFields)) ? MAP_STATE.farmFields : [];
       const refX = FUEL_TRUCK_POS.x;
       const refZ = FUEL_TRUCK_POS.z;
 
-      // Pick the 3 closest nice valley farm crop parcels to the staging area!
-      const indexed = allFields.map((f, fi) => ({ f, fi }));
-      const sorted = indexed
-        .filter(({ f }) => (f.maxX - f.minX) >= 45 && (f.maxZ - f.minZ) >= 45)
-        .sort((a, b) => Math.hypot(a.f.cx - refX, a.f.cz - refZ) - Math.hypot(b.f.cx - refX, b.f.cz - refZ));
+      // Build (gx, gz) grid lookup to find 2 separate 3-in-a-row groups in different areas of the valley!
+      const valid = allFields
+        .map((f, fi) => ({ f, fi }))
+        .filter(({ f }) => (f.maxX - f.minX) >= 45 && (f.maxZ - f.minZ) >= 45);
+      const gridMap = new Map();
+      for (const item of valid) {
+        gridMap.set(`${item.f.gx},${item.f.gz}`, item);
+      }
 
-      const chosen = sorted.slice(0, targetFieldCount);
+      const runsOf3 = [];
+      for (const item of valid) {
+        const { gx, gz } = item.f;
+        // Horizontal 3-in-a-row (gx, gx+1, gx+2)
+        const h1 = gridMap.get(`${gx + 1},${gz}`);
+        const h2 = gridMap.get(`${gx + 2},${gz}`);
+        if (h1 && h2) {
+          const cx = (item.f.cx + h1.f.cx + h2.f.cx) / 3;
+          const cz = (item.f.cz + h1.f.cz + h2.f.cz) / 3;
+          runsOf3.push({ items: [item, h1, h2], cx, cz, dist: Math.hypot(cx - refX, cz - refZ) });
+        }
+        // Vertical 3-in-a-row (gz, gz+1, gz+2)
+        const v1 = gridMap.get(`${gx},${gz + 1}`);
+        const v2 = gridMap.get(`${gx},${gz + 2}`);
+        if (v1 && v2) {
+          const cx = (item.f.cx + v1.f.cx + v2.f.cx) / 3;
+          const cz = (item.f.cz + v1.f.cz + v2.f.cz) / 3;
+          runsOf3.push({ items: [item, v1, v2], cx, cz, dist: Math.hypot(cx - refX, cz - refZ) });
+        }
+      }
+      runsOf3.sort((a, b) => a.dist - b.dist);
+
+      let chosen = [];
+      if (runsOf3.length > 0) {
+        // Group 1: closest 3-in-a-row run to the staging area
+        const g1 = runsOf3[0];
+        const usedFi = new Set(g1.items.map((x) => x.fi));
+        chosen.push(...g1.items);
+
+        // Group 2: a second 3-in-a-row run in a DIFFERENT area of the map (>= 260m away, zero overlap)
+        let g2 = runsOf3.find((r) =>
+          Math.hypot(r.cx - g1.cx, r.cz - g1.cz) >= 260 &&
+          r.items.every((x) => !usedFi.has(x.fi))
+        );
+        if (!g2) {
+          g2 = runsOf3.find((r) => r.items.every((x) => !usedFi.has(x.fi)));
+        }
+        if (g2) {
+          chosen.push(...g2.items);
+        }
+      }
+      // Fallback if map had fewer than 2 full 3-in-a-row runs
+      if (chosen.length < targetFieldCount) {
+        const used = new Set(chosen.map((x) => x.fi));
+        const rem = valid
+          .filter((x) => !used.has(x.fi))
+          .sort((a, b) => Math.hypot(a.f.cx - refX, a.f.cz - refZ) - Math.hypot(b.f.cx - refX, b.f.cz - refZ));
+        for (const item of rem) {
+          if (chosen.length >= targetFieldCount) break;
+          chosen.push(item);
+        }
+      }
+      chosen = chosen.slice(0, targetFieldCount);
 
       const grp = new THREE.Group();
       grp.name = 'crop_dusting_group';

@@ -1452,6 +1452,34 @@
             this._returnToMainMenu();
           });
         }
+        const btnCdHangar = document.getElementById('btn-cd-hangar');
+        if (btnCdHangar) {
+          btnCdHangar.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const cdModal = document.getElementById('cropdust-result-modal');
+            if (cdModal) cdModal.classList.add('hidden');
+            this._openHangar('cropdust');
+          });
+        }
+        const btnCdNext = document.getElementById('btn-cd-next');
+        if (btnCdNext) {
+          btnCdNext.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const cdModal = document.getElementById('cropdust-result-modal');
+            if (cdModal) cdModal.classList.add('hidden');
+            this._teardownAllMinigames();
+            this._startNewDay();
+          });
+        }
+        const btnCdMainMenu = document.getElementById('btn-cd-main-menu');
+        if (btnCdMainMenu) {
+          btnCdMainMenu.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const cdModal = document.getElementById('cropdust-result-modal');
+            if (cdModal) cdModal.classList.add('hidden');
+            this._returnToMainMenu();
+          });
+        }
         const btnWfHangar = document.getElementById('btn-wf-hangar');
         if (btnWfHangar) {
           btnWfHangar.addEventListener('click', (e) => {
@@ -1573,6 +1601,7 @@
             'summary-modal',
             'cow-result-modal',
             'supply-result-modal',
+            'cropdust-result-modal',
             'wildfire-result-modal',
             'pause-menu',
             'options-modal',
@@ -7648,6 +7677,8 @@
         if (this.world && this.world.clearCropDusting) this.world.clearCropDusting();
         const cdHud = document.getElementById('cropdust-hud');
         if (cdHud) cdHud.classList.add('hidden');
+        const cdRes = document.getElementById('cropdust-result-modal');
+        if (cdRes) cdRes.classList.add('hidden');
       }
 
       // 1. Tear down Storm Supply Drop
@@ -9572,14 +9603,13 @@
         return;
       }
 
-      // If finishing (or crashing/ending early) a Crop Dusting shift, pay $3,500 per dusted field + $2,500 full-farm bonus (-20% on crash)!
+      // If finishing (or crashing/ending early) a Crop Dusting shift, pay $5,000 per finished field (-20% on crash)!
       if (this.cropDustCompletedThisShift || this.cropDustMode) {
         const wasCrashed = Boolean(this.shiftCrashed);
         this.shiftCrashed = false;
         this._crashEndScheduled = false;
         const fieldsDone = this.cropFieldsCompleted || 0;
-        const fieldsTotal = this.cropFieldsTotal || 3;
-        const fullBonus = fieldsDone >= fieldsTotal ? 2500 : 0;
+        const fieldsTotal = this.cropFieldsTotal || 6;
         this.cropDustCompletedThisShift = false;
         this.cropDustMode = false;
         this.cropDustDone = false;
@@ -9598,7 +9628,7 @@
         if (this.elCamHint) this.elCamHint.classList.add('hidden');
         this._syncKidModeUi();
 
-        const gross = fieldsDone * 3500 + fullBonus;
+        const gross = fieldsDone * 5000;
         const insurance = wasCrashed ? Math.round(gross * 0.20) : 0;
         const reward = Math.max(0, gross - insurance);
         if (this.career) {
@@ -9612,16 +9642,28 @@
         const secsTotal = Math.max(0, Math.round(this.cropDustElapsedSec || 0));
         const mins = Math.floor(secsTotal / 60);
         const secs = secsTotal % 60;
-        const elCount = document.getElementById('sup-res-count');
-        const elTime = document.getElementById('sup-res-time');
-        const elWind = document.getElementById('sup-res-wind');
-        const elReward = document.getElementById('sup-res-reward');
-        const elBank = document.getElementById('sup-res-bank');
-        const modal = document.getElementById('supply-result-modal');
+        const elTitle = document.getElementById('cd-res-title');
+        const elSub = document.getElementById('cd-res-sub');
+        const elCount = document.getElementById('cd-res-count');
+        const elCov = document.getElementById('cd-res-cov');
+        const elTime = document.getElementById('cd-res-time');
+        const elReward = document.getElementById('cd-res-reward');
+        const elBank = document.getElementById('cd-res-bank');
+        const modal = document.getElementById('cropdust-result-modal');
 
-        if (elCount) elCount.textContent = `${fieldsDone} / ${fieldsTotal} FIELDS`;
+        if (elTitle) {
+          elTitle.textContent = fieldsDone >= fieldsTotal ? '🌾 CROP DUSTING COMPLETE!' : '🌾 CROP DUSTING PAY STUB';
+        }
+        if (elSub) {
+          elSub.textContent = wasCrashed
+            ? 'Aircraft crashed — 20% insurance deductible applied to finished fields.'
+            : fieldsDone >= fieldsTotal
+              ? 'All 6 valley crop fields dusted clean at $5,000 per field!'
+              : `Finished ${fieldsDone} of ${fieldsTotal} valley crop fields at $5,000 per field.`;
+        }
+        if (elCount) elCount.textContent = `${fieldsDone} / ${fieldsTotal}`;
+        if (elCov) elCov.textContent = `${this.cropCoveragePct || 0}%`;
         if (elTime) elTime.textContent = `${mins}:${String(secs).padStart(2, '0')}`;
-        if (elWind) elWind.textContent = `${this.cropCoveragePct || 0}% DUSTED`;
         if (elReward) elReward.textContent = `+$${reward.toLocaleString()}${wasCrashed && gross > 0 ? ' (-20% crash)' : ''}`;
         if (elBank && this.career) elBank.textContent = `$${this.career.bank.toLocaleString()}`;
 
@@ -10076,6 +10118,10 @@
       } else if (this.hangarReturnTo === 'cow') {
         const cowModal = document.getElementById('cow-result-modal');
         if (cowModal) cowModal.classList.remove('hidden');
+        this.padOrbitActive = true;
+      } else if (this.hangarReturnTo === 'cropdust') {
+        const cdModal = document.getElementById('cropdust-result-modal');
+        if (cdModal) cdModal.classList.remove('hidden');
         this.padOrbitActive = true;
       } else if (this.hangarReturnTo === 'supply') {
         const supModal = document.getElementById('supply-result-modal');
@@ -16424,7 +16470,7 @@
       const elBar = document.getElementById('cd-chem-bar');
       const elHint = document.getElementById('cd-spray-hint');
       const chem = Math.max(0, Math.min(100, Math.round(this.cropChemLevel || 0)));
-      if (elLbl) elLbl.textContent = `CROP DUSTING · FIELDS ${this.cropFieldsCompleted || 0}/${this.cropFieldsTotal || 3} (${this.cropCoveragePct || 0}%)`;
+      if (elLbl) elLbl.textContent = `CROP DUSTING · FIELDS ${this.cropFieldsCompleted || 0}/${this.cropFieldsTotal || 6} (${this.cropCoveragePct || 0}%)`;
       if (elPct) elPct.textContent = `CHEM ${chem}%`;
       if (elBar) {
         elBar.style.width = `${chem}%`;
@@ -16480,14 +16526,14 @@
       this.world.setTargetTree(null);
       this.world.setTruckTargetVisible(false);
 
-      const info = this.world.startCropDusting({ fieldCount: 3 });
+      const info = this.world.startCropDusting({ fieldCount: 6 });
       this.cropDustMode = true;
       this.cropDustDone = false;
       this.cropDustCompletedThisShift = false;
       this.cropDustElapsedSec = 0;
       this.cropChemLevel = 100;
       this.cropFieldsCompleted = 0;
-      this.cropFieldsTotal = info.fieldCount || 3;
+      this.cropFieldsTotal = info.fieldCount || 6;
       this.cropCoveragePct = 0;
       this._cropHighWarnCd = 0;
       this._cropEmptyWarned = false;

@@ -880,7 +880,7 @@
   <div id="cropdust-hud" class="wildfire-hud hidden">
     <div class="wf-bucket-wrap">
       <div class="wf-bucket-head">
-        <span id="cd-fields-lbl" class="wf-bucket-lbl">CROP DUSTING &middot; FIELDS 0/3</span>
+        <span id="cd-fields-lbl" class="wf-bucket-lbl">CROP DUSTING &middot; FIELDS 0/6</span>
         <span id="cd-chem-pct" class="wf-bucket-pct">CHEM 100%</span>
       </div>
       <div class="wf-bucket-track">
@@ -1058,6 +1058,57 @@
         <button id="btn-sup-hangar" class="btn-hangar">Open Hangar</button>
         <button id="btn-sup-next" class="btn-primary">Start New Dawn Shift</button>
         <button id="btn-sup-main-menu" class="btn-secondary">Quit to Main Menu</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Crop Dusting Ending Pay Stub -->
+  <div id="cropdust-result-modal" class="invoice-overlay hidden">
+    <div class="invoice-sheet" style="max-width:460px;">
+      <div class="inv-header">
+        <div>
+          <div class="inv-company">HELI-HARVEST LLC</div>
+          <div class="inv-sub">AGRICULTURAL CROP DUSTING &middot; SHIFT PAY STUB</div>
+        </div>
+        <div class="inv-stamp">PAID</div>
+      </div>
+
+      <div class="inv-divider"></div>
+
+      <h2 id="cd-res-title" style="margin:6px 0 4px;font-size:20px;color:#4d7c0f;">&#127806; CROP DUSTING COMPLETE!</h2>
+      <p id="cd-res-sub" style="margin:0 0 12px;font-size:13px;color:#334155;font-weight:600;">Valley crop fields dusted at $5,000 per finished field.</p>
+
+      <div class="inv-table">
+        <div class="inv-row">
+          <span>Fields Finished (&times; $5,000)</span>
+          <strong id="cd-res-count" class="inv-amt bonus">6 / 6</strong>
+        </div>
+        <div class="inv-row">
+          <span>Total Crop Coverage</span>
+          <strong id="cd-res-cov" class="inv-amt">100%</strong>
+        </div>
+        <div class="inv-row">
+          <span>Flight Time</span>
+          <strong id="cd-res-time" class="inv-amt">0:00</strong>
+        </div>
+      </div>
+
+      <div class="inv-total-row">
+        <span>CROP DUSTING PAYOUT</span>
+        <span id="cd-res-reward" class="inv-total-amt">+$30,000</span>
+      </div>
+
+      <div class="inv-career-box" style="margin-top:10px;">
+        <div class="inv-career-item">
+          <span class="inv-c-lbl">BANK BALANCE</span>
+          <strong id="cd-res-bank" class="inv-c-val accent">$0</strong>
+        </div>
+      </div>
+
+      <div class="pause-actions" style="margin-top:14px;">
+        <button id="btn-cd-hangar" class="btn-hangar">Open Hangar</button>
+        <button id="btn-cd-next" class="btn-primary">Start New Dawn Shift</button>
+        <button id="btn-cd-main-menu" class="btn-secondary">Quit to Main Menu</button>
       </div>
     </div>
   </div>
@@ -1244,7 +1295,7 @@
 
   <script src="js/audio.js?v=20261218c"></script>
   <script src="js/vfx.js?v=20261216b"></script>
-  <script src="js/world.js?v=20261220h"></script>
+  <script src="js/world.js?v=20261220i"></script>
   <script src="js/helicopter.js?v=20261220h"></script>
   <script src="js/cockpit.js?v=20261216a"></script>
   <script src="js/ai_pilot.js?v=20261220f"></script>
@@ -1254,6 +1305,6 @@
   <script src="js/tower_stack.js?v=20261220b"></script>
   <script src="js/musical_pads.js?v=20261216a"></script>
   <script src="js/hangar.js?v=20261219a"></script>
-  <script src="js/game.js?v=20261220g"></script>
+  <script src="js/game.js?v=20261220i"></script>
 </body>
 </html>
