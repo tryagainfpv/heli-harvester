@@ -1565,7 +1565,7 @@
             startPos = tr.pos.clone();
             startYaw = tr.yaw;
           } else {
-            const cfg = (window.MusicalPadsArena && window.MusicalPadsArena.CONFIG) || { x: 260, z: 0, y: 3.5, startRingRadius: 92 };
+            const cfg = (window.MusicalPadsArena && window.MusicalPadsArena.CONFIG) || { x: 260, z: 0, y: 3.5, startRingRadius: 184 };
             const s = ((p.slotIdx % 4) + 4) % 4;
             const ang = (s / 4) * Math.PI * 2 + Math.PI * 0.25;
             const sx = cfg.x + Math.cos(ang) * cfg.startRingRadius;

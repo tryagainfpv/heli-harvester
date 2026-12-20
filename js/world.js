@@ -11501,6 +11501,7 @@
     }
 
     setTargetTree(tree) {
+      if (!this.targetRing) return;
       if (!tree) {
         this.targetRing.visible = false;
         return;

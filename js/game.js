@@ -6210,6 +6210,9 @@
           }
         };
         if (this.mp.role === 'host') {
+          // Pre-build the arena immediately so frame 1 of the intro cutscene renders the full 2x arena & pads
+          const initPadCount = Math.max(1, this.mp.players.size - 1);
+          this.musicalPads.build(initPadCount);
           // Wait briefly so clients finish start_shift, then broadcast round 1 once (which also applies locally on host)
           this._mpadsRoundTimer = setTimeout(() => {
             if (this.musicalPadsMode && this.mp && this.mp.active && this.mp.inShift && this.mp.role === 'host') {
@@ -6224,8 +6227,15 @@
       } else {
         // Solo Debug Practice: 3 pads inside the NFZ so David can test the full loop solo!
         this._mpadsApplyRoundStart(1, 3, { solo: totalLives }, []);
-        this._showDropToast('SOLO MUSICAL HELIPADS · CIRCLE OUTSIDE RED NFZ UNTIL MUSIC STOPS!', 'bullseye');
       }
+
+      // Launch Musical Helipads Flight Controller briefing + 3-shot arena intro cutscene!
+      this._startMpIntroCutscene(
+        'musical_pads',
+        'musical_pads_intro',
+        "Pilots, have you ever played musical chairs? This game plays exactly the same. Wait for the music to stop and the no fly zone to be lifted. The first helicopter to land on a landing pad locks that pad down. The last helicopter to the landing pads loses a life. Don't be afraid to bump helicopters out of your way in order to secure your spot. Good luck.",
+        'MUSICAL HELIPADS — STAY OUTSIDE THE RED NFZ!'
+      );
     }
 
     _mpadsGetAliveIds() {
@@ -6354,7 +6364,7 @@
           this._toggleFreeCam(true);
           const cfg = window.MusicalPadsArena.CONFIG;
           if (this.freeCamPos) {
-            this.freeCamPos.set(cfg.x + 110, cfg.y + 52, cfg.z + 110);
+            this.freeCamPos.set(cfg.x + 195, cfg.y + 88, cfg.z + 195);
             const v = new THREE.Vector3(cfg.x - this.freeCamPos.x, cfg.y - this.freeCamPos.y, cfg.z - this.freeCamPos.z);
             this.freeCamYaw = Math.atan2(-v.x, -v.z);
             this.freeCamPitch = Math.atan2(v.y, Math.hypot(v.x, v.z));
@@ -14149,6 +14159,74 @@
           const hp = this.heli ? this.heli.position : new THREE.Vector3(10.5, 2, -2);
           this.camera.position.set(THREE.MathUtils.lerp(42, hp.x - 16, p), THREE.MathUtils.lerp(24, hp.y + 8, p), THREE.MathUtils.lerp(44, hp.z - 6, p));
           this.camera.lookAt(hp.x, hp.y + 1.5, hp.z);
+        }
+        return;
+      }
+
+      // 0d. Musical Helipads Opening Arena Cutscene: Shot 1 = 2x Arena & Massive NFZ Cylinder -> Shot 2 = Inner Ring of Landing Pads -> Shot 3 = Outer Start Ring & Your Heli!
+      if (this.introCutsceneKind === 'musical_pads') {
+        this.world.update(dt, timeSec, this.camera.position, dayProgress);
+        if (this.musicalPads && this.musicalPads.update) this.musicalPads.update(dt, timeSec);
+        this.heli.updateVisuals(dt * 0.45, timeSec, groundY, groundY, this.world.lowLightFactor);
+        this.audio.updateRotor(true, 0.14, false, false);
+        if (this.mp && this.mp.remoteVisuals) {
+          for (const vis of this.mp.remoteVisuals.values()) {
+            if (vis && vis.update) vis.update(dt);
+          }
+        }
+        const cfg = (window.MusicalPadsArena && window.MusicalPadsArena.CONFIG) || {
+          x: 260,
+          z: 0,
+          y: 3.5,
+          nfzRadius: 128,
+          startRingRadius: 184
+        };
+        if (t < 7.5) {
+          // Shot 1: High sweeping aerial panorama of the 2x Musical Helipads Arena & massive 128m red NFZ cylinder
+          const p = Math.min(1, t / 7.5);
+          const ang = -0.85 + p * 1.1;
+          const dist = 255 - p * 35;
+          const cx = cfg.x + Math.cos(ang) * dist;
+          const cz = cfg.z + Math.sin(ang) * dist;
+          const cy = cfg.y + 112 - p * 26;
+          this.camera.position.set(cx, cy, cz);
+          this.camera.lookAt(cfg.x, cfg.y + 10, cfg.z);
+        } else if (t < 15.0) {
+          // Shot 2: Dramatic orbit inside the NFZ showcasing the glowing ring of inner landing pads
+          const p = Math.min(1, (t - 7.5) / 7.5);
+          const ang = 0.25 + p * 1.55;
+          const dist = 104 - p * 16;
+          const cx = cfg.x + Math.cos(ang) * dist;
+          const cz = cfg.z + Math.sin(ang) * dist;
+          const cy = cfg.y + 38 - p * 10;
+          this.camera.position.set(cx, cy, cz);
+          this.camera.lookAt(cfg.x, cfg.y + 3.0, cfg.z);
+        } else {
+          // Shot 3: Sweeping flyby along the outer starting ring settling behind your helicopter facing inward
+          const p = Math.min(1, (t - 15.0) / 7.5);
+          const hp = this.heli ? this.heli.position : new THREE.Vector3(cfg.x + cfg.startRingRadius, cfg.y + 1.6, cfg.z);
+          const outDx = hp.x - cfg.x;
+          const outDz = hp.z - cfg.z;
+          const outLen = Math.hypot(outDx, outDz) || 1;
+          const nx = outDx / outLen;
+          const nz = outDz / outLen;
+          // Tangent vector for sweeping lateral arrival
+          const tx = -nz;
+          const tz = nx;
+          const startX = hp.x + nx * 38 + tx * 68;
+          const startZ = hp.z + nz * 38 + tz * 68;
+          const endX = hp.x + nx * 18;
+          const endZ = hp.z + nz * 18;
+          this.camera.position.set(
+            THREE.MathUtils.lerp(startX, endX, p),
+            THREE.MathUtils.lerp(hp.y + 30, hp.y + 8.5, p),
+            THREE.MathUtils.lerp(startZ, endZ, p)
+          );
+          this.camera.lookAt(
+            THREE.MathUtils.lerp(cfg.x, hp.x - nx * 12, p),
+            hp.y + 2.2,
+            THREE.MathUtils.lerp(cfg.z, hp.z - nz * 12, p)
+          );
         }
         return;
       }

@@ -2,12 +2,12 @@
   const ARENA_X = 260;
   const ARENA_Z = 0;
   const ARENA_Y = 3.5;
-  const ARENA_FLAT_RADIUS = 108;
-  const NFZ_RADIUS = 64;
+  const ARENA_FLAT_RADIUS = 216;
+  const NFZ_RADIUS = 128;
   const NFZ_HEIGHT = 175;
-  const PAD_RING_RADIUS = 34;
+  const PAD_RING_RADIUS = 58;
   const PAD_RADIUS = 7.5;
-  const START_RING_RADIUS = 92;
+  const START_RING_RADIUS = 184;
 
   const SLOT_COLORS = [
     { name: 'RED',     hex: 0xef4444, css: '#ef4444' },
@@ -39,7 +39,7 @@
     const tex = new THREE.CanvasTexture(c);
     tex.wrapS = THREE.RepeatWrapping;
     tex.wrapT = THREE.RepeatWrapping;
-    tex.repeat.set(8, 3);
+    tex.repeat.set(16, 3);
     return tex;
   }
 
@@ -163,7 +163,7 @@
 
       // 1. Leveled Arena Ground Apron (subtle packed gravel/turf circle inside clearing)
       const apron = new THREE.Mesh(
-        new THREE.CircleGeometry(NFZ_RADIUS + 38, 64),
+        new THREE.CircleGeometry(ARENA_FLAT_RADIUS - 8, 96),
         new THREE.MeshToonMaterial({ color: 0x475569 })
       );
       apron.rotation.x = -Math.PI / 2;
@@ -172,7 +172,7 @@
       this.root.add(apron);
 
       const innerTurf = new THREE.Mesh(
-        new THREE.CircleGeometry(NFZ_RADIUS - 0.8, 64),
+        new THREE.CircleGeometry(NFZ_RADIUS - 0.8, 96),
         new THREE.MeshToonMaterial({ color: 0x3f6212 })
       );
       innerTurf.rotation.x = -Math.PI / 2;
@@ -190,7 +190,7 @@
       this.root.add(centerMark);
 
       // 2. Full-height No-Fly Zone Cylinder (blocks entry at ALL altitudes while music plays!)
-      const nfzGeo = new THREE.CylinderGeometry(NFZ_RADIUS, NFZ_RADIUS, NFZ_HEIGHT, 64, 1, true);
+      const nfzGeo = new THREE.CylinderGeometry(NFZ_RADIUS, NFZ_RADIUS, NFZ_HEIGHT, 96, 1, true);
       const nfzMat = new THREE.MeshBasicMaterial({
         map: this._nfzStripeTex,
         color: 0xff3b3b,
@@ -205,7 +205,7 @@
       this.root.add(this._nfzWall);
 
       this._nfzGroundRing = new THREE.Mesh(
-        new THREE.RingGeometry(NFZ_RADIUS - 1.4, NFZ_RADIUS + 1.4, 72),
+        new THREE.RingGeometry(NFZ_RADIUS - 1.8, NFZ_RADIUS + 1.8, 96),
         new THREE.MeshBasicMaterial({ color: 0xef4444, side: THREE.DoubleSide, transparent: true, opacity: 0.95 })
       );
       this._nfzGroundRing.rotation.x = -Math.PI / 2;
@@ -213,16 +213,16 @@
       this.root.add(this._nfzGroundRing);
 
       this._nfzTopRing = new THREE.Mesh(
-        new THREE.TorusGeometry(NFZ_RADIUS, 0.85, 10, 64),
+        new THREE.TorusGeometry(NFZ_RADIUS, 1.15, 10, 96),
         new THREE.MeshBasicMaterial({ color: 0xf87171, transparent: true, opacity: 0.85 })
       );
       this._nfzTopRing.rotation.x = Math.PI / 2;
-      this._nfzTopRing.position.set(ARENA_X, baseY + 26, ARENA_Z);
+      this._nfzTopRing.position.set(ARENA_X, baseY + 28, ARENA_Z);
       this.root.add(this._nfzTopRing);
 
       // 3. Helipads arranged evenly in a circle inside the NFZ (or dead-center when only 1 pad remains!)
       const plinthMat = new THREE.MeshToonMaterial({ color: 0x1e293b });
-      const padRingRadius = count === 1 ? 0 : (count === 2 ? 28 : PAD_RING_RADIUS);
+      const padRingRadius = count === 1 ? 0 : (count === 2 ? 48 : PAD_RING_RADIUS);
 
       for (let i = 0; i < count; i++) {
         const ang = (i / count) * Math.PI * 2 - Math.PI / 2;

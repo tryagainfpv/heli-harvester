@@ -723,16 +723,17 @@
       // =========================================================================
       if (this.mode === 'musical_pads' && game && game.musicalPads) {
         const mp = game.musicalPads;
-        const cfg = (window.MusicalPadsArena && window.MusicalPadsArena.CONFIG) || { x: 260, z: 0, nfzRadius: 64 };
+        const cfg = (window.MusicalPadsArena && window.MusicalPadsArena.CONFIG) || { x: 260, z: 0, nfzRadius: 128 };
         const cx = mp.centerX !== undefined ? mp.centerX : cfg.x;
         const cz = mp.centerZ !== undefined ? mp.centerZ : cfg.z;
         const nfzR = mp.nfzRadius !== undefined ? mp.nfzRadius : cfg.nfzRadius;
         const livesMap = game.mpadsLives || {};
         if (typeof livesMap[this.id] === 'number' && livesMap[this.id] <= 0) {
           this.targetPadIdx = -1;
-          this.orbitAngle += clampedDt * 0.25;
-          this._flyToward(clampedDt, cx + Math.cos(this.orbitAngle) * 95, this._getGroundY(cx, cz, world) + 38, cz + Math.sin(this.orbitAngle) * 95, {
-            maxSpeed: 16,
+          this.orbitAngle += clampedDt * 0.16;
+          const elimOrbitR = nfzR + 58;
+          this._flyToward(clampedDt, cx + Math.cos(this.orbitAngle) * elimOrbitR, this._getGroundY(cx, cz, world) + 46, cz + Math.sin(this.orbitAngle) * elimOrbitR, {
+            maxSpeed: 18,
             stopAtTarget: false,
             otherHelis,
             world
@@ -751,7 +752,7 @@
             if (typeof sp.yaw === 'number') this.yaw = sp.yaw;
           }
         }
-        if (game.mpadsPhase === 'countdown') {
+        if (game.mpadsPhase === 'countdown' || game.introCutsceneActive) {
           this._parkIdle(clampedDt, this.position.x, this.position.y, this.position.z, this.yaw);
           return;
         }
@@ -825,12 +826,12 @@
           return;
         }
         this.targetPadIdx = -1;
-        this.orbitAngle += clampedDt * 0.42 * this.skill;
-        const rOrbit = nfzR + 22 + (this.slotIdx % 3) * 6;
+        this.orbitAngle += clampedDt * 0.24 * this.skill;
+        const rOrbit = nfzR + 26 + (this.slotIdx % 3) * 8;
         const ox = cx + Math.cos(this.orbitAngle) * rOrbit;
         const oz = cz + Math.sin(this.orbitAngle) * rOrbit;
         const oy = this._getGroundY(ox, oz, world) + this.cruiseAgl;
-        this._flyToward(clampedDt, ox, oy, oz, { maxSpeed: 24, stopAtTarget: false, otherHelis, world });
+        this._flyToward(clampedDt, ox, oy, oz, { maxSpeed: 26, stopAtTarget: false, otherHelis, world });
         this._updatePendulumRope(clampedDt, world);
         return;
       }
