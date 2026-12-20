@@ -500,6 +500,7 @@
       this._buildGullAirframe();
       this._buildBlueJayAirframe();
       this._buildPaladinAirframe();
+      this._buildAlbatrossAirframe();
       if (window.applyGlobalCelShading) {
         window.applyGlobalCelShading(this.root, { outlineWidth: 0.012, addCreases: true });
       }
@@ -3401,6 +3402,8 @@
         this._loadGullVariant(lid, url || 'assets/liveries/gull_coastal_utility.glb?v=7');
       } else if (modelId === 'bluejay') {
         this._loadBlueJayVariant(lid, url || 'assets/liveries/bluejay_bluejay_classic.glb?v=7');
+      } else if (modelId === 'albatross') {
+        this._loadAlbatrossVariant(lid, url || 'assets/liveries/albatross_maritime_rescue.glb');
       } else if (modelId === 'paladin') {
         this._loadPaladinVariant(lid, url || 'assets/liveries/paladin_naval_slate.glb?v=7');
       }
@@ -3647,7 +3650,7 @@
         if (blurDisc) {
           if (blurDisc.parent) blurDisc.parent.remove(blurDisc);
           blurDisc.userData._isRotorBlurDisc = true;
-          const bladeCounts = { r22: 2, bluejay: 2, service1a: 2, md500: 5, littlebird: 5, phoenix: 4, uh60: 4, gull: 4, paladin: 4 };
+          const bladeCounts = { r22: 2, bluejay: 2, service1a: 2, md500: 5, littlebird: 5, phoenix: 4, uh60: 4, gull: 4, albatross: 4, paladin: 4 };
           if (blurDisc.material) {
             blurDisc.material.map = createFleetRotorBlurTexture(bladeCounts[modelId] || 4);
             blurDisc.material.color.setHex(0xffffff);
@@ -5342,6 +5345,211 @@
     }
 
     /**
+     * Albatross (Airbus Helicopters AS365 Dauphin twin-turbine high-speed cruiser, assets/liveries/albatross_*.glb)
+     * 1:1 11.94m 4-blade main rotor, shrouded Fenestron tail rotor, twin Arriel 2C exhausts,
+     * tricycle wheeled landing gear, and opaque slate-grey glass.
+     */
+    _buildAlbatrossAirframe() {
+      const albGroup = new THREE.Group();
+      albGroup.visible = false;
+      this.bodyTiltGroup.add(albGroup);
+
+      const blurGeo = new THREE.CircleGeometry(5.97, 48);
+      blurGeo.rotateX(-Math.PI / 2);
+      const blurMat = new THREE.MeshBasicMaterial({
+        map: createFleetRotorBlurTexture(4),
+        transparent: true,
+        opacity: 0.0,
+        depthWrite: false,
+        side: THREE.DoubleSide
+      });
+      const albBlurDisc = new THREE.Mesh(blurGeo, blurMat);
+      albBlurDisc.userData._noCelOutline = true;
+      albBlurDisc.userData._noCelCrease = true;
+      albBlurDisc.userData._isRotorBlurDisc = true;
+      albBlurDisc.position.set(0, 2.13, 0);
+      albGroup.add(albBlurDisc);
+
+      const fallbackMainRotor = new THREE.Group();
+      const fallbackTailRotor = new THREE.Group();
+      albGroup.add(fallbackMainRotor, fallbackTailRotor);
+
+      this._albatrossGroup = albGroup;
+      this.models.albatross = {
+        group: albGroup,
+        mainRotor: fallbackMainRotor,
+        rotorBlurDisc: albBlurDisc,
+        tailRotor: fallbackTailRotor,
+        bladeAssemblies: [],
+        strobePos: new THREE.Vector3(0, 1.55, -5.2),
+        beaconPos: new THREE.Vector3(0, 2.65, -7.85),
+        searchPos: new THREE.Vector3(0, -0.58, 3.85),
+        portNavPos: new THREE.Vector3(1.12, -0.18, 0.30),
+        stbdNavPos: new THREE.Vector3(-1.12, -0.18, 0.30),
+        aftNavPos: new THREE.Vector3(0, 1.15, -8.15),
+        hookMountY: -0.92
+      };
+
+      this._liveryVariants = this._liveryVariants || {};
+      this._liveryVariants.albatross = this._liveryVariants.albatross || {};
+      this.activeLiveries = this.activeLiveries || {};
+      if (!this.activeLiveries.albatross) this.activeLiveries.albatross = 'stock';
+      this._loadAlbatrossVariant('stock', 'assets/liveries/albatross_maritime_rescue.glb');
+    }
+
+    _loadAlbatrossVariant(liveryId, url) {
+      if (typeof THREE.GLTFLoader === 'undefined') return;
+      const albGroup = this._albatrossGroup || (this.models.albatross && this.models.albatross.group);
+      if (!albGroup) return;
+      this._liveryVariants = this._liveryVariants || {};
+      this._liveryVariants.albatross = this._liveryVariants.albatross || {};
+      this._liveryLoading = this._liveryLoading || {};
+      const key = `albatross:${liveryId}`;
+      if (this._liveryVariants.albatross[liveryId] || this._liveryLoading[key]) return;
+      this._liveryLoading[key] = true;
+
+      const loader = new THREE.GLTFLoader();
+      const clearGlassMat = new THREE.MeshToonMaterial({
+        color: 0x475569,
+        transparent: false,
+        opacity: 1.0,
+        depthWrite: true,
+        side: THREE.DoubleSide
+      });
+
+      loader.load(
+        url,
+        (gltf) => {
+          delete this._liveryLoading[key];
+          const root = gltf.scene;
+          let foundMain = null;
+          let foundTail = null;
+
+          root.traverse((obj) => {
+            if (obj.name === 'MainRotor') foundMain = obj;
+            if (obj.name === 'TailRotor') foundTail = obj;
+            if (obj.isMesh) {
+              const nm = (obj.name || '').toLowerCase();
+              if (nm === 'glass' || nm.includes('window')) {
+                obj.material = clearGlassMat;
+                obj.castShadow = false;
+                obj.receiveShadow = true;
+                obj.userData._noCelOutline = true;
+                return;
+              }
+              obj.castShadow = true;
+              obj.receiveShadow = true;
+              if (obj.material) {
+                const mapMat = (m) => {
+                  if (!m) return m;
+                  const mn = (m.name || '').toLowerCase();
+                  if (mn.includes('glass')) return clearGlassMat;
+                  m.side = THREE.DoubleSide;
+                  return m;
+                };
+                obj.material = Array.isArray(obj.material) ? obj.material.map(mapMat) : mapMat(obj.material);
+              }
+            }
+          });
+
+          const wrap = new THREE.Group();
+          wrap.add(root);
+          wrap.updateMatrixWorld(true);
+
+          // Exact 1:1 AS365 Dauphin scale (11.94m rotor diameter) + true radial blade-tip distance
+          let scale = 1.0;
+          let rawTipRadius = 5.97;
+          if (foundMain) {
+            const mBox = new THREE.Box3().setFromObject(foundMain);
+            const mSize = new THREE.Vector3();
+            mBox.getSize(mSize);
+            const rawRotorDia = Math.max(mSize.x, mSize.z);
+            if (rawRotorDia > 1.0) scale = 11.94 / rawRotorDia;
+            let maxR = 0;
+            foundMain.traverse((ch) => {
+              if (!ch.isMesh || !ch.geometry || !ch.geometry.attributes.position) return;
+              const mPos = ch.geometry.attributes.position;
+              for (let i = 0; i < mPos.count; i++) {
+                const r = Math.hypot(mPos.getX(i), mPos.getZ(i));
+                if (r > maxR) maxR = r;
+              }
+            });
+            if (maxR > 1.0) rawTipRadius = maxR;
+          }
+          wrap.scale.setScalar(scale);
+          wrap.updateMatrixWorld(true);
+
+          // Ground lowest wheel flush on y = -1.22 & center (x=0, z=0) on MainRotor mast
+          const tmpV = new THREE.Vector3();
+          let trueMinY = Infinity;
+          root.traverse((obj) => {
+            if (!obj.isMesh || !obj.geometry || !obj.geometry.attributes.position) return;
+            if (obj.name === 'MainRotor' || obj.name === 'TailRotor') return;
+            const pos = obj.geometry.attributes.position;
+            const mat = obj.matrixWorld;
+            for (let i = 0; i < pos.count; i++) {
+              tmpV.fromBufferAttribute(pos, i).applyMatrix4(mat);
+              if (tmpV.y < trueMinY) trueMinY = tmpV.y;
+            }
+          });
+          const scaledBox = new THREE.Box3().setFromObject(wrap);
+          if (!isFinite(trueMinY)) trueMinY = scaledBox.min.y;
+
+          let cgX = 0;
+          let cgZ = 0;
+          if (foundMain) {
+            const mastPos = new THREE.Vector3();
+            foundMain.getWorldPosition(mastPos);
+            cgX = mastPos.x;
+            cgZ = mastPos.z;
+          }
+
+          wrap.position.set(-cgX, -1.22 - trueMinY, -cgZ);
+          wrap.updateMatrixWorld(true);
+
+          const finalBox = new THREE.Box3().setFromObject(wrap);
+          this.models.albatross.searchPos.set(0, -0.58, Math.min(4.0, finalBox.max.z - 0.18));
+          this.models.albatross.portNavPos = new THREE.Vector3(1.12, -0.18, 0.30);
+          this.models.albatross.stbdNavPos = new THREE.Vector3(-1.12, -0.18, 0.30);
+          this.models.albatross.aftNavPos = new THREE.Vector3(0, 1.15, finalBox.min.z + 0.12);
+          this.models.albatross.beaconPos.set(0, finalBox.max.y - 0.14, finalBox.min.z + 0.45);
+          this.models.albatross.strobePos.set(0, 1.55, -5.2);
+          this.models.albatross.hookMountY = -0.92;
+
+          wrap.name = `albatross_livery_${liveryId}`;
+          wrap.visible = false;
+          albGroup.add(wrap);
+          if (window.applyGlobalCelShading) {
+            window.applyGlobalCelShading(wrap, { outlineWidth: 0.015, addCreases: false });
+          }
+
+          this._liveryVariants.albatross[liveryId] = {
+            wrap,
+            mainRotor: foundMain,
+            tailRotor: foundTail,
+            scale,
+            rawTipRadius
+          };
+          if ((this.activeLiveries && this.activeLiveries.albatross) === liveryId) {
+            this._activateFleetVariant('albatross', liveryId);
+          }
+
+          console.log(
+            `[GLB] Loaded Albatross AS365 (${liveryId}):`,
+            'scale=', +scale.toFixed(4),
+            'mainRotor=', Boolean(foundMain),
+            'tailRotor=', Boolean(foundTail)
+          );
+        },
+        undefined,
+        (err) => {
+          delete this._liveryLoading[key];
+          console.error(`[GLB] Failed to load Albatross (${liveryId}):`, err);
+        }
+      );
+    }
+
+    /**
      * Blue Jay (Westland-Bell 47G Sioux AH.1, assets/liveries/bluejay_*.glb)
      * Free starter helicopter alongside Robin. 1:1 11.32m main rotor + Bell stabilizer bar,
      * welded steel-tube truss tail boom, twin saddle fuel tanks, and opaque slate-grey bubble canopy.
@@ -6096,8 +6304,8 @@
         this.ropeMaxLen = 15.5;
         this.smartLineMagnet = false;
       } else {
-        this.maxCapacity = id === 'paladin' ? 4 : (id === 'uh60' || id === 'gull') ? 3 : id === 'phoenix' ? 2 : 1;
-        this.ropeMaxLen = id === 'md500' || id === 'littlebird' || id === 'phoenix' || id === 'gull' || id === 'paladin' ? 21.5 : 15.5;
+        this.maxCapacity = id === 'paladin' ? 4 : (id === 'uh60' || id === 'gull' || id === 'albatross') ? 3 : id === 'phoenix' ? 2 : 1;
+        this.ropeMaxLen = id === 'md500' || id === 'littlebird' || id === 'phoenix' || id === 'gull' || id === 'albatross' || id === 'paladin' ? 21.5 : 15.5;
         this.smartLineMagnet = id === 'md500' || id === 'littlebird';
       }
     }

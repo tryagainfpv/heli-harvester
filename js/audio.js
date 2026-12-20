@@ -167,6 +167,29 @@
       whineGain: 0.0056,
       masterScale: 1.12
     },
+    albatross: {
+      // Albatross (Airbus AS365 Dauphin 4-blade twin Arriel 2C + Fenestron shrouded tail): crisp 350 RPM (23.3 Hz) 4-blade chop + signature high Fenestron hum
+      useSample: false,
+      bpf: 23.3,
+      washFreq: 270,
+      washQ: 0.78,
+      washGain: 0.30,
+      washDepth: 0.42,
+      thumpFreq: 88,
+      thumpGain: 0.34,
+      thumpDepth: 0.48,
+      pistonFreq: 0,
+      pistonGain: 0,
+      exhaustFreq: 330,
+      exhaustGain: 0.11,
+      tailFreq: 98,
+      tailBandFreq: 980,
+      tailGain: 0.052,
+      notarGain: 0,
+      whineFreq: 2880,
+      whineGain: 0.0064,
+      masterScale: 1.18
+    },
     paladin: {
       // Paladin (Sikorsky SH-60B Seahawk 4-blade twin GE T700 heavy utility): authoritative low 258 RPM (17.2 Hz) blade-slap thump + deep twin-turbine whine
       useSample: false,

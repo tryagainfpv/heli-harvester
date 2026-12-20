@@ -1482,6 +1482,98 @@ void main() {
         g.userData.animColl = coll;
         g.userData.animPedals = pedals;
       }
+    },
+
+    // ========================================================================
+    // 10. ALBATROSS (albatross) — Airbus AS365 Dauphin Panoramic Glass Cockpit
+    //    - Sleek curved European slate-charcoal glareshield with cyan accent
+    //    - Dual 4:5 portrait GPS & Fuel MFDs + twin Arriel 2C engine tape
+    //    - Sloped aerodynamic Dauphin panoramic windscreen & chin viewport
+    // ========================================================================
+    albatross: {
+      eye: [-0.38, 0.36, 2.18],
+      fov: 76,
+      hide: (mesh) => {
+        const nm = (mesh.name || '').toLowerCase();
+        return nm === 'glass' || nm.includes('window') || Boolean(mesh.material && mesh.material.transparent);
+      },
+      cuts: [{ min: [-1.18, -0.88, 0.80], max: [1.18, 1.48, 4.45] }],
+      build: (g, heli, mgr) => {
+        const cabinMat = toonMat(0x1e293b);
+        const browMat = toonMat(0x0f172a);
+        const panelMat = toonMat(0x2b394d);
+        const cyanMat = toonMat(0x38bdf8);
+
+        // Dauphin chin viewport floor glass for clear vertical longline sightlines
+        addFloorWindow(g, [0, -0.52, 2.86], [1.28, 0.012, 0.96], 0x1e293b, mgr.floorGlassMat);
+        addBox(g, 0.14, 0.10, 1.56, [-0.72, -0.44, 2.60], cabinMat, { ink: 0.007 });
+        addBox(g, 0.14, 0.10, 1.56, [0.72, -0.44, 2.60], cabinMat, { ink: 0.007 });
+
+        // Sleek curved Dauphin twin-engine glass-cockpit instrument console
+        const dash = new THREE.Group();
+        dash.position.set(-0.02, 0.10, 2.94);
+        dash.rotation.set(0.11, 0.02, 0);
+
+        const brow = new THREE.Shape();
+        brow.moveTo(-0.62, -0.20);
+        brow.lineTo(0.62, -0.20);
+        brow.lineTo(0.66, 0.08);
+        brow.lineTo(0.50, 0.21);
+        brow.lineTo(-0.50, 0.21);
+        brow.lineTo(-0.66, 0.08);
+        brow.closePath();
+        addExtrude(dash, brow, 0.26, [0, 0, 0.02], panelMat, { bevelSize: 0.014, ink: 0.007 });
+
+        addBox(dash, 1.28, 0.052, 0.34, [0, 0.225, 0.12], browMat, { ink: 0.006 });
+        addBox(dash, 1.20, 0.016, 0.028, [0, 0.195, -0.004], cyanMat, { ink: 0.003 });
+
+        const ann = new THREE.Mesh(new THREE.PlaneGeometry(0.50, 0.040), new THREE.MeshBasicMaterial({ map: getAnnunTex() }));
+        ann.position.set(-0.10, 0.158, 0.001);
+        ann.rotation.y = Math.PI;
+        dash.add(ann);
+
+        const engCol = new THREE.Mesh(new THREE.PlaneGeometry(0.105, 0.215), new THREE.MeshBasicMaterial({ map: getEngTapeTex() }));
+        engCol.position.set(-0.10, -0.01, 0.001);
+        engCol.rotation.y = Math.PI;
+        dash.add(engCol);
+
+        addSingleMfd(dash, heli.cockpitGpsTex, { pos: [0.09, -0.01, -0.001], scrH: 0.215, bezelPad: 0.013, bezelColor: 0x090e16 });
+        addSingleMfd(dash, heli.cockpitFuelTex, { pos: [-0.29, -0.01, -0.001], scrH: 0.215, bezelPad: 0.013, bezelColor: 0x090e16 });
+        addAnalogDial(dash, [0.34, 0.055, 0.001], 0.044, 'ASI', '#38bdf8', browMat);
+        addAnalogDial(dash, [0.34, -0.058, 0.001], 0.044, 'ALT', '#38bdf8', browMat);
+        addAnalogDial(dash, [0.49, 0.0, 0.001], 0.050, 'TRQ', '#22c55e', browMat);
+
+        addCenterPedestal(dash, {
+          pos: [0.04, -0.46, 0.05],
+          rotX: -0.22,
+          width: 0.36,
+          height: 0.48,
+          depth: 0.34,
+          bodyMat: cabinMat,
+          accentColor: 0x38bdf8,
+          switchColor: 0x38bdf8,
+          switches: 8
+        });
+        g.add(dash);
+
+        // Sloped Dauphin panoramic windshield posts & overhead twin-Arriel console
+        addPillar(g, [-0.72, -0.36, 3.36], [-0.58, 0.96, 2.52], 0.038, cabinMat, 6, 0.007);
+        addPillar(g, [0.72, -0.36, 3.36], [0.58, 0.96, 2.52], 0.038, cabinMat, 6, 0.007);
+        addPillar(g, [0.0, 0.32, 3.24], [0.0, 0.96, 2.52], 0.022, browMat, 6, 0.005);
+        addPillar(g, [-0.72, -0.36, 2.26], [-0.60, 0.96, 2.02], 0.036, cabinMat, 6, 0.007);
+        addPillar(g, [0.72, -0.36, 2.26], [0.60, 0.96, 2.02], 0.036, cabinMat, 6, 0.007);
+        addPillar(g, [-0.58, 0.96, 2.52], [0.58, 0.96, 2.52], 0.038, cabinMat, 6, 0.007);
+        addBox(g, 0.40, 0.095, 0.62, [0, 0.98, 2.26], browMat, { ink: 0.006 });
+
+        const cyclic = addCyclicStick(g, [-0.38, -0.46, 2.58], 1.04, 'modern', 0x38bdf8);
+        const coll = addCollective(g, [-0.04, -0.36, 2.12], 1.00, 0x38bdf8);
+        const pedals = addRudderPedals(g, [-0.38, -0.46, 3.10], 0.30, 1.00);
+        addCopilotSeat(g, [0.38, -0.30, 2.04], 1.02, 0x1e293b, 0x38bdf8);
+
+        g.userData.animCyclic = cyclic;
+        g.userData.animColl = coll;
+        g.userData.animPedals = pedals;
+      }
     }
   };
 

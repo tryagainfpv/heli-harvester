@@ -152,6 +152,22 @@
       isLarge: true
     },
     {
+      id: 'albatross',
+      name: 'Albatross',
+      price: 150000,
+      speed: 99,
+      load: 95,
+      handling: 92,
+      abilityTitle: 'High-Speed Maritime Twin',
+      abilityDesc: 'Sleek AS365 Dauphin twin-turbine cruiser with Fenestron tail — fastest airframe in the fleet, carries up to 3 trees with +22% shift payout.',
+      fuelBurnMult: 0.72,
+      payoutMult: 1.22,
+      speedMult: 1.24,
+      maxCapacity: 3,
+      handlingMult: 1.02,
+      isLarge: true
+    },
+    {
       id: 'paladin',
       name: 'Paladin',
       price: 165000,
@@ -287,6 +303,15 @@
       { id: 'nordic_frost',  name: 'Glacier Shatter',  price: 4600, flagship: true, colors: ['#f8fafc', '#38bdf8', '#1e3a8a'], url: 'assets/liveries/bluejay_nordic_frost.glb?v=7' },
       { id: 'neon_mirage',   name: 'Torn Plasma',      price: 5200, flagship: true, colors: ['#1e1b4b', '#22d3ee', '#ec4899'], url: 'assets/liveries/bluejay_neon_mirage.glb?v=7' }
     ],
+    albatross: [
+      { id: 'stock',          name: 'Maritime Rescue',    price: 0,    colors: ['#f8fafc', '#dc2626', '#1e3a8a'], url: 'assets/liveries/albatross_maritime_rescue.glb' },
+      { id: 'med_exec',       name: 'Mediterranean Exec', price: 3600, colors: ['#faf5ec', '#1d4ed8', '#94a3b8'], url: 'assets/liveries/albatross_med_exec.glb' },
+      { id: 'heliski_alpine', name: 'Heli-Ski Alpine',    price: 5200, flagship: true, colors: ['#f8fafc', '#2563eb', '#f97316'], url: 'assets/liveries/albatross_heliski_alpine.glb' },
+      { id: 'alpine_moonrise',name: 'Alpine Moonrise',    price: 6000, flagship: true, colors: ['#1e293b', '#93c5fd', '#14532d'], url: 'assets/liveries/albatross_alpine_moonrise.glb' },
+      { id: 'black_gold',     name: 'Black & Gold Apex',  price: 6800, flagship: true, colors: ['#111318', '#eab308', '#f8fafc'], url: 'assets/liveries/albatross_black_gold.glb' },
+      { id: 'torn_glacier',   name: 'Torn Glacier',       price: 7600, flagship: true, colors: ['#0f172a', '#22d3ee', '#f8fafc'], url: 'assets/liveries/albatross_torn_glacier.glb' },
+      { id: 'prism_wildfire', name: 'Prismatic Wildfire', price: 8500, flagship: true, colors: ['#1e1033', '#ec4899', '#f97316'], url: 'assets/liveries/albatross_prism_wildfire.glb' }
+    ],
     paladin: [
       { id: 'stock',            name: 'Naval Grey',       price: 0,    colors: ['#6b7280', '#374151', '#1f2937'], url: 'assets/liveries/paladin_naval_slate.glb?v=7' },
       { id: 'alpine_amber',     name: 'U.S. Coast Guard', price: 4200, colors: ['#ea580c', '#f8fafc', '#1e3a8a'], url: 'assets/liveries/paladin_alpine_amber.glb?v=8' },
@@ -305,8 +330,8 @@
       totalTrees: 0,
       ownedHelis: ['r22', 'bluejay'],
       selectedHeli: 'r22',
-      ownedLiveries: { r22: ['stock'], bluejay: ['stock'], service1a: ['stock'], md500: ['stock'], littlebird: ['stock'], phoenix: ['stock'], uh60: ['stock'], gull: ['stock'], paladin: ['stock'] },
-      selectedLiveries: { r22: 'stock', bluejay: 'stock', service1a: 'stock', md500: 'stock', littlebird: 'stock', phoenix: 'stock', uh60: 'stock', gull: 'stock', paladin: 'stock' },
+      ownedLiveries: { r22: ['stock'], bluejay: ['stock'], service1a: ['stock'], md500: ['stock'], littlebird: ['stock'], phoenix: ['stock'], uh60: ['stock'], gull: ['stock'], albatross: ['stock'], paladin: ['stock'] },
+      selectedLiveries: { r22: 'stock', bluejay: 'stock', service1a: 'stock', md500: 'stock', littlebird: 'stock', phoenix: 'stock', uh60: 'stock', gull: 'stock', albatross: 'stock', paladin: 'stock' },
       debugUnlockAll: false,
       debugAuthed: false,
       tutorialCompleted: false,

@@ -43,6 +43,10 @@
     bluejay: [
       { pos: [0.06, -0.76, -0.82], dir: [0.08, -0.26, -0.96], radius: 0.18, isPiston: true }
     ],
+    albatross: [
+      { pos: [0.46, 1.33, -2.65], dir: [0.24, 0.10, -0.96], radius: 0.24, isPiston: false },
+      { pos: [-0.46, 1.33, -2.65], dir: [-0.24, 0.10, -0.96], radius: 0.24, isPiston: false }
+    ],
     paladin: [
       { pos: [1.08, 1.60, -1.68], dir: [0.58, 0.10, -0.81], radius: 0.30, isPiston: false },
       { pos: [-1.08, 1.60, -1.68], dir: [-0.58, 0.10, -0.81], radius: 0.30, isPiston: false }
