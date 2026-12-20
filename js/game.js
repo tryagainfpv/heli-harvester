@@ -271,13 +271,13 @@
       }
     ],
     spark: [
-      { id: 'stock',        name: 'Formula Electric',   price: 0,    colors: ['#f8fafc', '#18181b', '#22d3ee'], url: 'assets/liveries/spark_formula_electric.glb' },
-      { id: 'volt_yellow',  name: 'High-Voltage Racer', price: 1200, colors: ['#facc15', '#111318', '#f8fafc'], url: 'assets/liveries/spark_volt_yellow.glb' },
-      { id: 'scuderia',     name: 'Scuderia Rosso',     price: 1800, flagship: true, colors: ['#dc2626', '#f8fafc', '#eab308'], url: 'assets/liveries/spark_scuderia.glb' },
-      { id: 'mint_cyber',   name: 'Hyper Mint Cyber',   price: 2400, flagship: true, colors: ['#2dd4bf', '#f8fafc', '#18181b'], url: 'assets/liveries/spark_mint_cyber.glb' },
-      { id: 'miami_outrun', name: 'Miami Outrun',       price: 3000, flagship: true, colors: ['#2e1065', '#ec4899', '#f97316'], url: 'assets/liveries/spark_miami_outrun.glb' },
-      { id: 'torn_circuit', name: 'Torn Circuit',       price: 3600, flagship: true, colors: ['#f8fafc', '#0284c7', '#22d3ee'], url: 'assets/liveries/spark_torn_circuit.glb' },
-      { id: 'supernova',    name: 'Solar Supernova',    price: 4500, flagship: true, colors: ['#111318', '#f59e0b', '#ec4899'], url: 'assets/liveries/spark_supernova.glb' }
+      { id: 'stock',        name: 'Formula Electric',   price: 0,    colors: ['#f8fafc', '#18181b', '#22d3ee'], url: 'assets/liveries/spark_formula_electric.glb?v=2' },
+      { id: 'volt_yellow',  name: 'High-Voltage Racer', price: 1200, colors: ['#facc15', '#111318', '#f8fafc'], url: 'assets/liveries/spark_volt_yellow.glb?v=2' },
+      { id: 'scuderia',     name: 'Scuderia Rosso',     price: 1800, flagship: true, colors: ['#dc2626', '#f8fafc', '#eab308'], url: 'assets/liveries/spark_scuderia.glb?v=2' },
+      { id: 'mint_cyber',   name: 'Hyper Mint Cyber',   price: 2400, flagship: true, colors: ['#2dd4bf', '#f8fafc', '#18181b'], url: 'assets/liveries/spark_mint_cyber.glb?v=2' },
+      { id: 'miami_outrun', name: 'Miami Outrun',       price: 3000, flagship: true, colors: ['#2e1065', '#ec4899', '#f97316'], url: 'assets/liveries/spark_miami_outrun.glb?v=2' },
+      { id: 'torn_circuit', name: 'Torn Circuit',       price: 3600, flagship: true, colors: ['#f8fafc', '#0284c7', '#22d3ee'], url: 'assets/liveries/spark_torn_circuit.glb?v=2' },
+      { id: 'supernova',    name: 'Solar Supernova',    price: 4500, flagship: true, colors: ['#111318', '#f59e0b', '#ec4899'], url: 'assets/liveries/spark_supernova.glb?v=2' }
     ],
     service1a: [
       { id: 'stock',          name: 'Classic Racing',    price: 0,    colors: ['#f8fafc', '#1e3a8a', '#dc2626'], url: 'assets/liveries/kestrel_stock.glb?v=7' },
@@ -12579,7 +12579,7 @@
         (this.started || this._cockpitLab)
       );
       if (this.heli.pilotGroup) {
-        this.heli.pilotGroup.visible = !inCockpit && this.heli.modelId !== 'service1a';
+        this.heli.pilotGroup.visible = !inCockpit && this.heli.modelId !== 'service1a' && this.heli.modelId !== 'spark';
       }
       // Hide duplicate 2D corner GPS & Fuel HUDs in cockpit view (both are live on the 3D center console!)
       if (!this.replayActive) {

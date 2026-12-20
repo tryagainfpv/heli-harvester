@@ -3405,7 +3405,7 @@
       } else if (modelId === 'bluejay') {
         this._loadBlueJayVariant(lid, url || 'assets/liveries/bluejay_bluejay_classic.glb?v=7');
       } else if (modelId === 'spark') {
-        this._loadSparkVariant(lid, url || 'assets/liveries/spark_formula_electric.glb');
+        this._loadSparkVariant(lid, url || 'assets/liveries/spark_formula_electric.glb?v=2');
       } else if (modelId === 'panther') {
         this._loadPantherVariant(lid, url || 'assets/liveries/panther_olive_scout.glb');
       } else if (modelId === 'albatross') {
@@ -5791,7 +5791,7 @@
       this._liveryVariants.spark = this._liveryVariants.spark || {};
       this.activeLiveries = this.activeLiveries || {};
       if (!this.activeLiveries.spark) this.activeLiveries.spark = 'stock';
-      this._loadSparkVariant('stock', 'assets/liveries/spark_formula_electric.glb');
+      this._loadSparkVariant('stock', 'assets/liveries/spark_formula_electric.glb?v=2');
     }
 
     _loadSparkVariant(liveryId, url) {

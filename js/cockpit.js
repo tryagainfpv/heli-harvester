@@ -1675,7 +1675,10 @@ void main() {
     spark: {
       eye: [0.0, 0.08, 0.32],
       fov: 80,
-      hide: () => false,
+      hide: (mesh) => {
+        const n = (mesh.name || '').toLowerCase();
+        return n.includes('spark_pilot') || n.includes('pilot');
+      },
       cuts: [{ min: [-0.62, -0.78, -0.10], max: [0.62, 0.58, 1.55] }],
       build: (g, heli, mgr) => {
         const carbonMat = toonMat(0x14171f);
