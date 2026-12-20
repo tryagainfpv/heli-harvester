@@ -3410,7 +3410,7 @@
       } else if (modelId === 'spark') {
         this._loadSparkVariant(lid, url || 'assets/liveries/spark_formula_electric.glb?v=2');
       } else if (modelId === 'panther') {
-        this._loadPantherVariant(lid, url || 'assets/liveries/panther_olive_scout.glb');
+        this._loadPantherVariant(lid, url || 'assets/liveries/panther_olive_scout.glb?v=2');
       } else if (modelId === 'albatross') {
         this._loadAlbatrossVariant(lid, url || 'assets/liveries/albatross_maritime_rescue.glb');
       } else if (modelId === 'paladin') {
@@ -5608,7 +5608,7 @@
       this._liveryVariants.panther = this._liveryVariants.panther || {};
       this.activeLiveries = this.activeLiveries || {};
       if (!this.activeLiveries.panther) this.activeLiveries.panther = 'stock';
-      this._loadPantherVariant('stock', 'assets/liveries/panther_olive_scout.glb');
+      this._loadPantherVariant('stock', 'assets/liveries/panther_olive_scout.glb?v=2');
     }
 
     _loadPantherVariant(liveryId, url) {

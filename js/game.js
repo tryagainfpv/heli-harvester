@@ -326,13 +326,13 @@
       { id: 'timber_ridge',   name: 'Timber Ridge',     price: 8500, flagship: true, colors: ['#14532d', '#f59e0b', '#1e3a5f'], url: 'assets/liveries/raven_timber_ridge.glb' }
     ],
     panther: [
-      { id: 'stock',        name: 'Olive Scout',        price: 0,    colors: ['#4b5332', '#eab308', '#1f2419'], url: 'assets/liveries/panther_olive_scout.glb' },
-      { id: 'desert_storm', name: 'Desert Storm',       price: 3400, colors: ['#d6b88d', '#7c5c3e', '#2c2520'], url: 'assets/liveries/panther_desert_storm.glb' },
-      { id: 'backcountry',  name: 'Timber Backcountry', price: 4800, flagship: true, colors: ['#14532d', '#c2843a', '#f97316'], url: 'assets/liveries/panther_backcountry.glb' },
-      { id: 'carbon_lime',  name: 'Carbon & Neon Lime', price: 5600, flagship: true, colors: ['#18181b', '#84cc16', '#f8fafc'], url: 'assets/liveries/panther_carbon_lime.glb' },
-      { id: 'circuit',      name: 'Matrix Circuit',     price: 6200, flagship: true, colors: ['#071814', '#84cc16', '#eab308'], url: 'assets/liveries/panther_circuit.glb' },
-      { id: 'stealth_hex',  name: 'Stealth Hexagon',    price: 7000, flagship: true, colors: ['#111318', '#06b6d4', '#22d3ee'], url: 'assets/liveries/panther_stealth_hex.glb' },
-      { id: 'cosmic',       name: 'Cosmic Galaxy',      price: 7800, flagship: true, colors: ['#1e1033', '#c084fc', '#38bdf8'], url: 'assets/liveries/panther_cosmic.glb' }
+      { id: 'stock',        name: 'Olive Scout',        price: 0,    colors: ['#4b5332', '#eab308', '#1f2419'], url: 'assets/liveries/panther_olive_scout.glb?v=2' },
+      { id: 'desert_storm', name: 'Desert Storm',       price: 3400, colors: ['#d6b88d', '#7c5c3e', '#ea580c'], url: 'assets/liveries/panther_desert_storm.glb?v=2' },
+      { id: 'backcountry',  name: 'Alpine Backcountry', price: 4800, flagship: true, colors: ['#14532d', '#f8fafc', '#f97316'], url: 'assets/liveries/panther_backcountry.glb?v=2' },
+      { id: 'carbon_lime',  name: 'Torn Carbon Volt',   price: 5600, flagship: true, colors: ['#18181b', '#84cc16', '#facc15'], url: 'assets/liveries/panther_carbon_lime.glb?v=2' },
+      { id: 'circuit',      name: 'Tricolore Airshow',  price: 6200, flagship: true, colors: ['#f8fafc', '#1d4ed8', '#dc2626'], url: 'assets/liveries/panther_circuit.glb?v=2' },
+      { id: 'stealth_hex',  name: 'Cyber Stealth',      price: 7000, flagship: true, colors: ['#111318', '#06b6d4', '#22d3ee'], url: 'assets/liveries/panther_stealth_hex.glb?v=2' },
+      { id: 'cosmic',       name: 'Black Panther',      price: 7800, flagship: true, colors: ['#0f0a1a', '#7c3aed', '#eab308'], url: 'assets/liveries/panther_cosmic.glb?v=2' }
     ],
     gull: [
       { id: 'stock',           name: 'Offshore Transport', price: 0,    colors: ['#ea580c', '#f8fafc', '#1e293b'], url: 'assets/liveries/gull_coastal_utility.glb?v=7' },
