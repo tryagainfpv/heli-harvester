@@ -4541,6 +4541,12 @@
           } else if (this.mp.role === 'host') {
             this._advanceCowDartsTurn(0);
           }
+          this._startMpIntroCutscene(
+            'cow_darts',
+            'cow_darts_intro',
+            "Pilots, let's play some Cow Darts. You'll take turns picking up the cow and slinging it onto the dartboard. Get as close to the bullseye as you can to score points. Most points after three turns wins.",
+            'COW DARTS — ROUND 1 LAUNCH!'
+          );
         } else if (mode === 'team_wildfire' || mode === 'firestorm') {
           this._exitCowDartsMode();
           this._teardownAllMinigames();
@@ -4694,6 +4700,22 @@
               this.heli.position.set(pad.x, pad.y + 1.24, pad.z);
               this.heli.hookPos.set(pad.x, pad.y + 0.35, pad.z);
             }
+          }
+
+          if (mode === 'normal') {
+            this._startMpIntroCutscene(
+              'team_harvest',
+              'team_harvest_intro',
+              "Pilots, welcome to Team Harvest. Work together to earn as much money as you can harvesting the trees. You'll be paid how much you earn individually as well as a team bonus based on your total earnings. Good luck.",
+              'TEAM HARVEST — SHIFT LIVE!'
+            );
+          } else if (mode === 'timber_rush') {
+            this._startMpIntroCutscene(
+              'timber_rush',
+              'timber_rush_intro',
+              'Pilots, welcome to Timber Rush. This plays just like your normal shift. However, each pilot is pitted against each other to see who can earn the most money during your shift. Good luck.',
+              'TIMBER RUSH — SHIFT LIVE!'
+            );
           }
         }
 
@@ -13918,6 +13940,36 @@
       if (this.elRadioCapBox) this.elRadioCapBox.classList.add('hidden');
     }
 
+    _startMpIntroCutscene(kind, radioId, caption, doneToast) {
+      this.introCutsceneActive = true;
+      this.introCutsceneKind = kind;
+      this.introCutsceneTime = 0;
+      if (this.heli && this.heli.cockpit) this.heli.cockpit.forceRestore();
+      if (this.elMfdWrap) this.elMfdWrap.classList.add('hidden');
+      if (this.elCamHint) this.elCamHint.classList.add('hidden');
+
+      this._playRadioTransmission(
+        radioId,
+        caption,
+        () => {
+          if (!this.introCutsceneActive || this.introCutsceneKind !== kind) return;
+          if (this._introCutsceneTimer) clearTimeout(this._introCutsceneTimer);
+          this._introCutsceneTimer = setTimeout(() => {
+            this._introCutsceneTimer = null;
+            if (!this.introCutsceneActive || this.introCutsceneKind !== kind) return;
+            this.introCutsceneActive = false;
+            this.introCutsceneKind = null;
+            this.lastTime = performance.now();
+            if (!this.cowDartsMode && this.elMfdWrap) this.elMfdWrap.classList.remove('hidden');
+            this._relockCameraIfEnabled();
+            if (doneToast && this._showDropToast) this._showDropToast(doneToast, 'bullseye');
+          }, 350);
+        },
+        null,
+        'FLIGHT CONTROLLER'
+      );
+    }
+
     _startIntroCutscene() {
       this.introCutsceneActive = true;
       this.introCutsceneTime = 0;
@@ -14016,6 +14068,75 @@
           const cz = THREE.MathUtils.lerp(46, hp.z - 6, p);
           const cy = THREE.MathUtils.lerp(24, hp.y + 8, p);
           this.camera.position.set(cx, cy, cz);
+          this.camera.lookAt(hp.x, hp.y + 1.5, hp.z);
+        }
+        return;
+      }
+
+      // 0b. Cow Darts Opening Map Cutscene: Shot 1 = Giant Dartboard -> Shot 2 = Cow Pasture & Foul Line -> Shot 3 = Launch Pad!
+      if (this.introCutsceneKind === 'cow_darts') {
+        if (this.cowDarts && this.cowDarts.update) this.cowDarts.update(dt, timeSec);
+        this.heli.updateVisuals(dt * 0.45, timeSec, groundY, groundY, 0);
+        this.audio.updateRotor(true, 0.14, false, false);
+        if (this.mp && this.mp.remoteVisuals) {
+          for (const vis of this.mp.remoteVisuals.values()) {
+            if (vis && vis.update) vis.update(dt);
+          }
+        }
+        const boardPos = (window.CowDartsArena && window.CowDartsArena.BOARD_POS) || new THREE.Vector3(0, 0, -140);
+        const cowPos = (window.CowDartsArena && window.CowDartsArena.COW_POS) || new THREE.Vector3(0, 0, -24);
+        const padPos = (window.CowDartsArena && window.CowDartsArena.PAD_POS) || new THREE.Vector3(0, 0.3, 12);
+        if (t < 5.0) {
+          const p = Math.min(1, t / 5.0);
+          const ang = -0.7 + p * 1.3;
+          const dist = 66 - p * 16;
+          this.camera.position.set(boardPos.x + Math.cos(ang) * dist, 38 - p * 12, boardPos.z + Math.sin(ang) * dist);
+          this.camera.lookAt(boardPos.x, 1.0, boardPos.z);
+        } else if (t < 9.5) {
+          const p = Math.min(1, (t - 5.0) / 4.5);
+          this.camera.position.set(THREE.MathUtils.lerp(-36, 32, p), 16 + Math.sin(p * Math.PI) * 6, cowPos.z + 24);
+          this.camera.lookAt(cowPos.x, 2.0, cowPos.z - 12);
+        } else {
+          const p = Math.min(1, (t - 9.5) / 5.0);
+          this.camera.position.set(THREE.MathUtils.lerp(28, padPos.x, p), THREE.MathUtils.lerp(20, padPos.y + 8.5, p), THREE.MathUtils.lerp(padPos.z + 32, padPos.z + 18, p));
+          this.camera.lookAt(padPos.x, padPos.y + 2.0, padPos.z - 6);
+        }
+        return;
+      }
+
+      // 0c. Team Harvest & Timber Rush Opening Map Cutscene: Shot 1 = Orchard Panorama -> Shot 2 = Logging Truck -> Shot 3 = Helipad Lineup!
+      if (this.introCutsceneKind === 'team_harvest' || this.introCutsceneKind === 'timber_rush') {
+        this.world.update(dt, timeSec, this.camera.position, dayProgress);
+        this.heli.updateVisuals(dt * 0.45, timeSec, groundY, groundY, this.world.lowLightFactor);
+        this.audio.updateRotor(true, 0.14, false, false);
+        if (this.mp && this.mp.remoteVisuals) {
+          for (const vis of this.mp.remoteVisuals.values()) {
+            if (vis && vis.update) vis.update(dt);
+          }
+        }
+        const totalDur = this.introCutsceneKind === 'timber_rush' ? 11.2 : 15.0;
+        const s1End = totalDur * 0.36;
+        const s2End = totalDur * 0.70;
+        if (t < s1End) {
+          const p = Math.min(1, t / s1End);
+          const cx = THREE.MathUtils.lerp(60, 185, p);
+          const cz = THREE.MathUtils.lerp(-110, 65, p);
+          const cy = Math.max(getTerrainHeight(cx, cz) + 26, 48 - p * 10);
+          this.camera.position.set(cx, cy, cz);
+          this.camera.lookAt(145, 10, 0);
+        } else if (t < s2End) {
+          const p = Math.min(1, (t - s1End) / (s2End - s1End));
+          const ang = -0.4 + p * 1.3;
+          const dist = 42 - p * 10;
+          const cx = TRUCK_DROP_POS.x + Math.cos(ang) * dist;
+          const cz = TRUCK_DROP_POS.z + Math.sin(ang) * dist;
+          const ty = getTerrainHeight(TRUCK_DROP_POS.x, TRUCK_DROP_POS.z);
+          this.camera.position.set(cx, Math.max(getTerrainHeight(cx, cz) + 8, ty + 18), cz);
+          this.camera.lookAt(TRUCK_DROP_POS.x, ty + 3.0, TRUCK_DROP_POS.z);
+        } else {
+          const p = Math.min(1, (t - s2End) / (totalDur - s2End));
+          const hp = this.heli ? this.heli.position : new THREE.Vector3(10.5, 2, -2);
+          this.camera.position.set(THREE.MathUtils.lerp(42, hp.x - 16, p), THREE.MathUtils.lerp(24, hp.y + 8, p), THREE.MathUtils.lerp(44, hp.z - 6, p));
           this.camera.lookAt(hp.x, hp.y + 1.5, hp.z);
         }
         return;
