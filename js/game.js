@@ -9723,7 +9723,7 @@
         return;
       }
 
-      // If finishing (or crashing/ending early) a Crop Dusting shift, pay $5,000 per finished field (-20% on crash)!
+      // If finishing (or crashing/ending early) a Crop Dusting shift, pay $3,000 per finished field (-20% on crash)!
       if (this.cropDustCompletedThisShift || this.cropDustMode) {
         const wasCrashed = Boolean(this.shiftCrashed);
         this.shiftCrashed = false;
@@ -9748,7 +9748,7 @@
         if (this.elCamHint) this.elCamHint.classList.add('hidden');
         this._syncKidModeUi();
 
-        const gross = fieldsDone * 5000;
+        const gross = fieldsDone * 3000;
         const insurance = wasCrashed ? Math.round(gross * 0.20) : 0;
         const reward = Math.max(0, gross - insurance);
         if (this.career) {
@@ -9778,8 +9778,8 @@
           elSub.textContent = wasCrashed
             ? 'Aircraft crashed — 20% insurance deductible applied to finished fields.'
             : fieldsDone >= fieldsTotal
-              ? 'All 6 valley crop fields dusted clean at $5,000 per field!'
-              : `Finished ${fieldsDone} of ${fieldsTotal} valley crop fields at $5,000 per field.`;
+              ? 'All 6 valley crop fields dusted clean at $3,000 per field!'
+              : `Finished ${fieldsDone} of ${fieldsTotal} valley crop fields at $3,000 per field.`;
         }
         if (elCount) elCount.textContent = `${fieldsDone} / ${fieldsTotal}`;
         if (elCov) elCov.textContent = `${this.cropCoveragePct || 0}%`;
@@ -17857,7 +17857,7 @@
           this._wfDropCountedThisFill = true;
           st.bucketsDropped += 1;
         }
-        const drainRate = 1 / 1.45; // ~1.45s full gradual curtain dump
+        const drainRate = 1 / 2.90; // ~2.90s full gradual curtain dump (2x water trail capacity!)
         this.wfBucketFill = Math.max(0, this.wfBucketFill - dt * drainRate);
         this.heli.setBambiBucketFill(this.wfBucketFill);
 
