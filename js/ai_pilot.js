@@ -122,8 +122,8 @@
     }
 
     _getGroundY(x, z, world) {
-      if (window.HeliWorld && typeof window.HeliWorld.getTerrainHeight === 'function') {
-        return window.HeliWorld.getTerrainHeight(x, z);
+      if (window.WorldModule && typeof window.WorldModule.getTerrainHeight === 'function') {
+        return window.WorldModule.getTerrainHeight(x, z);
       }
       if (world && typeof world.getTerrainHeight === 'function') {
         return world.getTerrainHeight(x, z);
@@ -132,43 +132,42 @@
     }
 
     _pickOrchardTarget(world, claimedTargets) {
-      if (world && Array.isArray(world.orchardTrees) && world.orchardTrees.length > 0) {
+      const treeList = world && (Array.isArray(world.trees) ? world.trees : world.orchardTrees);
+      if (treeList && treeList.length > 0) {
         const claimedIds = new Set();
         if (claimedTargets && typeof claimedTargets.entries === 'function') {
           for (const [pid, tid] of claimedTargets.entries()) {
             if (pid !== this.id && tid !== null && tid !== undefined) claimedIds.add(tid);
           }
         }
-        const len = world.orchardTrees.length;
-        for (let tries = 0; tries < 36; tries++) {
-          const t = world.orchardTrees[Math.floor(Math.random() * len)];
-          if (
-            t &&
-            !t.harvested &&
-            !claimedIds.has(t.id) &&
-            t.position &&
-            t.position.x > 25 &&
-            t.position.x < 380 &&
-            Math.abs(t.position.z) < 200
-          ) {
-            this.targetTree = t;
-            this.targetPos.set(t.position.x, this._getGroundY(t.position.x, t.position.z, world) + 15.2, t.position.z);
-            if (this.onClaimTarget) this.onClaimTarget(this.id, t.id);
-            return;
+        // Pick from mature, unharvested trees across the ENTIRE orchard (not just the front saplings!)
+        const candidates = [];
+        for (let i = 0; i < treeList.length; i++) {
+          const t = treeList[i];
+          if (t && !t.harvested && !claimedIds.has(t.id) && t.position && (!t.isSapling)) {
+            candidates.push(t);
           }
         }
+        const pool = candidates.length > 0 ? candidates : treeList.filter((t) => t && !t.harvested && t.position);
+        if (pool.length > 0) {
+          const t = pool[Math.floor(Math.random() * pool.length)];
+          this.targetTree = t;
+          this.targetPos.set(t.position.x, this._getGroundY(t.position.x, t.position.z, world) + 15.2, t.position.z);
+          if (this.onClaimTarget) this.onClaimTarget(this.id, t.id);
+          return;
+        }
       }
-      const rx = 65 + Math.random() * 210;
-      const rz = (Math.random() - 0.5) * 180;
+      const rx = 85 + Math.random() * 260;
+      const rz = (Math.random() - 0.5) * 240;
       this.targetTree = null;
       this.targetPos.set(rx, this._getGroundY(rx, rz, world) + 15.2, rz);
     }
 
     _getTruckDropPos() {
-      if (window.HeliWorld && window.HeliWorld.TRUCK_DROP_POS) {
-        return window.HeliWorld.TRUCK_DROP_POS;
+      if (window.WorldModule && window.WorldModule.TRUCK_DROP_POS) {
+        return window.WorldModule.TRUCK_DROP_POS;
       }
-      return new THREE.Vector3(-23.5, 2.0, -2.5);
+      return new THREE.Vector3(-8.8, 0, -26.9);
     }
 
     _parkIdle(dt, x, y, z, yaw) {
@@ -798,10 +797,11 @@
           if (game.thiefLooseTree && game.thiefLooseTree.mesh) {
             tx = game.thiefLooseTree.mesh.position.x;
             tz = game.thiefLooseTree.mesh.position.z;
-          } else if (world && Array.isArray(world.orchardTrees) && game.thiefTreeId !== null && game.thiefTreeId !== undefined) {
+          } else if (world && game.thiefTreeId !== null && game.thiefTreeId !== undefined) {
+            const tList = Array.isArray(world.trees) ? world.trees : (world.orchardTrees || []);
             const tr =
-              world.orchardTrees.find((t) => t && (t.id === game.thiefTreeId || t.idx === game.thiefTreeId)) ||
-              world.orchardTrees[game.thiefTreeId];
+              tList.find((t) => t && (t.id === game.thiefTreeId || t.idx === game.thiefTreeId)) ||
+              tList[game.thiefTreeId];
             if (tr && tr.position) { tx = tr.position.x; tz = tr.position.z; }
           }
           if (tx === null && world && world.targetTree && world.targetTree.position) {
@@ -1036,14 +1036,15 @@
           this.euler.set(this.pitch, this.yaw, this.roll, 'YXZ');
           this.quaternion.setFromEuler(this.euler);
         }
-        // Ballistic trailer-bed swing predictor: release at the exact moment the swinging tree lands on our trailer aim!
+        // Ballistic trailer-bed swing predictor: ONLY release AFTER flaring right at the trailer (never 20m early!)
         const fallH = Math.max(0.5, this.hookPos.y - (truckGnd + 2.2));
         const tFall = Math.sqrt((2 * fallH) / GRAVITY);
         const predX = this.hookPos.x + this.hookVel.x * tFall;
         const predZ = this.hookPos.z + this.hookVel.z * tFall;
-        const nearAim = Math.abs(predX - aimX) < 1.15 && Math.abs(predZ - aimZ) < 2.8;
+        const hookNearTrailer = Math.hypot(this.hookPos.x - truckPos.x, this.hookPos.z - truckPos.z) < 7.5;
+        const nearAim = Math.abs(predX - aimX) < 1.35 && Math.abs(predZ - aimZ) < 3.4;
         const inBed = Math.abs(predX - truckPos.x) < 1.45 && Math.abs(predZ - truckPos.z) < 5.8;
-        if ((nearAim || (inBed && this.stateTimer > 0.3) || this.stateTimer > 6.5) && this.dropCooldown <= 0) {
+        if (((this.stateTimer >= 0.45 && hookNearTrailer && (nearAim || inBed)) || this.stateTimer > 6.5) && this.dropCooldown <= 0) {
           const dropPos = this.hookPos.clone();
           const dropVel = this.hookVel.clone();
           this.carriedCount = 0;
