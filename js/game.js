@@ -5520,7 +5520,7 @@
       if (this._thiefPickupCooldown > 0) this._thiefPickupCooldown = Math.max(0, this._thiefPickupCooldown - dt);
 
       // If no one holds the tree, let any pilot with lowered rope hook either the standing tree OR the loose ground tree!
-      if (!this.thiefHolderId && !this.heli.crashed && this.heli.ropeLowered && this._thiefPickupCooldown <= 0) {
+      if (!this.shiftEndingRTB && !this.thiefHolderId && !this.heli.crashed && this.heli.ropeLowered && this._thiefPickupCooldown <= 0) {
         const hp = this.heli.hookPos;
         if (this.thiefLooseTree) {
           const lp = this.thiefLooseTree.pos;
@@ -9300,15 +9300,24 @@
     _triggerEndShiftRadio() {
       if (this.shiftEndingRTB || this.dayComplete || this.endShiftFading) return;
       this.shiftEndingRTB = true;
+      // Stop targeting or picking up any new trees immediately; let pilots finish dropping any tree already on the hook!
+      const carryingNow = Boolean(this.heli && this.heli.carriedTrees && this.heli.carriedTrees.length > 0);
+      this.activeTeam = null;
+      this.selectedTree = null;
+      if (this.world) {
+        this.world.setTargetTree(null);
+        this.world.setTruckTargetVisible(carryingNow);
+      }
       if (this.mp && this.mp.active && this.mp.inShift) {
         if (this.mp.role === 'host') this.mp.notifyShiftRtb();
-        // Let pilots finish dropping any tree already on the hook, then stop assigning new trees!
-        if (!this.heli || this.heli.carriedTrees.length === 0) {
-          this.selectedTree = null;
-          if (this.world) this.world.setTargetTree(null);
-        }
+        if (this.mp.broadcastTargetClaim) this.mp.broadcastTargetClaim(null);
         if (this._showDropToast) {
-          this._showDropToast('SHIFT OVER — FINISH CURRENT LOAD & LAND AT HELIPAD!', 'bullseye');
+          this._showDropToast(
+            carryingNow
+              ? 'SHIFT OVER — FINISH CURRENT LOAD & LAND AT HELIPAD!'
+              : 'SHIFT OVER — RETURN TO HELIPAD TO END SHIFT!',
+            'bullseye'
+          );
         }
       }
       if (this.elRadioBanner) this.elRadioBanner.classList.add('hidden');
@@ -10696,6 +10705,15 @@
     }
 
     _pickNextSelectedTree() {
+      if (this.shiftEndingRTB) {
+        this.activeTeam = null;
+        this.selectedTree = null;
+        if (this.world) this.world.setTargetTree(null);
+        if (this.mp && this.mp.active && this.mp.inShift && this.mp.broadcastTargetClaim) {
+          this.mp.broadcastTargetClaim(null);
+        }
+        return;
+      }
       if (this.courseMode || this.treeThiefMode) return;
       const teams = this.world.pickerTeams;
       if (this.courseMode || this.treeThiefMode) {
@@ -11660,16 +11678,17 @@
       const carriedCount = this.heli.carriedTrees.length;
       const maxCap = this.heli.maxCapacity || 1;
       const hasRoom = carriedCount < maxCap;
+      const canPickMore = !this.shiftEndingRTB && hasRoom;
 
       // Update ALL 3 field picker teams every frame so UTVs drive across the orchard, board, and stage!
       for (const team of this.world.pickerTeams) {
-        // Multi-tree heavy lift (UH-60): ANY waiting ground crew can hook onto your bundle while you still have room!
-        const isActive = hasRoom && (maxCap > 1 ? team.state === 'waiting' : team === this.activeTeam);
+        // Multi-tree heavy lift (UH-60): ANY waiting ground crew can hook onto your bundle while you still have room (blocked once shift ends)!
+        const isActive = canPickMore && (maxCap > 1 ? team.state === 'waiting' : team === this.activeTeam);
         const hookedByTeam = team.update(dt, timeSec, this.heli, isActive, (t) =>
           this._pickFreeOrchardTree(t)
         );
 
-        if (hookedByTeam && team.assignedTree && !team.assignedTree.harvested && this.heli.carriedTrees.length < maxCap) {
+        if (!this.shiftEndingRTB && hookedByTeam && team.assignedTree && !team.assignedTree.harvested && this.heli.carriedTrees.length < maxCap) {
           const tree = team.assignedTree;
           const slungMesh = this.world.harvestTree(tree);
           if (slungMesh) {
@@ -11704,6 +11723,14 @@
             this._syncScoreHud();
           }
         }
+      }
+
+      if (this.shiftEndingRTB) {
+        this.activeTeam = null;
+        this.selectedTree = null;
+        this.world.setTargetTree(null);
+        this.world.setTruckTargetVisible(this.heli.carriedTrees.length > 0);
+        return;
       }
 
       if (this.heli.carriedTrees.length >= maxCap) {
@@ -12136,7 +12163,7 @@
       const fullBundle = carriedCount >= maxCap;
       const carrying = fullBundle;
       let targetPos = this.shiftEndingRTB
-        ? (this.mp && this.mp.active && this.mp.inShift && carriedCount > 0
+        ? (carriedCount > 0
           ? TRUCK_DROP_POS
           : (this.mp && this.mp.active && this.mp.inShift && this.mp.getLocalSlotIndex() > 0 && this.mp.getCoopPadForSlot(this.mp.getLocalSlotIndex()))
             ? this.mp.getCoopPadForSlot(this.mp.getLocalSlotIndex())
@@ -12262,7 +12289,7 @@
             this.elGpsMode.classList.toggle('deliver', carriedCount > 0 || this.cowRoundupDone || this.shiftEndingRTB);
           } else {
             this.elGpsMode.textContent = this.shiftEndingRTB
-              ? 'RTB · FUEL PAD'
+              ? (carriedCount > 0 ? 'FINAL DROP' : (this.mp && this.mp.active && this.mp.inShift ? 'RTB · HELIPAD' : 'RTB · FUEL PAD'))
               : fullBundle
                 ? maxCap > 1
                   ? `TRUCK (${carriedCount}/${maxCap})`
@@ -16105,7 +16132,7 @@
         }
       }
 
-      if (this.supplyDropDone) return;
+      if (this.supplyDropDone || this.shiftEndingRTB) return;
       const hp = this.heli.hookPos;
       const maxCap = this.heli.maxCapacity || 1;
       const crates = this.world.supplyCrates || [];

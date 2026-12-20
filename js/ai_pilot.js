@@ -1012,10 +1012,18 @@
       // =========================================================================
       // 9. RTB LANDING (when shiftEndingRTB is active!)
       // =========================================================================
+      // If already carrying a tree when shift ends, finish delivering that load first; otherwise RTB immediately (no new pickups)!
       if (game && game.shiftEndingRTB && this.mode !== 'title_demo') {
-        this._flyHomeAndLand(clampedDt, world, otherHelis);
-        this._updatePendulumRope(clampedDt, world);
-        return;
+        const finishingCarriedTree = this.carriedCount > 0 && (this.mode === 'coop' || this.mode === 'vs');
+        if (!finishingCarriedTree) {
+          this._flyHomeAndLand(clampedDt, world, otherHelis);
+          this._updatePendulumRope(clampedDt, world);
+          return;
+        }
+        if (this.state !== 'FLY_TO_TRUCK' && this.state !== 'FLARE_SWING_DROP') {
+          this.state = 'FLY_TO_TRUCK';
+          this.stateTimer = 0;
+        }
       }
 
       // =========================================================================
