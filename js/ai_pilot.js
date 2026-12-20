@@ -695,31 +695,43 @@
       }
 
       // =========================================================================
-      // 5. WILDFIRE (Co-op) & FIRESTORM (VS)
+      // 5. WILDFIRE (Co-op) & FIRESTORM (VS) — Fly OVER flames & attack SPREADING HEAD!
       // =========================================================================
       if ((this.mode === 'team_wildfire' || this.mode === 'firestorm') && world && world.wildfireLake) {
         const lk = world.wildfireLake;
         if (!this.hasWater) {
-          const d = this._flyToward(clampedDt, lk.x + (this.slotIdx % 2 ? 6 : -6), lk.waterY + 13.5, lk.z, {
+          const distLk = Math.hypot(lk.x - this.position.x, lk.z - this.position.z);
+          // Cruise high ABOVE trees until directly over the open lake, then descend to dip the Bambi Bucket!
+          const dipY = distLk > 28
+            ? Math.max(this._getGroundY(this.position.x, this.position.z, world) + this.cruiseAgl, lk.waterY + 26)
+            : lk.waterY + 13.8;
+          const d = this._flyToward(clampedDt, lk.x + (this.slotIdx % 2 ? 7 : -7), dipY, lk.z, {
             maxSpeed: 26,
             stopAtTarget: true,
+            exactAlt: distLk <= 28,
             otherHelis,
             world
           });
           this.ropeLowered = true;
-          if (d < 9.5 && this.stateTimer > 1.2) {
+          if (d < 10.0 && this.position.y < lk.waterY + 18.0 && this.stateTimer > 1.0) {
             this.hasWater = true;
             this.stateTimer = 0;
           }
         } else {
+          // Target the SPREADING WINDWARD HEAD of the fire to actively contain its advance!
           let fx = null;
           let fz = null;
+          const wind = world.wildfireWind || { dirX: 1, dirZ: 0 };
           if (Array.isArray(world.fireTrees) && world.fireTrees.length > 0) {
             const burning = world.fireTrees.filter((t) => t && t.state === 'burning');
             if (burning.length > 0) {
-              const pick = burning[Math.abs((this.slotIdx * 11) + Math.floor(timeSec * 0.15)) % burning.length];
-              fx = pick.x;
-              fz = pick.z;
+              // Sort descending by downwind projection (leading edge of the spreading fire front!)
+              burning.sort((a, b) => (b.x * wind.dirX + b.z * wind.dirZ) - (a.x * wind.dirX + a.z * wind.dirZ));
+              const frontSpan = Math.min(burning.length, 10);
+              const pick = burning[(this.slotIdx * 3) % frontSpan];
+              // Lead slightly ahead of the burning tree along the wind vector to wet/contain the advancing edge!
+              fx = pick.x + wind.dirX * 3.5;
+              fz = pick.z + wind.dirZ * 3.5;
             }
           }
           if (fx === null && world.wildfireState && world.wildfireState.spreadFrontCentroid) {
@@ -727,9 +739,16 @@
             fz = world.wildfireState.spreadFrontCentroid.z;
           }
           if (fx !== null) {
-            const fy = this._getGroundY(fx, fz, world) + 22;
-            const d = this._flyToward(clampedDt, fx, fy, fz, { maxSpeed: 26, stopAtTarget: true, otherHelis, world });
-            if (d < 11.0 && this.dropCooldown <= 0) {
+            // Stay cleanly OVER the flame trees (30m+ AGL — never dipping into burning crowns!)
+            const fy = this._getGroundY(fx, fz, world) + 30.0 + (this.slotIdx % 3) * 3.5;
+            const d = this._flyToward(clampedDt, fx, fy, fz, {
+              maxSpeed: 26,
+              stopAtTarget: true,
+              exactAlt: true,
+              otherHelis,
+              world
+            });
+            if (d < 10.0 && this.dropCooldown <= 0) {
               this.hasWater = false;
               this.dropCooldown = 2.0;
               this.stateTimer = 0;
@@ -1090,12 +1109,14 @@
         hvy: +this.hookVel.y.toFixed(2),
         hvz: +this.hookVel.z.toFixed(2),
         ct: this.carriedCount,
-        rl: (this.ropeLowered || this.carriedCount > 0) ? 1 : 0,
+        cow: this.mode === 'cow_darts' ? 1 : 0,
+        cr: (this.mode === 'tower_stack' || this.mode === 'storm_coop') ? 1 : 0,
+        slot: this.slotIdx,
+        rl: (this.ropeLowered || this.carriedCount > 0 || this.mode === 'team_wildfire' || this.mode === 'firestorm') ? 1 : 0,
         rpm: +this.rotorRpm.toFixed(2),
         col: +this.collective.toFixed(2),
-        cr: 0,
-        bb: (this.mode === 'team_wildfire' || this.mode === 'firestorm') ? 1 : 0,
-        bf: this.hasWater ? 1 : 0,
+        wf: (this.mode === 'team_wildfire' || this.mode === 'firestorm') ? 1 : 0,
+        bf: this.hasWater ? 1.0 : 0.0,
         sl: 0
       };
     }
