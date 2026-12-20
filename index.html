@@ -118,6 +118,7 @@
           <button id="btn-dbg-freecam" class="btn-primary" style="background:linear-gradient(135deg,#0ea5e9,#2563eb);border-color:#93c5fd;">&#127909; Toggle Free Cam</button>
           <button id="btn-dbg-cow-roundup" class="btn-primary" style="background:linear-gradient(135deg,#16a34a,#15803d);border-color:#86efac;">&#128004; Launch Cow Roundup</button>
           <button id="btn-dbg-supply-drop" class="btn-primary" style="background:linear-gradient(135deg,#0284c7,#0369a1);border-color:#7dd3fc;">&#128230; Launch Storm Supply Drop</button>
+          <button id="btn-dbg-crop-dust" class="btn-primary" style="background:linear-gradient(135deg,#65a30d,#4d7c0f);border-color:#bef264;">&#127806; Launch Crop Dusting</button>
           <button id="btn-dbg-wildfire" class="btn-primary" style="background:linear-gradient(135deg,#ea580c,#dc2626);border-color:#fca5a5;">&#128293; Launch Wildfire Mode</button>
           <button id="btn-dbg-course" class="btn-primary" style="background:linear-gradient(135deg,#facc15,#ca8a04);border-color:#fef08a;color:#0f172a;">&#127937; Launch Obstacle Course</button>
           <button id="btn-dbg-tower-stack" class="btn-primary" style="background:linear-gradient(135deg,#8b5cf6,#6d28d9);border-color:#ddd6fe;">&#128230; Launch Tower Stack (Solo)</button>
@@ -875,6 +876,20 @@
     </div>
   </div>
 
+  <!-- Minimal Bottom-Center Chemical Tank Bar (Crop Dusting Mode only) -->
+  <div id="cropdust-hud" class="wildfire-hud hidden">
+    <div class="wf-bucket-wrap">
+      <div class="wf-bucket-head">
+        <span id="cd-fields-lbl" class="wf-bucket-lbl">CROP DUSTING &middot; FIELDS 0/3</span>
+        <span id="cd-chem-pct" class="wf-bucket-pct">CHEM 100%</span>
+      </div>
+      <div class="wf-bucket-track">
+        <div id="cd-chem-bar" class="wf-bucket-bar" style="width:100%;background:linear-gradient(90deg,#84cc16,#bef264);"></div>
+      </div>
+      <div id="cd-spray-hint" class="wf-bucket-hint">Fly low (&lt; 22m) over highlighted fields &middot; Hold Space / A to Spray &middot; Refill at Fuel Truck</div>
+    </div>
+  </div>
+
   <!-- Minimal Bottom-Center Bambi Bucket Fill Bar (Wildfire Mode only) -->
   <div id="wildfire-hud" class="wildfire-hud hidden">
     <div class="wf-bucket-wrap">
@@ -1229,8 +1244,8 @@
 
   <script src="js/audio.js?v=20261218c"></script>
   <script src="js/vfx.js?v=20261216b"></script>
-  <script src="js/world.js?v=20261219g"></script>
-  <script src="js/helicopter.js?v=20261219a"></script>
+  <script src="js/world.js?v=20261220g"></script>
+  <script src="js/helicopter.js?v=20261220g"></script>
   <script src="js/cockpit.js?v=20261216a"></script>
   <script src="js/ai_pilot.js?v=20261220f"></script>
   <script src="js/multiplayer.js?v=20261220b"></script>
@@ -1239,6 +1254,6 @@
   <script src="js/tower_stack.js?v=20261220b"></script>
   <script src="js/musical_pads.js?v=20261216a"></script>
   <script src="js/hangar.js?v=20261219a"></script>
-  <script src="js/game.js?v=20261220f"></script>
+  <script src="js/game.js?v=20261220g"></script>
 </body>
 </html>

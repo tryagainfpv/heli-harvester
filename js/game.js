@@ -1321,6 +1321,14 @@
             this._startSupplyDropMode();
           });
         }
+        const btnDbgCropDust = document.getElementById('btn-dbg-crop-dust');
+        if (btnDbgCropDust) {
+          btnDbgCropDust.addEventListener('click', (e) => {
+            e.stopPropagation();
+            if (debugModal) debugModal.classList.add('hidden');
+            this._startCropDustMode();
+          });
+        }
         const btnDbgWildfire = document.getElementById('btn-dbg-wildfire');
         if (btnDbgWildfire) {
           btnDbgWildfire.addEventListener('click', (e) => {
@@ -2323,7 +2331,7 @@
       if (btnEndShift) {
         btnEndShift.addEventListener('click', () => {
           const inWildfire = Boolean(this.wildfireMode);
-          const inPayoutMinigame = Boolean(this.cowRoundupMode || this.supplyDropMode);
+          const inPayoutMinigame = Boolean(this.cowRoundupMode || this.supplyDropMode || this.cropDustMode);
           const strandedOutOfFuel = Boolean(this.heli && (this.heli.fuelEmpty || this.heli.fuel <= 0.05) && this.heli.onGround);
           if (inWildfire && !strandedOutOfFuel) return;
           this.setPaused(false);
@@ -3136,6 +3144,10 @@
           // In Multiplayer (or Solo Cow Darts), pressing Space while crashed respawns you cleanly at your helipad!
           if (((this.mp && this.mp.active && this.mp.inShift) || this.cowDartsSolo) && this.heli && this.heli.crashed) {
             this._respawnAtMpPad();
+            return;
+          }
+          if (this.cropDustMode) {
+            // Spacebar is held to spray crops in Crop Dusting mode (no rope!)
             return;
           }
           if (this.wildfireMode) {
@@ -7623,6 +7635,21 @@
       this.introCutsceneKind = null;
       this._hideRadioCaption();
 
+      // 1b. Tear down Crop Dusting (strictly isolated to Crop Dusting mode — zero residue in any other mode!)
+      if (this.cropDustMode || this.cropDustDone || this.cropDustCompletedThisShift) {
+        this.cropDustMode = false;
+        this.cropDustDone = false;
+        this.cropDustCompletedThisShift = false;
+        this.cropChemLevel = 100;
+        this.cropFieldsCompleted = 0;
+        this.cropFieldsTotal = 0;
+        this.cropCoveragePct = 0;
+        if (this.heli && this.heli.setCropDustMode) this.heli.setCropDustMode(false);
+        if (this.world && this.world.clearCropDusting) this.world.clearCropDusting();
+        const cdHud = document.getElementById('cropdust-hud');
+        if (cdHud) cdHud.classList.add('hidden');
+      }
+
       // 1. Tear down Storm Supply Drop
       if (
         this.supplyDropMode ||
@@ -8619,7 +8646,11 @@
           }
           if (readActionJustPressed(kb.ropeDrop)) {
             this.audio.init();
-            if (this.wildfireMode) {
+            if (this.cropDustMode) {
+            // Spacebar is held to spray crops in Crop Dusting mode (no rope!)
+            return;
+          }
+          if (this.wildfireMode) {
               if (!this.heli.ropeLowered) this.heli.deployRope();
             } else if (!this.heli.ropeLowered) {
               this.heli.deployRope();
@@ -8647,7 +8678,11 @@
 
           if (readActionJustPressed(rb.ropeDrop)) {
             this.audio.init();
-            if (this.wildfireMode) {
+            if (this.cropDustMode) {
+            // Spacebar is held to spray crops in Crop Dusting mode (no rope!)
+            return;
+          }
+          if (this.wildfireMode) {
               if (!this.heli.ropeLowered) this.heli.deployRope();
             } else if (!this.heli.ropeLowered) {
               this.heli.deployRope();
@@ -8822,7 +8857,7 @@
       this.shiftCrashed = true;
       this.shiftCrashReason = reason;
       const inWildfire = Boolean(this.wildfireMode);
-      const inPayoutMinigame = Boolean(this.cowRoundupMode || this.supplyDropMode);
+      const inPayoutMinigame = Boolean(this.cowRoundupMode || this.supplyDropMode || this.cropDustMode);
       const elSub = document.getElementById('crash-sub');
       if (elSub) {
         elSub.textContent = inWildfire
@@ -9150,8 +9185,8 @@
         if (fcBanner) fcBanner.classList.add('hidden');
       }
       // Scheduled Shift Director (saved per pilot profile):
-      // Shifts 1-2: Normal -> Shift 3: Cow Roundup -> Shifts 4-5: Normal -> Shift 6: Wildfire -> Shift 7: Normal -> Shift 8+: Randomizer (10% Cow / 10% Fire / 10% Storm / 70% Normal, no back-to-back minigames!)
-      if (!forceNormalShift && !this.tutorialActive && !this.tutorialPending && !this.wildfireMode && !this.cowRoundupMode) {
+      // Shifts 1-2: Normal -> Shift 3: Cow Roundup -> Shifts 4-5: Normal -> Shift 6: Wildfire -> Shift 7: Normal -> Shift 8+: Randomizer (8% Cow / 8% Fire / 8% Storm / 8% Crop Dusting / 68% Normal, no back-to-back minigames!)
+      if (!forceNormalShift && !this.tutorialActive && !this.tutorialPending && !this.wildfireMode && !this.cowRoundupMode && !this.cropDustMode) {
         const nextShift = (this.career ? this.career.shiftCount || 0 : 0) + 1;
         const lastWasMini = Boolean(this.career && this.career.lastShiftWasMinigame);
         let chosenMode = 'normal';
@@ -9161,9 +9196,15 @@
           chosenMode = 'fire';
         } else if (nextShift >= 8 && !lastWasMini) {
           const r = Math.random();
-          if (r < 0.10) chosenMode = 'cow';
-          else if (r < 0.20) chosenMode = 'fire';
-          else if (r < 0.30) chosenMode = 'supply';
+          if (r < 0.08) chosenMode = 'cow';
+          else if (r < 0.16) chosenMode = 'fire';
+          else if (r < 0.24) chosenMode = 'supply';
+          else if (r < 0.32) chosenMode = 'cropdust';
+        }
+        if (chosenMode === 'cropdust') {
+          this._hasPlayedFirstShift = true;
+          this._startCropDustMode();
+          return;
         }
         if (chosenMode === 'supply') {
           this._hasPlayedFirstShift = true;
@@ -9531,6 +9572,66 @@
         return;
       }
 
+      // If finishing (or crashing/ending early) a Crop Dusting shift, pay $3,500 per dusted field + $2,500 full-farm bonus (-20% on crash)!
+      if (this.cropDustCompletedThisShift || this.cropDustMode) {
+        const wasCrashed = Boolean(this.shiftCrashed);
+        this.shiftCrashed = false;
+        this._crashEndScheduled = false;
+        const fieldsDone = this.cropFieldsCompleted || 0;
+        const fieldsTotal = this.cropFieldsTotal || 3;
+        const fullBonus = fieldsDone >= fieldsTotal ? 2500 : 0;
+        this.cropDustCompletedThisShift = false;
+        this.cropDustMode = false;
+        this.cropDustDone = false;
+        if (this.heli && this.heli.setCropDustMode) this.heli.setCropDustMode(false);
+        if (this.world && this.world.clearCropDusting) this.world.clearCropDusting();
+        const cdHud = document.getElementById('cropdust-hud');
+        if (cdHud) cdHud.classList.add('hidden');
+        this.heli.reset(HELI_START_POS, Math.PI / 2);
+        this.heli.ropeGroup.visible = false;
+        if (this.heli.hoverReticle) this.heli.hoverReticle.visible = false;
+        this.padOrbitActive = true;
+        this.padOrbitAngle = 0.72;
+        if (this.elScoreWrap) this.elScoreWrap.classList.add('hidden');
+        if (this.elMfdWrap) this.elMfdWrap.classList.add('hidden');
+        if (this.elFuelWrap) this.elFuelWrap.classList.add('hidden');
+        if (this.elCamHint) this.elCamHint.classList.add('hidden');
+        this._syncKidModeUi();
+
+        const gross = fieldsDone * 3500 + fullBonus;
+        const insurance = wasCrashed ? Math.round(gross * 0.20) : 0;
+        const reward = Math.max(0, gross - insurance);
+        if (this.career) {
+          this.career.bank += reward;
+          this.career.totalEarnings += reward;
+          this.career.shiftCount = (this.career.shiftCount || 0) + 1;
+          this.career.lastShiftWasMinigame = true;
+          this._saveCareer();
+        }
+
+        const secsTotal = Math.max(0, Math.round(this.cropDustElapsedSec || 0));
+        const mins = Math.floor(secsTotal / 60);
+        const secs = secsTotal % 60;
+        const elCount = document.getElementById('sup-res-count');
+        const elTime = document.getElementById('sup-res-time');
+        const elWind = document.getElementById('sup-res-wind');
+        const elReward = document.getElementById('sup-res-reward');
+        const elBank = document.getElementById('sup-res-bank');
+        const modal = document.getElementById('supply-result-modal');
+
+        if (elCount) elCount.textContent = `${fieldsDone} / ${fieldsTotal} FIELDS`;
+        if (elTime) elTime.textContent = `${mins}:${String(secs).padStart(2, '0')}`;
+        if (elWind) elWind.textContent = `${this.cropCoveragePct || 0}% DUSTED`;
+        if (elReward) elReward.textContent = `+$${reward.toLocaleString()}${wasCrashed && gross > 0 ? ' (-20% crash)' : ''}`;
+        if (elBank && this.career) elBank.textContent = `$${this.career.bank.toLocaleString()}`;
+
+        if (modal) modal.classList.remove('hidden');
+        if (this.audio.setMenuSilent) this.audio.setMenuSilent(false);
+        if (reward > 0) this.audio.playBullseye();
+        if (this.audio.startTitleMusic) this.audio.startTitleMusic();
+        return;
+      }
+
       // If finishing (or crashing/ending early) a Storm Supply Drop shift, pay $3,000 per delivered box (-20% on crash)!
       if (this.supplyDropCompletedThisShift || this.supplyDropMode) {
         const wasCrashed = Boolean(this.shiftCrashed);
@@ -9718,7 +9819,7 @@
     }
 
     _startOvertimeShift() {
-      if ((this.mp && this.mp.active) || this.wildfireMode || this.cowRoundupMode || this.supplyDropMode || this.overtimeUsedThisShift) {
+      if ((this.mp && this.mp.active) || this.wildfireMode || this.cowRoundupMode || this.supplyDropMode || this.cropDustMode || this.overtimeUsedThisShift) {
         return;
       }
       this.overtimeActive = true;
@@ -12356,6 +12457,13 @@
             ? { x: myPad.x, z: myPad.z }
             : { x: myPad.stageX, z: myPad.stageZ };
         }
+      } else if (this.cropDustMode) {
+        if (this.cropDustDone || this.shiftEndingRTB || (this.cropChemLevel || 0) <= 0.5) {
+          targetPos = { x: FUEL_PAD_CENTER.x, z: FUEL_PAD_CENTER.z };
+        } else {
+          const nf = this._getNearestPendingCropField();
+          if (nf) targetPos = { x: nf.cx, z: nf.cz };
+        }
       } else if (this.supplyDropMode) {
         if (this.supplyDropDone || this.shiftEndingRTB) {
           const mpPad =
@@ -12419,6 +12527,13 @@
           } else if (this.towerStackMode) {
             this.elGpsMode.textContent = carriedCount > 0 ? 'STACK TOWER' : 'GRAB CRATE';
             this.elGpsMode.classList.toggle('deliver', carriedCount > 0);
+          } else if (this.cropDustMode) {
+            this.elGpsMode.textContent = this.cropDustDone || this.shiftEndingRTB
+              ? 'RTB · FUEL PAD'
+              : (this.cropChemLevel || 0) <= 0.5
+                ? 'REFILL CHEM'
+                : 'CROP DUST';
+            this.elGpsMode.classList.toggle('deliver', this.cropDustDone || this.shiftEndingRTB || (this.cropChemLevel || 0) <= 0.5);
           } else if (this.supplyDropMode) {
             this.elGpsMode.textContent = this.supplyDropDone || this.shiftEndingRTB
               ? 'RTB · FUEL PAD'
@@ -12571,6 +12686,34 @@
           targetPos = { x: this.world.wildfireLake.x, z: this.world.wildfireLake.z };
         } else if (wfs && wfs.burningCount > 0) {
           targetPos = wfs.spreadFrontCount > 0 ? wfs.spreadFrontCentroid : wfs.ignitionCenter;
+        }
+      } else if (this.cropDustMode) {
+        // Draw highlighted crop fields right on the MFD radar (amber = needs spray, green = dusted!)
+        const fields = (this.world && this.world.cropDustFields) || [];
+        for (let i = 0; i < fields.length; i++) {
+          const f = fields[i];
+          const p0 = relPt(f.minX, f.minZ);
+          const p1 = relPt(f.maxX, f.minZ);
+          const p2 = relPt(f.maxX, f.maxZ);
+          const p3 = relPt(f.minX, f.maxZ);
+          ctx.save();
+          ctx.fillStyle = f.completed ? 'rgba(34, 197, 94, 0.28)' : 'rgba(250, 204, 21, 0.34)';
+          ctx.strokeStyle = f.completed ? '#22c55e' : '#facc15';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(p0.x, p0.y);
+          ctx.lineTo(p1.x, p1.y);
+          ctx.lineTo(p2.x, p2.y);
+          ctx.lineTo(p3.x, p3.y);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+          const cPt = relPt(f.cx, f.cz);
+          ctx.fillStyle = f.completed ? '#bbf7d0' : '#fef08a';
+          ctx.font = 'bold 8px monospace';
+          ctx.textAlign = 'center';
+          ctx.fillText(`C${i + 1}`, cPt.x, cPt.y + 3);
+          ctx.restore();
         }
       } else if (this.supplyDropMode) {
         // Draw pending snowed-in cabins + staging supply crates on MFD!
@@ -12912,7 +13055,7 @@
       }
       // Prevent out-of-fuel off-pad soft-lock when a minigame objective is already complete!
       if (this.heli.fuelEmpty && this.heli.onGround && speed < 0.8 && !this.heli.crashed && !this.endShiftFading && !this.dayComplete) {
-        if ((this.cowRoundupMode && this.cowRoundupDone) || (this.supplyDropMode && this.supplyDropDone)) {
+        if ((this.cowRoundupMode && this.cowRoundupDone) || (this.supplyDropMode && this.supplyDropDone) || (this.cropDustMode && this.cropDustDone)) {
           this._showDropToast('OUT OF FUEL — EMERGENCY RECOVERY COMPLETE', 'bullseye');
           this._beginEndShiftFadeToInvoice();
           return;
@@ -12925,7 +13068,8 @@
           return;
         }
       }
-      const needsRefuel = fullStopAtTruck && this.heli.fuel < 99.95;
+      const needsChemRefill = Boolean(this.cropDustMode && fullStopAtTruck && (this.cropChemLevel || 0) < 99.95);
+      const needsRefuel = fullStopAtTruck && (this.heli.fuel < 99.95 || needsChemRefill);
       if (!onMobilePad || !this.heli.onGround) {
         this._fuelTechGreeted = false;
       } else if (needsRefuel && !this._fuelTechGreeted && !this.shiftEndingRTB && !this.dayComplete) {
@@ -12971,8 +13115,13 @@
         // Fill at exact rate: 0.25 tank per 2 seconds = 12.5% per second!
         // Nominal AVGAS fuel cost: $3 per 0.5 seconds with floating "-$3" sprites out of the fuel tank!
         const prevFuel = this.heli.fuel;
+        const prevChem = this.cropDustMode ? (this.cropChemLevel || 0) : 100;
         this.heli.fuel = Math.min(100, this.heli.fuel + 12.5 * dt);
         if (this.heli.fuel > 0) this.heli.fuelEmpty = false;
+        if (this.cropDustMode && this.cropChemLevel < 100) {
+          this.cropChemLevel = Math.min(100, (this.cropChemLevel || 0) + 25.0 * dt);
+          this._syncCropDustHud();
+        }
         this.refuelCostAccum += dt;
         while (this.refuelCostAccum >= 0.5) {
           this.refuelCostAccum -= 0.5;
@@ -12984,12 +13133,23 @@
             new THREE.Vector3(this.heli.position.x, this.heli.position.y + 0.4, this.heli.position.z);
           this.world.spawnFuelCostFloat(floatPos);
         }
-        if (prevFuel < 100 && this.heli.fuel >= 100) {
+        const fuelJustFinished = prevFuel < 100 && this.heli.fuel >= 100;
+        const chemJustFinished = this.cropDustMode && prevChem < 100 && this.cropChemLevel >= 100;
+        const allToppedOff = this.heli.fuel >= 100 && (!this.cropDustMode || this.cropChemLevel >= 100);
+        if ((fuelJustFinished || chemJustFinished) && allToppedOff) {
           this.heli.fuel = 100;
+          if (this.cropDustMode) {
+            this.cropChemLevel = 100;
+            this._cropEmptyWarned = false;
+            this._syncCropDustHud();
+          }
           this.fuelAlarmAck = false;
           this.refuelCostAccum = 0;
           this.audio.playRefuelComplete();
-          this._showDropToast('REFUEL COMPLETE — 75 GAL', 'bullseye');
+          this._showDropToast(
+            this.cropDustMode ? 'FUEL & CHEMICALS FULL — BACK TO THE FIELDS!' : 'REFUEL COMPLETE — 75 GAL',
+            'bullseye'
+          );
           if (this.tutorialActive && this.tutorialStep === 'land_refuel') {
             this.tutRefuelDone = true;
           }
@@ -15507,6 +15667,7 @@
           this.tutorialPending ||
           this.wildfireMode ||
           this.supplyDropMode ||
+          this.cropDustMode ||
           this.cowRoundupMode ||
           this.cowDartsMode ||
           this.courseMode ||
@@ -15543,6 +15704,7 @@
           this.wildfireMode ||
           this.cowRoundupMode ||
           this.supplyDropMode ||
+          this.cropDustMode ||
           this.cowDartsMode ||
           this.courseMode ||
           this.towerStackMode ||
@@ -15616,6 +15778,8 @@
           const isMpWfClient = Boolean(this.mp && this.mp.active && this.mp.inShift && this.mp.role !== 'host');
           this._updateWildfireGameplay(dt, timeSec);
           this.world.updateWildfire(dt, timeSec, { visualOnly: isMpWfClient });
+        } else if (this.cropDustMode) {
+          this._updateCropDustGameplay(dt, timeSec);
         } else if (this.supplyDropMode) {
           this._updateSupplyDropGameplay(dt, timeSec);
         } else if (this.cowRoundupMode) {
@@ -16034,12 +16198,13 @@
         baseOk &&
         ((this.wildfireMode && this.wfAwaitingLanding) ||
           (this.cowRoundupMode && this.cowRoundupDone) ||
-          (this.supplyDropMode && this.supplyDropDone))
+          (this.supplyDropMode && this.supplyDropDone) ||
+          (this.cropDustMode && (this.cropDustDone || (this.cropChemLevel || 0) <= 0.5)))
       ) {
         wx = FUEL_PAD_CENTER.x;
         wy = FUEL_PAD_CENTER.y + 4.5;
         wz = FUEL_PAD_CENTER.z;
-        tag = 'LAND';
+        tag = (this.cropDustMode && !this.cropDustDone) ? 'REFILL' : 'LAND';
       } else if (baseOk && this.towerStackMode && this.towerStack) {
         const mySlot = (!this.towerSoloMode && this.mp && this.mp.active && this.mp.inShift) ? this.mp.getLocalSlotIndex() : 0;
         const myPad = this.towerStack.getPad(mySlot);
@@ -16056,6 +16221,14 @@
             wz = myPad.stageZ;
             tag = 'CRATE';
           }
+        }
+      } else if (baseOk && this.cropDustMode && !this.cropDustDone) {
+        const nf = this._getNearestPendingCropField();
+        if (nf) {
+          wx = nf.cx;
+          wy = getTerrainHeight(nf.cx, nf.cz) + 10.0;
+          wz = nf.cz;
+          tag = 'DUST';
         }
       } else if (baseOk && this.supplyDropMode && !this.supplyDropDone) {
         if (this.heli.carriedTrees.length > 0) {
@@ -16221,6 +16394,212 @@
         }
       }
       return best;
+    }
+
+    _getNearestPendingCropField() {
+      const fields = (this.world && this.world.cropDustFields) || [];
+      let best = null;
+      let bestD = Infinity;
+      const px = this.heli ? this.heli.position.x : 0;
+      const pz = this.heli ? this.heli.position.z : 0;
+      for (let i = 0; i < fields.length; i++) {
+        const f = fields[i];
+        if (f.completed) continue;
+        const d = Math.hypot(f.cx - px, f.cz - pz);
+        if (d < bestD) {
+          bestD = d;
+          best = f;
+        }
+      }
+      return best;
+    }
+
+    _syncCropDustHud() {
+      const hud = document.getElementById('cropdust-hud');
+      if (!hud) return;
+      hud.classList.toggle('hidden', !this.cropDustMode);
+      if (!this.cropDustMode) return;
+      const elLbl = document.getElementById('cd-fields-lbl');
+      const elPct = document.getElementById('cd-chem-pct');
+      const elBar = document.getElementById('cd-chem-bar');
+      const elHint = document.getElementById('cd-spray-hint');
+      const chem = Math.max(0, Math.min(100, Math.round(this.cropChemLevel || 0)));
+      if (elLbl) elLbl.textContent = `CROP DUSTING · FIELDS ${this.cropFieldsCompleted || 0}/${this.cropFieldsTotal || 3} (${this.cropCoveragePct || 0}%)`;
+      if (elPct) elPct.textContent = `CHEM ${chem}%`;
+      if (elBar) {
+        elBar.style.width = `${chem}%`;
+        elBar.style.background = chem <= 15
+          ? 'linear-gradient(90deg,#ef4444,#f87171)'
+          : chem <= 35
+            ? 'linear-gradient(90deg,#f59e0b,#fde047)'
+            : 'linear-gradient(90deg,#84cc16,#bef264)';
+      }
+      if (elHint) {
+        if (this.cropDustDone) {
+          elHint.textContent = 'ALL FIELDS DUSTED! Return and land on the Fuel Truck to finish!';
+        } else if (chem <= 0) {
+          elHint.textContent = 'CHEMICAL TANK EMPTY! Land at the Fuel Truck to refill fuel & chemicals!';
+        } else {
+          elHint.textContent = 'Fly low (< 22m) over highlighted yellow fields · Hold Space / A to Spray · Refill at Fuel Truck';
+        }
+      }
+    }
+
+    _startCropDustMode() {
+      this._teardownAllMinigames();
+      if (this.audio && this.audio.stopTitleMusic) this.audio.stopTitleMusic(350);
+      if (this.audio && this.audio.stopRadioVoice) this.audio.stopRadioVoice();
+      if (this.audio && this.audio.setMenuSilent) this.audio.setMenuSilent(false);
+      if (this.audio) this.audio.init();
+
+      this.started = true;
+      this.paused = false;
+      this.dayComplete = false;
+      this.shiftEndingRTB = false;
+      this.endShiftFading = false;
+      this.padOrbitActive = false;
+      this.hangarActive = false;
+      this.tutorialActive = false;
+      this.tutorialPending = false;
+      this.tutorialModalOpen = false;
+      this.tutorialFrozen = false;
+      this.introCutsceneActive = false;
+      this.dayElapsed = 0;
+
+      if (this.elPauseMenu) this.elPauseMenu.classList.add('hidden');
+      if (this.elLoading) this.elLoading.classList.add('fade-out');
+      if (this.elMfdWrap) this.elMfdWrap.classList.remove('hidden');
+      if (this.elFuelWrap) this.elFuelWrap.classList.remove('hidden');
+      if (this.elScoreWrap) this.elScoreWrap.classList.add('hidden');
+
+      // Ensure a bright summer/autumn valley farmland map is active
+      if (this.world.wildfireMode || this.world.stormMode || !this.world.trees || this.world.trees.length === 0) {
+        this._regenerateWorldMap({ season: 'summer' });
+      }
+      this.world._setHarvestPropsVisible(false);
+      this.world.setTargetTree(null);
+      this.world.setTruckTargetVisible(false);
+
+      const info = this.world.startCropDusting({ fieldCount: 3 });
+      this.cropDustMode = true;
+      this.cropDustDone = false;
+      this.cropDustCompletedThisShift = false;
+      this.cropDustElapsedSec = 0;
+      this.cropChemLevel = 100;
+      this.cropFieldsCompleted = 0;
+      this.cropFieldsTotal = info.fieldCount || 3;
+      this.cropCoveragePct = 0;
+      this._cropHighWarnCd = 0;
+      this._cropEmptyWarned = false;
+
+      this._resetFlight();
+      if (this.heli) {
+        this.heli.setBambiBucketMode(false);
+        this.heli.setCropDustMode(true);
+        this.heli.fuel = 100;
+        this.heli.fuelEmpty = false;
+      }
+      this._syncCropDustHud();
+      this._showDropToast(`CROP DUSTING · SPRAY ALL ${this.cropFieldsTotal} HIGHLIGHTED FARM FIELDS!`, 'bullseye');
+      this._playRadioTransmission(
+        'cropdust_start',
+        'Pilot, the valley farms need their crops dusted! Fly low over the highlighted fields, hold Space to spray, and refill both fuel and chemicals at the fuel truck.',
+        null,
+        null,
+        'FARM DISPATCH'
+      );
+      this._relockCameraIfEnabled();
+    }
+
+    _updateCropDustGameplay(dt, timeSec) {
+      if (!this.cropDustMode || !this.heli || !this.world) return;
+      if (!this.cropDustDone) {
+        this.cropDustElapsedSec = (this.cropDustElapsedSec || 0) + dt;
+      }
+      if (this._cropHighWarnCd > 0) this._cropHighWarnCd = Math.max(0, this._cropHighWarnCd - dt);
+      this.world.updateCropDusting(dt, timeSec);
+
+      // Check keyboard Spacebar OR Gamepad A button held to spray!
+      let gpSpray = false;
+      try {
+        const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+        for (let i = 0; i < pads.length; i++) {
+          if (pads[i] && pads[i].connected && pads[i].buttons && pads[i].buttons[0] && pads[i].buttons[0].pressed) {
+            gpSpray = true;
+            break;
+          }
+        }
+      } catch (_) {}
+      const wantSpray = Boolean((this.keys['Space'] || gpSpray) && !this.heli.crashed && !this.heli.onGround);
+      const canSpray = wantSpray && (this.cropChemLevel || 0) > 0;
+
+      if (canSpray) {
+        // ~38 seconds of continuous spraying per full chemical tank -> requires 1-2 quick Fuel Truck refills!
+        this.cropChemLevel = Math.max(0, (this.cropChemLevel || 0) - 2.6 * dt);
+        this.heli.updateCropSpray(dt, true, getTerrainHeight);
+
+        const gY = getTerrainHeight(this.heli.position.x, this.heli.position.z);
+        const agl = this.heli.position.y - gY;
+        if (agl <= 22.0) {
+          const rightVec = new THREE.Vector3(1, 0, 0).applyQuaternion(this.heli.quaternion);
+          const res = this.world.sprayCropSwath(this.heli.position, rightVec, 6.5);
+          this.cropFieldsCompleted = res.completedFields;
+          this.cropFieldsTotal = res.totalFields;
+          this.cropCoveragePct = res.totalPct;
+
+          if (res.newlyCompletedFields && res.newlyCompletedFields.length > 0) {
+            for (const f of res.newlyCompletedFields) {
+              this.audio.playChaChing();
+              this._showDropToast(`${f.name.toUpperCase()} COMPLETE! (${res.completedFields}/${res.totalFields})`, 'bullseye');
+            }
+            if (res.completedFields >= res.totalFields && !this.cropDustDone) {
+              this.cropDustDone = true;
+              this.cropDustCompletedThisShift = true;
+              this.shiftEndingRTB = true;
+              this.audio.playBullseye();
+              this._showDropToast('ALL FIELDS DUSTED! RETURN TO FUEL TRUCK TO FINISH!', 'bullseye');
+              this._playRadioTransmission(
+                'cropdust_win',
+                'Great flying, pilot! Every crop field is covered. Head back to the fuel truck to wrap up.',
+                null,
+                null,
+                'FARM DISPATCH'
+              );
+            } else {
+              this._playRadioTransmission(
+                'cropdust_field_done',
+                'Field dusted clean! Move on to the next highlighted crop field.',
+                null,
+                null,
+                'FARM DISPATCH'
+              );
+            }
+          }
+        } else if (this._cropHighWarnCd <= 0) {
+          this._cropHighWarnCd = 3.5;
+          this._showDropToast('FLY LOWER TO DUST CROPS (< 22m AGL)', 'warn');
+        }
+
+        if (this.cropChemLevel <= 0 && !this._cropEmptyWarned && !this.cropDustDone) {
+          this._cropEmptyWarned = true;
+          if (this.audio && this.audio.playLowFuelAlarm) this.audio.playLowFuelAlarm();
+          this._showDropToast('CHEMICAL TANK EMPTY — RETURN TO FUEL TRUCK TO REFILL!', 'warn');
+          this._playRadioTransmission(
+            'cropdust_refill',
+            'Spray tank is dry! Head back to the fuel truck to top off your fuel and chemicals.',
+            null,
+            null,
+            'FARM DISPATCH'
+          );
+        }
+        this._syncCropDustHud();
+      } else {
+        this.heli.updateCropSpray(dt, false, getTerrainHeight);
+        if (wantSpray && (this.cropChemLevel || 0) <= 0 && !this._cropEmptyWarned && !this.cropDustDone) {
+          this._cropEmptyWarned = true;
+          this._showDropToast('CHEMICAL TANK EMPTY — REFILL AT FUEL TRUCK!', 'warn');
+        }
+      }
     }
 
     _getNearestAvailableSupplyCrate() {

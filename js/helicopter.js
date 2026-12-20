@@ -6195,6 +6195,167 @@
       }
     }
 
+    /**
+     * Enables/disables the Crop Dusting spray boom rig (twin 6.2m side booms, belly chemical hopper, 10 brass nozzles, no rope).
+     * Built lazily ONLY when entering Crop Dusting, and completely removed from the scene when exiting!
+     */
+    setCropDustMode(enabled) {
+      const next = Boolean(enabled);
+      this.cropDustMode = next;
+      if (next) {
+        this.releaseAllTrees();
+        this.ropeLowered = false;
+        if (this.ropeGroup) this.ropeGroup.visible = false;
+        if (this.hookReticle) this.hookReticle.visible = false;
+        if (!this.cropBoomGroup) {
+          const g = new THREE.Group();
+          g.name = 'crop_dust_booms';
+          const gradMap = window.WorldModule && window.WorldModule.getToonGradientMap ? window.WorldModule.getToonGradientMap() : null;
+          const mPipe = new THREE.MeshToonMaterial({ color: 0xdbeafe, gradientMap: gradMap });
+          const mStrut = new THREE.MeshToonMaterial({ color: 0x334155, gradientMap: gradMap });
+          const mTank = new THREE.MeshToonMaterial({ color: 0xf8fafc, gradientMap: gradMap });
+          const mStripe = new THREE.MeshToonMaterial({ color: 0xfacc15, gradientMap: gradMap });
+          const mNozzle = new THREE.MeshToonMaterial({ color: 0xd97706, gradientMap: gradMap });
+          const mTip = new THREE.MeshToonMaterial({ color: 0xef4444, gradientMap: gradMap });
+
+          // Belly fiberglass chemical hopper tank
+          const tank = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.42, 1.75, 10), mTank);
+          tank.rotation.x = Math.PI / 2;
+          tank.position.set(0, -0.82, 0.05);
+          g.add(tank);
+          const tankBand = new THREE.Mesh(new THREE.CylinderGeometry(0.48, 0.48, 0.34, 10), mStripe);
+          tankBand.rotation.x = Math.PI / 2;
+          tankBand.position.set(0, -0.82, 0.05);
+          g.add(tankBand);
+
+          // Main transverse spray boom bar spanning ±6.2m (12.4m total spray swath!)
+          const boomHalf = 6.2;
+          const mainBar = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, boomHalf * 2, 8), mPipe);
+          mainBar.rotation.z = Math.PI / 2;
+          mainBar.position.set(0, -0.78, -0.18);
+          g.add(mainBar);
+
+          // Red wingtip end-caps
+          for (const side of [-1, 1]) {
+            const cap = new THREE.Mesh(new THREE.SphereGeometry(0.085, 8, 6), mTip);
+            cap.position.set(side * boomHalf, -0.78, -0.18);
+            g.add(cap);
+
+            // Diagonal upper & forward steel brace struts back to fuselage
+            const strutLen = 3.6;
+            const strut = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, strutLen, 6), mStrut);
+            strut.position.set(side * 2.45, -0.22, -0.15);
+            strut.rotation.z = side * 1.24;
+            g.add(strut);
+
+            const fwdStrut = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 2.3, 6), mStrut);
+            fwdStrut.position.set(side * 2.1, -0.78, 0.58);
+            fwdStrut.rotation.x = Math.PI / 2;
+            fwdStrut.rotation.z = side * 0.65;
+            g.add(fwdStrut);
+          }
+
+          // 10 downward brass spray nozzles spaced cleanly along both booms
+          this._cropNozzleLocalXs = [-5.8, -4.6, -3.4, -2.2, -1.1, 1.1, 2.2, 3.4, 4.6, 5.8];
+          for (const nx of this._cropNozzleLocalXs) {
+            const noz = new THREE.Mesh(new THREE.ConeGeometry(0.055, 0.16, 6), mNozzle);
+            noz.rotation.x = Math.PI;
+            noz.position.set(nx, -0.89, -0.18);
+            g.add(noz);
+          }
+
+          if (typeof window.applyGlobalCelShading === 'function') {
+            window.applyGlobalCelShading(g, { outlineWidth: 0.015, addCreases: false });
+          }
+          this.cropBoomGroup = g;
+          if (this.bodyTiltGroup) this.bodyTiltGroup.add(g);
+        }
+        this.cropBoomGroup.visible = true;
+        this._cropSprayPuffs = this._cropSprayPuffs || [];
+        this._cropSprayAccum = 0;
+      } else {
+        if (this.cropBoomGroup) {
+          if (this.cropBoomGroup.parent) this.cropBoomGroup.parent.remove(this.cropBoomGroup);
+          this.cropBoomGroup = null;
+        }
+        if (this._cropSprayPuffs && this._cropSprayPuffs.length > 0) {
+          for (const pf of this._cropSprayPuffs) {
+            if (pf.mesh && pf.mesh.parent) pf.mesh.parent.remove(pf.mesh);
+          }
+          this._cropSprayPuffs = [];
+        }
+        if (this.ropeGroup) this.ropeGroup.visible = true;
+      }
+    }
+
+    updateCropSpray(dt, isSpraying, getGroundYFn) {
+      if (!this.cropDustMode) return;
+      if (!this._cropSprayPuffs) this._cropSprayPuffs = [];
+      if (!this._cropPuffGeo) {
+        this._cropPuffGeo = new THREE.IcosahedronGeometry(0.45, 0);
+      }
+
+      if (isSpraying && !this.crashed && !this.onGround && this.cropBoomGroup) {
+        this._cropSprayAccum = (this._cropSprayAccum || 0) + dt;
+        if (this._cropSprayAccum >= 0.032) {
+          this._cropSprayAccum = 0;
+          const xs = this._cropNozzleLocalXs || [-5.4, -3.6, -1.8, 1.8, 3.6, 5.4];
+          this.root.updateMatrixWorld(true);
+          // Spawn 4 mist puffs per tick across alternating nozzles for lush dense spray curtains at 60 FPS!
+          const startOff = Math.floor(Math.random() * 2);
+          for (let i = startOff; i < xs.length; i += 2) {
+            if (this._cropSprayPuffs.length >= 140) break;
+            const localPt = new THREE.Vector3(xs[i], -0.95, -0.18);
+            const worldPt = localPt.applyMatrix4(this.bodyTiltGroup.matrixWorld);
+            const mat = new THREE.MeshBasicMaterial({
+              color: i % 4 === 0 ? 0xecfccb : 0xf7fee7,
+              transparent: true,
+              opacity: 0.62,
+              depthWrite: false
+            });
+            const m = new THREE.Mesh(this._cropPuffGeo, mat);
+            m.position.copy(worldPt);
+            m.scale.setScalar(0.55 + Math.random() * 0.3);
+            this.scene.add(m);
+            this._cropSprayPuffs.push({
+              mesh: m,
+              vx: this.velocity.x * 0.25 + (Math.random() - 0.5) * 1.4,
+              vy: -5.8 - Math.random() * 2.2,
+              vz: this.velocity.z * 0.25 + (Math.random() - 0.5) * 1.4,
+              age: 0,
+              maxAge: 1.05 + Math.random() * 0.35
+            });
+          }
+        }
+      }
+
+      for (let i = this._cropSprayPuffs.length - 1; i >= 0; i--) {
+        const pf = this._cropSprayPuffs[i];
+        pf.age += dt;
+        if (pf.age >= pf.maxAge) {
+          if (pf.mesh.parent) pf.mesh.parent.remove(pf.mesh);
+          if (pf.mesh.material) pf.mesh.material.dispose();
+          this._cropSprayPuffs.splice(i, 1);
+          continue;
+        }
+        const t = pf.age / pf.maxAge;
+        pf.mesh.position.x += pf.vx * dt;
+        pf.mesh.position.y += pf.vy * dt;
+        pf.mesh.position.z += pf.vz * dt;
+        pf.vx *= Math.exp(-1.8 * dt);
+        pf.vz *= Math.exp(-1.8 * dt);
+        const gY = typeof getGroundYFn === 'function' ? getGroundYFn(pf.mesh.position.x, pf.mesh.position.z) : 0;
+        if (pf.mesh.position.y < gY + 0.65) {
+          pf.mesh.position.y = gY + 0.65;
+          pf.vy = 0;
+          pf.vx += (Math.random() - 0.5) * 3.5 * dt;
+          pf.vz += (Math.random() - 0.5) * 3.5 * dt;
+        }
+        pf.mesh.scale.setScalar(0.65 + t * 2.55);
+        pf.mesh.material.opacity = (1 - t) * 0.58;
+      }
+    }
+
     _buildHoverReticle() {
       const group = new THREE.Group();
       const outer = new THREE.Mesh(
@@ -6718,11 +6879,14 @@
       const alt = Math.max(0, this.position.y - groundY);
       this.hoverReticle.scale.setScalar(THREE.MathUtils.clamp(1 + alt * 0.018, 0.85, 2.2));
 
-      if (this.ropeLowered || this.carriedTrees.length > 0) {
+      if (!this.cropDustMode && (this.ropeLowered || this.carriedTrees.length > 0)) {
         this.hookReticle.visible = true;
         this.hookReticle.position.set(this.hookPos.x, hookGroundY + 0.28, this.hookPos.z);
       } else {
         this.hookReticle.visible = false;
+      }
+      if (this.cropDustMode && this.ropeGroup) {
+        this.ropeGroup.visible = false;
       }
     }
 
@@ -6748,7 +6912,7 @@
       if (this._silhouetteActive) this.setSilhouetteMode(false);
       this.bodyTiltGroup.visible = true;
       if (this._ropeFlexVec) this._ropeFlexVec.set(0, 0, 0);
-      if (this.ropeGroup) this.ropeGroup.visible = true;
+      if (this.ropeGroup) this.ropeGroup.visible = !this.cropDustMode;
       if (this.hoverReticle) this.hoverReticle.visible = true;
       if (this.hookReticle) this.hookReticle.visible = false;
 

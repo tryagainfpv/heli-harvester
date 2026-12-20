@@ -8892,9 +8892,12 @@
     }
 
     regenerateMap(opts = {}) {
-      // Ensure any active Storm Mode VFX/wind/fog override is fully cleared on map regeneration
+      // Ensure any active Storm Mode or Crop Dusting VFX/overlays are fully cleared on map regeneration
       if (this.stormMode || this.supplyDropGroup) {
         this.clearSupplyDrop();
+      }
+      if (this.cropDustGroup || (this.cropDustFields && this.cropDustFields.length > 0)) {
+        this.clearCropDusting();
       }
       const sharedGeos = new Set([
         SHARED_SPRUCE_TRUNK_GEO,
@@ -11681,6 +11684,266 @@
       c2.position.y = 0.79;
       g.add(badge, c1, c2);
       return g;
+    }
+
+    clearCropDusting() {
+      if (this.cropDustGroup) {
+        this.cropDustGroup.traverse((obj) => {
+          if (obj.geometry) { try { obj.geometry.dispose(); } catch (_) {} }
+          if (obj.material) {
+            if (Array.isArray(obj.material)) obj.material.forEach((m) => { try { m.dispose(); } catch (_) {} });
+            else { try { obj.material.dispose(); } catch (_) {} }
+          }
+        });
+        if (this.cropDustGroup.parent) this.cropDustGroup.parent.remove(this.cropDustGroup);
+        this.cropDustGroup = null;
+      }
+      this.cropDustFields = [];
+      this.cropDustTotalCells = 0;
+      this.cropDustSprayedCells = 0;
+    }
+
+    startCropDusting(opts = {}) {
+      this.clearCropDusting();
+      const targetFieldCount = opts.fieldCount || 3;
+      const allFields = (MAP_STATE && Array.isArray(MAP_STATE.farmFields)) ? MAP_STATE.farmFields : [];
+      const refX = FUEL_TRUCK_POS.x;
+      const refZ = FUEL_TRUCK_POS.z;
+
+      // Pick the 3 closest nice valley farm crop parcels to the staging area!
+      const sorted = allFields
+        .filter((f) => (f.maxX - f.minX) >= 45 && (f.maxZ - f.minZ) >= 45)
+        .slice()
+        .sort((a, b) => Math.hypot(a.cx - refX, a.cz - refZ) - Math.hypot(b.cx - refX, b.cz - refZ));
+
+      const chosen = sorted.slice(0, targetFieldCount);
+      // Fallback parcel right beside the orchard if a map somehow had no farmFields
+      if (chosen.length === 0) {
+        chosen.push(
+          { minX: -190, maxX: -85, minZ: -90, maxZ: 20, cx: -137.5, cz: -35, crop: 'corn' },
+          { minX: -190, maxX: -85, minZ: 45, maxZ: 155, cx: -137.5, cz: 100, crop: 'soybean' },
+          { minX: -310, maxX: -205, minZ: -40, maxZ: 70, cx: -257.5, cz: 15, crop: 'corn' }
+        );
+      }
+
+      const grp = new THREE.Group();
+      grp.name = 'crop_dusting_group';
+      const unsprayedCol = new THREE.Color(0xfacc15);
+      const sprayedCol = new THREE.Color(0x22c55e);
+      const cellGeo = new THREE.PlaneGeometry(12.2, 12.2);
+      cellGeo.rotateX(-Math.PI / 2);
+
+      const poleGeo = new THREE.CylinderGeometry(0.18, 0.24, 9.5, 6);
+      const bulbGeo = new THREE.SphereGeometry(0.85, 10, 8);
+      const poleMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
+
+      this.cropDustFields = [];
+      let totalCells = 0;
+
+      chosen.forEach((f, idx) => {
+        const inset = 6.0;
+        const x0 = f.minX + inset;
+        const x1 = f.maxX - inset;
+        const z0 = f.minZ + inset;
+        const z1 = f.maxZ - inset;
+        const w = Math.max(18, x1 - x0);
+        const d = Math.max(18, z1 - z0);
+        const cols = Math.max(2, Math.round(w / 14.0));
+        const rows = Math.max(2, Math.round(d / 14.0));
+        const stepX = w / cols;
+        const stepZ = d / rows;
+
+        const cells = [];
+        const cellCount = cols * rows;
+        const cellMat = new THREE.MeshBasicMaterial({
+          color: 0xffffff,
+          transparent: true,
+          opacity: 0.38,
+          side: THREE.DoubleSide,
+          depthWrite: false
+        });
+        const inst = new THREE.InstancedMesh(cellGeo.clone(), cellMat, cellCount);
+        inst.frustumCulled = false;
+
+        const dummy = new THREE.Object3D();
+        let ci = 0;
+        for (let r = 0; r < rows; r++) {
+          for (let c = 0; c < cols; c++) {
+            const cx = x0 + (c + 0.5) * stepX;
+            const cz = z0 + (r + 0.5) * stepZ;
+            const cy = getTerrainHeight(cx, cz) + 0.55;
+            dummy.position.set(cx, cy, cz);
+            dummy.scale.set(stepX / 13.0, 1, stepZ / 13.0);
+            dummy.updateMatrix();
+            inst.setMatrixAt(ci, dummy.matrix);
+            inst.setColorAt(ci, unsprayedCol);
+            cells.push({ x: cx, y: cy, z: cz, sprayed: false, idx: ci });
+            ci++;
+          }
+        }
+        inst.instanceMatrix.needsUpdate = true;
+        if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
+        grp.add(inst);
+
+        // Glowing perimeter border frame & 4 tall corner beacons!
+        const borderMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
+        const beaconMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
+        const borderMeshes = [];
+        const corners = [
+          [x0, z0], [x1, z0], [x1, z1], [x0, z1]
+        ];
+        for (let k = 0; k < 4; k++) {
+          const [ax, az] = corners[k];
+          const [bx, bz] = corners[(k + 1) % 4];
+          const mx = (ax + bx) * 0.5;
+          const mz = (az + bz) * 0.5;
+          const my = getTerrainHeight(mx, mz) + 0.65;
+          const segLen = Math.hypot(bx - ax, bz - az);
+          const bar = new THREE.Mesh(new THREE.BoxGeometry(segLen, 0.35, 0.75), borderMat);
+          bar.position.set(mx, my, mz);
+          bar.rotation.y = -Math.atan2(bz - az, bx - ax);
+          grp.add(bar);
+          borderMeshes.push(bar);
+
+          const py = getTerrainHeight(ax, az);
+          const pole = new THREE.Mesh(poleGeo.clone(), poleMat.clone());
+          pole.position.set(ax, py + 4.75, az);
+          const bulb = new THREE.Mesh(bulbGeo.clone(), beaconMat);
+          bulb.position.set(ax, py + 9.8, az);
+          grp.add(pole, bulb);
+        }
+
+        const cropLabel = f.crop === 'soybean' ? 'SOYBEANS' : 'CORN';
+        this.cropDustFields.push({
+          idx,
+          name: `Field ${idx + 1} (${cropLabel})`,
+          crop: cropLabel,
+          cx: f.cx,
+          cz: f.cz,
+          minX: x0,
+          maxX: x1,
+          minZ: z0,
+          maxZ: z1,
+          cells,
+          inst,
+          cellMat,
+          borderMat,
+          beaconMat,
+          sprayedCount: 0,
+          completed: false,
+          sprayedCol
+        });
+        totalCells += cellCount;
+      });
+
+      this.cropDustTotalCells = totalCells;
+      this.cropDustSprayedCells = 0;
+      this.cropDustGroup = grp;
+      this.scene.add(grp);
+
+      return {
+        fieldCount: this.cropDustFields.length,
+        totalCells
+      };
+    }
+
+    /**
+     * Marks crop cells underneath the helicopter's twin spray booms (±boomHalfSpan along rightVec) as dusted!
+     * Returns { newlySprayed, newlyCompletedFields, totalPct, completedFields, totalFields }
+     */
+    sprayCropSwath(heliPos, rightVec, boomHalfSpan = 6.5) {
+      if (!this.cropDustFields || this.cropDustFields.length === 0) {
+        return { newlySprayed: 0, newlyCompletedFields: [], totalPct: 0, completedFields: 0, totalFields: 0 };
+      }
+      // Sample 5 points across the 13m spray swath so every pass paints cleanly!
+      const samplePts = [];
+      for (let s = -1; s <= 1; s += 0.5) {
+        samplePts.push({
+          x: heliPos.x + rightVec.x * (s * boomHalfSpan),
+          z: heliPos.z + rightVec.z * (s * boomHalfSpan)
+        });
+      }
+      const hitRadius = 9.5;
+      let newlySprayed = 0;
+      const newlyCompletedFields = [];
+
+      for (const field of this.cropDustFields) {
+        if (field.completed) continue;
+        // Quick AABB reject
+        if (
+          heliPos.x < field.minX - 18 ||
+          heliPos.x > field.maxX + 18 ||
+          heliPos.z < field.minZ - 18 ||
+          heliPos.z > field.maxZ + 18
+        ) {
+          continue;
+        }
+        let dirty = false;
+        for (let i = 0; i < field.cells.length; i++) {
+          const cell = field.cells[i];
+          if (cell.sprayed) continue;
+          let hit = false;
+          for (let p = 0; p < samplePts.length; p++) {
+            const dx = cell.x - samplePts[p].x;
+            const dz = cell.z - samplePts[p].z;
+            if (dx * dx + dz * dz <= hitRadius * hitRadius) {
+              hit = true;
+              break;
+            }
+          }
+          if (hit) {
+            cell.sprayed = true;
+            field.sprayedCount++;
+            this.cropDustSprayedCells++;
+            newlySprayed++;
+            field.inst.setColorAt(cell.idx, field.sprayedCol);
+            dirty = true;
+          }
+        }
+        // Auto-finish field once ≥ 90% dusted so players never have to hunt stray corner pixels!
+        if (field.sprayedCount / Math.max(1, field.cells.length) >= 0.90) {
+          for (let i = 0; i < field.cells.length; i++) {
+            const cell = field.cells[i];
+            if (!cell.sprayed) {
+              cell.sprayed = true;
+              field.sprayedCount++;
+              this.cropDustSprayedCells++;
+              field.inst.setColorAt(cell.idx, field.sprayedCol);
+              dirty = true;
+            }
+          }
+          field.completed = true;
+          if (field.borderMat) field.borderMat.color.setHex(0x22c55e);
+          if (field.beaconMat) field.beaconMat.color.setHex(0x22c55e);
+          if (field.cellMat) field.cellMat.opacity = 0.24;
+          newlyCompletedFields.push(field);
+        }
+        if (dirty && field.inst.instanceColor) {
+          field.inst.instanceColor.needsUpdate = true;
+        }
+      }
+
+      const completedFields = this.cropDustFields.filter((f) => f.completed).length;
+      const totalPct = this.cropDustTotalCells > 0
+        ? Math.round((this.cropDustSprayedCells / this.cropDustTotalCells) * 100)
+        : 0;
+      return {
+        newlySprayed,
+        newlyCompletedFields,
+        totalPct,
+        completedFields,
+        totalFields: this.cropDustFields.length
+      };
+    }
+
+    updateCropDusting(dt, timeSec) {
+      if (!this.cropDustFields || this.cropDustFields.length === 0) return;
+      const pulse = 0.30 + Math.sin(timeSec * 3.8) * 0.10;
+      for (const field of this.cropDustFields) {
+        if (!field.completed && field.cellMat) {
+          field.cellMat.opacity = pulse;
+        }
+      }
     }
 
     clearSupplyDrop() {
