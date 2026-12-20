@@ -1574,6 +1574,96 @@ void main() {
         g.userData.animColl = coll;
         g.userData.animPedals = pedals;
       }
+    },
+
+    // ========================================================================
+    // 11. PANTHER (panther) — Sud-Aviation SA342 Gazelle Panoramic Bubble Cockpit
+    //    - Compact French scout center instrument stack with emerald-lime accent
+    //    - Wide unobstructed wrap-around bubble canopy & floor chin viewport
+    //    - Dual 4:5 portrait GPS & Fuel MFDs + Astazou turbine gauges
+    // ========================================================================
+    panther: {
+      eye: [-0.30, 0.14, 1.56],
+      fov: 78,
+      hide: (mesh) => {
+        const nm = (mesh.name || '').toLowerCase();
+        return nm === 'glass' || nm.includes('window') || Boolean(mesh.material && mesh.material.transparent);
+      },
+      cuts: [{ min: [-0.96, -0.88, 0.40], max: [0.96, 1.10, 3.20] }],
+      build: (g, heli, mgr) => {
+        const scoutMat = toonMat(0x1a2220);
+        const browMat = toonMat(0x0d1210);
+        const panelMat = toonMat(0x283330);
+        const limeMat = toonMat(0x84cc16);
+
+        // Panoramic Gazelle lower nose bubble floor glass
+        addFloorWindow(g, [0, -0.60, 2.18], [1.06, 0.012, 0.86], 0x1a2220, mgr.floorGlassMat);
+        addBox(g, 0.12, 0.09, 1.32, [-0.58, -0.54, 1.94], scoutMat, { ink: 0.006 });
+        addBox(g, 0.12, 0.09, 1.32, [0.58, -0.54, 1.94], scoutMat, { ink: 0.006 });
+
+        // Compact central Gazelle tactical instrument console (leaves huge peripheral visibility!)
+        const dash = new THREE.Group();
+        dash.position.set(-0.02, -0.10, 2.24);
+        dash.rotation.set(0.12, 0.02, 0);
+
+        const brow = new THREE.Shape();
+        brow.moveTo(-0.50, -0.18);
+        brow.lineTo(0.50, -0.18);
+        brow.lineTo(0.54, 0.06);
+        brow.lineTo(0.40, 0.18);
+        brow.lineTo(-0.40, 0.18);
+        brow.lineTo(-0.54, 0.06);
+        brow.closePath();
+        addExtrude(dash, brow, 0.22, [0, 0, 0.02], panelMat, { bevelSize: 0.012, ink: 0.006 });
+
+        addBox(dash, 1.04, 0.044, 0.28, [0, 0.195, 0.10], browMat, { ink: 0.005 });
+        addBox(dash, 0.96, 0.014, 0.024, [0, 0.168, -0.004], limeMat, { ink: 0.003 });
+
+        const ann = new THREE.Mesh(new THREE.PlaneGeometry(0.44, 0.036), new THREE.MeshBasicMaterial({ map: getAnnunTex() }));
+        ann.position.set(-0.06, 0.136, 0.001);
+        ann.rotation.y = Math.PI;
+        dash.add(ann);
+
+        const engCol = new THREE.Mesh(new THREE.PlaneGeometry(0.090, 0.190), new THREE.MeshBasicMaterial({ map: getEngTapeTex() }));
+        engCol.position.set(-0.06, -0.01, 0.001);
+        engCol.rotation.y = Math.PI;
+        dash.add(engCol);
+
+        addSingleMfd(dash, heli.cockpitGpsTex, { pos: [0.11, -0.01, -0.001], scrH: 0.190, bezelPad: 0.012, bezelColor: 0x090e10 });
+        addSingleMfd(dash, heli.cockpitFuelTex, { pos: [-0.23, -0.01, -0.001], scrH: 0.190, bezelPad: 0.012, bezelColor: 0x090e10 });
+        addAnalogDial(dash, [0.34, 0.045, 0.001], 0.040, 'ASI', '#84cc16', browMat);
+        addAnalogDial(dash, [0.34, -0.052, 0.001], 0.040, 'TRQ', '#f59e0b', browMat);
+
+        addCenterPedestal(dash, {
+          pos: [0.02, -0.40, 0.04],
+          rotX: -0.22,
+          width: 0.30,
+          height: 0.42,
+          depth: 0.28,
+          bodyMat: scoutMat,
+          accentColor: 0x84cc16,
+          switchColor: 0x84cc16,
+          switches: 6
+        });
+        g.add(dash);
+
+        // Slim Gazelle bubble-canopy arches
+        addPillar(g, [-0.62, -0.46, 2.62], [-0.46, 0.68, 1.84], 0.026, scoutMat, 6, 0.006);
+        addPillar(g, [0.62, -0.46, 2.62], [0.46, 0.68, 1.84], 0.026, scoutMat, 6, 0.006);
+        addPillar(g, [-0.62, -0.46, 1.62], [-0.48, 0.68, 1.44], 0.026, scoutMat, 6, 0.006);
+        addPillar(g, [0.62, -0.46, 1.62], [0.48, 0.68, 1.44], 0.026, scoutMat, 6, 0.006);
+        addPillar(g, [-0.46, 0.68, 1.84], [0.46, 0.68, 1.84], 0.028, scoutMat, 6, 0.006);
+        addBox(g, 0.32, 0.075, 0.48, [0, 0.70, 1.64], browMat, { ink: 0.005 });
+
+        const cyclic = addCyclicStick(g, [-0.30, -0.54, 1.94], 0.94, 'modern', 0x84cc16);
+        const coll = addCollective(g, [-0.03, -0.44, 1.54], 0.90, 0x84cc16);
+        const pedals = addRudderPedals(g, [-0.30, -0.54, 2.40], 0.26, 0.92);
+        addCopilotSeat(g, [0.30, -0.38, 1.46], 0.92, 0x1a2220, 0x84cc16);
+
+        g.userData.animCyclic = cyclic;
+        g.userData.animColl = coll;
+        g.userData.animPedals = pedals;
+      }
     }
   };
 

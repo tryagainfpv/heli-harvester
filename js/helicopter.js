@@ -501,6 +501,7 @@
       this._buildBlueJayAirframe();
       this._buildPaladinAirframe();
       this._buildAlbatrossAirframe();
+      this._buildPantherAirframe();
       if (window.applyGlobalCelShading) {
         window.applyGlobalCelShading(this.root, { outlineWidth: 0.012, addCreases: true });
       }
@@ -3402,6 +3403,8 @@
         this._loadGullVariant(lid, url || 'assets/liveries/gull_coastal_utility.glb?v=7');
       } else if (modelId === 'bluejay') {
         this._loadBlueJayVariant(lid, url || 'assets/liveries/bluejay_bluejay_classic.glb?v=7');
+      } else if (modelId === 'panther') {
+        this._loadPantherVariant(lid, url || 'assets/liveries/panther_olive_scout.glb');
       } else if (modelId === 'albatross') {
         this._loadAlbatrossVariant(lid, url || 'assets/liveries/albatross_maritime_rescue.glb');
       } else if (modelId === 'paladin') {
@@ -3650,7 +3653,7 @@
         if (blurDisc) {
           if (blurDisc.parent) blurDisc.parent.remove(blurDisc);
           blurDisc.userData._isRotorBlurDisc = true;
-          const bladeCounts = { r22: 2, bluejay: 2, service1a: 2, md500: 5, littlebird: 5, phoenix: 4, uh60: 4, gull: 4, albatross: 4, paladin: 4 };
+          const bladeCounts = { r22: 2, bluejay: 2, service1a: 2, md500: 5, littlebird: 5, phoenix: 4, uh60: 4, panther: 3, gull: 4, albatross: 4, paladin: 4 };
           if (blurDisc.material) {
             blurDisc.material.map = createFleetRotorBlurTexture(bladeCounts[modelId] || 4);
             blurDisc.material.color.setHex(0xffffff);
@@ -5550,6 +5553,206 @@
     }
 
     /**
+     * Panther (Sud-Aviation SA342 Gazelle light turbine scout, assets/liveries/panther_*.glb)
+     * 3-blade main rotor, shrouded Fenestron tail rotor, exposed Astazou rear exhaust,
+     * high-visibility bubble canopy, and sleek steel skids.
+     */
+    _buildPantherAirframe() {
+      const panGroup = new THREE.Group();
+      panGroup.visible = false;
+      this.bodyTiltGroup.add(panGroup);
+
+      const blurGeo = new THREE.CircleGeometry(4.42, 48);
+      blurGeo.rotateX(-Math.PI / 2);
+      const blurMat = new THREE.MeshBasicMaterial({
+        map: createFleetRotorBlurTexture(3),
+        transparent: true,
+        opacity: 0.0,
+        depthWrite: false,
+        side: THREE.DoubleSide
+      });
+      const panBlurDisc = new THREE.Mesh(blurGeo, blurMat);
+      panBlurDisc.userData._noCelOutline = true;
+      panBlurDisc.userData._noCelCrease = true;
+      panBlurDisc.userData._isRotorBlurDisc = true;
+      panBlurDisc.position.set(0, 1.38, 0);
+      panGroup.add(panBlurDisc);
+
+      const fallbackMainRotor = new THREE.Group();
+      const fallbackTailRotor = new THREE.Group();
+      panGroup.add(fallbackMainRotor, fallbackTailRotor);
+
+      this._pantherGroup = panGroup;
+      this.models.panther = {
+        group: panGroup,
+        mainRotor: fallbackMainRotor,
+        rotorBlurDisc: panBlurDisc,
+        tailRotor: fallbackTailRotor,
+        bladeAssemblies: [],
+        strobePos: new THREE.Vector3(0, 1.10, -4.2),
+        beaconPos: new THREE.Vector3(0, 1.98, -6.45),
+        searchPos: new THREE.Vector3(0, -0.58, 2.75),
+        portNavPos: new THREE.Vector3(0.95, -0.25, 0.25),
+        stbdNavPos: new THREE.Vector3(-0.95, -0.25, 0.25),
+        aftNavPos: new THREE.Vector3(0, 0.72, -6.70),
+        hookMountY: -0.92
+      };
+
+      this._liveryVariants = this._liveryVariants || {};
+      this._liveryVariants.panther = this._liveryVariants.panther || {};
+      this.activeLiveries = this.activeLiveries || {};
+      if (!this.activeLiveries.panther) this.activeLiveries.panther = 'stock';
+      this._loadPantherVariant('stock', 'assets/liveries/panther_olive_scout.glb');
+    }
+
+    _loadPantherVariant(liveryId, url) {
+      if (typeof THREE.GLTFLoader === 'undefined') return;
+      const panGroup = this._pantherGroup || (this.models.panther && this.models.panther.group);
+      if (!panGroup) return;
+      this._liveryVariants = this._liveryVariants || {};
+      this._liveryVariants.panther = this._liveryVariants.panther || {};
+      this._liveryLoading = this._liveryLoading || {};
+      const key = `panther:${liveryId}`;
+      if (this._liveryVariants.panther[liveryId] || this._liveryLoading[key]) return;
+      this._liveryLoading[key] = true;
+
+      const loader = new THREE.GLTFLoader();
+      const clearGlassMat = new THREE.MeshToonMaterial({
+        color: 0x475569,
+        transparent: false,
+        opacity: 1.0,
+        depthWrite: true,
+        side: THREE.DoubleSide
+      });
+
+      loader.load(
+        url,
+        (gltf) => {
+          delete this._liveryLoading[key];
+          const root = gltf.scene;
+          let foundMain = null;
+          let foundTail = null;
+
+          root.traverse((obj) => {
+            if (obj.name === 'MainRotor') foundMain = obj;
+            if (obj.name === 'TailRotor') foundTail = obj;
+            if (obj.isMesh) {
+              const nm = (obj.name || '').toLowerCase();
+              if (nm === 'glass' || nm.includes('window')) {
+                obj.material = clearGlassMat;
+                obj.castShadow = false;
+                obj.receiveShadow = true;
+                obj.userData._noCelOutline = true;
+                return;
+              }
+              obj.castShadow = true;
+              obj.receiveShadow = true;
+              if (obj.material) {
+                const mapMat = (m) => {
+                  if (!m) return m;
+                  const mn = (m.name || '').toLowerCase();
+                  if (mn.includes('glass')) return clearGlassMat;
+                  m.side = THREE.DoubleSide;
+                  return m;
+                };
+                obj.material = Array.isArray(obj.material) ? obj.material.map(mapMat) : mapMat(obj.material);
+              }
+            }
+          });
+
+          const wrap = new THREE.Group();
+          wrap.add(root);
+          wrap.updateMatrixWorld(true);
+
+          // Exact 1:1 SA342 Gazelle fuselage scale (1.05x -> 9.76m length) + true radial blade-tip distance
+          const scale = 1.05;
+          let rawTipRadius = 4.22;
+          if (foundMain) {
+            let maxR = 0;
+            foundMain.traverse((ch) => {
+              if (!ch.isMesh || !ch.geometry || !ch.geometry.attributes.position) return;
+              const mPos = ch.geometry.attributes.position;
+              for (let i = 0; i < mPos.count; i++) {
+                const r = Math.hypot(mPos.getX(i), mPos.getZ(i));
+                if (r > maxR) maxR = r;
+              }
+            });
+            if (maxR > 1.0) rawTipRadius = maxR;
+          }
+          wrap.scale.setScalar(scale);
+          wrap.updateMatrixWorld(true);
+
+          // Ground lowest skid vertex flush on y = -1.22 & center (x=0, z=0) on MainRotor mast
+          const tmpV = new THREE.Vector3();
+          let trueMinY = Infinity;
+          root.traverse((obj) => {
+            if (!obj.isMesh || !obj.geometry || !obj.geometry.attributes.position) return;
+            if (obj.name === 'MainRotor' || obj.name === 'TailRotor') return;
+            const pos = obj.geometry.attributes.position;
+            const mat = obj.matrixWorld;
+            for (let i = 0; i < pos.count; i++) {
+              tmpV.fromBufferAttribute(pos, i).applyMatrix4(mat);
+              if (tmpV.y < trueMinY) trueMinY = tmpV.y;
+            }
+          });
+          const scaledBox = new THREE.Box3().setFromObject(wrap);
+          if (!isFinite(trueMinY)) trueMinY = scaledBox.min.y;
+
+          let cgX = 0;
+          let cgZ = 0;
+          if (foundMain) {
+            const mastPos = new THREE.Vector3();
+            foundMain.getWorldPosition(mastPos);
+            cgX = mastPos.x;
+            cgZ = mastPos.z;
+          }
+
+          wrap.position.set(-cgX, -1.22 - trueMinY, -cgZ);
+          wrap.updateMatrixWorld(true);
+
+          const finalBox = new THREE.Box3().setFromObject(wrap);
+          this.models.panther.searchPos.set(0, -0.58, Math.min(2.9, finalBox.max.z - 0.14));
+          this.models.panther.portNavPos = new THREE.Vector3(0.95, -0.25, 0.25);
+          this.models.panther.stbdNavPos = new THREE.Vector3(-0.95, -0.25, 0.25);
+          this.models.panther.aftNavPos = new THREE.Vector3(0, 0.72, finalBox.min.z + 0.12);
+          this.models.panther.beaconPos.set(0, finalBox.max.y - 0.12, finalBox.min.z + 0.35);
+          this.models.panther.strobePos.set(0, 1.10, -4.2);
+          this.models.panther.hookMountY = -0.92;
+
+          wrap.name = `panther_livery_${liveryId}`;
+          wrap.visible = false;
+          panGroup.add(wrap);
+          if (window.applyGlobalCelShading) {
+            window.applyGlobalCelShading(wrap, { outlineWidth: 0.015, addCreases: false });
+          }
+
+          this._liveryVariants.panther[liveryId] = {
+            wrap,
+            mainRotor: foundMain,
+            tailRotor: foundTail,
+            scale,
+            rawTipRadius
+          };
+          if ((this.activeLiveries && this.activeLiveries.panther) === liveryId) {
+            this._activateFleetVariant('panther', liveryId);
+          }
+
+          console.log(
+            `[GLB] Loaded Panther SA342 (${liveryId}):`,
+            'scale=', +scale.toFixed(4),
+            'mainRotor=', Boolean(foundMain),
+            'tailRotor=', Boolean(foundTail)
+          );
+        },
+        undefined,
+        (err) => {
+          delete this._liveryLoading[key];
+          console.error(`[GLB] Failed to load Panther (${liveryId}):`, err);
+        }
+      );
+    }
+
+    /**
      * Blue Jay (Westland-Bell 47G Sioux AH.1, assets/liveries/bluejay_*.glb)
      * Free starter helicopter alongside Robin. 1:1 11.32m main rotor + Bell stabilizer bar,
      * welded steel-tube truss tail boom, twin saddle fuel tanks, and opaque slate-grey bubble canopy.
@@ -6304,8 +6507,8 @@
         this.ropeMaxLen = 15.5;
         this.smartLineMagnet = false;
       } else {
-        this.maxCapacity = id === 'paladin' ? 4 : (id === 'uh60' || id === 'gull' || id === 'albatross') ? 3 : id === 'phoenix' ? 2 : 1;
-        this.ropeMaxLen = id === 'md500' || id === 'littlebird' || id === 'phoenix' || id === 'gull' || id === 'albatross' || id === 'paladin' ? 21.5 : 15.5;
+        this.maxCapacity = id === 'paladin' ? 4 : (id === 'uh60' || id === 'gull' || id === 'albatross') ? 3 : (id === 'phoenix' || id === 'panther') ? 2 : 1;
+        this.ropeMaxLen = id === 'md500' || id === 'littlebird' || id === 'phoenix' || id === 'panther' || id === 'gull' || id === 'albatross' || id === 'paladin' ? 21.5 : 15.5;
         this.smartLineMagnet = id === 'md500' || id === 'littlebird';
       }
     }

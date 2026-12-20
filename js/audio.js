@@ -167,6 +167,29 @@
       whineGain: 0.0056,
       masterScale: 1.12
     },
+    panther: {
+      // Panther (SA342 Gazelle 3-blade Astazou turbine + Fenestron shrouded tail): signature high-pitched 387 RPM (19.35 Hz) 3-blade whip + classic Gazelle Fenestron whistle
+      useSample: false,
+      bpf: 19.35,
+      washFreq: 310,
+      washQ: 0.85,
+      washGain: 0.26,
+      washDepth: 0.46,
+      thumpFreq: 96,
+      thumpGain: 0.28,
+      thumpDepth: 0.50,
+      pistonFreq: 0,
+      pistonGain: 0,
+      exhaustFreq: 380,
+      exhaustGain: 0.10,
+      tailFreq: 112,
+      tailBandFreq: 1120,
+      tailGain: 0.060,
+      notarGain: 0,
+      whineFreq: 3120,
+      whineGain: 0.0072,
+      masterScale: 1.14
+    },
     albatross: {
       // Albatross (Airbus AS365 Dauphin 4-blade twin Arriel 2C + Fenestron shrouded tail): crisp 350 RPM (23.3 Hz) 4-blade chop + signature high Fenestron hum
       useSample: false,

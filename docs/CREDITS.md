@@ -6,7 +6,7 @@
 
 ---
 
-## 1. Playable Helicopter 3D Models (10 Aircraft)
+## 1. Playable Helicopter 3D Models (11 Aircraft)
 
 | In-Game Name | Airframe / Base Model | Repo Asset(s) | Source Platform | Author | License | Source URL / Notes |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -20,6 +20,7 @@
 | **Gull** | HAL ALH Dhruv | `assets/liveries/gull_*.glb` | Sketchfab | **Ankur (`@anx450z`)** *(likely match — confirm)* | *[License TBD]* | Sketchfab "ALH Dhruv Helicopter" by Ankur (`@anx450z`) |
 | **Paladin** | SH-60B Seahawk Helicopter | `assets/liveries/paladin_*.glb` | Sketchfab | **Muhamad Mirza Arrafi** (`https://sketchfab.com/nazidefenseforceofficial`) | **CC-BY-4.0** (`http://creativecommons.org/licenses/by/4.0/`) | `https://sketchfab.com/3d-models/sh-60b-seahawk-helicopter-558373489bc145e292342efbe4b982ed` |
 | **Albatross** | Airbus-Helicopter S365 Dauphin | `assets/liveries/albatross_*.glb` | Sketchfab | **helijah** (`https://sketchfab.com/helijah`) | **CC-BY-4.0** (`http://creativecommons.org/licenses/by/4.0/`) | `https://sketchfab.com/3d-models/airbus-helicopter-s365-dauphin-43d8641e790c45cbb698773cbc9ad51c` |
+| **Panther** | Sud-Aviation SA340/341/342 Gazelle | `assets/liveries/panther_*.glb` | Sketchfab | **helijah** (`https://sketchfab.com/helijah`) | **SKETCHFAB Standard** (`https://sketchfab.com/licenses`) | `https://sketchfab.com/3d-models/sud-aviation-sa340341342-gazelle-75904aac2782461a9179edf21654e622` |
 
 ---
 
@@ -86,5 +87,4 @@ These original Sketchfab `.glb` files were found in `C:\Users\David\Downloads` w
 | Download Filename | Sketchfab Title | Author | License | Source URL |
 | --- | --- | --- | --- | --- |
 | `helicopter.glb` | Helicopter | **mohamed ouartassi** (`https://sketchfab.com/mohamedouartassi`) | **CC-BY-4.0** (`http://creativecommons.org/licenses/by/4.0/`) | `https://sketchfab.com/3d-models/helicopter-1172f6d424964e6388068076738be429` |
-| `sud-aviation_sa340341342_gazelle.glb` | Sud-Aviation SA340/341/342 Gazelle | **helijah** (`https://sketchfab.com/helijah`) | **SKETCHFAB Standard** (`https://sketchfab.com/licenses`) | `https://sketchfab.com/3d-models/sud-aviation-sa340341342-gazelle-75904aac2782461a9179edf21654e622` |
 | `boeing_ch-47_chinook.glb` | Boeing CH-47 Chinook | **drcrazzie** (`https://sketchfab.com/drcrazzie`) | **CC-BY-4.0** (`http://creativecommons.org/licenses/by/4.0/`) | `https://sketchfab.com/3d-models/boeing-ch-47-chinook-1346cdc687954f74b52e3aaa6d920b3e` |

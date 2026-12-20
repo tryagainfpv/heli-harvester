@@ -136,6 +136,22 @@
       isLarge: true
     },
     {
+      id: 'panther',
+      name: 'Panther',
+      price: 115000,
+      speed: 97,
+      load: 85,
+      handling: 98,
+      abilityTitle: 'Agile Fenestron Scout',
+      abilityDesc: 'Razor-sharp SA342 Gazelle light turbine scout with 3-blade rotor & Fenestron tail — unmatched agility, carries up to 2 trees with +16% shift payout.',
+      fuelBurnMult: 0.78,
+      payoutMult: 1.16,
+      speedMult: 1.22,
+      maxCapacity: 2,
+      handlingMult: 1.12,
+      isLarge: false
+    },
+    {
       id: 'gull',
       name: 'Gull',
       price: 135000,
@@ -285,6 +301,15 @@
       { id: 'lava_cracks',    name: 'Arctic Patrol',    price: 7500, flagship: true, colors: ['#f8fafc', '#475569', '#ea580c'], url: 'assets/liveries/raven_lava_cracks.glb?v=7' },
       { id: 'timber_ridge',   name: 'Timber Ridge',     price: 8500, flagship: true, colors: ['#14532d', '#f59e0b', '#1e3a5f'], url: 'assets/liveries/raven_timber_ridge.glb' }
     ],
+    panther: [
+      { id: 'stock',        name: 'Olive Scout',        price: 0,    colors: ['#4b5332', '#eab308', '#1f2419'], url: 'assets/liveries/panther_olive_scout.glb' },
+      { id: 'desert_storm', name: 'Desert Storm',       price: 3400, colors: ['#d6b88d', '#7c5c3e', '#2c2520'], url: 'assets/liveries/panther_desert_storm.glb' },
+      { id: 'backcountry',  name: 'Timber Backcountry', price: 4800, flagship: true, colors: ['#14532d', '#c2843a', '#f97316'], url: 'assets/liveries/panther_backcountry.glb' },
+      { id: 'carbon_lime',  name: 'Carbon & Neon Lime', price: 5600, flagship: true, colors: ['#18181b', '#84cc16', '#f8fafc'], url: 'assets/liveries/panther_carbon_lime.glb' },
+      { id: 'circuit',      name: 'Matrix Circuit',     price: 6200, flagship: true, colors: ['#071814', '#84cc16', '#eab308'], url: 'assets/liveries/panther_circuit.glb' },
+      { id: 'stealth_hex',  name: 'Stealth Hexagon',    price: 7000, flagship: true, colors: ['#111318', '#06b6d4', '#22d3ee'], url: 'assets/liveries/panther_stealth_hex.glb' },
+      { id: 'cosmic',       name: 'Cosmic Galaxy',      price: 7800, flagship: true, colors: ['#1e1033', '#c084fc', '#38bdf8'], url: 'assets/liveries/panther_cosmic.glb' }
+    ],
     gull: [
       { id: 'stock',           name: 'Offshore Transport', price: 0,    colors: ['#ea580c', '#f8fafc', '#1e293b'], url: 'assets/liveries/gull_coastal_utility.glb?v=7' },
       { id: 'timber_warden',   name: 'Luxury Corporate',   price: 3800, colors: ['#d6be96', '#0f2347', '#b45309'], url: 'assets/liveries/gull_timber_warden.glb?v=7' },
@@ -330,8 +355,8 @@
       totalTrees: 0,
       ownedHelis: ['r22', 'bluejay'],
       selectedHeli: 'r22',
-      ownedLiveries: { r22: ['stock'], bluejay: ['stock'], service1a: ['stock'], md500: ['stock'], littlebird: ['stock'], phoenix: ['stock'], uh60: ['stock'], gull: ['stock'], albatross: ['stock'], paladin: ['stock'] },
-      selectedLiveries: { r22: 'stock', bluejay: 'stock', service1a: 'stock', md500: 'stock', littlebird: 'stock', phoenix: 'stock', uh60: 'stock', gull: 'stock', albatross: 'stock', paladin: 'stock' },
+      ownedLiveries: { r22: ['stock'], bluejay: ['stock'], service1a: ['stock'], md500: ['stock'], littlebird: ['stock'], phoenix: ['stock'], uh60: ['stock'], panther: ['stock'], gull: ['stock'], albatross: ['stock'], paladin: ['stock'] },
+      selectedLiveries: { r22: 'stock', bluejay: 'stock', service1a: 'stock', md500: 'stock', littlebird: 'stock', phoenix: 'stock', uh60: 'stock', panther: 'stock', gull: 'stock', albatross: 'stock', paladin: 'stock' },
       debugUnlockAll: false,
       debugAuthed: false,
       tutorialCompleted: false,
