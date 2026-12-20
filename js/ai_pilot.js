@@ -923,10 +923,10 @@
               otherHelis,
               world
             });
-            if (d < 8.5 && this.stealCooldown <= 0 && this.dropCooldown <= 0) {
+            if (d < 6.8 && this.stealCooldown <= 0 && this.dropCooldown <= 0 && (game._thiefStealCooldown || 0) <= 0) {
               this.carriedCount = 1;
-              this.stealCooldown = 3.0;
-              this.dropCooldown = 1.2;
+              this.stealCooldown = 3.5;
+              this.dropCooldown = 1.4;
               if (this.onTreeThiefGrab) this.onTreeThiefGrab(this.id, true);
             }
           }

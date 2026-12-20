@@ -5426,10 +5426,36 @@
         this._renderMpScoreboardHud();
       } else if (msg.kind === 'steal') {
         this.thiefHolderId = msg.holderId;
-        this._thiefStealCooldown = 1.1;
+        this._thiefStealCooldown = 1.6;
         this._clearThiefLooseTree();
         this._clearThiefFallingTrees();
         this._syncThiefAiCarriers(msg.holderId);
+        // Prevent the victim AI from immediately re-stealing on the very next frame, and bounce it cleanly away!
+        if (this.mp && this.mp.aiControllers) {
+          const vicAi = msg.victimId ? this.mp.aiControllers.get(msg.victimId) : null;
+          if (vicAi) {
+            vicAi.carriedCount = 0;
+            vicAi.stealCooldown = 4.5;
+            vicAi.dropCooldown = 1.5;
+            const thiefPos = (msg.holderId === this.mp.localId && this.heli)
+              ? this.heli.position
+              : (this.mp.aiControllers.get(msg.holderId) ? this.mp.aiControllers.get(msg.holderId).position : null);
+            if (thiefPos && vicAi.position && vicAi.velocity) {
+              const dx = vicAi.position.x - thiefPos.x;
+              const dz = vicAi.position.z - thiefPos.z;
+              const len = Math.hypot(dx, dz) || 1;
+              vicAi.velocity.x = (dx / len) * 14.0;
+              vicAi.velocity.z = (dz / len) * 14.0;
+              vicAi.velocity.y = Math.max(vicAi.velocity.y || 0, 2.5);
+            }
+          }
+          // Brief grace window on all other AIs so steals never ping-pong instantaneously
+          for (const [aiId, ai] of this.mp.aiControllers.entries()) {
+            if (ai && aiId !== msg.holderId) {
+              ai.stealCooldown = Math.max(ai.stealCooldown || 0, 1.8);
+            }
+          }
+        }
         if (this.world) this.world.setSingleActiveTree(null);
         if (msg.victimId === this.mp.localId && this.heli) {
           const dropped = this.heli.detachAllCarriedTrees();
@@ -5566,6 +5592,16 @@
       if (this._thiefStealCooldown > 0) this._thiefStealCooldown = Math.max(0, this._thiefStealCooldown - dt);
       if (this._thiefBounceCooldown > 0) this._thiefBounceCooldown = Math.max(0, this._thiefBounceCooldown - dt);
       if (this._thiefPickupCooldown > 0) this._thiefPickupCooldown = Math.max(0, this._thiefPickupCooldown - dt);
+      if (this.heli.crashed && this._mpRespawnReadyAt > 0) {
+        const remMs = this._mpRespawnReadyAt - performance.now();
+        const elSub = document.getElementById('crash-sub');
+        if (remMs > 0) {
+          if (elSub) elSub.textContent = `RESPAWN IN ${Math.ceil(remMs / 1000)}s...`;
+        } else {
+          this._mpRespawnReadyAt = 0;
+          if (elSub) elSub.textContent = 'PRESS SPACE TO RESPAWN AT YOUR HELIPAD';
+        }
+      }
 
       // If no one holds the tree, let any pilot with lowered rope hook either the standing tree OR the loose ground tree!
       if (!this.shiftEndingRTB && !this.thiefHolderId && !this.heli.crashed && this.heli.ropeLowered && this._thiefPickupCooldown <= 0) {
@@ -8763,8 +8799,10 @@
           });
         }
         const elSub = document.getElementById('crash-sub');
+        const use3sTimer = Boolean(this.treeThiefMode && this.mp && this.mp.players && this.mp.players.size > 2);
+        this._mpRespawnReadyAt = use3sTimer ? performance.now() + 3000 : 0;
         if (elSub) {
-          elSub.textContent = 'PRESS SPACE TO RESPAWN AT YOUR HELIPAD';
+          elSub.textContent = use3sTimer ? 'RESPAWN IN 3s...' : 'PRESS SPACE TO RESPAWN AT YOUR HELIPAD';
         }
         return;
       }
@@ -8808,6 +8846,8 @@
 
     _respawnAtMpPad() {
       if (!this.heli || (!this.cowDartsSolo && (!this.mp || !this.mp.active || !this.mp.inShift))) return;
+      if (this._mpRespawnReadyAt && performance.now() < this._mpRespawnReadyAt) return;
+      this._mpRespawnReadyAt = 0;
       if (this.cowDartsMode && this.cowDarts && window.CowDartsArena) {
         if (this._cdNfzResetTimer) {
           clearTimeout(this._cdNfzResetTimer);
