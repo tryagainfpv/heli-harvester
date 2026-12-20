@@ -9663,6 +9663,65 @@
       const isWinter = MAP_STATE && MAP_STATE.season === 'winter';
       const isSummer = MAP_STATE && MAP_STATE.season === 'summer';
 
+      // Cached cel-friendly procedural Fieldstone Masonry & Standing-Seam Metal Roof textures
+      if (!window._hhRanchStoneTex) {
+        const sc = document.createElement('canvas');
+        sc.width = 256;
+        sc.height = 256;
+        const sctx = sc.getContext('2d');
+        sctx.fillStyle = '#5c4d3c'; // warm dark mortar
+        sctx.fillRect(0, 0, 256, 256);
+        const stoneCols = ['#c8b392', '#b59d7a', '#d7c6a5', '#9e8869', '#bfa684', '#cbb796', '#8f7a5e'];
+        let sr = 1337;
+        const srng = () => { sr = (sr * 16807) % 2147483647; return (sr - 1) / 2147483646; };
+        let ry = 2;
+        while (ry < 254) {
+          const rowH = 16 + Math.floor(srng() * 14);
+          let rx = 2 - Math.floor(srng() * 12);
+          while (rx < 256) {
+            const bw = 20 + Math.floor(srng() * 26);
+            const bh = Math.max(10, rowH - 3 + Math.floor((srng() - 0.5) * 4));
+            sctx.fillStyle = stoneCols[Math.floor(srng() * stoneCols.length)];
+            sctx.fillRect(rx, ry, bw - 3, bh);
+            // Subtle warm highlight along top edge of each stone block
+            sctx.fillStyle = 'rgba(255,248,230,0.16)';
+            sctx.fillRect(rx, ry, bw - 3, 2);
+            rx += bw;
+          }
+          ry += rowH;
+        }
+        const stex = new THREE.CanvasTexture(sc);
+        stex.wrapS = THREE.RepeatWrapping;
+        stex.wrapT = THREE.RepeatWrapping;
+        stex.repeat.set(3, 1.5);
+        stex.encoding = THREE.sRGBEncoding;
+        window._hhRanchStoneTex = stex;
+      }
+      if (!window._hhMetalRoofTex) {
+        const mc = document.createElement('canvas');
+        mc.width = 256;
+        mc.height = 256;
+        const mctx = mc.getContext('2d');
+        mctx.fillStyle = '#9aa6b2';
+        mctx.fillRect(0, 0, 256, 256);
+        for (let sx = 0; sx < 256; sx += 16) {
+          mctx.fillStyle = '#64748b';
+          mctx.fillRect(sx, 0, 2, 256);
+          mctx.fillStyle = '#cbd5e1';
+          mctx.fillRect(sx + 2, 0, 2, 256);
+        }
+        const mtex = new THREE.CanvasTexture(mc);
+        mtex.wrapS = THREE.RepeatWrapping;
+        mtex.wrapT = THREE.RepeatWrapping;
+        mtex.repeat.set(3, 2);
+        mtex.encoding = THREE.sRGBEncoding;
+        window._hhMetalRoofTex = mtex;
+      }
+
+      const matStoneWall = new THREE.MeshToonMaterial({ map: window._hhRanchStoneTex, color: 0xeee4d3, gradientMap: gradTex });
+      const matSeamRoof = new THREE.MeshToonMaterial({ map: window._hhMetalRoofTex, color: isWinter ? 0xdbeafe : 0xcbd5e1, gradientMap: gradTex });
+      const matDarkWood = new THREE.MeshToonMaterial({ color: 0x5c361c, gradientMap: gradTex });
+      const matDoorWood = new THREE.MeshToonMaterial({ color: 0x452210, gradientMap: gradTex });
       const matWall = new THREE.MeshToonMaterial({ color: 0xd6c7a9, gradientMap: gradTex });
       const matBunk = new THREE.MeshToonMaterial({ color: 0x9a6b3e, gradientMap: gradTex });
       const matStable = new THREE.MeshToonMaterial({ color: 0x7c4324, gradientMap: gradTex });
@@ -9685,8 +9744,17 @@
       const matWin = new THREE.MeshToonMaterial({
         color: 0xfef08a,
         emissive: 0xf59e0b,
-        emissiveIntensity: 0.42
+        emissiveIntensity: 0.35,
+        gradientMap: gradTex
       });
+
+      const _rCos = Math.cos(rotY);
+      const _rSin = Math.sin(rotY);
+      const _rLocalY = (lx, lz) => {
+        const wx = x + lx * _rCos + lz * _rSin;
+        const wz = z - lx * _rSin + lz * _rCos;
+        return getTerrainHeight(wx, wz) - y;
+      };
 
       const addRanchFence = (x0, z0, x1, z1) => {
         const dx = x1 - x0;
@@ -9724,69 +9792,243 @@
         grp.add(tg);
       };
 
-      // 1. GRAND Main Ranch House (L-shaped timber lodge at x=-15, z=-12)
+      // 1. GRAND Western Fieldstone Ranch House (standing-seam metal gable roof, 3 dormers, twin stone chimneys & wrap-around covered porch!)
       const mhX = -14.5;
       const mhZ = -11.5;
-      const wingA = new THREE.Mesh(new THREE.BoxGeometry(17.5, 4.4, 8.2), matWall);
-      wingA.position.set(mhX, 2.2, mhZ);
-      wingA.castShadow = true;
-      wingA.receiveShadow = true;
-      grp.add(wingA);
-      const wingB = new THREE.Mesh(new THREE.BoxGeometry(7.8, 4.4, 10.5), matWall);
-      wingB.position.set(mhX - 4.8, 2.2, mhZ + 7.2);
-      wingB.castShadow = true;
-      grp.add(wingB);
-      const rA = new THREE.Mesh(new THREE.ConeGeometry(13.2, 3.4, 4), matRoof);
-      rA.rotation.y = Math.PI / 4;
-      rA.scale.set(1.08, 1, 0.62);
-      rA.position.set(mhX, 6.0, mhZ);
-      rA.castShadow = true;
-      grp.add(rA);
-      const rB = new THREE.Mesh(new THREE.ConeGeometry(8.2, 2.9, 4), matRoof);
-      rB.rotation.y = Math.PI / 4;
-      rB.scale.set(0.76, 1, 1.08);
-      rB.position.set(mhX - 4.8, 5.75, mhZ + 7.2);
-      rB.castShadow = true;
-      grp.add(rB);
-      const porch = new THREE.Mesh(new THREE.BoxGeometry(11.0, 0.35, 3.0), matWood);
-      porch.position.set(mhX + 2.8, 0.4, mhZ + 5.2);
-      grp.add(porch);
-      for (const wx of [-4.2, -0.5, 3.2, 6.4]) {
-        const w = new THREE.Mesh(new THREE.BoxGeometry(1.7, 1.45, 0.2), matWin);
-        w.position.set(mhX + wx, 2.4, mhZ + 4.14);
-        grp.add(w);
-      }
-      const mhChim = new THREE.Mesh(new THREE.BoxGeometry(1.8, 9.8, 1.8), matStone);
-      mhChim.position.set(mhX + 6.5, 4.9, mhZ - 2.2);
-      mhChim.castShadow = true;
-      grp.add(mhChim);
+      const mhG = new THREE.Group();
+      mhG.position.set(mhX, _rLocalY(mhX, mhZ), mhZ);
 
-      // 2. Ranch Hand House / Bunkhouse (x=-18, z=10)
-      const bhX = -18.5;
-      const bhZ = 10.0;
-      const bhBody = new THREE.Mesh(new THREE.BoxGeometry(10.0, 3.8, 6.8), matBunk);
-      bhBody.position.set(bhX, 1.9, bhZ);
-      bhBody.castShadow = true;
-      grp.add(bhBody);
-      const bhRoofShape = new THREE.Shape();
-      bhRoofShape.moveTo(-5.6, 0);
-      bhRoofShape.lineTo(0, 2.5);
-      bhRoofShape.lineTo(5.6, 0);
-      bhRoofShape.closePath();
-      const bhRoofGeo = new THREE.ExtrudeGeometry(bhRoofShape, { depth: 7.8, bevelEnabled: false });
-      bhRoofGeo.translate(0, 0, -3.9);
-      const bhRoof = new THREE.Mesh(bhRoofGeo, matMetalRoof);
-      bhRoof.position.set(bhX, 3.8, bhZ);
-      bhRoof.castShadow = true;
-      grp.add(bhRoof);
-      const bhPorch = new THREE.Mesh(new THREE.BoxGeometry(10.2, 0.28, 2.2), matWood);
-      bhPorch.position.set(bhX, 0.32, bhZ + 4.3);
-      grp.add(bhPorch);
-      [-3.0, 0, 3.0].forEach((wx) => {
-        const w = new THREE.Mesh(new THREE.BoxGeometry(1.3, 1.2, 0.2), matWin);
-        w.position.set(bhX + wx, 2.1, bhZ + 3.44);
-        grp.add(w);
+      // Helper for framed mullioned windows
+      const addMullionedWindow = (parent, wx, wy, wz, wW, wH, rotYWin = 0) => {
+        const wg = new THREE.Group();
+        wg.position.set(wx, wy, wz);
+        wg.rotation.y = rotYWin;
+        const frame = new THREE.Mesh(new THREE.BoxGeometry(wW + 0.24, wH + 0.24, 0.16), matDarkWood);
+        const pane = new THREE.Mesh(new THREE.BoxGeometry(wW, wH, 0.20), matWin);
+        const mullV = new THREE.Mesh(new THREE.BoxGeometry(0.08, wH + 0.04, 0.24), matDarkWood);
+        const mullH = new THREE.Mesh(new THREE.BoxGeometry(wW + 0.04, 0.08, 0.24), matDarkWood);
+        const sill = new THREE.Mesh(new THREE.BoxGeometry(wW + 0.36, 0.14, 0.26), matStone);
+        sill.position.y = -(wH * 0.5 + 0.12);
+        wg.add(frame, pane, mullV, mullH, sill);
+        parent.add(wg);
+      };
+
+      // Raised wrap-around stone porch foundation + deep stone skirt (never floats on slopes!) + front entry steps
+      const porchDeck = new THREE.Mesh(new THREE.BoxGeometry(20.6, 2.4, 13.8), matStoneWall);
+      porchDeck.position.set(0, -0.55, 0.4);
+      porchDeck.receiveShadow = true;
+      mhG.add(porchDeck);
+      const step1 = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.28, 1.3), matStoneWall);
+      step1.position.set(0, 0.38, 7.65);
+      const step2 = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.28, 1.0), matStoneWall);
+      step2.position.set(0, 0.14, 8.2);
+      mhG.add(step1, step2);
+
+      // Main 1.5-story Fieldstone body (15.2m wide x 4.5m walls x 8.4m deep)
+      const mainBody = new THREE.Mesh(new THREE.BoxGeometry(15.2, 4.5, 8.4), matStoneWall);
+      mainBody.position.set(0, 2.85, 0);
+      mainBody.castShadow = true;
+      mainBody.receiveShadow = true;
+      mhG.add(mainBody);
+
+      // Steep standing-seam metal gable roof (true 2-slope roof + stone gable end triangles + ridge cap!)
+      const rPeakY = 8.95;
+      const rEaveY = 4.85;
+      [-1, 1].forEach((s) => {
+        const slope = new THREE.Mesh(new THREE.BoxGeometry(16.6, 0.24, 6.2), matSeamRoof);
+        slope.position.set(0, (rPeakY + rEaveY) * 0.5, s * 2.38);
+        slope.rotation.x = s * 0.68;
+        slope.castShadow = true;
+        slope.receiveShadow = true;
+        mhG.add(slope);
       });
+      const mainRidge = new THREE.Mesh(new THREE.BoxGeometry(16.7, 0.26, 0.36), matMetalRoof);
+      mainRidge.position.set(0, rPeakY + 0.08, 0);
+      mhG.add(mainRidge);
+
+      // Exact stone gable end triangles matching roof pitch
+      const mhGableShape = new THREE.Shape();
+      mhGableShape.moveTo(-4.2, 0);
+      mhGableShape.lineTo(0, 3.85);
+      mhGableShape.lineTo(4.2, 0);
+      mhGableShape.closePath();
+      const mhGableGeo = new THREE.ShapeGeometry(mhGableShape);
+      [-7.61, 7.61].forEach((gx) => {
+        const gb = new THREE.Mesh(mhGableGeo, matStoneWall);
+        gb.rotation.y = gx > 0 ? Math.PI / 2 : -Math.PI / 2;
+        gb.position.set(gx, 5.1, 0);
+        mhG.add(gb);
+      });
+
+      // Right-side (east) single-story stone wing with its own lower standing-seam gable roof
+      const sideWing = new THREE.Mesh(new THREE.BoxGeometry(4.4, 3.8, 6.8), matStoneWall);
+      sideWing.position.set(9.4, 2.5, -0.4);
+      sideWing.castShadow = true;
+      mhG.add(sideWing);
+      [-1, 1].forEach((s) => {
+        const wSlope = new THREE.Mesh(new THREE.BoxGeometry(4.9, 0.2, 4.3), matSeamRoof);
+        wSlope.position.set(9.4, 5.15, -0.4 + s * 1.75);
+        wSlope.rotation.x = s * 0.48;
+        wSlope.castShadow = true;
+        mhG.add(wSlope);
+      });
+
+      // 3 Front Roof Dormers (wider center dormer with timber gable truss + 2 flanking dormers!)
+      [
+        { dx: -4.2, dw: 1.9, dh: 1.8, peak: 0.95, center: false },
+        { dx: 0.0, dw: 2.6, dh: 2.1, peak: 1.25, center: true },
+        { dx: 4.2, dw: 1.9, dh: 1.8, peak: 0.95, center: false }
+      ].forEach((dm) => {
+        const dg = new THREE.Group();
+        dg.position.set(dm.dx, 5.85, 2.35);
+        const dBox = new THREE.Mesh(new THREE.BoxGeometry(dm.dw, dm.dh, 2.5), matStoneWall);
+        dBox.position.set(0, dm.dh * 0.5, 0);
+        dBox.castShadow = true;
+        dg.add(dBox);
+        // Dormer mini gable roof
+        [-1, 1].forEach((s) => {
+          const dr = new THREE.Mesh(new THREE.BoxGeometry(dm.dw * 0.72, 0.16, 3.0), matSeamRoof);
+          dr.position.set(s * (dm.dw * 0.34), dm.dh + dm.peak * 0.45, 0.12);
+          dr.rotation.z = -s * 0.65;
+          dr.castShadow = true;
+          dg.add(dr);
+        });
+        // Timber gable fascia + decorative center truss
+        if (dm.center) {
+          const tBeam = new THREE.Mesh(new THREE.BoxGeometry(dm.dw + 0.2, 0.16, 0.16), matDarkWood);
+          tBeam.position.set(0, dm.dh + 0.06, 1.38);
+          const tKing = new THREE.Mesh(new THREE.BoxGeometry(0.16, dm.peak * 0.85, 0.16), matDarkWood);
+          tKing.position.set(0, dm.dh + dm.peak * 0.48, 1.38);
+          dg.add(tBeam, tKing);
+        }
+        addMullionedWindow(dg, 0, dm.dh * 0.54, 1.27, dm.dw * 0.52, dm.dh * 0.62, 0);
+        mhG.add(dg);
+      });
+
+      // Twin Fieldstone Chimneys flanking the ridge with stepped stone caps!
+      [-4.6, 4.6].forEach((cx) => {
+        const chim = new THREE.Mesh(new THREE.BoxGeometry(1.55, 4.8, 1.55), matStoneWall);
+        chim.position.set(cx, 7.9, -1.05);
+        chim.castShadow = true;
+        const cap = new THREE.Mesh(new THREE.BoxGeometry(1.85, 0.28, 1.85), matStone);
+        cap.position.set(cx, 10.4, -1.05);
+        mhG.add(chim, cap);
+      });
+
+      // Wrap-around Covered Porch Roof (front + left + right low-slope standing-seam eaves!)
+      const frontPorchRoof = new THREE.Mesh(new THREE.BoxGeometry(21.4, 0.18, 3.8), matSeamRoof);
+      frontPorchRoof.position.set(0, 4.32, 5.75);
+      frontPorchRoof.rotation.x = 0.22;
+      frontPorchRoof.castShadow = true;
+      mhG.add(frontPorchRoof);
+      [-1, 1].forEach((s) => {
+        const sidePorchRoof = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.18, 13.6), matSeamRoof);
+        sidePorchRoof.position.set(s * 9.0, 4.32, 0.6);
+        sidePorchRoof.rotation.z = -s * 0.22;
+        sidePorchRoof.castShadow = true;
+        mhG.add(sidePorchRoof);
+      });
+
+      // Rustic Timber Porch Beams, Posts & Diagonal Knee Braces (matches reference photo!)
+      const frontBeam = new THREE.Mesh(new THREE.BoxGeometry(20.6, 0.26, 0.26), matDarkWood);
+      frontBeam.position.set(0, 3.72, 7.2);
+      mhG.add(frontBeam);
+      [-10.1, -6.2, -2.3, 2.3, 6.2, 10.1].forEach((px) => {
+        const post = new THREE.Mesh(new THREE.BoxGeometry(0.24, 3.25, 0.24), matDarkWood);
+        post.position.set(px, 2.18, 7.2);
+        post.castShadow = true;
+        mhG.add(post);
+        // Diagonal timber knee braces under porch header
+        [-1, 1].forEach((bs) => {
+          if ((px < -9.5 && bs < 0) || (px > 9.5 && bs > 0)) return;
+          const brace = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.85, 0.14), matDarkWood);
+          brace.position.set(px + bs * 0.34, 3.38, 7.2);
+          brace.rotation.z = -bs * 0.78;
+          mhG.add(brace);
+        });
+      });
+      // Side wrap-around porch posts
+      [-10.1, 10.1].forEach((px) => {
+        const sBeam = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.26, 13.2), matDarkWood);
+        sBeam.position.set(px, 3.72, 0.6);
+        mhG.add(sBeam);
+        [-5.6, -1.4, 2.9].forEach((pz) => {
+          const sp = new THREE.Mesh(new THREE.BoxGeometry(0.24, 3.25, 0.24), matDarkWood);
+          sp.position.set(px, 2.18, pz);
+          mhG.add(sp);
+        });
+      });
+
+      // Heavy Timber Front Door + 360° Mullioned Windows (front, back, and sides!)
+      const doorFrame = new THREE.Mesh(new THREE.BoxGeometry(2.15, 2.75, 0.18), matDarkWood);
+      doorFrame.position.set(0, 2.02, 4.22);
+      const doorPanel = new THREE.Mesh(new THREE.BoxGeometry(1.75, 2.55, 0.22), matDoorWood);
+      doorPanel.position.set(0, 1.98, 4.24);
+      const doorGlass = new THREE.Mesh(new THREE.BoxGeometry(0.85, 1.15, 0.25), matWin);
+      doorGlass.position.set(0, 2.35, 4.25);
+      mhG.add(doorFrame, doorPanel, doorGlass);
+
+      // Front windows flanking door
+      addMullionedWindow(mhG, -4.3, 2.45, 4.22, 1.85, 1.75, 0);
+      addMullionedWindow(mhG, 4.3, 2.45, 4.22, 1.85, 1.75, 0);
+      // Rear windows (360° helicopter view)
+      [-4.6, 0, 4.6].forEach((wx) => addMullionedWindow(mhG, wx, 2.45, -4.22, 1.65, 1.5, Math.PI));
+      // Side windows
+      addMullionedWindow(mhG, -7.62, 2.45, 1.2, 1.4, 1.5, -Math.PI / 2);
+      addMullionedWindow(mhG, -7.62, 2.45, -1.6, 1.4, 1.5, -Math.PI / 2);
+      addMullionedWindow(mhG, 11.62, 2.35, -0.4, 1.4, 1.45, Math.PI / 2);
+
+      grp.add(mhG);
+
+      // 2. Ranch Hand House / Bunkhouse (x=-19.5, z=11.5 — matching standing-seam metal gable roof & covered timber porch!)
+      const bhX = -19.5;
+      const bhZ = 11.5;
+      const bhG = new THREE.Group();
+      bhG.position.set(bhX, _rLocalY(bhX, bhZ), bhZ);
+      const bhFound = new THREE.Mesh(new THREE.BoxGeometry(10.6, 2.0, 9.6), matStoneWall);
+      bhFound.position.set(0, -0.7, 1.0);
+      const bhBody = new THREE.Mesh(new THREE.BoxGeometry(10.0, 3.8, 6.8), matBunk);
+      bhBody.position.set(0, 2.2, 0);
+      bhBody.castShadow = true;
+      bhBody.receiveShadow = true;
+      bhG.add(bhFound, bhBody);
+      [-1, 1].forEach((s) => {
+        const bhSlope = new THREE.Mesh(new THREE.BoxGeometry(11.2, 0.2, 4.6), matSeamRoof);
+        bhSlope.position.set(0, 5.1, s * 1.8);
+        bhSlope.rotation.x = s * 0.56;
+        bhSlope.castShadow = true;
+        bhG.add(bhSlope);
+      });
+      const bhGabShape = new THREE.Shape();
+      bhGabShape.moveTo(-3.4, 0);
+      bhGabShape.lineTo(0, 2.1);
+      bhGabShape.lineTo(3.4, 0);
+      bhGabShape.closePath();
+      const bhGabGeo = new THREE.ShapeGeometry(bhGabShape);
+      [-5.01, 5.01].forEach((gx) => {
+        const gEnd = new THREE.Mesh(bhGabGeo, matBunk);
+        gEnd.rotation.y = gx > 0 ? Math.PI / 2 : -Math.PI / 2;
+        gEnd.position.set(gx, 4.1, 0);
+        bhG.add(gEnd);
+      });
+      // Covered Bunkhouse Porch Roof + 4 Timber Posts
+      const bhPorchRoof = new THREE.Mesh(new THREE.BoxGeometry(10.6, 0.16, 2.6), matSeamRoof);
+      bhPorchRoof.position.set(0, 3.55, 4.55);
+      bhPorchRoof.rotation.x = 0.2;
+      bhG.add(bhPorchRoof);
+      [-4.6, -1.55, 1.55, 4.6].forEach((px) => {
+        const p = new THREE.Mesh(new THREE.BoxGeometry(0.2, 3.1, 0.2), matDarkWood);
+        p.position.set(px, 1.85, 5.45);
+        bhG.add(p);
+      });
+      const bhDoor = new THREE.Mesh(new THREE.BoxGeometry(1.25, 2.35, 0.18), matDoorWood);
+      bhDoor.position.set(0, 1.5, 3.42);
+      bhG.add(bhDoor);
+      [-3.1, 3.1].forEach((wx) => addMullionedWindow(bhG, wx, 2.3, 3.42, 1.35, 1.25, 0));
+      [-2.8, 2.8].forEach((wx) => addMullionedWindow(bhG, wx, 2.3, -3.42, 1.35, 1.25, Math.PI));
+      addMullionedWindow(bhG, -5.02, 2.3, 0, 1.35, 1.25, -Math.PI / 2);
+      addMullionedWindow(bhG, 5.02, 2.3, 0, 1.35, 1.25, Math.PI / 2);
+      grp.add(bhG);
 
       // 3. Long Timber Horse Stable (x=11, z=-13) with 4 stall doors & covered tack overhang!
       const stX = 11.5;
