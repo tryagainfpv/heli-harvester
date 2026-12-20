@@ -4631,6 +4631,22 @@
             if (!this.wildfireMode) return;
             this._handleMpWildfireEnd(Boolean(msg.won));
           };
+
+          if (mode === 'team_wildfire') {
+            this._startMpIntroCutscene(
+              'team_wildfire',
+              'team_wildfire_intro',
+              'Pilots, listen close. The orchard is on fire. You need to identify which way the wind is blowing, and which trees are likely to spread to the next. Work as a team to contain the spread of the fire, and then extinguish the remainder of it. Good luck.',
+              'TEAM WILDFIRE — CONTAIN THE SPREAD!'
+            );
+          } else {
+            this._startMpIntroCutscene(
+              'firestorm',
+              'firestorm_intro',
+              'Pilots, the entire orchard is on fire. I need you to grab a bucket and some water and put out as many fires as you can. There will be a special reward for the pilot who puts out the most fires. Good luck.',
+              'FIRESTORM — DOUSE THE MOST TREES TO WIN!'
+            );
+          }
         } else if (mode === 'time_trial' || mode === 'race') {
           this._exitCowDartsMode();
           this.treeThiefMode = false;
@@ -14227,6 +14243,63 @@
             hp.y + 2.2,
             THREE.MathUtils.lerp(cfg.z, hp.z - nz * 12, p)
           );
+        }
+        return;
+      }
+
+      // 1b. Team Wildfire & Firestorm MP Opening Cutscene: Shot 1 = Burning Orchard Firefront -> Shot 2 = Water Source Lake -> Shot 3 = Helipad Lineup!
+      if (this.introCutsceneKind === 'team_wildfire' || this.introCutsceneKind === 'firestorm') {
+        const wfDay = this.wfDayProgress !== undefined ? this.wfDayProgress : 0.58;
+        this.world.update(dt, timeSec, this.camera.position, wfDay);
+        // Visual-only during intro so flames & smoke billow cinematically without burning down the orchard before takeoff!
+        this.world.updateWildfire(dt, timeSec, { visualOnly: true });
+        this.heli.updateVisuals(dt * 0.45, timeSec, groundY, groundY, this.world.lowLightFactor);
+        this.audio.updateRotor(true, 0.14, false, false);
+        if (this.mp && this.mp.remoteVisuals) {
+          for (const vis of this.mp.remoteVisuals.values()) {
+            if (vis && vis.update) vis.update(dt);
+          }
+        }
+
+        const isFs = this.introCutsceneKind === 'firestorm';
+        const totalDur = isFs ? 13.5 : 17.5;
+        const s1End = totalDur * 0.40;
+        const s2End = totalDur * 0.72;
+        const wfs = this.world && this.world.wildfireState;
+        const fireCtr = (wfs && wfs.ignitionCenter) || { x: 205, z: 0 };
+        const lk = this.world && this.world.wildfireLake;
+
+        if (t < s1End) {
+          // Shot 1: Sweeping aerial panorama over the blazing orchard (wider in Firestorm to show full inferno)
+          const p = Math.min(1, t / s1End);
+          const ang = -0.85 + p * 1.1;
+          const dist = (isFs ? 115 : 74) - p * 20;
+          const cx = fireCtr.x + Math.cos(ang) * dist;
+          const cz = fireCtr.z + Math.sin(ang) * dist;
+          const fy = getTerrainHeight(fireCtr.x, fireCtr.z);
+          const cy = Math.max(getTerrainHeight(cx, cz) + 16, fy + (isFs ? 46 : 30) + p * 10);
+          this.camera.position.set(cx, cy, cz);
+          this.camera.lookAt(fireCtr.x, fy + 5.0, fireCtr.z);
+        } else if (t < s2End && lk) {
+          // Shot 2: Dramatic orbit around the Water Source Lake for Bambi Bucket dipping
+          const p = Math.min(1, (t - s1End) / (s2End - s1End));
+          const ang = 0.55 + p * 1.2;
+          const dist = 58 - p * 12;
+          const cx = lk.x + Math.cos(ang) * dist;
+          const cz = lk.z + Math.sin(ang) * dist;
+          const cy = Math.max(getTerrainHeight(cx, cz) + 10, lk.waterY + 26 + p * 6);
+          this.camera.position.set(cx, cy, cz);
+          this.camera.lookAt(lk.x, lk.waterY + 0.5, lk.z);
+        } else {
+          // Shot 3: Sweeping flyby across the multiplayer helipads settling behind your helicopter!
+          const p = Math.min(1, (t - s2End) / (totalDur - s2End));
+          const hp = this.heli ? this.heli.position : new THREE.Vector3(10.5, 2, -2);
+          this.camera.position.set(
+            THREE.MathUtils.lerp(42, hp.x - 16, p),
+            THREE.MathUtils.lerp(24, hp.y + 8.5, p),
+            THREE.MathUtils.lerp(44, hp.z - 6, p)
+          );
+          this.camera.lookAt(hp.x, hp.y + 1.5, hp.z);
         }
         return;
       }

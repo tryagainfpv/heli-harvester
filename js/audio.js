@@ -1562,7 +1562,9 @@
         cow_darts_intro: 'assets/radio/24_cow_darts_intro.m4a',
         team_harvest_intro: 'assets/radio/25_team_harvest_intro.m4a',
         timber_rush_intro: 'assets/radio/26_timber_rush_intro.m4a',
-        musical_pads_intro: 'assets/radio/27_musical_pads_intro.m4a'
+        musical_pads_intro: 'assets/radio/27_musical_pads_intro.m4a',
+        team_wildfire_intro: 'assets/radio/28_team_wildfire_intro.m4a',
+        firestorm_intro: 'assets/radio/29_firestorm_intro.m4a'
       };
       const FALLBACK_DUR = {
         welcome: 5.8,
@@ -1591,7 +1593,9 @@
         cow_darts_intro: 14.5,
         team_harvest_intro: 15.5,
         timber_rush_intro: 11.5,
-        musical_pads_intro: 22.5
+        musical_pads_intro: 22.5,
+        team_wildfire_intro: 17.5,
+        firestorm_intro: 13.5
       };
 
       this.stopRadioVoice();
