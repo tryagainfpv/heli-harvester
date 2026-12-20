@@ -1570,6 +1570,15 @@
             vis.root.position.copy(startPos);
             vis.targetPos.copy(startPos);
           }
+        } else if (this.gameMode === 'tower_stack' && this.game && this.game.towerStack) {
+          const tsPad = this.game.towerStack.getPad(p.slotIdx);
+          const sx = 36;
+          const sz = tsPad ? tsPad.z : (-54 + (p.slotIdx % 4) * 36);
+          const gY = (window.WorldModule && typeof window.WorldModule.getTerrainHeight === 'function')
+            ? window.WorldModule.getTerrainHeight(sx, sz)
+            : 0;
+          startPos = new THREE.Vector3(sx, gY + 1.4, sz);
+          startYaw = Math.PI / 2;
         } else {
           const pad = this.getCoopPadForSlot(p.slotIdx);
           startPos = pad
@@ -1700,19 +1709,24 @@
             if (this.onCowDartsLaunch) this.onCowDartsLaunch(pkt);
           },
           onTreeThiefGrab: (aiId, isSteal) => {
-            if (this.game) {
-              // If stealing from local human player, detach their carried golden tree!
-              if (isSteal && this.game.thiefHolderId === this.localId && this.game.heli && this.game.heli.releaseAllTrees) {
-                this.game.heli.releaseAllTrees();
-                if (this.game._showDropToast) this.game._showDropToast(`${p.name} STOLE YOUR GOLDEN TREE!`, 'warn');
-              }
-              // If stealing from another AI pilot, drop its carriedCount!
-              if (isSteal && this.aiControllers && this.aiControllers.has(this.game.thiefHolderId)) {
-                this.aiControllers.get(this.game.thiefHolderId).carriedCount = 0;
-              }
-              this.game.thiefHolderId = aiId;
+            const prevHolderId = this.game ? this.game.thiefHolderId : null;
+            const prevPlayer = prevHolderId ? this.players.get(prevHolderId) : null;
+            if (this.game && this.game.thiefHolderId === aiId) return;
+            if (isSteal && prevHolderId && prevHolderId !== aiId) {
+              this.sendTreeThiefEvent({
+                kind: 'steal',
+                holderId: aiId,
+                victimId: prevHolderId,
+                thiefName: p.name || 'AI Pilot',
+                victimName: prevPlayer ? (prevPlayer.name || 'Pilot') : 'Pilot'
+              });
+            } else {
+              this.sendTreeThiefEvent({
+                kind: 'grab',
+                holderId: aiId,
+                holderName: p.name || 'AI Pilot'
+              });
             }
-            this.sendTreeThiefEvent(isSteal ? 'stolen' : 'grabbed', { holderId: aiId });
           },
           onTreeThiefScore: (aiId, dropPos, dropVel) => {
             const ap = this.players.get(aiId);
@@ -1721,7 +1735,25 @@
               ap.trees = (ap.trees || 0) + 1;
             }
             if (this.game) this.game.thiefHolderId = null;
-            this.sendTreeThiefEvent('scored', { holderId: null, scorerId: aiId });
+            if (ap && ap.score >= 5) {
+              this.sendTreeThiefEvent({
+                kind: 'win',
+                winnerId: aiId,
+                winnerName: ap.name || 'AI Pilot'
+              });
+            } else {
+              const nextTree = this.game && this.game._pickFarthestThiefTree
+                ? this.game._pickFarthestThiefTree()
+                : null;
+              if (nextTree) {
+                this.sendTreeThiefEvent({
+                  kind: 'spawn',
+                  treeId: nextTree.id,
+                  scorerId: aiId,
+                  scorerName: ap ? (ap.name || 'AI Pilot') : 'AI Pilot'
+                });
+              }
+            }
             if (this.game && this.game._renderMpScoreboardHud) this.game._renderMpScoreboardHud();
           },
           onSupplyDeliver: (aiId, cab, crateRef) => {

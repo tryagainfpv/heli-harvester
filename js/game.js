@@ -3044,12 +3044,16 @@
           return;
         }
 
-        // Free Cam mode: Escape exits Free Cam cleanly without triggering helicopter inputs
+        // Free Cam mode: Escape exits Free Cam cleanly without triggering helicopter inputs (or falls through to Pause if eliminated in Musical Helipads)
         if (this.freeCamActive) {
           if (code === 'Escape' && !e.repeat) {
-            this._toggleFreeCam(false);
+            if (!(this.musicalPadsMode && this.mpadsLocalEliminated)) {
+              this._toggleFreeCam(false);
+              return;
+            }
+          } else {
+            return;
           }
-          return;
         }
 
         if ((code === 'Escape' || code === 'KeyP') && !e.repeat) {
@@ -4216,7 +4220,10 @@
           }
         } else if (this.treeThiefMode && this.thiefHolderId === pid && !this.dayComplete) {
           this.thiefHolderId = null;
-          if (this.mp.sendTreeThiefEvent) this.mp.sendTreeThiefEvent('dropped', { holderId: null });
+          const nextTree = this._pickFarthestThiefTree ? this._pickFarthestThiefTree() : null;
+          if (this.mp.sendTreeThiefEvent && nextTree) {
+            this.mp.sendTreeThiefEvent({ kind: 'spawn', treeId: nextTree.id });
+          }
         }
       };
 
@@ -5372,12 +5379,36 @@
       }
     }
 
+    _clearThiefFallingTrees() {
+      if (Array.isArray(this.fallingTrees) && this.fallingTrees.length > 0) {
+        for (const ft of this.fallingTrees) {
+          if (ft && ft.mesh && ft.mesh.parent) ft.mesh.parent.remove(ft.mesh);
+        }
+        this.fallingTrees.length = 0;
+      }
+      if (Array.isArray(this.remoteFallingTrees) && this.remoteFallingTrees.length > 0) {
+        for (const rf of this.remoteFallingTrees) {
+          if (rf && rf.mesh && rf.mesh.parent) rf.mesh.parent.remove(rf.mesh);
+        }
+        this.remoteFallingTrees.length = 0;
+      }
+    }
+
+    _syncThiefAiCarriers(holderId) {
+      if (!this.mp || !this.mp.aiControllers) return;
+      for (const [aiId, ai] of this.mp.aiControllers.entries()) {
+        if (ai) ai.carriedCount = aiId === holderId ? 1 : 0;
+      }
+    }
+
     _handleTreeThiefEvent(msg) {
-      if (!this.treeThiefMode || !this.mp) return;
+      if (!this.treeThiefMode || !this.mp || !msg || !msg.kind) return;
       if (msg.kind === 'grab') {
         this.thiefHolderId = msg.holderId;
         this.selectedTree = null;
         this._clearThiefLooseTree();
+        this._clearThiefFallingTrees();
+        this._syncThiefAiCarriers(msg.holderId);
         if (this.world) {
           this.world.setSingleActiveTree(null);
           this.world.setTruckTargetVisible(msg.holderId === this.mp.localId);
@@ -5396,6 +5427,9 @@
         this.thiefHolderId = msg.holderId;
         this._thiefStealCooldown = 1.1;
         this._clearThiefLooseTree();
+        this._clearThiefFallingTrees();
+        this._syncThiefAiCarriers(msg.holderId);
+        if (this.world) this.world.setSingleActiveTree(null);
         if (msg.victimId === this.mp.localId && this.heli) {
           const dropped = this.heli.detachAllCarriedTrees();
           for (const d of (dropped || [])) {
@@ -5416,6 +5450,12 @@
           this.audio.playChaChing();
           this._showDropToast('YOU STOLE THE TREE! RACE TO THE TRUCK!', 'bullseye');
         } else {
+          if (this.heli && this.heli.carriedTrees.length > 0) {
+            const dropped = this.heli.detachAllCarriedTrees();
+            for (const d of (dropped || [])) {
+              if (d && d.mesh && d.mesh.parent) d.mesh.parent.remove(d.mesh);
+            }
+          }
           this._showDropToast(`${msg.thiefName || 'PILOT'} STOLE THE TREE FROM ${msg.victimName || 'PILOT'}!`, 'good');
         }
         this._renderMpScoreboardHud();
@@ -5423,11 +5463,15 @@
         // Tree dropped on the ground (rope sliced, missed circle, or crash) — stays RIGHT WHERE IT LANDED!
         this.thiefHolderId = null;
         this._thiefStealCooldown = 0.8;
-        if (msg.victimId === this.mp.localId && this.heli) {
+        this._clearThiefFallingTrees();
+        this._syncThiefAiCarriers(null);
+        if (this.heli && this.heli.carriedTrees.length > 0) {
           const dropped = this.heli.detachAllCarriedTrees();
           for (const d of (dropped || [])) {
             if (d && d.mesh && d.mesh.parent) d.mesh.parent.remove(d.mesh);
           }
+        }
+        if (msg.victimId === this.mp.localId && this.heli) {
           // Victim whose rope was cut immediately gets a fresh rope spawned out!
           if (msg.reason === 'rope_cut') {
             this.heli.retractRope();
@@ -5444,12 +5488,16 @@
         } else if (msg.reason === 'crash') {
           this._showDropToast('CARRIER CRASHED! TREE IS LOOSE ON THE GROUND!', 'warn');
         }
-        this._placeThiefLooseTree(msg.x || 0, msg.z || 0);
+        const lx = Number.isFinite(msg.x) ? msg.x : 0;
+        const lz = Number.isFinite(msg.z) ? msg.z : 0;
+        this._placeThiefLooseTree(lx, lz);
         this._renderMpScoreboardHud();
       } else if (msg.kind === 'spawn') {
         this.thiefHolderId = null;
         this.thiefTreeId = msg.treeId;
         this._clearThiefLooseTree();
+        this._clearThiefFallingTrees();
+        this._syncThiefAiCarriers(null);
         if (this.heli && this.heli.carriedTrees.length > 0) {
           const dropped = this.heli.detachAllCarriedTrees();
           for (const d of (dropped || [])) {
@@ -5467,7 +5515,10 @@
         }
         this._renderMpScoreboardHud();
       } else if (msg.kind === 'win') {
+        this.thiefHolderId = null;
         this._clearThiefLooseTree();
+        this._clearThiefFallingTrees();
+        this._syncThiefAiCarriers(null);
         this._renderMpScoreboardHud();
         if (!this.dayComplete) this._finishWorkday();
       }
@@ -5518,14 +5569,22 @@
       // If no one holds the tree, let any pilot with lowered rope hook either the standing tree OR the loose ground tree!
       if (!this.shiftEndingRTB && !this.thiefHolderId && !this.heli.crashed && this.heli.ropeLowered && this._thiefPickupCooldown <= 0) {
         const hp = this.heli.hookPos;
-        if (this.thiefLooseTree) {
+        if (this.thiefLooseTree && this.thiefLooseTree.pos) {
           const lp = this.thiefLooseTree.pos;
           const hDist = Math.hypot(hp.x - lp.x, hp.z - lp.z);
           const vDist = Math.abs(hp.y - (lp.y + 1.8));
           if (hDist < 5.5 && vDist < 6.5) {
-            const tType = this.thiefLooseTree.type;
+            const tType = this.thiefLooseTree.type || { key: 'spruce', label: 'Spruce', scale: 1.0, value: 500, weight: 1.0 };
             const mesh = this.world && this.world.createSlungTreeMesh ? this.world.createSlungTreeMesh(tType.key || 'spruce') : null;
             if (mesh) {
+              if (this.heli.carriedTrees.length > 0) {
+                const stale = this.heli.detachAllCarriedTrees();
+                for (const d of (stale || [])) {
+                  if (d && d.mesh && d.mesh.parent) d.mesh.parent.remove(d.mesh);
+                }
+              }
+              this._clearThiefLooseTree();
+              this._thiefPickupCooldown = 0.6;
               this.heli.attachTree(tType, mesh);
               this.audio.playHarvestPop();
               const me = this.mp.players.get(this.mp.localId);
@@ -5545,6 +5604,13 @@
             const tr = this.selectedTree;
             const mesh = this.world.harvestTree(tr);
             if (mesh) {
+              if (this.heli.carriedTrees.length > 0) {
+                const stale = this.heli.detachAllCarriedTrees();
+                for (const d of (stale || [])) {
+                  if (d && d.mesh && d.mesh.parent) d.mesh.parent.remove(d.mesh);
+                }
+              }
+              this._thiefPickupCooldown = 0.6;
               this.heli.attachTree(tr.type, mesh);
               this.audio.playHarvestPop();
               const me = this.mp.players.get(this.mp.localId);
@@ -5705,13 +5771,13 @@
       this._buildTopoMapCanvas();
 
       this.towerStack.build(playerCount);
-      if (isMp) this.mp.syncCoopHelipads(playerCount, getTerrainHeight);
+      if (isMp && this.mp.clearCoopHelipads) this.mp.clearCoopHelipads();
       this._resetFlight();
 
       const pad = this.towerStack.getPad(slotIdx);
       if (pad && this.heli) {
         const spawnX = 36;
-        const spawnY = getTerrainHeight(spawnX, pad.z) + 1.24;
+        const spawnY = getTerrainHeight(spawnX, pad.z) + (this.heli.skidOffset || 1.24) + 0.1;
         this.heli.reset(new THREE.Vector3(spawnX, spawnY, pad.z), Math.PI / 2);
         this.heli.setBambiBucketMode(false);
         this.heli.fuel = 100;
@@ -8469,7 +8535,18 @@
       }
 
       if (this.freeCamActive && this.started && !this.paused) {
-        this.gpPrevBtns = btns.map((b) => (typeof b.value === 'number' ? b.value > 0.5 : b.pressed));
+        this._updateFreeCam(dt);
+        if (this.musicalPadsMode && this.musicalPads) {
+          this._updateMusicalPadsGameplay(dt);
+        }
+        if (this.mp && this.mp.active && this.mp.inShift) {
+          this.mp.update(dt, this.heli);
+        }
+        if (this.world && this.world.update) {
+          this.world.update(dt, timeSec, this.camera.position);
+        }
+        this._updateTargetHudMarker();
+        this.renderer.render(this.scene, this.camera);
         return;
       }
 
@@ -8666,12 +8743,20 @@
       // In Multiplayer (or Solo Cow Darts), crashing NEVER ends the shift — pilot simply presses Spacebar to respawn at their pad!
       if ((this.mp && this.mp.active && this.mp.inShift) || this.cowDartsSolo) {
         if (this.treeThiefMode && this.mp && this.thiefHolderId === this.mp.localId) {
-          // Crash while carrying -> tree stays RIGHT WHERE IT DROPPED on the ground!
+          // Crash while carrying -> detach carried tree immediately and drop ONE loose tree right where it fell!
           const dropPos = this.heli ? this.heli.hookPos.clone() : new THREE.Vector3();
+          if (this.heli && this.heli.carriedTrees.length > 0) {
+            const dropped = this.heli.detachAllCarriedTrees();
+            for (const d of (dropped || [])) {
+              if (d && d.mesh && d.mesh.parent) d.mesh.parent.remove(d.mesh);
+            }
+          }
+          const dx = Number.isFinite(dropPos.x) ? +dropPos.x.toFixed(2) : 0;
+          const dz = Number.isFinite(dropPos.z) ? +dropPos.z.toFixed(2) : 0;
           this.mp.sendTreeThiefEvent({
             kind: 'loose',
-            x: +dropPos.x.toFixed(2),
-            z: +dropPos.z.toFixed(2),
+            x: dx,
+            z: dz,
             victimId: this.mp.localId,
             reason: 'crash'
           });
@@ -8754,15 +8839,30 @@
         }
         return;
       }
-      // Clear any carried trees cleanly
+      // Clear any carried trees cleanly (in Tree Thief or Tower Stack, detach silently so respawn never spawns a duplicate loose item!)
       if (this.heli.carriedTrees && this.heli.carriedTrees.length > 0) {
-        this._dropCarriedTree();
+        if (this.treeThiefMode || this.towerStackMode) {
+          const dropped = this.heli.detachAllCarriedTrees();
+          for (const d of (dropped || [])) {
+            if (d && d.mesh && d.mesh.parent) d.mesh.parent.remove(d.mesh);
+          }
+        } else {
+          this._dropCarriedTree();
+        }
       }
       const slotIdx = this.mp.getLocalSlotIndex();
       let spawnPos = HELI_START_POS.clone();
-      const pad = this.mp.getCoopPadForSlot(slotIdx);
-      if (pad) {
-        spawnPos = new THREE.Vector3(pad.x, pad.y + 1.24, pad.z);
+      if (this.towerStackMode && this.towerStack) {
+        const tsPad = this.towerStack.getPad(slotIdx);
+        if (tsPad) {
+          const spawnX = 36;
+          spawnPos = new THREE.Vector3(spawnX, getTerrainHeight(spawnX, tsPad.z) + (this.heli.skidOffset || 1.24) + 0.1, tsPad.z);
+        }
+      } else {
+        const pad = this.mp.getCoopPadForSlot(slotIdx);
+        if (pad) {
+          spawnPos = new THREE.Vector3(pad.x, pad.y + (this.heli.skidOffset || 1.24), pad.z);
+        }
       }
       this.heli.reset(spawnPos, Math.PI / 2);
       if (this.wildfireMode) {
@@ -15129,6 +15229,15 @@
     }
 
     _loop(now) {
+      requestAnimationFrame((t) => this._loop(t));
+      try {
+        this._loopTick(now);
+      } catch (err) {
+        console.error('[Heli-Harvest _loop error]', err);
+      }
+    }
+
+    _loopTick(now) {
       const dt = Math.min(0.05, (now - this.lastTime) / 1000);
       this.lastTime = now;
       const timeSec = now / 1000;
@@ -15158,7 +15267,6 @@
               ? this.mp._hangarEnv.scene
               : this.scene;
         this.renderer.render(orbitScene, this.camera);
-        requestAnimationFrame((t) => this._loop(t));
         return;
       }
 
@@ -15184,7 +15292,6 @@
         this._updateMenuDroneShow(dt, timeSec);
         this._updateTargetHudMarker();
       this.renderer.render(this.scene, this.camera);
-        requestAnimationFrame((t) => this._loop(t));
         return;
       }
       if (this.menuDroneGroup && this.menuDroneGroup.visible) {
@@ -15195,7 +15302,6 @@
         this._updateReplay(dt);
         this._updateTargetHudMarker();
       this.renderer.render(this.scene, this.camera);
-        requestAnimationFrame((t) => this._loop(t));
         return;
       }
 
@@ -15203,12 +15309,22 @@
         this._updateIntroCutscene(dt, timeSec);
         this._updateTargetHudMarker();
       this.renderer.render(this.scene, this.camera);
-        requestAnimationFrame((t) => this._loop(t));
         return;
       }
 
       if (this.freeCamActive && this.started && !this.paused) {
-        this.gpPrevBtns = btns.map((b) => (typeof b.value === 'number' ? b.value > 0.5 : b.pressed));
+        this._updateFreeCam(dt);
+        if (this.musicalPadsMode && this.musicalPads) {
+          this._updateMusicalPadsGameplay(dt);
+        }
+        if (this.mp && this.mp.active && this.mp.inShift) {
+          this.mp.update(dt, this.heli);
+        }
+        if (this.world && this.world.update) {
+          this.world.update(dt, timeSec, this.camera.position);
+        }
+        this._updateTargetHudMarker();
+        this.renderer.render(this.scene, this.camera);
         return;
       }
 
@@ -15606,7 +15722,6 @@
 
       this._updateTargetHudMarker();
       this.renderer.render(this.scene, this.camera);
-      requestAnimationFrame((t) => this._loop(t));
     }
 
     _toggleFreeCam(forceState = null) {
