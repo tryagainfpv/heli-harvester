@@ -4929,6 +4929,12 @@
         this.courseCountdown = 3.2;
         this._wireMpCourseCallbacks();
         this._syncCourseHud();
+        this._startMpIntroCutscene(
+          'course_race',
+          'course_race_intro',
+          "Pilots, it's race day. Fly through the obstacle course as fast as you can. The first pilot to complete all of the laps is the winner.",
+          'RACE DAY — GET READY FOR LAUNCH!'
+        );
       } else if (mode === 'time_trial' && this.mp) {
         this.coursePhase = 'flying';
         this._wireMpCourseCallbacks();
@@ -4937,12 +4943,23 @@
         } else if (this.mp.role === 'host') {
           this._advanceTimeTrialTurn(0);
         }
+        this._startMpIntroCutscene(
+          'course_time_trial',
+          'course_time_trial_intro',
+          'Do you feel the need for speed? This obstacle course will test your skill. Fly through the rings as fast as possible to log your best time.',
+          'TIME TRIAL — FLY THROUGH THE RINGS!'
+        );
       } else {
         // Single-Player Debug Time Trial!
         this.coursePhase = 'flying';
         this.courseLapStartSec = performance.now() / 1000;
         this._syncCourseHud();
-        this._showDropToast('OBSTACLE COURSE · FOLLOW THE RIBBON THROUGH ALL 12 RINGS!', 'bullseye');
+        this._startMpIntroCutscene(
+          'course_time_trial',
+          'course_time_trial_intro',
+          'Do you feel the need for speed? This obstacle course will test your skill. Fly through the rings as fast as possible to log your best time.',
+          'TIME TRIAL — FLY THROUGH THE RINGS!'
+        );
       }
     }
 
@@ -14327,6 +14344,61 @@
             THREE.MathUtils.lerp(hp.z + 28, hp.z, p)
           );
           this.camera.lookAt(88, focusPad.surfaceY + 3.0, hp.z);
+        }
+        return;
+      }
+
+      // 0f. Obstacle Course (Race & Time Trial) Opening Cutscene: Shot 1 = FPV Spline Flythrough Through Glowing Rings -> Shot 2 = Aerial Course Panorama -> Shot 3 = Launch Pad!
+      if (this.introCutsceneKind === 'course_race' || this.introCutsceneKind === 'course_time_trial') {
+        this.world.update(dt, timeSec, this.camera.position, dayProgress);
+        if (this.course && this.course.update) this.course.update(dt, timeSec);
+        this.heli.updateVisuals(dt * 0.45, timeSec, groundY, groundY, this.world.lowLightFactor);
+        this.audio.updateRotor(true, 0.14, false, false);
+        if (this.mp && this.mp.remoteVisuals) {
+          for (const vis of this.mp.remoteVisuals.values()) {
+            if (vis && vis.update) vis.update(dt);
+          }
+        }
+        const totalDur = this.introCutsceneKind === 'course_race' ? 9.0 : 11.5;
+        const s1End = totalDur * 0.56;
+        const s2End = totalDur * 0.82;
+        const curve = this.course && this.course.curve;
+        const firstGate = this.course && this.course.gates && this.course.gates[0];
+        if (t < s1End && curve) {
+          // Shot 1: High-speed FPV drone flythrough right along the glowing ribbon & through the obstacle rings!
+          const p = Math.min(1, t / s1End);
+          const u = (0.02 + p * 0.72) % 1;
+          const uLook = (u + 0.055) % 1;
+          const pt = curve.getPointAt(u);
+          const lookPt = curve.getPointAt(uLook);
+          const camY = Math.max(getTerrainHeight(pt.x, pt.z) + 5.0, pt.y + 3.2);
+          this.camera.position.set(pt.x, camY, pt.z);
+          this.camera.lookAt(lookPt.x, lookPt.y + 0.5, lookPt.z);
+        } else if (t < s2End) {
+          // Shot 2: Sweeping high aerial panorama showcasing the entire ribbon loop & climbing spiral tower
+          const p = Math.min(1, (t - s1End) / (s2End - s1End));
+          const ang = -0.6 + p * 0.95;
+          const dist = 165 - p * 25;
+          const cx = 140 + Math.cos(ang) * dist;
+          const cz = 0 + Math.sin(ang) * dist;
+          const cy = Math.max(getTerrainHeight(cx, cz) + 34, 72 - p * 12);
+          this.camera.position.set(cx, cy, cz);
+          this.camera.lookAt(140, 14, 0);
+        } else {
+          // Shot 3: Sweeping dive settling cleanly behind your helicopter on the start pad facing Gate 1!
+          const p = Math.min(1, (t - s2End) / (totalDur - s2End));
+          const hp = this.heli ? this.heli.position : new THREE.Vector3(10.5, 2, -2);
+          const lookTgt = firstGate ? firstGate.center : new THREE.Vector3(hp.x + 40, hp.y + 8, hp.z);
+          this.camera.position.set(
+            THREE.MathUtils.lerp(hp.x - 40, hp.x - 16, p),
+            THREE.MathUtils.lerp(hp.y + 26, hp.y + 8.0, p),
+            THREE.MathUtils.lerp(hp.z + 24, hp.z - 2, p)
+          );
+          this.camera.lookAt(
+            THREE.MathUtils.lerp(hp.x + 12, lookTgt.x, p * 0.5),
+            hp.y + 2.5,
+            THREE.MathUtils.lerp(hp.z, lookTgt.z, p * 0.5)
+          );
         }
         return;
       }
