@@ -13824,7 +13824,30 @@
       this.scene.add(this.motesParticles);
     }
 
-    spawnFuelCostFloat(origin) {
+    _getFuelCostTex(amount) {
+      this._fuelCostTexCache = this._fuelCostTexCache || {};
+      const key = String(amount);
+      if (this._fuelCostTexCache[key]) return this._fuelCostTexCache[key];
+      const cv = document.createElement('canvas');
+      cv.width = 160;
+      cv.height = 80;
+      const ctx = cv.getContext('2d');
+      ctx.font = '900 44px system-ui, -apple-system, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.lineWidth = 8;
+      ctx.strokeStyle = 'rgba(15, 23, 42, 0.92)';
+      const txt = `-$${amount}`;
+      ctx.strokeText(txt, 80, 42);
+      ctx.fillStyle = '#f87171';
+      ctx.fillText(txt, 80, 42);
+      const tex = new THREE.CanvasTexture(cv);
+      tex.needsUpdate = true;
+      this._fuelCostTexCache[key] = tex;
+      return tex;
+    }
+
+    spawnFuelCostFloat(origin, amount = 25) {
       for (let i = 0; i < this.fuelCostPool.length; i++) {
         const fp = this.fuelCostPool[i];
         if (fp.active) continue;
@@ -13832,6 +13855,10 @@
         fp.maxLife = 1.35;
         fp.life = fp.maxLife;
         fp.phase = Math.random() * Math.PI * 2;
+        if (fp.sprite && fp.sprite.material) {
+          fp.sprite.material.map = this._getFuelCostTex(amount);
+          fp.sprite.material.needsUpdate = true;
+        }
         fp.sprite.position.set(
           origin.x + (Math.random() - 0.5) * 0.36,
           origin.y + 0.28 + Math.random() * 0.14,
@@ -13839,7 +13866,7 @@
         );
         fp.vel.set((Math.random() - 0.5) * 0.28, 1.15 + Math.random() * 0.25, (Math.random() - 0.5) * 0.28);
         fp.sprite.material.opacity = 1;
-        fp.sprite.scale.set(0.85, 0.51, 1);
+        fp.sprite.scale.set(0.95, 0.52, 1);
         fp.sprite.visible = true;
         return;
       }

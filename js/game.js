@@ -36,8 +36,11 @@
       load: 60,
       handling: 88,
       abilityTitle: 'Standard Trainer',
-      abilityDesc: 'Lightweight piston trainer with forgiving rotor response. No special buffs.',
+      abilityDesc: 'Lightweight piston trainer with forgiving rotor response. Low fuel cost, zero maintenance fees.',
       fuelBurnMult: 1.0,
+      fuelCostPerTank: 400,
+      operatingCost: 0,
+      crashRepairCost: 0,
       payoutMult: 1.0,
       speedMult: 1.0,
       maxCapacity: 1,
@@ -51,8 +54,11 @@
       load: 66,
       handling: 84,
       abilityTitle: 'Vintage Stabilizer Bar',
-      abilityDesc: 'Classic Bell 47G twin-saddle piston workhorse with steady gyro-stabilized hover precision.',
+      abilityDesc: 'Classic Bell 47G twin-saddle piston workhorse with steady gyro-stabilized hover precision. Zero maintenance fees.',
       fuelBurnMult: 0.98,
+      fuelCostPerTank: 400,
+      operatingCost: 0,
+      crashRepairCost: 0,
       payoutMult: 1.0,
       speedMult: 1.0,
       maxCapacity: 1,
@@ -61,13 +67,16 @@
     {
       id: 'spark',
       name: 'Spark',
-      price: 15000,
+      price: 25000,
       speed: 80,
       load: 55,
       handling: 96,
       abilityTitle: 'Electric Power',
-      abilityDesc: '8-rotor coaxial eVTOL personal aircraft — electric power, no fuel needed! Zero refueling stops and ultra-nimble handling.',
+      abilityDesc: '8-rotor coaxial eVTOL personal aircraft — electric power, no fuel needed, zero fuel & maintenance costs!',
       fuelBurnMult: 0,
+      fuelCostPerTank: 0,
+      operatingCost: 0,
+      crashRepairCost: 1000,
       payoutMult: 1.05,
       speedMult: 1.08,
       maxCapacity: 1,
@@ -76,13 +85,16 @@
     {
       id: 'service1a',
       name: 'Kestrel',
-      price: 20000,
+      price: 45000,
       speed: 82,
       load: 74,
       handling: 86,
       abilityTitle: 'Low Operating Cost',
       abilityDesc: 'Increased cruise speed plus a +25% bonus to end-of-shift payouts.',
       fuelBurnMult: 0.92,
+      fuelCostPerTank: 1200,
+      operatingCost: 800,
+      crashRepairCost: 2000,
       payoutMult: 1.25,
       speedMult: 1.12,
       maxCapacity: 1,
@@ -91,14 +103,17 @@
     {
       id: 'md500',
       name: 'Sparrow',
-      price: 30000,
+      price: 75000,
       speed: 84,
       load: 82,
       handling: 84,
       abilityTitle: 'Upgraded Smart Line',
-      abilityDesc: 'Longer cargo line with subtle magnetic guidance near the tree grab radius.',
+      abilityDesc: 'Longer cargo line with subtle magnetic guidance near the tree grab radius plus +15% shift payout.',
       fuelBurnMult: 0.85,
-      payoutMult: 1.0,
+      fuelCostPerTank: 1600,
+      operatingCost: 1200,
+      crashRepairCost: 3000,
+      payoutMult: 1.15,
       speedMult: 1.08,
       maxCapacity: 1,
       handlingMult: 1.0
@@ -106,13 +121,16 @@
     {
       id: 'littlebird',
       name: 'Peregrine',
-      price: 45000,
+      price: 120000,
       speed: 92,
       load: 86,
       handling: 94,
       abilityTitle: 'Upgraded Smart Line · Low Maintenance Workhorse',
       abilityDesc: 'Upgraded magnetic smart line plus +40% bonus to end-of-shift payouts.',
       fuelBurnMult: 0.82,
+      fuelCostPerTank: 2000,
+      operatingCost: 1500,
+      crashRepairCost: 4500,
       payoutMult: 1.40,
       speedMult: 1.14,
       maxCapacity: 1,
@@ -121,13 +139,16 @@
     {
       id: 'phoenix',
       name: 'Phoenix',
-      price: 75000,
+      price: 195000,
       speed: 90,
       load: 94,
       handling: 78,
       abilityTitle: 'Heavy Lift · Long Line',
       abilityDesc: 'Longer cargo line plus Heavy Lift capable of bundling 2 trees at once (+25% multi-drop bonus).',
       fuelBurnMult: 0.80,
+      fuelCostPerTank: 3000,
+      operatingCost: 2500,
+      crashRepairCost: 7500,
       payoutMult: 1.0,
       speedMult: 1.10,
       maxCapacity: 2,
@@ -137,13 +158,16 @@
     {
       id: 'uh60',
       name: 'Raven',
-      price: 100000,
+      price: 285000,
       speed: 88,
       load: 100,
       handling: 58,
       abilityTitle: 'Lift Master',
       abilityDesc: 'Heavy-lift Huey capable of bundling up to 3 trees at once (+25% 2× / +50% 3× multi-drop bonus).',
       fuelBurnMult: 0.75,
+      fuelCostPerTank: 4400,
+      operatingCost: 3500,
+      crashRepairCost: 10000,
       payoutMult: 1.0,
       speedMult: 1.06,
       maxCapacity: 3,
@@ -153,13 +177,16 @@
     {
       id: 'panther',
       name: 'Panther',
-      price: 115000,
+      price: 340000,
       speed: 97,
       load: 85,
       handling: 98,
       abilityTitle: 'Agile Fenestron Scout',
       abilityDesc: 'Razor-sharp SA342 Gazelle light turbine scout with 3-blade rotor & Fenestron tail — unmatched agility, carries up to 2 trees with +16% shift payout.',
       fuelBurnMult: 0.78,
+      fuelCostPerTank: 3600,
+      operatingCost: 4000,
+      crashRepairCost: 12000,
       payoutMult: 1.16,
       speedMult: 1.22,
       maxCapacity: 2,
@@ -169,13 +196,16 @@
     {
       id: 'gull',
       name: 'Gull',
-      price: 135000,
+      price: 450000,
       speed: 96,
       load: 100,
       handling: 84,
       abilityTitle: 'Twin-Turbine Apex',
       abilityDesc: 'Modern twin-turbine heavy lifter capable of bundling up to 3 trees at once with agile handling and +20% shift payout.',
       fuelBurnMult: 0.72,
+      fuelCostPerTank: 5200,
+      operatingCost: 5000,
+      crashRepairCost: 15000,
       payoutMult: 1.20,
       speedMult: 1.16,
       maxCapacity: 3,
@@ -185,13 +215,16 @@
     {
       id: 'albatross',
       name: 'Albatross',
-      price: 150000,
+      price: 550000,
       speed: 99,
       load: 95,
       handling: 92,
       abilityTitle: 'High-Speed Maritime Twin',
       abilityDesc: 'Sleek AS365 Dauphin twin-turbine cruiser with Fenestron tail — fastest airframe in the fleet, carries up to 3 trees with +22% shift payout.',
       fuelBurnMult: 0.72,
+      fuelCostPerTank: 5600,
+      operatingCost: 5500,
+      crashRepairCost: 17500,
       payoutMult: 1.22,
       speedMult: 1.24,
       maxCapacity: 3,
@@ -201,13 +234,16 @@
     {
       id: 'paladin',
       name: 'Paladin',
-      price: 165000,
+      price: 750000,
       speed: 98,
       load: 100,
       handling: 86,
       abilityTitle: 'Naval Heavy-Lift Flagship',
       abilityDesc: 'Twin-turbine SH-60B Seahawk flagship capable of bundling up to 4 trees at once (+75% 4× bonus) with superior range and +25% shift payout.',
       fuelBurnMult: 0.70,
+      fuelCostPerTank: 6400,
+      operatingCost: 6500,
+      crashRepairCost: 20000,
       payoutMult: 1.25,
       speedMult: 1.18,
       maxCapacity: 4,
@@ -10242,8 +10278,11 @@
       const spec = this._getActiveHeliSpec();
       const abilityBonus = spec.payoutMult > 1 ? Math.round(subtotal * (spec.payoutMult - 1)) : 0;
       const fuelCost = this.shiftFuelCost || 0;
-      const preInsurance = Math.max(0, subtotal + abilityBonus - fuelCost);
-      const insuranceCost = this.shiftCrashed ? Math.round(preInsurance * 0.20) : 0;
+      const opsCost = subtotal > 0 ? (spec.operatingCost || 0) : 0;
+      const preInsurance = Math.max(0, subtotal + abilityBonus - fuelCost - opsCost);
+      const insuranceCost = this.shiftCrashed
+        ? Math.min(preInsurance, Math.max(Math.round(preInsurance * 0.20), spec.crashRepairCost || 0))
+        : 0;
       const shiftTotal = Math.max(0, preInsurance - insuranceCost);
       const wasCrashed = Boolean(this.shiftCrashed);
       const wasOvertime = Boolean(this.overtimeActive);
@@ -10276,8 +10315,20 @@
       setTxt('inv-bonus-pay', `+$${this.shiftBonusPay.toLocaleString()}`);
       const elAbRow = document.getElementById('inv-ability-row');
       if (elAbRow) elAbRow.classList.toggle('hidden', abilityBonus <= 0);
+      setTxt('inv-ability-label', `${spec.name} Bonus (+${Math.round((spec.payoutMult - 1) * 100)}%)`);
       setTxt('inv-ability-pay', `+$${abilityBonus.toLocaleString()}`);
+      setTxt(
+        'inv-fuel-label',
+        spec.fuelCostPerTank === 0
+          ? 'Electric Power (Zero Fuel Cost)'
+          : spec.id === 'r22' || spec.id === 'bluejay'
+            ? 'AVGAS 100LL Fuel Costs'
+            : 'Jet-A Turbine Fuel Costs'
+      );
       setTxt('inv-fuel-cost', fuelCost > 0 ? `-$${fuelCost.toLocaleString()}` : '$0');
+      const elOpsRow = document.getElementById('inv-ops-row');
+      if (elOpsRow) elOpsRow.classList.toggle('hidden', opsCost <= 0);
+      setTxt('inv-ops-cost', opsCost > 0 ? `-$${opsCost.toLocaleString()}` : '$0');
       const elInsRow = document.getElementById('inv-insurance-row');
       if (elInsRow) elInsRow.classList.toggle('hidden', !wasCrashed);
       setTxt('inv-insurance-cost', insuranceCost > 0 ? `-$${insuranceCost.toLocaleString()}` : '-$0');
@@ -10578,6 +10629,16 @@
       this._renderHangarPreview();
     }
 
+    _getPrereqHeli(idx) {
+      if (idx <= 0 || (this.career && this.career.debugUnlockAll)) return null;
+      const prev = HELI_CATALOG[idx - 1];
+      if (!prev) return null;
+      if (this.career && Array.isArray(this.career.ownedHelis) && this.career.ownedHelis.includes(prev.id)) {
+        return null;
+      }
+      return prev;
+    }
+
     _renderHangarPreview() {
       const spec = HELI_CATALOG[this.hangarIdx] || HELI_CATALOG[0];
       const owned = this.career.ownedHelis.includes(spec.id);
@@ -10618,22 +10679,28 @@
 
       const elStatus = document.getElementById('hangar-card-status');
       const btnAct = document.getElementById('btn-hangar-action');
+      const prereq = owned ? null : this._getPrereqHeli(this.hangarIdx);
       if (elStatus) {
         elStatus.classList.toggle('owned', owned);
         elStatus.textContent = equipped
           ? 'OWNED · EQUIPPED'
           : owned
             ? 'OWNED · READY TO FLY'
-            : `LOCKED · $${spec.price.toLocaleString()}`;
+            : prereq
+              ? `LOCKED · UNLOCK ${prereq.name.toUpperCase()} FIRST · $${spec.price.toLocaleString()}`
+              : `LOCKED · $${spec.price.toLocaleString()}`;
       }
       if (btnAct) {
-        btnAct.classList.toggle('buy', !owned);
+        btnAct.classList.toggle('buy', !owned && !prereq);
         if (equipped) {
           btnAct.textContent = 'Equipped';
           btnAct.disabled = true;
         } else if (owned) {
           btnAct.textContent = 'Select Helicopter';
           btnAct.disabled = false;
+        } else if (prereq) {
+          btnAct.textContent = `Unlock ${prereq.name} First`;
+          btnAct.disabled = true;
         } else if (this.career.bank >= spec.price) {
           btnAct.textContent = `Buy ($${spec.price.toLocaleString()})`;
           btnAct.disabled = false;
@@ -10793,6 +10860,7 @@
       if (!spec) return;
       const owned = this.career.ownedHelis.includes(spec.id);
       if (!owned) {
+        if (this._getPrereqHeli(this.hangarIdx)) return;
         if (this.career.bank < spec.price) return;
         this.career.bank -= spec.price;
         this.career.ownedHelis.push(spec.id);
@@ -13613,15 +13681,20 @@
           this._syncCropDustHud();
         }
         this.refuelCostAccum += dt;
+        const _rfSpec = this._getActiveHeliSpec();
+        // Full tank fills in 8.0s (16 half-second ticks); Spark is electric ($0 fuel cost!)
+        const _tickFuelCost = Math.round((_rfSpec.fuelCostPerTank !== undefined ? _rfSpec.fuelCostPerTank : 400) / 16);
         while (this.refuelCostAccum >= 0.5) {
           this.refuelCostAccum -= 0.5;
-          this.shiftFuelCost += 3;
-          this.score = this.shiftBasePay + this.shiftBonusPay + this.shiftMissPay - this.shiftFuelCost;
-          this._syncScoreHud();
-          const floatPos =
-            crewRes.nozzleWorld ||
-            new THREE.Vector3(this.heli.position.x, this.heli.position.y + 0.4, this.heli.position.z);
-          this.world.spawnFuelCostFloat(floatPos);
+          if (_tickFuelCost > 0 && prevFuel < 100) {
+            this.shiftFuelCost += _tickFuelCost;
+            this.score = this.shiftBasePay + this.shiftBonusPay + this.shiftMissPay - this.shiftFuelCost;
+            this._syncScoreHud();
+            const floatPos =
+              crewRes.nozzleWorld ||
+              new THREE.Vector3(this.heli.position.x, this.heli.position.y + 0.4, this.heli.position.z);
+            this.world.spawnFuelCostFloat(floatPos, _tickFuelCost);
+          }
         }
         const fuelJustFinished = prevFuel < 100 && this.heli.fuel >= 100;
         const chemJustFinished = this.cropDustMode && prevChem < 100 && this.cropChemLevel >= 100;
