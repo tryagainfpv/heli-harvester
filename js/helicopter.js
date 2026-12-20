@@ -6196,7 +6196,7 @@
     }
 
     /**
-     * Enables/disables the Crop Dusting spray boom rig (twin 6.2m side booms, belly chemical hopper, 10 brass nozzles, no rope).
+     * Enables/disables the Crop Dusting spray boom rig (twin 6.2m side booms, 10 brass nozzles, fuselage-fitted struts, no rope, no chem tank).
      * Built lazily ONLY when entering Crop Dusting, and completely removed from the scene when exiting!
      */
     setCropDustMode(enabled) {
@@ -6207,70 +6207,7 @@
         this.ropeLowered = false;
         if (this.ropeGroup) this.ropeGroup.visible = false;
         if (this.hookReticle) this.hookReticle.visible = false;
-        if (!this.cropBoomGroup) {
-          const g = new THREE.Group();
-          g.name = 'crop_dust_booms';
-          const gradMap = window.WorldModule && window.WorldModule.getToonGradientMap ? window.WorldModule.getToonGradientMap() : null;
-          const mPipe = new THREE.MeshToonMaterial({ color: 0xdbeafe, gradientMap: gradMap });
-          const mStrut = new THREE.MeshToonMaterial({ color: 0x334155, gradientMap: gradMap });
-          const mTank = new THREE.MeshToonMaterial({ color: 0xf8fafc, gradientMap: gradMap });
-          const mStripe = new THREE.MeshToonMaterial({ color: 0xfacc15, gradientMap: gradMap });
-          const mNozzle = new THREE.MeshToonMaterial({ color: 0xd97706, gradientMap: gradMap });
-          const mTip = new THREE.MeshToonMaterial({ color: 0xef4444, gradientMap: gradMap });
-
-          // Belly fiberglass chemical hopper tank
-          const tank = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.42, 1.75, 10), mTank);
-          tank.rotation.x = Math.PI / 2;
-          tank.position.set(0, -0.82, 0.05);
-          g.add(tank);
-          const tankBand = new THREE.Mesh(new THREE.CylinderGeometry(0.48, 0.48, 0.34, 10), mStripe);
-          tankBand.rotation.x = Math.PI / 2;
-          tankBand.position.set(0, -0.82, 0.05);
-          g.add(tankBand);
-
-          // Main transverse spray boom bar spanning ±6.2m (12.4m total spray swath!)
-          const boomHalf = 6.2;
-          const mainBar = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, boomHalf * 2, 8), mPipe);
-          mainBar.rotation.z = Math.PI / 2;
-          mainBar.position.set(0, -0.78, -0.18);
-          g.add(mainBar);
-
-          // Red wingtip end-caps
-          for (const side of [-1, 1]) {
-            const cap = new THREE.Mesh(new THREE.SphereGeometry(0.085, 8, 6), mTip);
-            cap.position.set(side * boomHalf, -0.78, -0.18);
-            g.add(cap);
-
-            // Diagonal upper & forward steel brace struts back to fuselage
-            const strutLen = 3.6;
-            const strut = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, strutLen, 6), mStrut);
-            strut.position.set(side * 2.45, -0.22, -0.15);
-            strut.rotation.z = side * 1.24;
-            g.add(strut);
-
-            const fwdStrut = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 2.3, 6), mStrut);
-            fwdStrut.position.set(side * 2.1, -0.78, 0.58);
-            fwdStrut.rotation.x = Math.PI / 2;
-            fwdStrut.rotation.z = side * 0.65;
-            g.add(fwdStrut);
-          }
-
-          // 10 downward brass spray nozzles spaced cleanly along both booms
-          this._cropNozzleLocalXs = [-5.8, -4.6, -3.4, -2.2, -1.1, 1.1, 2.2, 3.4, 4.6, 5.8];
-          for (const nx of this._cropNozzleLocalXs) {
-            const noz = new THREE.Mesh(new THREE.ConeGeometry(0.055, 0.16, 6), mNozzle);
-            noz.rotation.x = Math.PI;
-            noz.position.set(nx, -0.89, -0.18);
-            g.add(noz);
-          }
-
-          if (typeof window.applyGlobalCelShading === 'function') {
-            window.applyGlobalCelShading(g, { outlineWidth: 0.015, addCreases: false });
-          }
-          this.cropBoomGroup = g;
-          if (this.bodyTiltGroup) this.bodyTiltGroup.add(g);
-        }
-        this.cropBoomGroup.visible = true;
+        this._buildCropBoomsForActiveModel();
         this._cropSprayPuffs = this._cropSprayPuffs || [];
         this._cropSprayAccum = 0;
       } else {
@@ -6286,6 +6223,117 @@
         }
         if (this.ropeGroup) this.ropeGroup.visible = true;
       }
+    }
+
+    _buildCropBoomsForActiveModel() {
+      if (this.cropBoomGroup) {
+        if (this.cropBoomGroup.parent) this.cropBoomGroup.parent.remove(this.cropBoomGroup);
+        this.cropBoomGroup = null;
+      }
+      const g = new THREE.Group();
+      g.name = 'crop_dust_booms';
+      const gradMap = window.WorldModule && window.WorldModule.getToonGradientMap ? window.WorldModule.getToonGradientMap() : null;
+      const mPipe = new THREE.MeshToonMaterial({ color: 0xdbeafe, gradientMap: gradMap });
+      const mStrut = new THREE.MeshToonMaterial({ color: 0x334155, gradientMap: gradMap });
+      const mNozzle = new THREE.MeshToonMaterial({ color: 0xd97706, gradientMap: gradMap });
+      const mTip = new THREE.MeshToonMaterial({ color: 0xef4444, gradientMap: gradMap });
+
+      // Measure active helicopter fuselage bounds so struts ALWAYS meet the actual model cleanly!
+      let fuseHalfW = 0.72;
+      let boomY = -0.78;
+      let upperAttachY = 0.05;
+      let fwdAttachZ = 0.95;
+      const boomZ = -0.18;
+      const activeEntry = this.models && this.models[this.currentModelId];
+      if (activeEntry && activeEntry.group) {
+        try {
+          activeEntry.group.updateMatrixWorld(true);
+          const box = new THREE.Box3();
+          const tmpBox = new THREE.Box3();
+          const invBody = new THREE.Matrix4().copy(this.bodyTiltGroup.matrixWorld).invert();
+          activeEntry.group.traverse((child) => {
+            if (!child.isMesh || !child.visible) return;
+            const n = (child.name || '').toLowerCase();
+            if (n.includes('rotor') || n.includes('blade') || n.includes('disc') || n.includes('outline')) return;
+            tmpBox.setFromObject(child);
+            tmpBox.applyMatrix4(invBody);
+            // Focus on central cabin region (|z| < 2.2) to measure cabin width & belly height accurately
+            if (tmpBox.min.z < 2.2 && tmpBox.max.z > -2.2) {
+              box.union(tmpBox);
+            }
+          });
+          if (!box.isEmpty()) {
+            const halfW = Math.max(Math.abs(box.min.x), Math.abs(box.max.x));
+            fuseHalfW = THREE.MathUtils.clamp(halfW * 0.62, 0.48, 1.35);
+            boomY = THREE.MathUtils.clamp(box.min.y + 0.34, -1.35, -0.45);
+            upperAttachY = THREE.MathUtils.clamp(boomY + 0.72, -0.55, 0.55);
+            fwdAttachZ = THREE.MathUtils.clamp(box.max.z * 0.52, 0.65, 1.85);
+          }
+        } catch (_) {}
+      }
+
+      // Helper to build a strut cylinder connecting exact 3D points A -> B (guarantees flush fuselage contact!)
+      const addStrutBetween = (ax, ay, az, bx, by, bz, radius) => {
+        const pA = new THREE.Vector3(ax, ay, az);
+        const pB = new THREE.Vector3(bx, by, bz);
+        const diff = new THREE.Vector3().subVectors(pB, pA);
+        const len = diff.length();
+        if (len < 0.05) return;
+        const cyl = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, len, 6), mStrut);
+        cyl.position.copy(pA).addScaledVector(diff, 0.5);
+        cyl.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), diff.normalize());
+        g.add(cyl);
+      };
+
+      // Main transverse spray boom bar spanning ±6.2m (12.4m total spray swath, booms only — no chem tank!)
+      const boomHalf = 6.2;
+      const mainBar = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.052, boomHalf * 2, 8), mPipe);
+      mainBar.rotation.z = Math.PI / 2;
+      mainBar.position.set(0, boomY, boomZ);
+      g.add(mainBar);
+
+      for (const side of [-1, 1]) {
+        // Red wingtip end-caps
+        const cap = new THREE.Mesh(new THREE.SphereGeometry(0.085, 8, 6), mTip);
+        cap.position.set(side * boomHalf, boomY, boomZ);
+        g.add(cap);
+
+        // Outer upper diagonal strut: boom (side * 4.2) -> fuselage upper mount (inset slightly inside cabin wall)
+        addStrutBetween(
+          side * 4.2, boomY, boomZ,
+          side * (fuseHalfW * 0.72), upperAttachY, boomZ + 0.08,
+          0.028
+        );
+        // Inner vertical/angled belly clamp strut: boom -> fuselage lower side
+        addStrutBetween(
+          side * (fuseHalfW + 0.55), boomY, boomZ,
+          side * (fuseHalfW * 0.55), boomY + 0.42, boomZ,
+          0.030
+        );
+        // Forward drag-brace strut: boom -> forward fuselage chin mount
+        addStrutBetween(
+          side * 3.1, boomY, boomZ,
+          side * (fuseHalfW * 0.60), boomY + 0.16, fwdAttachZ,
+          0.024
+        );
+      }
+
+      // 10 downward brass spray nozzles spaced cleanly along both booms
+      this._cropNozzleLocalXs = [-5.8, -4.6, -3.4, -2.2, -1.1, 1.1, 2.2, 3.4, 4.6, 5.8];
+      for (const nx of this._cropNozzleLocalXs) {
+        const noz = new THREE.Mesh(new THREE.ConeGeometry(0.055, 0.16, 6), mNozzle);
+        noz.rotation.x = Math.PI;
+        noz.position.set(nx, boomY - 0.11, boomZ);
+        g.add(noz);
+      }
+      this._cropBoomLocalY = boomY - 0.16;
+      this._cropBoomLocalZ = boomZ;
+
+      if (typeof window.applyGlobalCelShading === 'function') {
+        window.applyGlobalCelShading(g, { outlineWidth: 0.014, addCreases: false });
+      }
+      this.cropBoomGroup = g;
+      if (this.bodyTiltGroup) this.bodyTiltGroup.add(g);
     }
 
     updateCropSpray(dt, isSpraying, getGroundYFn) {
@@ -6305,7 +6353,7 @@
           const startOff = Math.floor(Math.random() * 2);
           for (let i = startOff; i < xs.length; i += 2) {
             if (this._cropSprayPuffs.length >= 140) break;
-            const localPt = new THREE.Vector3(xs[i], -0.95, -0.18);
+            const localPt = new THREE.Vector3(xs[i], this._cropBoomLocalY !== undefined ? this._cropBoomLocalY : -0.95, this._cropBoomLocalZ !== undefined ? this._cropBoomLocalZ : -0.18);
             const worldPt = localPt.applyMatrix4(this.bodyTiltGroup.matrixWorld);
             const mat = new THREE.MeshBasicMaterial({
               color: i % 4 === 0 ? 0xecfccb : 0xf7fee7,

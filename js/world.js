@@ -5585,30 +5585,85 @@
       const grp = new THREE.Group();
       grp.name = 'ValleyFarmlandAndTractors';
 
-      // 1. Procedural cel-friendly crop row textures (cached once)
-      if (!this._cornRowTex) {
+      // 1. Procedural alpha-cutout cel-friendly Corn & Wheat stalk-row textures (cached once)
+      if (!this._cornRowTexV2) {
         const mkCropTex = (isCorn) => {
           const cv = document.createElement('canvas');
-          cv.width = 128;
-          cv.height = 64;
+          cv.width = 256;
+          cv.height = 128;
           const ctx = cv.getContext('2d');
-          ctx.fillStyle = isCorn ? '#b8c47a' : '#a8c274';
-          ctx.fillRect(0, 0, 128, 64);
-          // Vertical stalk / leafy row texture
-          for (let i = 0; i < 420; i++) {
-            const x = Math.random() * 128;
-            const y = Math.random() * 64;
-            const v = 130 + Math.floor(Math.random() * 95);
-            ctx.fillStyle = isCorn
-              ? `rgb(${v},${Math.min(255, v + 18)},${Math.max(0, v - 38)})`
-              : `rgb(${Math.max(0, v - 12)},${Math.min(255, v + 22)},${Math.max(0, v - 30)})`;
-            ctx.fillRect(x, y, isCorn ? 1.5 : 3.2, isCorn ? 10 + Math.random() * 16 : 4 + Math.random() * 6);
-          }
-          // Bright golden tassel band along the top edge of cornstalks
+          ctx.clearRect(0, 0, 256, 128);
+
           if (isCorn) {
-            ctx.fillStyle = 'rgba(248, 224, 130, 0.72)';
-            ctx.fillRect(0, 0, 128, 12);
+            // Dense cornstalks with curving arched leaves & golden tassels along an organic uneven skyline!
+            for (let i = 0; i < 48; i++) {
+              const x = (i / 48) * 256 + (Math.random() - 0.5) * 4;
+              const topY = 18 + Math.random() * 26;
+              // Stalk stem
+              ctx.strokeStyle = i % 3 === 0 ? '#d4e8b4' : '#e6f2cf';
+              ctx.lineWidth = 2.6 + Math.random() * 1.4;
+              ctx.beginPath();
+              ctx.moveTo(x, 128);
+              ctx.quadraticCurveTo(x + (Math.random() - 0.5) * 6, (128 + topY) * 0.5, x + (Math.random() - 0.5) * 4, topY);
+              ctx.stroke();
+
+              // Arching broad corn leaves flaring left & right
+              for (let lv = 0; lv < 4; lv++) {
+                const ly = topY + 14 + lv * 22 + Math.random() * 8;
+                const dir = (i + lv) % 2 === 0 ? 1 : -1;
+                const span = 12 + Math.random() * 10;
+                ctx.strokeStyle = lv % 2 === 0 ? '#e4f4c8' : '#c6df9e';
+                ctx.lineWidth = 3.2;
+                ctx.beginPath();
+                ctx.moveTo(x, ly);
+                ctx.quadraticCurveTo(x + dir * span * 0.6, ly - 10, x + dir * span, ly + 9);
+                ctx.stroke();
+              }
+
+              // Golden corn tassel spikes at top
+              ctx.strokeStyle = '#fef08a';
+              ctx.lineWidth = 1.4;
+              for (let t = -1; t <= 1; t++) {
+                ctx.beginPath();
+                ctx.moveTo(x, topY + 4);
+                ctx.lineTo(x + t * 4.5, Math.max(2, topY - 12 - Math.random() * 6));
+                ctx.stroke();
+              }
+            }
+            // Dense shaded lower foliage base so rows read full from low altitude
+            ctx.fillStyle = '#a8c67e';
+            ctx.fillRect(0, 96, 256, 32);
+          } else {
+            // Dense golden/green wheat stalks with plump nodding grain heads & fine awns!
+            for (let i = 0; i < 95; i++) {
+              const x = (i / 95) * 256 + (Math.random() - 0.5) * 3;
+              const lean = (Math.random() - 0.5) * 14;
+              const topY = 20 + Math.random() * 28;
+              ctx.strokeStyle = i % 2 === 0 ? '#ece6be' : '#dcd4a4';
+              ctx.lineWidth = 1.8;
+              ctx.beginPath();
+              ctx.moveTo(x, 128);
+              ctx.quadraticCurveTo(x + lean * 0.4, (128 + topY) * 0.5, x + lean, topY);
+              ctx.stroke();
+
+              // Plump wheat ear head at stalk tip
+              ctx.fillStyle = i % 3 === 0 ? '#fef9c3' : '#f5e8a4';
+              ctx.beginPath();
+              ctx.ellipse(x + lean, topY + 6, 3.0, 9.5, lean * 0.02, 0, Math.PI * 2);
+              ctx.fill();
+
+              // Fine whisker awns
+              ctx.strokeStyle = '#fefce8';
+              ctx.lineWidth = 0.9;
+              ctx.beginPath();
+              ctx.moveTo(x + lean, topY - 1);
+              ctx.lineTo(x + lean + (Math.random() - 0.5) * 4, Math.max(2, topY - 11));
+              ctx.stroke();
+            }
+            ctx.fillStyle = '#c2bc8c';
+            ctx.fillRect(0, 94, 256, 34);
           }
+
           const tex = new THREE.CanvasTexture(cv);
           tex.wrapS = THREE.RepeatWrapping;
           tex.wrapT = THREE.ClampToEdgeWrapping;
@@ -5616,40 +5671,95 @@
           tex.encoding = THREE.sRGBEncoding;
           return tex;
         };
-        this._cornRowTex = mkCropTex(true);
-        this._soyRowTex = mkCropTex(false);
+        this._cornRowTexV2 = mkCropTex(true);
+        this._soyRowTexV2 = mkCropTex(false);
       }
 
-      // 2. Collect 3D crop row placements across all large corn & soybean fields
+      // Helper: sculpted crossed-card 3D crop row geometry (3 angled longitudinal foliage sheets + 4 cross-fins -> ZERO rectangular boxes!)
+      const buildSculptedCropRowGeo = (rowW, rowH, rowLen) => {
+        const positions = [];
+        const normals = [];
+        const uvs = [];
+        const indices = [];
+        let vOff = 0;
+
+        const addQuad = (p0, p1, p2, p3, uRepeat) => {
+          const e1 = new THREE.Vector3().subVectors(p1, p0);
+          const e2 = new THREE.Vector3().subVectors(p2, p0);
+          const n = new THREE.Vector3().crossVectors(e1, e2).normalize();
+          positions.push(p0.x, p0.y, p0.z, p1.x, p1.y, p1.z, p2.x, p2.y, p2.z, p3.x, p3.y, p3.z);
+          for (let k = 0; k < 4; k++) normals.push(n.x, n.y, n.z);
+          uvs.push(0, 0, uRepeat, 0, uRepeat, 1, 0, 1);
+          indices.push(vOff, vOff + 1, vOff + 2, vOff, vOff + 2, vOff + 3);
+          vOff += 4;
+        };
+
+        const halfL = rowLen * 0.5;
+        const hw = rowW * 0.5;
+        // 3 overlapping V-splayed longitudinal stalk sheets (gives rich volume from side & top-down!)
+        const sheets = [
+          { bx: -hw * 0.42, tx: -hw * 0.95, h: rowH * 0.94 },
+          { bx: 0, tx: 0, h: rowH * 1.04 },
+          { bx: hw * 0.42, tx: hw * 0.95, h: rowH * 0.94 }
+        ];
+        for (const s of sheets) {
+          addQuad(
+            new THREE.Vector3(s.bx, 0, -halfL),
+            new THREE.Vector3(s.bx, 0, halfL),
+            new THREE.Vector3(s.tx, s.h, halfL),
+            new THREE.Vector3(s.tx, s.h, -halfL),
+            3.0
+          );
+        }
+        // 4 angled cross-fins along the row so looking straight down or down-row looks dense & natural!
+        for (let c = 0; c < 4; c++) {
+          const cz = -halfL + ((c + 0.5) / 4) * rowLen;
+          const tiltZ = (c % 2 === 0 ? 1 : -1) * 0.8;
+          addQuad(
+            new THREE.Vector3(-hw * 0.95, 0, cz - tiltZ),
+            new THREE.Vector3(hw * 0.95, 0, cz + tiltZ),
+            new THREE.Vector3(hw * 0.95, rowH * 0.96, cz + tiltZ),
+            new THREE.Vector3(-hw * 0.95, rowH * 0.96, cz - tiltZ),
+            0.8
+          );
+        }
+
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+        geo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+        geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+        geo.setIndex(indices);
+        return geo;
+      };
+
+      // 2. Collect 3D crop row placements across all valley corn & wheat fields (16m segments for crisp spraying & terrain hug!)
       const cornRows = [];
       const soyRows = [];
-      const segLen = 24.0;
-      const cornRowStep = 6.8;
-      const soyRowStep = 6.2;
+      const segLen = 16.0;
+      const cornRowStep = 5.6;
+      const soyRowStep = 5.2;
 
       for (let fi = 0; fi < fields.length; fi++) {
         const f = fields[fi];
         const isCorn = f.crop === 'corn';
         const step = isCorn ? cornRowStep : soyRowStep;
-        const margin = 4.5;
+        const margin = 4.2;
         const targetArr = isCorn ? cornRows : soyRows;
 
         if (f.rowAxis === 'z') {
-          // Rows run north-south (along Z)
           for (let rx = f.minX + margin; rx <= f.maxX - margin; rx += step) {
             for (let rz = f.minZ + margin + segLen * 0.5; rz <= f.maxZ - margin - segLen * 0.35; rz += segLen) {
               const y = getTerrainHeight(rx, rz);
               if (y < 0.0) continue;
-              targetArr.push({ x: rx, y, z: rz, rotY: 0, shade: f.shade });
+              targetArr.push({ x: rx, y, z: rz, rotY: 0, shade: f.shade, fieldIdx: fi });
             }
           }
         } else {
-          // Rows run east-west (along X)
           for (let rz = f.minZ + margin; rz <= f.maxZ - margin; rz += step) {
             for (let rx = f.minX + margin + segLen * 0.5; rx <= f.maxX - margin - segLen * 0.35; rx += segLen) {
               const y = getTerrainHeight(rx, rz);
               if (y < 0.0) continue;
-              targetArr.push({ x: rx, y, z: rz, rotY: Math.PI * 0.5, shade: f.shade });
+              targetArr.push({ x: rx, y, z: rz, rotY: Math.PI * 0.5, shade: f.shade, fieldIdx: fi });
             }
           }
         }
@@ -5657,72 +5767,86 @@
 
       const dummy = new THREE.Object3D();
       const grad = getCelGradientTex();
+      let cornInst = null;
+      let soyInst = null;
+      const cornOrigCols = [];
+      const soyOrigCols = [];
 
-      // Build 1 single InstancedMesh for ALL Cornfield 3D rows
+      // Build 1 single InstancedMesh for ALL Cornfield 3D sculpted stalk rows
       if (cornRows.length > 0) {
-        const cH = isWinter ? 0.52 : 2.25;
-        const cornGeo = new THREE.BoxGeometry(2.5, cH, segLen - 0.8);
-        cornGeo.translate(0, cH * 0.5, 0);
+        const cH = isWinter ? 0.65 : 2.65;
+        const cornGeo = buildSculptedCropRowGeo(3.2, cH, segLen - 0.3);
         const cornMat = new THREE.MeshToonMaterial({
           color: 0xffffff,
-          map: this._cornRowTex,
-          gradientMap: grad
+          map: this._cornRowTexV2,
+          gradientMap: grad,
+          alphaTest: 0.42,
+          side: THREE.DoubleSide
         });
-        const cornInst = new THREE.InstancedMesh(cornGeo, cornMat, cornRows.length);
+        cornInst = new THREE.InstancedMesh(cornGeo, cornMat, cornRows.length);
+        cornInst.frustumCulled = false;
         cornInst.castShadow = false;
         cornInst.receiveShadow = false;
         cornInst.userData._noCelOutline = true;
         const cornPalette = isWinter
           ? [new THREE.Color(0xc5b496), new THREE.Color(0xb8a88c), new THREE.Color(0xd2c4aa)]
           : isSummer
-            ? [new THREE.Color(0x3f8a28), new THREE.Color(0x4d9932), new THREE.Color(0x367a22)]
+            ? [new THREE.Color(0x46962c), new THREE.Color(0x54a836), new THREE.Color(0x3a8424)]
             : [new THREE.Color(0xd9b048), new THREE.Color(0xc49c3c), new THREE.Color(0xb4a442)];
         for (let i = 0; i < cornRows.length; i++) {
           const r = cornRows[i];
-          dummy.position.set(r.x, r.y - 0.18, r.z);
+          dummy.position.set(r.x, r.y - 0.14, r.z);
           dummy.rotation.set(0, r.rotY, 0);
-          dummy.scale.set(1, 0.92 + ((i * 19) % 10) * 0.018, 1);
+          dummy.scale.set(1, 0.90 + ((i * 19) % 10) * 0.02, 1);
           dummy.updateMatrix();
           cornInst.setMatrixAt(i, dummy.matrix);
-          cornInst.setColorAt(i, cornPalette[(r.shade + (i % 2)) % cornPalette.length]);
+          const col = cornPalette[(r.shade + (i % 2)) % cornPalette.length].clone();
+          cornInst.setColorAt(i, col);
+          cornOrigCols.push(col);
         }
         cornInst.instanceMatrix.needsUpdate = true;
         if (cornInst.instanceColor) cornInst.instanceColor.needsUpdate = true;
         grp.add(cornInst);
       }
 
-      // Build 1 single InstancedMesh for ALL Soybean 3D rows
+      // Build 1 single InstancedMesh for ALL Wheat 3D sculpted grain rows
       if (soyRows.length > 0) {
-        const sH = isWinter ? 0.28 : 0.96;
-        const soyGeo = new THREE.BoxGeometry(2.7, sH, segLen - 0.8);
-        soyGeo.translate(0, sH * 0.5, 0);
+        const sH = isWinter ? 0.42 : 1.55;
+        const soyGeo = buildSculptedCropRowGeo(3.4, sH, segLen - 0.3);
         const soyMat = new THREE.MeshToonMaterial({
           color: 0xffffff,
-          map: this._soyRowTex,
-          gradientMap: grad
+          map: this._soyRowTexV2,
+          gradientMap: grad,
+          alphaTest: 0.42,
+          side: THREE.DoubleSide
         });
-        const soyInst = new THREE.InstancedMesh(soyGeo, soyMat, soyRows.length);
+        soyInst = new THREE.InstancedMesh(soyGeo, soyMat, soyRows.length);
+        soyInst.frustumCulled = false;
         soyInst.castShadow = false;
         soyInst.receiveShadow = false;
         soyInst.userData._noCelOutline = true;
         const soyPalette = isWinter
           ? [new THREE.Color(0xa6b4c2), new THREE.Color(0x9aa8b8), new THREE.Color(0xb4c0cc)]
           : isSummer
-            ? [new THREE.Color(0x63ad34), new THREE.Color(0x76bf3e), new THREE.Color(0x529c2c)]
-            : [new THREE.Color(0x88a83e), new THREE.Color(0xb5b844), new THREE.Color(0x729636)];
+            ? [new THREE.Color(0xd8b94c), new THREE.Color(0xc9a83e), new THREE.Color(0xe2c75e)]
+            : [new THREE.Color(0xd6aa3a), new THREE.Color(0xc29832), new THREE.Color(0xe0ba4e)];
         for (let i = 0; i < soyRows.length; i++) {
           const r = soyRows[i];
-          dummy.position.set(r.x, r.y - 0.14, r.z);
+          dummy.position.set(r.x, r.y - 0.12, r.z);
           dummy.rotation.set(0, r.rotY, 0);
-          dummy.scale.set(1, 0.90 + ((i * 13) % 10) * 0.02, 1);
+          dummy.scale.set(1, 0.88 + ((i * 13) % 10) * 0.024, 1);
           dummy.updateMatrix();
           soyInst.setMatrixAt(i, dummy.matrix);
-          soyInst.setColorAt(i, soyPalette[(r.shade + (i % 2)) % soyPalette.length]);
+          const col = soyPalette[(r.shade + (i % 2)) % soyPalette.length].clone();
+          soyInst.setColorAt(i, col);
+          soyOrigCols.push(col);
         }
         soyInst.instanceMatrix.needsUpdate = true;
         if (soyInst.instanceColor) soyInst.instanceColor.needsUpdate = true;
         grp.add(soyInst);
       }
+
+      this._farmCropData = { cornInst, cornRows, cornOrigCols, soyInst, soyRows, soyOrigCols };
 
       // 3. Park cel-shaded Tractors at the Home Barn, every Woodland Farm/Ranch & select Field Access Turnouts!
       const tractorVariants = ['green', 'red', 'blue'];
@@ -11687,6 +11811,25 @@
     }
 
     clearCropDusting() {
+      // Restore original natural farm colors on any 3D crop rows tinted during Crop Dusting!
+      if (this._farmCropData && this.cropDustFields && this.cropDustFields.length > 0) {
+        const { cornInst, cornOrigCols, soyInst, soyOrigCols } = this._farmCropData;
+        let dirtyCorn = false;
+        let dirtySoy = false;
+        for (const field of this.cropDustFields) {
+          for (const seg of (field.rowSegs || [])) {
+            if (seg.isCorn && cornInst && cornOrigCols[seg.instIdx]) {
+              cornInst.setColorAt(seg.instIdx, cornOrigCols[seg.instIdx]);
+              dirtyCorn = true;
+            } else if (!seg.isCorn && soyInst && soyOrigCols[seg.instIdx]) {
+              soyInst.setColorAt(seg.instIdx, soyOrigCols[seg.instIdx]);
+              dirtySoy = true;
+            }
+          }
+        }
+        if (dirtyCorn && cornInst && cornInst.instanceColor) cornInst.instanceColor.needsUpdate = true;
+        if (dirtySoy && soyInst && soyInst.instanceColor) soyInst.instanceColor.needsUpdate = true;
+      }
       if (this.cropDustGroup) {
         this.cropDustGroup.traverse((obj) => {
           if (obj.geometry) { try { obj.geometry.dispose(); } catch (_) {} }
@@ -11711,84 +11854,60 @@
       const refZ = FUEL_TRUCK_POS.z;
 
       // Pick the 3 closest nice valley farm crop parcels to the staging area!
-      const sorted = allFields
-        .filter((f) => (f.maxX - f.minX) >= 45 && (f.maxZ - f.minZ) >= 45)
-        .slice()
-        .sort((a, b) => Math.hypot(a.cx - refX, a.cz - refZ) - Math.hypot(b.cx - refX, b.cz - refZ));
+      const indexed = allFields.map((f, fi) => ({ f, fi }));
+      const sorted = indexed
+        .filter(({ f }) => (f.maxX - f.minX) >= 45 && (f.maxZ - f.minZ) >= 45)
+        .sort((a, b) => Math.hypot(a.f.cx - refX, a.f.cz - refZ) - Math.hypot(b.f.cx - refX, b.f.cz - refZ));
 
       const chosen = sorted.slice(0, targetFieldCount);
-      // Fallback parcel right beside the orchard if a map somehow had no farmFields
-      if (chosen.length === 0) {
-        chosen.push(
-          { minX: -190, maxX: -85, minZ: -90, maxZ: 20, cx: -137.5, cz: -35, crop: 'corn' },
-          { minX: -190, maxX: -85, minZ: 45, maxZ: 155, cx: -137.5, cz: 100, crop: 'soybean' },
-          { minX: -310, maxX: -205, minZ: -40, maxZ: 70, cx: -257.5, cz: 15, crop: 'corn' }
-        );
-      }
 
       const grp = new THREE.Group();
       grp.name = 'crop_dusting_group';
-      const unsprayedCol = new THREE.Color(0xfacc15);
-      const sprayedCol = new THREE.Color(0x22c55e);
-      const cellGeo = new THREE.PlaneGeometry(12.2, 12.2);
-      cellGeo.rotateX(-Math.PI / 2);
+      const dryYellowCol = new THREE.Color(0xfacc15); // Parched yellow crops needing spray!
+      const lushGreenCol = new THREE.Color(0x22c55e); // Freshly sprayed lush green crops!
 
       const poleGeo = new THREE.CylinderGeometry(0.18, 0.24, 9.5, 6);
       const bulbGeo = new THREE.SphereGeometry(0.85, 10, 8);
       const poleMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
 
+      const cropData = this._farmCropData || {};
+      const cornInst = cropData.cornInst || null;
+      const cornRows = cropData.cornRows || [];
+      const soyInst = cropData.soyInst || null;
+      const soyRows = cropData.soyRows || [];
+
       this.cropDustFields = [];
       let totalCells = 0;
+      let dirtyCorn = false;
+      let dirtySoy = false;
 
-      chosen.forEach((f, idx) => {
-        const inset = 6.0;
+      chosen.forEach(({ f, fi }, idx) => {
+        const inset = 3.5;
         const x0 = f.minX + inset;
         const x1 = f.maxX - inset;
         const z0 = f.minZ + inset;
         const z1 = f.maxZ - inset;
-        const w = Math.max(18, x1 - x0);
-        const d = Math.max(18, z1 - z0);
-        const cols = Math.max(2, Math.round(w / 14.0));
-        const rows = Math.max(2, Math.round(d / 14.0));
-        const stepX = w / cols;
-        const stepZ = d / rows;
 
-        const cells = [];
-        const cellCount = cols * rows;
-        const cellMat = new THREE.MeshBasicMaterial({
-          color: 0xffffff,
-          transparent: true,
-          opacity: 0.38,
-          side: THREE.DoubleSide,
-          depthWrite: false
-        });
-        const inst = new THREE.InstancedMesh(cellGeo.clone(), cellMat, cellCount);
-        inst.frustumCulled = false;
-
-        const dummy = new THREE.Object3D();
-        let ci = 0;
-        for (let r = 0; r < rows; r++) {
-          for (let c = 0; c < cols; c++) {
-            const cx = x0 + (c + 0.5) * stepX;
-            const cz = z0 + (r + 0.5) * stepZ;
-            const cy = getTerrainHeight(cx, cz) + 0.55;
-            dummy.position.set(cx, cy, cz);
-            dummy.scale.set(stepX / 13.0, 1, stepZ / 13.0);
-            dummy.updateMatrix();
-            inst.setMatrixAt(ci, dummy.matrix);
-            inst.setColorAt(ci, unsprayedCol);
-            cells.push({ x: cx, y: cy, z: cz, sprayed: false, idx: ci });
-            ci++;
+        // Collect all ACTUAL 3D corn/wheat row segments belonging to this field and tint them dry yellow!
+        const rowSegs = [];
+        const isCorn = f.crop === 'corn';
+        const arr = isCorn ? cornRows : soyRows;
+        const inst = isCorn ? cornInst : soyInst;
+        for (let i = 0; i < arr.length; i++) {
+          const r = arr[i];
+          if (r.fieldIdx === fi || (r.x >= f.minX && r.x <= f.maxX && r.z >= f.minZ && r.z <= f.maxZ)) {
+            rowSegs.push({ x: r.x, y: r.y, z: r.z, instIdx: i, isCorn, sprayed: false });
+            if (inst) {
+              inst.setColorAt(i, dryYellowCol);
+              if (isCorn) dirtyCorn = true;
+              else dirtySoy = true;
+            }
           }
         }
-        inst.instanceMatrix.needsUpdate = true;
-        if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
-        grp.add(inst);
 
-        // Glowing perimeter border frame & 4 tall corner beacons!
+        // Crisp yellow perimeter border & 4 corner beacons (no flat ground squares — the 3D crops themselves change yellow -> green!)
         const borderMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
         const beaconMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
-        const borderMeshes = [];
         const corners = [
           [x0, z0], [x1, z0], [x1, z1], [x0, z1]
         ];
@@ -11797,13 +11916,12 @@
           const [bx, bz] = corners[(k + 1) % 4];
           const mx = (ax + bx) * 0.5;
           const mz = (az + bz) * 0.5;
-          const my = getTerrainHeight(mx, mz) + 0.65;
+          const my = getTerrainHeight(mx, mz) + 0.55;
           const segLen = Math.hypot(bx - ax, bz - az);
-          const bar = new THREE.Mesh(new THREE.BoxGeometry(segLen, 0.35, 0.75), borderMat);
+          const bar = new THREE.Mesh(new THREE.BoxGeometry(segLen, 0.32, 0.68), borderMat);
           bar.position.set(mx, my, mz);
           bar.rotation.y = -Math.atan2(bz - az, bx - ax);
           grp.add(bar);
-          borderMeshes.push(bar);
 
           const py = getTerrainHeight(ax, az);
           const pole = new THREE.Mesh(poleGeo.clone(), poleMat.clone());
@@ -11813,9 +11931,10 @@
           grp.add(pole, bulb);
         }
 
-        const cropLabel = f.crop === 'soybean' ? 'SOYBEANS' : 'CORN';
+        const cropLabel = isCorn ? 'CORN' : 'WHEAT';
         this.cropDustFields.push({
           idx,
+          fieldIdx: fi,
           name: `Field ${idx + 1} (${cropLabel})`,
           crop: cropLabel,
           cx: f.cx,
@@ -11824,17 +11943,20 @@
           maxX: x1,
           minZ: z0,
           maxZ: z1,
-          cells,
+          rowSegs,
           inst,
-          cellMat,
+          isCorn,
           borderMat,
           beaconMat,
           sprayedCount: 0,
           completed: false,
-          sprayedCol
+          sprayedCol: lushGreenCol
         });
-        totalCells += cellCount;
+        totalCells += rowSegs.length;
       });
+
+      if (dirtyCorn && cornInst && cornInst.instanceColor) cornInst.instanceColor.needsUpdate = true;
+      if (dirtySoy && soyInst && soyInst.instanceColor) soyInst.instanceColor.needsUpdate = true;
 
       this.cropDustTotalCells = totalCells;
       this.cropDustSprayedCells = 0;
@@ -11848,14 +11970,13 @@
     }
 
     /**
-     * Marks crop cells underneath the helicopter's twin spray booms (±boomHalfSpan along rightVec) as dusted!
+     * Sprays the actual 3D corn & wheat rows underneath the twin spray booms, turning them from yellow -> lush vibrant green!
      * Returns { newlySprayed, newlyCompletedFields, totalPct, completedFields, totalFields }
      */
     sprayCropSwath(heliPos, rightVec, boomHalfSpan = 6.5) {
       if (!this.cropDustFields || this.cropDustFields.length === 0) {
         return { newlySprayed: 0, newlyCompletedFields: [], totalPct: 0, completedFields: 0, totalFields: 0 };
       }
-      // Sample 5 points across the 13m spray swath so every pass paints cleanly!
       const samplePts = [];
       for (let s = -1; s <= 1; s += 0.5) {
         samplePts.push({
@@ -11863,62 +11984,61 @@
           z: heliPos.z + rightVec.z * (s * boomHalfSpan)
         });
       }
-      const hitRadius = 9.5;
+      const hitRadius = 11.0;
       let newlySprayed = 0;
       const newlyCompletedFields = [];
 
       for (const field of this.cropDustFields) {
         if (field.completed) continue;
-        // Quick AABB reject
         if (
-          heliPos.x < field.minX - 18 ||
-          heliPos.x > field.maxX + 18 ||
-          heliPos.z < field.minZ - 18 ||
-          heliPos.z > field.maxZ + 18
+          heliPos.x < field.minX - 20 ||
+          heliPos.x > field.maxX + 20 ||
+          heliPos.z < field.minZ - 20 ||
+          heliPos.z > field.maxZ + 20
         ) {
           continue;
         }
         let dirty = false;
-        for (let i = 0; i < field.cells.length; i++) {
-          const cell = field.cells[i];
-          if (cell.sprayed) continue;
+        const segs = field.rowSegs || [];
+        for (let i = 0; i < segs.length; i++) {
+          const seg = segs[i];
+          if (seg.sprayed) continue;
           let hit = false;
           for (let p = 0; p < samplePts.length; p++) {
-            const dx = cell.x - samplePts[p].x;
-            const dz = cell.z - samplePts[p].z;
+            const dx = seg.x - samplePts[p].x;
+            const dz = seg.z - samplePts[p].z;
             if (dx * dx + dz * dz <= hitRadius * hitRadius) {
               hit = true;
               break;
             }
           }
           if (hit) {
-            cell.sprayed = true;
+            seg.sprayed = true;
             field.sprayedCount++;
             this.cropDustSprayedCells++;
             newlySprayed++;
-            field.inst.setColorAt(cell.idx, field.sprayedCol);
+            if (field.inst) field.inst.setColorAt(seg.instIdx, field.sprayedCol);
             dirty = true;
           }
         }
-        // Auto-finish field once ≥ 90% dusted so players never have to hunt stray corner pixels!
-        if (field.sprayedCount / Math.max(1, field.cells.length) >= 0.90) {
-          for (let i = 0; i < field.cells.length; i++) {
-            const cell = field.cells[i];
-            if (!cell.sprayed) {
-              cell.sprayed = true;
+        // Auto-finish field once ≥ 90% of its 3D crop rows are lush green!
+        if (segs.length > 0 && field.sprayedCount / segs.length >= 0.90) {
+          for (let i = 0; i < segs.length; i++) {
+            const seg = segs[i];
+            if (!seg.sprayed) {
+              seg.sprayed = true;
               field.sprayedCount++;
               this.cropDustSprayedCells++;
-              field.inst.setColorAt(cell.idx, field.sprayedCol);
+              if (field.inst) field.inst.setColorAt(seg.instIdx, field.sprayedCol);
               dirty = true;
             }
           }
           field.completed = true;
           if (field.borderMat) field.borderMat.color.setHex(0x22c55e);
           if (field.beaconMat) field.beaconMat.color.setHex(0x22c55e);
-          if (field.cellMat) field.cellMat.opacity = 0.24;
           newlyCompletedFields.push(field);
         }
-        if (dirty && field.inst.instanceColor) {
+        if (dirty && field.inst && field.inst.instanceColor) {
           field.inst.instanceColor.needsUpdate = true;
         }
       }
@@ -11938,10 +12058,10 @@
 
     updateCropDusting(dt, timeSec) {
       if (!this.cropDustFields || this.cropDustFields.length === 0) return;
-      const pulse = 0.30 + Math.sin(timeSec * 3.8) * 0.10;
+      const pulse = 0.72 + Math.sin(timeSec * 4.0) * 0.28;
       for (const field of this.cropDustFields) {
-        if (!field.completed && field.cellMat) {
-          field.cellMat.opacity = pulse;
+        if (!field.completed && field.beaconMat) {
+          field.beaconMat.color.setRGB(0.98 * pulse + 0.02, 0.80 * pulse, 0.08);
         }
       }
     }
