@@ -3977,12 +3977,45 @@ kbd {
   display: none !important;
 }
 
-/* Title Screen Lower-Right Credit */
-.title-credit-corner {
+/* Title Screen Lower-Right Corner (Credits Button + Byline) */
+.title-right-corner {
   position: absolute;
   right: 22px;
   bottom: 18px;
   z-index: 5;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.btn-title-credits {
+  padding: 8px 18px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-right: 4px solid #f58a24;
+  background: rgba(24, 38, 42, 0.88);
+  color: #f3f1e8;
+  font-family: "Montserrat", "Segoe UI", system-ui, sans-serif;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  cursor: pointer;
+  backdrop-filter: blur(6px);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.48);
+  transition: background 0.16s ease, border-color 0.16s ease, transform 0.14s ease, box-shadow 0.18s ease;
+}
+
+.btn-title-credits:hover {
+  background: rgba(34, 53, 58, 0.96);
+  border-color: rgba(255, 174, 66, 0.65);
+  border-right-color: #ffae42;
+  box-shadow: 0 0 18px rgba(245, 138, 36, 0.35), 0 6px 20px rgba(0, 0, 0, 0.52);
+  transform: translateY(-1px);
+}
+
+.title-credit-corner {
   font-family: 'Segoe UI', system-ui, sans-serif;
   font-size: 13px;
   font-weight: 600;
@@ -3991,6 +4024,107 @@ kbd {
   text-shadow: 0 2px 6px rgba(0, 0, 0, 0.78);
   pointer-events: none;
   user-select: none;
+}
+
+/* Asset Credits Modal */
+.credits-modal-overlay {
+  z-index: 60;
+}
+
+.credits-card {
+  width: min(680px, 92vw);
+  max-height: 84vh;
+  display: flex;
+  flex-direction: column;
+  padding: 22px 26px 18px !important;
+  text-align: left;
+}
+
+.credits-header {
+  text-align: center;
+  border-bottom: 2px solid rgba(30, 41, 59, 0.22);
+  padding-bottom: 10px;
+  margin-bottom: 12px;
+}
+
+.credits-header h2 {
+  font-family: "Oswald", "Montserrat", sans-serif;
+  font-size: 24px;
+  letter-spacing: 0.12em;
+  color: #14532d;
+  margin: 0 0 4px;
+}
+
+.credits-sub {
+  font-size: 12px;
+  font-weight: 600;
+  color: #475569;
+  margin: 0;
+}
+
+.credits-scroll {
+  overflow-y: auto;
+  padding-right: 6px;
+  max-height: 58vh;
+}
+
+.credits-section-label {
+  font-family: "Oswald", "Montserrat", sans-serif;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: #9a3412;
+  margin: 12px 0 6px;
+  padding-bottom: 3px;
+  border-bottom: 1px dashed rgba(30, 41, 59, 0.25);
+}
+
+.credits-section-label:first-child {
+  margin-top: 2px;
+}
+
+.credits-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+  margin-bottom: 8px;
+}
+
+.credits-table th {
+  text-align: left;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #475569;
+  padding: 5px 8px;
+  border-bottom: 1px solid rgba(30, 41, 59, 0.2);
+}
+
+.credits-table td {
+  padding: 6px 8px;
+  color: #1e293b;
+  border-bottom: 1px solid rgba(30, 41, 59, 0.09);
+  vertical-align: top;
+}
+
+.credits-table tbody tr:nth-child(even) {
+  background: rgba(30, 41, 59, 0.04);
+}
+
+.credits-table td:first-child {
+  font-weight: 700;
+}
+
+.credits-table td:last-child {
+  white-space: nowrap;
+  font-weight: 600;
+  color: #15803d;
+}
+
+.credits-actions {
+  margin-top: 14px;
+  justify-content: center;
 }
 
 /* ============================================================================

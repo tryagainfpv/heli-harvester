@@ -1125,6 +1125,35 @@
             this._openOptionsModal();
           });
         }
+        const btnTitleCredits = document.getElementById('btn-title-credits');
+        const creditsModal = document.getElementById('credits-modal');
+        const btnCreditsClose = document.getElementById('btn-credits-close');
+        const closeCreditsModal = () => {
+          if (creditsModal) creditsModal.classList.add('hidden');
+        };
+        if (btnTitleCredits && creditsModal) {
+          btnTitleCredits.addEventListener('click', (e) => {
+            e.stopPropagation();
+            creditsModal.classList.remove('hidden');
+          });
+        }
+        if (btnCreditsClose) {
+          btnCreditsClose.addEventListener('click', (e) => {
+            e.stopPropagation();
+            closeCreditsModal();
+          });
+        }
+        if (creditsModal) {
+          creditsModal.addEventListener('click', (e) => {
+            if (e.target === creditsModal) closeCreditsModal();
+          });
+          window.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && !creditsModal.classList.contains('hidden')) {
+              e.stopPropagation();
+              closeCreditsModal();
+            }
+          });
+        }
         this._initMultiplayerUI();
         if (btnProfileBack) {
           btnProfileBack.addEventListener('click', (e) => {

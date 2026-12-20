@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@600;700;800&family=Oswald:wght@700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=20261219c" />
+  <link rel="stylesheet" href="style.css?v=20261220a" />
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/libs/fflate.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/loaders/FBXLoader.js"></script>
@@ -67,7 +67,73 @@
       <button id="btn-title-music-mute" class="btn-title-music-mute" type="button" title="Toggle Title Screen Music">
         &#128266; Music
       </button>
-      <div class="title-credit-corner">Vibe Coded by David G.</div>
+      <div class="title-right-corner">
+        <button id="btn-title-credits" class="btn-title-credits" type="button" title="View Asset Credits">
+          &#128220; Credits
+        </button>
+        <div class="title-credit-corner">Vibe Coded by David G.</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Asset Credits Modal (Title Screen) -->
+  <div id="credits-modal" class="pause-overlay credits-modal-overlay hidden">
+    <div class="pause-card work-order-card credits-card">
+      <div class="credits-header">
+        <h2>HELI-HARVEST CREDITS</h2>
+        <p class="credits-sub">3D Models, Environment Packs, Audio &amp; Open-Source Tools</p>
+      </div>
+      <div class="credits-scroll">
+        <div class="credits-section-label">HELICOPTERS</div>
+        <table class="credits-table">
+          <thead>
+            <tr><th>Asset</th><th>Author</th><th>Platform</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>Robin (R22)</td><td>George888</td><td>Sketchfab</td></tr>
+            <tr><td>Blue Jay (Bell 47G Sioux)</td><td>mgg8</td><td>Sketchfab</td></tr>
+            <tr><td>Kestrel (Service Heli 1A)</td><td>TBD</td><td>Sketchfab / itch.io</td></tr>
+            <tr><td>Sparrow (MD 500)</td><td>Nick / Mylom</td><td>Sketchfab</td></tr>
+            <tr><td>Peregrine (MH-6 Little Bird)</td><td>TBD</td><td>Sketchfab</td></tr>
+            <tr><td>Phoenix (AS365 Dauphin)</td><td>helijah</td><td>Sketchfab</td></tr>
+            <tr><td>Raven (UH-1N Twin Huey)</td><td>Pavluha (klopikc)</td><td>Sketchfab</td></tr>
+            <tr><td>Gull (HAL ALH Dhruv)</td><td>Ankur (@anx450z)</td><td>Sketchfab</td></tr>
+          </tbody>
+        </table>
+
+        <div class="credits-section-label">WORLD, VEHICLES &amp; WILDLIFE</div>
+        <table class="credits-table">
+          <thead>
+            <tr><th>Asset</th><th>Author</th><th>Platform</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>UTV Ranger (Polaris Ranger)</td><td>geyges</td><td>Sketchfab</td></tr>
+            <tr><td>UTV RZR (Polaris RZR XP)</td><td>geyges</td><td>Sketchfab</td></tr>
+            <tr><td>AmiPolyGon Forest Pack</td><td>AmiPolygon (Pawel)</td><td>itch.io</td></tr>
+            <tr><td>Temperate Forest Pack</td><td>FoliMesh</td><td>itch.io</td></tr>
+            <tr><td>Forest Undergrowth Pack</td><td>Free Game Assets / Squibbls</td><td>itch.io</td></tr>
+            <tr><td>Low-Poly Forest Pack</td><td>TBD</td><td>itch.io</td></tr>
+            <tr><td>Farm Animals (Cows &amp; Livestock)</td><td>vertexcat</td><td>itch.io</td></tr>
+            <tr><td>Highway Traffic Pack</td><td>EH98</td><td>itch.io</td></tr>
+          </tbody>
+        </table>
+
+        <div class="credits-section-label">ORIGINAL ART, AUDIO &amp; LIBRARIES</div>
+        <table class="credits-table">
+          <thead>
+            <tr><th>Asset</th><th>Author</th><th>Platform</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>Game Code, Custom Liveries &amp; Voice Acting</td><td>David G.</td><td>Original</td></tr>
+            <tr><td>Three.js (r147.0)</td><td>Three.js Contributors (MIT)</td><td>Open Source</td></tr>
+            <tr><td>PeerJS (1.5.4)</td><td>PeerJS Contributors (MIT)</td><td>Open Source</td></tr>
+            <tr><td>Montserrat &amp; Oswald Fonts</td><td>Julieta Ulanovsky / Vernon Adams (OFL)</td><td>Google Fonts</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="pause-actions credits-actions">
+        <button id="btn-credits-close" class="btn-primary" type="button">Close</button>
+      </div>
     </div>
   </div>
 
@@ -1307,6 +1373,6 @@
   <script src="js/tower_stack.js?v=20261220c"></script>
   <script src="js/musical_pads.js?v=20261220a"></script>
   <script src="js/hangar.js?v=20261219a"></script>
-  <script src="js/game.js?v=20261220y"></script>
+  <script src="js/game.js?v=20261220z"></script>
 </body>
 </html>
