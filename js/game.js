@@ -252,13 +252,13 @@
       { id: 'crimson_samurai',  name: 'Crimson Samurai',   price: 6500, flagship: true, colors: ['#101218', '#dc2626', '#f8fafc'], url: 'assets/liveries/peregrine_crimson_samurai.glb' }
     ],
     phoenix: [
-      { id: 'stock',            name: 'Timber Skycrane',   price: 0,    colors: ['#f8fafc', '#f97316', '#181c24'], url: 'assets/liveries/phoenix_skycrane.glb' },
-      { id: 'northern_cargo',   name: 'Northern Cargo',    price: 3000, colors: ['#faf3e0', '#881337', '#d4a024'], url: 'assets/liveries/phoenix_northern_cargo.glb' },
-      { id: 'firebird_plume',   name: 'Firebird Plume',    price: 5000, flagship: true, colors: ['#141317', '#dc2626', '#facc15'], url: 'assets/liveries/phoenix_firebird_plume.glb' },
-      { id: 'tiger_meet',       name: 'NATO Tiger Meet',   price: 5500, flagship: true, colors: ['#f97316', '#0c0c0f', '#fef3c7'], url: 'assets/liveries/phoenix_tiger_meet.glb' },
-      { id: 'glacier_fracture', name: 'Glacier Fracture',  price: 6000, flagship: true, colors: ['#091e38', '#0284c7', '#ffffff'], url: 'assets/liveries/phoenix_glacier_fracture.glb' },
-      { id: 'acid_hazard',      name: 'Acid Hazard',       price: 6500, flagship: true, colors: ['#0f1115', '#eab308', '#fde047'], url: 'assets/liveries/phoenix_acid_hazard.glb' },
-      { id: 'royal_emerald',    name: 'Crimson Vector',    price: 7500, flagship: true, colors: ['#111318', '#dc2626', '#f8fafc'], url: 'assets/liveries/phoenix_royal_emerald.glb?v=2' }
+      { id: 'stock',            name: 'Metropolitan Fire',   price: 0,    colors: ['#dc2626', '#facc15', '#f8fafc'], url: 'assets/liveries/phoenix_skycrane.glb?v=7' },
+      { id: 'northern_cargo',   name: 'Tundra Survey',       price: 3000, colors: ['#facc15', '#18181b', '#f8fafc'], url: 'assets/liveries/phoenix_northern_cargo.glb?v=7' },
+      { id: 'firebird_plume',   name: 'Overlapping Streaks', price: 5000, flagship: true, colors: ['#1d4ed8', '#38bdf8', '#f8fafc'], url: 'assets/liveries/phoenix_firebird_plume.glb?v=7' },
+      { id: 'tiger_meet',       name: 'Industrial Hazard',   price: 5500, flagship: true, colors: ['#eab308', '#18181b', '#fde047'], url: 'assets/liveries/phoenix_tiger_meet.glb?v=7' },
+      { id: 'glacier_fracture', name: 'Solar Flare',         price: 6000, flagship: true, colors: ['#f97316', '#facc15', '#dc2626'], url: 'assets/liveries/phoenix_glacier_fracture.glb?v=7' },
+      { id: 'acid_hazard',      name: 'Tiger Meet',          price: 6500, flagship: true, colors: ['#f97316', '#111115', '#fef3c7'], url: 'assets/liveries/phoenix_acid_hazard.glb?v=7' },
+      { id: 'royal_emerald',    name: 'Fluid Tribal',        price: 7500, flagship: true, colors: ['#f8fafc', '#dc2626', '#111318'], url: 'assets/liveries/phoenix_royal_emerald.glb?v=7' }
     ],
     uh60: [
       { id: 'stock',          name: 'Cascade Forestry', price: 0,    colors: ['#f8fafc', '#dc2626', '#d4a024'], url: 'assets/liveries/raven_forestry_huey.glb' },
@@ -289,7 +289,7 @@
     ],
     paladin: [
       { id: 'stock',            name: 'Naval Grey',       price: 0,    colors: ['#6b7280', '#374151', '#1f2937'], url: 'assets/liveries/paladin_naval_slate.glb?v=7' },
-      { id: 'alpine_amber',     name: 'Royal Navy Gold',  price: 4200, colors: ['#0f2544', '#d4a024', '#0b1320'], url: 'assets/liveries/paladin_alpine_amber.glb?v=7' },
+      { id: 'alpine_amber',     name: 'U.S. Coast Guard', price: 4200, colors: ['#ea580c', '#f8fafc', '#1e3a8a'], url: 'assets/liveries/paladin_alpine_amber.glb?v=8' },
       { id: 'knight_herald',    name: 'Digital Camo',     price: 6200, flagship: true, colors: ['#334155', '#64748b', '#93c5fd'], url: 'assets/liveries/paladin_knight_herald.glb?v=7' },
       { id: 'abyssal_sonar',    name: 'Deep Sea Abyss',   price: 7200, flagship: true, colors: ['#061a38', '#22d3ee', '#38bdf8'], url: 'assets/liveries/paladin_abyssal_sonar.glb?v=7' },
       { id: 'desert_sandstorm', name: 'Tearing Graphics', price: 7800, flagship: true, colors: ['#111318', '#84cc16', '#cbd5e1'], url: 'assets/liveries/paladin_desert_sandstorm.glb?v=7' },
