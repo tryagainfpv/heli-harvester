@@ -364,11 +364,11 @@
     paladin: [
       { id: 'stock',            name: 'Naval Grey',       price: 0,    colors: ['#6b7280', '#374151', '#1f2937'], url: 'assets/liveries/paladin_naval_slate.glb?v=7' },
       { id: 'alpine_amber',     name: 'U.S. Coast Guard', price: 4200, colors: ['#ea580c', '#f8fafc', '#1e3a8a'], url: 'assets/liveries/paladin_alpine_amber.glb?v=8' },
-      { id: 'knight_herald',    name: 'Digital Camo',     price: 6200, flagship: true, colors: ['#334155', '#64748b', '#93c5fd'], url: 'assets/liveries/paladin_knight_herald.glb?v=7' },
-      { id: 'abyssal_sonar',    name: 'Deep Sea Abyss',   price: 7200, flagship: true, colors: ['#061a38', '#22d3ee', '#38bdf8'], url: 'assets/liveries/paladin_abyssal_sonar.glb?v=7' },
-      { id: 'desert_sandstorm', name: 'Tearing Graphics', price: 7800, flagship: true, colors: ['#111318', '#84cc16', '#cbd5e1'], url: 'assets/liveries/paladin_desert_sandstorm.glb?v=7' },
-      { id: 'copper_forge',     name: 'Volcanic Lava',    price: 8600, flagship: true, colors: ['#181210', '#f97316', '#fde047'], url: 'assets/liveries/paladin_copper_forge.glb?v=7' },
-      { id: 'valkyrie_plume',   name: 'Dragon Scale',     price: 9500, flagship: true, colors: ['#065f46', '#dc2626', '#f59e0b'], url: 'assets/liveries/paladin_valkyrie_plume.glb?v=7' }
+      { id: 'knight_herald',    name: 'Digital Camo',     price: 6200, flagship: true, colors: ['#334155', '#64748b', '#93c5fd'], url: 'assets/liveries/paladin_knight_herald.glb?v=9' },
+      { id: 'abyssal_sonar',    name: 'Deep Sea Squadron', price: 7200, flagship: true, colors: ['#061a38', '#22d3ee', '#cbd5e1'], url: 'assets/liveries/paladin_abyssal_sonar.glb?v=9' },
+      { id: 'desert_sandstorm', name: 'Torn Carbon',      price: 7800, flagship: true, colors: ['#111318', '#84cc16', '#334155'], url: 'assets/liveries/paladin_desert_sandstorm.glb?v=9' },
+      { id: 'copper_forge',     name: 'Magma Striker',    price: 8600, flagship: true, colors: ['#14161a', '#f97316', '#facc15'], url: 'assets/liveries/paladin_copper_forge.glb?v=9' },
+      { id: 'valkyrie_plume',   name: 'Dragon Scale',     price: 9500, flagship: true, colors: ['#065f46', '#991b1b', '#d97706'], url: 'assets/liveries/paladin_valkyrie_plume.glb?v=9' }
     ]
   };
 

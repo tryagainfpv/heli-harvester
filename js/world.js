@@ -114,6 +114,224 @@
     return toon;
   }
 
+  let CEL_WINDOW_LINE_MAT = null;
+  function getCelWindowLineMat() {
+    if (CEL_WINDOW_LINE_MAT) return CEL_WINDOW_LINE_MAT;
+    CEL_WINDOW_LINE_MAT = new THREE.LineBasicMaterial({
+      color: 0x070a10,
+      transparent: true,
+      opacity: 0.96
+    });
+    return CEL_WINDOW_LINE_MAT;
+  }
+
+  function isGlassMatName(name) {
+    return /glass|window|canopy|windshield|windscreen|vitre|verre/i.test(name || '');
+  }
+
+  function isHeliPaintMatName(name, isHeliContext, hasMap) {
+    const n = name || '';
+    if (/spark_paint|rotor|blade|wheel|tire|skid|gear|exhaust|pilot|seat|glass|window|canopy/i.test(n)) return false;
+    if (/_paint\b|fuselage.*paint|heli.*paint|hull.*paint/i.test(n)) return true;
+    return Boolean(isHeliContext && hasMap);
+  }
+
+  // Injects subtle, crisp riveted aircraft body-panel seams under vinyl livery wraps (triplanar object-space, distance-faded!)
+  function enhanceHeliVinylPaintMat(toon) {
+    if (!toon || toon.userData._heliVinylEnhanced) return toon;
+    toon.userData._heliVinylEnhanced = true;
+    const prevCompile = toon.onBeforeCompile;
+    toon.onBeforeCompile = (shader) => {
+      if (typeof prevCompile === 'function') prevCompile(shader);
+      shader.vertexShader = shader.vertexShader
+        .replace(
+          '#include <common>',
+          `#include <common>
+          varying vec3 vHeliObjPos;
+          varying vec3 vHeliObjNorm;
+          varying float vHeliViewDist;`
+        )
+        .replace(
+          '#include <begin_vertex>',
+          `#include <begin_vertex>
+          float hhObjScale = length(vec3(modelMatrix[0][0], modelMatrix[0][1], modelMatrix[0][2]));
+          vHeliObjPos = position * max(0.001, hhObjScale);
+          vHeliObjNorm = normalize(normal);`
+        )
+        .replace(
+          '#include <project_vertex>',
+          `#include <project_vertex>
+          vHeliViewDist = max(1.0, -mvPosition.z);`
+        );
+      shader.fragmentShader = shader.fragmentShader
+        .replace(
+          '#include <common>',
+          `#include <common>
+          varying vec3 vHeliObjPos;
+          varying vec3 vHeliObjNorm;
+          varying float vHeliViewDist;
+          float hhPanelHash(vec2 p) {
+            return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+          }
+          // Returns vec3(seamDarken, rivetDarken, panelTint) for a 2D coordinate in aircraft meters
+          vec3 hhEvalPanel2D(vec2 uv) {
+            vec2 cell = floor(uv);
+            vec2 f = fract(uv);
+            // Crisp thin recessed panel seam along panel borders
+            float dEdge = min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y));
+            float seam = 1.0 - smoothstep(0.012, 0.026, dEdge);
+            // Subtle light catch bevel right next to the seam (makes vinyl look pressed into metal seams)
+            float bevel = smoothstep(0.018, 0.032, dEdge) * (1.0 - smoothstep(0.032, 0.056, dEdge));
+            // Rows of tiny crisp aircraft rivets flanking the panel seams
+            float riv = 0.0;
+            float rOff = 0.062;
+            if (f.y < 0.11 || f.y > 0.89) {
+              float ry = min(abs(f.y - rOff), abs(f.y - (1.0 - rOff)));
+              float rx = abs(fract(f.x * 10.0) - 0.5) / 10.0;
+              riv = max(riv, 1.0 - smoothstep(0.009, 0.017, length(vec2(rx, ry))));
+            }
+            if (f.x < 0.11 || f.x > 0.89) {
+              float rx = min(abs(f.x - rOff), abs(f.x - (1.0 - rOff)));
+              float ry = abs(fract(f.y * 7.0) - 0.5) / 7.0;
+              riv = max(riv, 1.0 - smoothstep(0.009, 0.017, length(vec2(rx, ry))));
+            }
+            float pTone = (hhPanelHash(cell) - 0.5) * 0.055;
+            return vec3(seam, riv, pTone + bevel * 0.065);
+          }`
+        )
+        .replace(
+          '#include <map_fragment>',
+          `#include <map_fragment>
+          {
+            // Triplanar aircraft skin panels & rivets (fade smoothly with camera distance to prevent aliasing)
+            float detailFade = 1.0 - smoothstep(14.0, 42.0, vHeliViewDist);
+            if (detailFade > 0.01) {
+              vec3 an = abs(normalize(vHeliObjNorm));
+              vec3 w = pow(an, vec3(4.0));
+              w /= max(0.0001, w.x + w.y + w.z);
+              // Scale into realistic ~0.95m x 0.65m helicopter aluminum/composite sheet panels
+              vec3 pX = hhEvalPanel2D(vHeliObjPos.zy * vec2(1.05, 1.45));
+              vec3 pY = hhEvalPanel2D(vHeliObjPos.xz * vec2(1.35, 1.05));
+              vec3 pZ = hhEvalPanel2D(vHeliObjPos.xy * vec2(1.35, 1.45));
+              vec3 pr = pX * w.x + pY * w.y + pZ * w.z;
+              float rivetFade = 1.0 - smoothstep(9.0, 24.0, vHeliViewDist);
+              float shade = 1.0 + pr.z * detailFade - pr.x * 0.24 * detailFade - pr.y * 0.22 * rivetFade;
+              diffuseColor.rgb *= clamp(shade, 0.68, 1.08);
+            }
+          }`
+        );
+    };
+    toon.customProgramCacheKey = () => 'heli_vinyl_panel_v1';
+    toon.needsUpdate = true;
+    return toon;
+  }
+
+  // Enriches helicopter glass materials with crisp cel-shaded slate aviation tint + diagonal sky shine band!
+  function enhanceHeliGlassMat(toon) {
+    if (!toon || toon.userData._heliGlassEnhanced) return toon;
+    toon.userData._heliGlassEnhanced = true;
+    // Cool crisp cel-shaded aviation slate-blue tint (replaces dull flat gray)
+    toon.color.setHex(0x4a627a);
+    const prevCompile = toon.onBeforeCompile;
+    toon.onBeforeCompile = (shader) => {
+      if (typeof prevCompile === 'function') prevCompile(shader);
+      shader.vertexShader = shader.vertexShader
+        .replace(
+          '#include <common>',
+          `#include <common>
+          varying vec3 vGlassViewPos;
+          varying vec3 vGlassViewNorm;`
+        )
+        .replace(
+          '#include <project_vertex>',
+          `#include <project_vertex>
+          vGlassViewPos = -mvPosition.xyz;
+          vGlassViewNorm = normalize(normalMatrix * normal);`
+        );
+      shader.fragmentShader = shader.fragmentShader
+        .replace(
+          '#include <common>',
+          `#include <common>
+          varying vec3 vGlassViewPos;
+          varying vec3 vGlassViewNorm;`
+        )
+        .replace(
+          '#include <dithering_fragment>',
+          `{
+            vec3 V = normalize(vGlassViewPos);
+            vec3 N = normalize(vGlassViewNorm);
+            float ndv = clamp(abs(dot(N, V)), 0.0, 1.0);
+            // Crisp comic diagonal sky-reflection bands across the glass surface
+            vec3 R = reflect(-V, N);
+            float diag = R.y * 0.72 + R.x * 0.45 + R.z * 0.18;
+            float shineMain = smoothstep(0.32, 0.36, diag) * (1.0 - smoothstep(0.54, 0.58, diag));
+            float shineThin = smoothstep(0.62, 0.65, diag) * (1.0 - smoothstep(0.69, 0.72, diag));
+            float gloss = clamp(shineMain * 0.30 + shineThin * 0.18, 0.0, 0.34);
+            // Subtle dark rim tint near grazing edges so glass looks recessed & crisp
+            float rimDark = (1.0 - smoothstep(0.18, 0.45, ndv)) * 0.24;
+            gl_FragColor.rgb = gl_FragColor.rgb * (1.0 - rimDark) + vec3(0.76, 0.88, 0.98) * gloss;
+          }
+          #include <dithering_fragment>`
+        );
+    };
+    toon.customProgramCacheKey = () => 'heli_cel_glass_v1';
+    toon.needsUpdate = true;
+    return toon;
+  }
+
+  // Extracts ONLY the glass-material faces from a multi-material mesh and outlines every window perimeter in dark ink!
+  function addGlassPerimeterOutlines(mesh, glassIndices) {
+    if (!mesh || !mesh.geometry || mesh.userData._glassOutlined) return;
+    mesh.userData._glassOutlined = true;
+    const geo = mesh.geometry;
+    const posAttr = geo.attributes && geo.attributes.position;
+    if (!posAttr) return;
+    const lineMat = getCelWindowLineMat();
+
+    // Case 1: Entire mesh is a dedicated window/glass mesh
+    if (!Array.isArray(mesh.material) || !geo.groups || geo.groups.length === 0) {
+      const edges = new THREE.EdgesGeometry(geo, 22);
+      if (edges.attributes.position && edges.attributes.position.count > 0) {
+        const lines = new THREE.LineSegments(edges, lineMat);
+        lines.renderOrder = 2;
+        lines.userData._isCelOutline = true;
+        mesh.add(lines);
+      }
+      return;
+    }
+
+    // Case 2: Glass is one or more material groups inside a merged fuselage mesh -> extract glass triangles!
+    const idxAttr = geo.index;
+    const verts = [];
+    for (let g = 0; g < geo.groups.length; g++) {
+      const grp = geo.groups[g];
+      if (!glassIndices.has(grp.materialIndex)) continue;
+      const start = grp.start;
+      const end = grp.start + grp.count;
+      if (idxAttr) {
+        for (let k = start; k < end; k++) {
+          const vi = idxAttr.getX(k);
+          verts.push(posAttr.getX(vi), posAttr.getY(vi), posAttr.getZ(vi));
+        }
+      } else {
+        for (let k = start; k < end; k++) {
+          verts.push(posAttr.getX(k), posAttr.getY(k), posAttr.getZ(k));
+        }
+      }
+    }
+    if (verts.length < 9) return;
+    const subGeo = new THREE.BufferGeometry();
+    subGeo.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
+    const edges = new THREE.EdgesGeometry(subGeo, 22);
+    subGeo.dispose();
+    if (edges.attributes.position && edges.attributes.position.count > 0) {
+      const lines = new THREE.LineSegments(edges, lineMat);
+      lines.renderOrder = 2;
+      lines.userData._isCelOutline = true;
+      mesh.add(lines);
+    }
+  }
+
   window.applyGlobalCelShading = function applyGlobalCelShading(rootObj, opts = {}) {
     if (!rootObj) return;
     const outlineWidth = opts.outlineWidth !== undefined ? opts.outlineWidth : 0.013;
@@ -141,10 +359,37 @@
       if (!obj.geometry || !obj.material) continue;
 
       // 1. Convert PBR/Lambert materials to punchy 3-band stepped MeshToonMaterial
+      const isHeliContext = Boolean(opts.isHelicopter) || /_livery_/i.test(rootObj.name || '');
+      const meshGlassIndices = new Set();
       if (Array.isArray(obj.material)) {
-        obj.material = obj.material.map(convertSingleMatToToon);
+        obj.material = obj.material.map((m, mi) => {
+          const t = convertSingleMatToToon(m);
+          if (t && t.isMeshToonMaterial) {
+            if (isGlassMatName(t.name) || (isHeliContext && isGlassMatName(obj.name))) {
+              enhanceHeliGlassMat(t);
+              meshGlassIndices.add(mi);
+            } else if (isHeliPaintMatName(t.name, isHeliContext, Boolean(t.map)) && t.map) {
+              enhanceHeliVinylPaintMat(t);
+            }
+          }
+          return t;
+        });
       } else {
         obj.material = convertSingleMatToToon(obj.material);
+        const t = obj.material;
+        if (t && t.isMeshToonMaterial) {
+          if (isGlassMatName(t.name) || (isHeliContext && isGlassMatName(obj.name))) {
+            enhanceHeliGlassMat(t);
+            meshGlassIndices.add(0);
+          } else if (isHeliPaintMatName(t.name, isHeliContext, Boolean(t.map)) && t.map) {
+            enhanceHeliVinylPaintMat(t);
+          }
+        }
+      }
+
+      // Always outline helicopter window/glass perimeters in crisp dark ink (even when addCreases is false!)
+      if (meshGlassIndices.size > 0 && !obj.userData._noCelOutline) {
+        addGlassPerimeterOutlines(obj, meshGlassIndices);
       }
 
       // 2. Skip outlines if already added, explicitly opted out, or transparent/flat/huge terrain
