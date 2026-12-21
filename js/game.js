@@ -955,6 +955,29 @@
 
       setProg(96, 'Pre-compiling WebGL shaders & shadow maps...');
       await tick();
+      if (window.prewarmHeliShaders) {
+        window.prewarmHeliShaders(this.renderer, this.scene, this.camera);
+      }
+      // Pre-build & pre-compile indoor Hangar (INCLUDING Reflector mirror pass + heli lights!) behind the loading screen
+      const hangarEnvBoot = this._ensureHangarEnv();
+      if (hangarEnvBoot && this.heli && this.heli.root) {
+        try {
+          // Temporarily mount heli into hangar scene so exact light counts (Nav/Strobe/Beacon/Search) match!
+          this.scene.remove(this.heli.root);
+          hangarEnvBoot.scene.add(this.heli.root);
+          if (window.prewarmHeliShaders && !hangarEnvBoot._heliShadersPrewarmed) {
+            hangarEnvBoot._heliShadersPrewarmed = true;
+            // doRender=true triggers BOTH the main Hangar pass AND the Reflector mirror pass!
+            window.prewarmHeliShaders(this.renderer, hangarEnvBoot.scene, this.camera, true);
+          } else {
+            this.renderer.render(hangarEnvBoot.scene, this.camera);
+          }
+          hangarEnvBoot.scene.remove(this.heli.root);
+          this.scene.add(this.heli.root);
+        } catch (_) {
+          if (this.heli.root.parent !== this.scene) this.scene.add(this.heli.root);
+        }
+      }
       // Pre-compile all materials & render 2 warm-up frames behind loading screen -> ZERO first-frame lag spike!
       this.world.update(0.016, 0, this.heli.position, 0.0);
       this.heli.updateVisuals(0.016, 0, FUEL_PAD_CENTER.y, FUEL_PAD_CENTER.y, this.world.lowLightFactor);
@@ -971,15 +994,6 @@
       setProg(100, '');
       this.readyToLaunch = true;
       this._initMenuDroneShow();
-      // Pre-build + pre-compile the indoor hangar shortly after load so opening it is instant
-      setTimeout(() => {
-        const env = this._ensureHangarEnv();
-        if (env) {
-          try {
-            this.renderer.compile(env.scene, this.camera);
-          } catch (_) {}
-        }
-      }, 900);
       if (elLoading) elLoading.classList.add('live-drone');
       ['score-wrap', 'mfd-wrap', 'fuel-wrap', 'key-overlay'].forEach((id) => {
         const el = document.getElementById(id);

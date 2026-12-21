@@ -35,27 +35,32 @@
       side: THREE.BackSide,
       fog: true
     });
-    const wMin = widthMeters.toFixed(4);
-    const wMax = (widthMeters * maxMult).toFixed(4);
-    const dFac = distFactor.toFixed(5);
+    const uCelParams = { value: new THREE.Vector3(widthMeters, widthMeters * maxMult, distFactor) };
     mat.onBeforeCompile = (shader) => {
-      shader.vertexShader = shader.vertexShader.replace(
-        '#include <project_vertex>',
-        `vec4 mvPosition = vec4( transformed, 1.0 );
-        #ifdef USE_INSTANCING
-          mvPosition = instanceMatrix * mvPosition;
-        #endif
-        mvPosition = modelViewMatrix * mvPosition;
-        float celDist = max(1.0, -mvPosition.z);
-        float celWidth = clamp(celDist * ${dFac}, ${wMin}, ${wMax});
-        // Note: BackSide enables FLIP_SIDED in Three.js which negates transformedNormal,
-        // so subtracting celNView expands the inverted-hull silhouette OUTWARD!
-        vec3 celNView = length(transformedNormal) > 0.0001 ? normalize(transformedNormal) : vec3(0.0, 1.0, 0.0);
-        mvPosition.xyz -= celNView * celWidth;
-        gl_Position = projectionMatrix * mvPosition;`
-      );
+      shader.uniforms.uCelParams = uCelParams;
+      shader.vertexShader = shader.vertexShader
+        .replace(
+          '#include <common>',
+          `#include <common>
+          uniform vec3 uCelParams;`
+        )
+        .replace(
+          '#include <project_vertex>',
+          `vec4 mvPosition = vec4( transformed, 1.0 );
+          #ifdef USE_INSTANCING
+            mvPosition = instanceMatrix * mvPosition;
+          #endif
+          mvPosition = modelViewMatrix * mvPosition;
+          float celDist = max(1.0, -mvPosition.z);
+          float celWidth = clamp(celDist * uCelParams.z, uCelParams.x, uCelParams.y);
+          // Note: BackSide enables FLIP_SIDED in Three.js which negates transformedNormal,
+          // so subtracting celNView expands the inverted-hull silhouette OUTWARD!
+          vec3 celNView = length(transformedNormal) > 0.0001 ? normalize(transformedNormal) : vec3(0.0, 1.0, 0.0);
+          mvPosition.xyz -= celNView * celWidth;
+          gl_Position = projectionMatrix * mvPosition;`
+        );
     };
-    mat.customProgramCacheKey = () => 'cel_hull_dist_' + key;
+    mat.customProgramCacheKey = () => 'cel_hull_dist_u_v1';
     CEL_HULL_CACHE[key] = mat;
     return mat;
   }
@@ -374,7 +379,9 @@
         obj.material = obj.material.map((m, mi) => {
           const t = convertSingleMatToToon(m);
           if (t && t.isMeshToonMaterial) {
+            if (isHeliContext) t.flatShading = false;
             if (isGlassMatName(t.name) || (isHeliContext && (isGlassMatName(obj.name) || isOpaqueSlateGlassColor(m) || isOpaqueSlateGlassColor(t)))) {
+              t.side = THREE.DoubleSide;
               enhanceHeliGlassMat(t);
               meshGlassIndices.add(mi);
             } else if (isHeliPaintMatName(t.name, obj.name, isHeliContext, Boolean(t.map))) {
@@ -388,7 +395,9 @@
         obj.material = convertSingleMatToToon(origMat);
         const t = obj.material;
         if (t && t.isMeshToonMaterial) {
+          if (isHeliContext) t.flatShading = false;
           if (isGlassMatName(t.name) || (isHeliContext && (isGlassMatName(obj.name) || isOpaqueSlateGlassColor(origMat) || isOpaqueSlateGlassColor(t)))) {
+            t.side = THREE.DoubleSide;
             enhanceHeliGlassMat(t);
             meshGlassIndices.add(0);
           } else if (isHeliPaintMatName(t.name, obj.name, isHeliContext, Boolean(t.map))) {
@@ -458,6 +467,71 @@
           }
         }
       }
+    }
+  };
+
+  // Pre-compiles every helicopter cel-shading WebGL program ONCE during boot so switching helicopters/liveries never freezes ANGLE/D3D11!
+  window.prewarmHeliShaders = function prewarmHeliShaders(renderer, scene, camera, doRender = false) {
+    if (!renderer || !scene || !camera) return;
+    const dummyGeo = new THREE.BoxGeometry(0.01, 0.01, 0.01);
+    // Add a vertex color attribute copy so vertexColors=true permutation also compiles cleanly if ever used
+    const dummyVCGeo = dummyGeo.clone();
+    const vcCount = dummyVCGeo.attributes.position.count;
+    dummyVCGeo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(vcCount * 3).fill(1), 3));
+    const dummyTex = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1, THREE.RGBAFormat);
+    dummyTex.needsUpdate = true;
+    const grad = getCelGradientTex();
+    const hullMat = getCelHullMat(0.013, 0.0016, 3.5);
+    const mats = [
+      enhanceHeliVinylPaintMat(new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap: grad, map: dummyTex, side: THREE.FrontSide })),
+      enhanceHeliVinylPaintMat(new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap: grad, map: dummyTex, side: THREE.DoubleSide })),
+      enhanceHeliVinylPaintMat(new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap: grad, map: dummyTex, side: THREE.DoubleSide, transparent: true, alphaTest: 0.08 })),
+      enhanceHeliVinylPaintMat(new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap: grad, map: dummyTex, emissive: 0x111111, emissiveMap: dummyTex, side: THREE.FrontSide })),
+      enhanceHeliVinylPaintMat(new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap: grad, side: THREE.FrontSide })),
+      enhanceHeliVinylPaintMat(new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap: grad, side: THREE.DoubleSide })),
+      enhanceHeliGlassMat(new THREE.MeshToonMaterial({ color: 0x4a627a, gradientMap: grad, side: THREE.DoubleSide })),
+      new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap: grad, map: dummyTex, side: THREE.FrontSide }),
+      new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap: grad, map: dummyTex, side: THREE.DoubleSide }),
+      new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap: grad, map: dummyTex, side: THREE.DoubleSide, transparent: true, alphaTest: 0.08 }),
+      new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap: grad, map: dummyTex, emissive: 0x111111, emissiveMap: dummyTex, side: THREE.FrontSide }),
+      new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap: grad, side: THREE.FrontSide }),
+      new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap: grad, side: THREE.DoubleSide }),
+      new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap: grad, side: THREE.DoubleSide, transparent: true, opacity: 0.85 }),
+      hullMat
+    ];
+    const grp = new THREE.Group();
+    grp.position.set(0, 1.5, 0);
+    for (const m of mats) {
+      // Compile BOTH receiveShadow=true and receiveShadow=false permutations (e.g. glass/decals vs fuselage)
+      for (const rShad of [true, false]) {
+        const mesh = new THREE.Mesh(dummyGeo, m);
+        mesh.frustumCulled = false;
+        mesh.castShadow = rShad;
+        mesh.receiveShadow = rShad;
+        grp.add(mesh);
+      }
+    }
+    const vcMat = new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap: grad, vertexColors: true, side: THREE.DoubleSide });
+    const vcMesh = new THREE.Mesh(dummyVCGeo, vcMat);
+    vcMesh.frustumCulled = false;
+    vcMesh.receiveShadow = true;
+    grp.add(vcMesh);
+
+    scene.add(grp);
+    try {
+      if (doRender) {
+        renderer.render(scene, camera);
+      } else {
+        renderer.compile(scene, camera);
+      }
+    } catch (_) {}
+    scene.remove(grp);
+    dummyGeo.dispose();
+    dummyVCGeo.dispose();
+    dummyTex.dispose();
+    vcMat.dispose();
+    for (const m of mats) {
+      if (m !== hullMat) m.dispose();
     }
   };
 

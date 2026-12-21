@@ -4135,7 +4135,7 @@
           wrap.visible = false;
           this.r22Group.add(wrap);
           if (window.applyGlobalCelShading) {
-            window.applyGlobalCelShading(wrap, { isHelicopter: true, outlineWidth: 0.012, addCreases: true });
+            window.applyGlobalCelShading(wrap, { isHelicopter: true, outlineWidth: 0.012, addCreases: false });
           }
 
           // Keep flush shrinkwrapped decals crisp and free of z-fighting after toon conversion
@@ -4424,7 +4424,7 @@
           wrap.visible = false;
           lbGroup.add(wrap);
           if (window.applyGlobalCelShading) {
-            window.applyGlobalCelShading(wrap, { isHelicopter: true, outlineWidth: 0.013, addCreases: true, creaseAngle: 24, maxCreaseVerts: 20000 });
+            window.applyGlobalCelShading(wrap, { isHelicopter: true, outlineWidth: 0.013, addCreases: false });
           }
 
           this._liveryVariants.littlebird[liveryId] = {
@@ -4696,7 +4696,7 @@
           mdGroup.add(wrap);
 
           if (window.applyGlobalCelShading) {
-            window.applyGlobalCelShading(wrap, { isHelicopter: true, outlineWidth: 0.013, addCreases: true, creaseAngle: 24, maxCreaseVerts: 20000 });
+            window.applyGlobalCelShading(wrap, { isHelicopter: true, outlineWidth: 0.013, addCreases: false });
           }
 
           this._liveryVariants.md500[liveryId] = {
@@ -4997,7 +4997,7 @@
           wrap.visible = false;
           uhGroup.add(wrap);
           if (window.applyGlobalCelShading) {
-            window.applyGlobalCelShading(wrap, { isHelicopter: true, outlineWidth: 0.015, addCreases: true, creaseAngle: 22, maxCreaseVerts: 40000 });
+            window.applyGlobalCelShading(wrap, { isHelicopter: true, outlineWidth: 0.015, addCreases: false });
           }
 
           this._liveryVariants.uh60[liveryId] = {
