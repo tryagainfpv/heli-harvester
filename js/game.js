@@ -1701,8 +1701,8 @@
             window.__DEBUG_UNLOCK_ALL = false;
             this.heliModel = 'r22';
             if (this.heli) {
-              this.heli.setModel('r22');
               this._applyEquippedLivery('r22');
+              this.heli.setModel('r22');
             }
             this._syncFuelTruckForModel('r22');
             this._saveCareer();
@@ -4087,8 +4087,8 @@
         this.heliModel = p.heliId;
         this.heli._hangarStatic = true;
         this.heli.setSilhouetteMode(false);
-        this.heli.setModel(p.heliId);
         this.heli.setLivery(p.heliId, p.liveryId, p.liveryUrl);
+        this.heli.setModel(p.heliId);
         this.heli.ropeGroup.visible = false;
         if (this.heli.rotorBlurDisc) this.heli.rotorBlurDisc.visible = false;
         if (this.heli.hoverReticle) this.heli.hoverReticle.visible = false;
@@ -4617,8 +4617,8 @@
         this.heliModel = p.heliId;
         if (this.heli) {
           if (this.heli.setMultiplayerBalanced) this.heli.setMultiplayerBalanced(true);
-          this.heli.setModel(p.heliId);
           this.heli.setLivery(p.heliId, p.liveryId, p.liveryUrl);
+          this.heli.setModel(p.heliId);
         }
         this._syncFuelTruckForModel(p.heliId);
 
@@ -9566,8 +9566,8 @@
       this.debugAuthed = Boolean(this.career && this.career.debugAuthed);
       this.heliModel = this.career.selectedHeli || 'r22';
       if (this.heli) {
-        this.heli.setModel(this.heliModel);
         this._applyEquippedLivery(this.heliModel);
+        this.heli.setModel(this.heliModel);
       }
       this._syncFuelTruckForModel(this.heliModel);
       this._applyProfileOptions();
@@ -10557,8 +10557,8 @@
       this.heli._hangarStatic = false;
       this.heli.setSilhouetteMode(false);
       this.heliModel = this.career.selectedHeli;
-      this.heli.setModel(this.heliModel);
       this._applyEquippedLivery(this.heliModel);
+      this.heli.setModel(this.heliModel);
       this._syncFuelTruckForModel(this.heliModel);
 
       if (this.elHangarOverlay) this.elHangarOverlay.classList.add('hidden');

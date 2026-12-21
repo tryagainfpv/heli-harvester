@@ -3359,7 +3359,12 @@
       this._r22BlurDisc = r22BlurDisc || null;
       this._r22Variants = this._r22Variants || {};
       this.activeLiveries = this.activeLiveries || { r22: 'stock' };
-      const url = window.__R22_GLB_URL || 'assets/r22.glb';
+      // Hide legacy procedural R22 exterior meshes so old procedural geometry never flashes while GLB loads
+      if (this.r22Group) {
+        for (const ch of this.r22Group.children) {
+          if (!(ch.userData && ch.userData.persistAcrossLiveries)) ch.visible = false;
+        }
+      }
       // Lazy-load R22 GLB on first setModel/setLivery (saves bandwidth on boot)
     }
 
@@ -4187,7 +4192,12 @@
       this._liveryVariants.littlebird = this._liveryVariants.littlebird || {};
       this.activeLiveries = this.activeLiveries || {};
       if (!this.activeLiveries.littlebird) this.activeLiveries.littlebird = 'stock';
-      const url = window.__PEREGRINE_GLB_URL || 'assets/liveries/peregrine_pacific_charter.glb';
+      // Hide legacy procedural Little Bird meshes so old model never flashes while GLB streams in
+      if (lbGroup) {
+        for (const ch of lbGroup.children) {
+          if (!(ch.userData && ch.userData.persistAcrossLiveries)) ch.visible = false;
+        }
+      }
       // Lazy-load Peregrine GLB on first setModel/setLivery
     }
 
@@ -4455,7 +4465,12 @@
       this._liveryVariants.md500 = this._liveryVariants.md500 || {};
       this.activeLiveries = this.activeLiveries || {};
       if (!this.activeLiveries.md500) this.activeLiveries.md500 = 'stock';
-      const url = window.__SPARROW_GLB_URL || 'assets/liveries/sparrow_alpine_med.glb';
+      // Hide legacy procedural MD500 meshes so old model never flashes while GLB streams in
+      if (mdGroup) {
+        for (const ch of mdGroup.children) {
+          if (!(ch.userData && ch.userData.persistAcrossLiveries)) ch.visible = false;
+        }
+      }
       // Lazy-load Sparrow GLB on first setModel/setLivery
     }
 
@@ -4722,7 +4737,12 @@
       this._liveryVariants.uh60 = this._liveryVariants.uh60 || {};
       this.activeLiveries = this.activeLiveries || {};
       if (!this.activeLiveries.uh60) this.activeLiveries.uh60 = 'stock';
-      const url = window.__RAVEN_GLB_URL || 'assets/liveries/raven_forestry_huey.glb';
+      // Hide legacy procedural UH-60 meshes so old Black Hawk model never flashes while Huey GLB streams in
+      if (uhGroup) {
+        for (const ch of uhGroup.children) {
+          if (!(ch.userData && ch.userData.persistAcrossLiveries)) ch.visible = false;
+        }
+      }
       // Lazy-load Raven GLB on first setModel/setLivery
     }
 
