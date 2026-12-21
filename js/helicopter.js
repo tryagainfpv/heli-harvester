@@ -3811,8 +3811,14 @@
             }
           });
           const fb = new THREE.Box3().setFromObject(wrap);
-          const cgX = isFinite(sMinX) && isFinite(sMaxX) ? (sMinX + sMaxX) * 0.5 : (fb.min.x + fb.max.x) * 0.5;
-          const cgZ = isFinite(sMinZ) && isFinite(sMaxZ) ? (sMinZ + sMaxZ) * 0.5 : (fb.min.z + fb.max.z) * 0.5;
+          let cgX = isFinite(sMinX) && isFinite(sMaxX) ? (sMinX + sMaxX) * 0.5 : (fb.min.x + fb.max.x) * 0.5;
+          let cgZ = isFinite(sMinZ) && isFinite(sMaxZ) ? (sMinZ + sMaxZ) * 0.5 : (fb.min.z + fb.max.z) * 0.5;
+          if (foundMain) {
+            const mp = new THREE.Vector3();
+            foundMain.getWorldPosition(mp);
+            cgX = mp.x;
+            cgZ = mp.z;
+          }
           wrap.position.set(-cgX, -1.22 - trueMinY, -cgZ);
           wrap.updateMatrixWorld(true);
 
@@ -4016,8 +4022,14 @@
             }
           });
           const fallbackBox = new THREE.Box3().setFromObject(wrap);
-          const cgX = isFinite(sMinX) && isFinite(sMaxX) ? (sMinX + sMaxX) * 0.5 : (fallbackBox.min.x + fallbackBox.max.x) * 0.5;
-          const cgZ = isFinite(sMinZ) && isFinite(sMaxZ) ? (sMinZ + sMaxZ) * 0.5 : (fallbackBox.min.z + fallbackBox.max.z) * 0.5;
+          let cgX = isFinite(sMinX) && isFinite(sMaxX) ? (sMinX + sMaxX) * 0.5 : (fallbackBox.min.x + fallbackBox.max.x) * 0.5;
+          let cgZ = isFinite(sMinZ) && isFinite(sMaxZ) ? (sMinZ + sMaxZ) * 0.5 : (fallbackBox.min.z + fallbackBox.max.z) * 0.5;
+          if (foundMain) {
+            const mp = new THREE.Vector3();
+            foundMain.getWorldPosition(mp);
+            cgX = mp.x;
+            cgZ = mp.z;
+          }
 
           wrap.position.set(
             -cgX,
@@ -4282,8 +4294,14 @@
             }
           });
           const fallbackBox = new THREE.Box3().setFromObject(wrap);
-          const cgX = isFinite(sMinX) && isFinite(sMaxX) ? (sMinX + sMaxX) * 0.5 : (fallbackBox.min.x + fallbackBox.max.x) * 0.5;
-          const cgZ = isFinite(sMinZ) && isFinite(sMaxZ) ? (sMinZ + sMaxZ) * 0.5 : (fallbackBox.min.z + fallbackBox.max.z) * 0.5;
+          let cgX = isFinite(sMinX) && isFinite(sMaxX) ? (sMinX + sMaxX) * 0.5 : (fallbackBox.min.x + fallbackBox.max.x) * 0.5;
+          let cgZ = isFinite(sMinZ) && isFinite(sMaxZ) ? (sMinZ + sMaxZ) * 0.5 : (fallbackBox.min.z + fallbackBox.max.z) * 0.5;
+          if (foundMain) {
+            const mp = new THREE.Vector3();
+            foundMain.getWorldPosition(mp);
+            cgX = mp.x;
+            cgZ = mp.z;
+          }
 
           wrap.position.set(
             -cgX,
@@ -4541,8 +4559,14 @@
             }
           });
           const fallbackBox = new THREE.Box3().setFromObject(wrap);
-          const cgX = isFinite(sMinX) && isFinite(sMaxX) ? (sMinX + sMaxX) * 0.5 : (fallbackBox.min.x + fallbackBox.max.x) * 0.5;
-          const cgZ = isFinite(sMinZ) && isFinite(sMaxZ) ? (sMinZ + sMaxZ) * 0.5 : (fallbackBox.min.z + fallbackBox.max.z) * 0.5;
+          let cgX = isFinite(sMinX) && isFinite(sMaxX) ? (sMinX + sMaxX) * 0.5 : (fallbackBox.min.x + fallbackBox.max.x) * 0.5;
+          let cgZ = isFinite(sMinZ) && isFinite(sMaxZ) ? (sMinZ + sMaxZ) * 0.5 : (fallbackBox.min.z + fallbackBox.max.z) * 0.5;
+          if (foundMain) {
+            const mp = new THREE.Vector3();
+            foundMain.getWorldPosition(mp);
+            cgX = mp.x;
+            cgZ = mp.z;
+          }
 
           wrap.position.set(
             -cgX,
@@ -5052,15 +5076,15 @@
           wrap.add(root);
           wrap.updateMatrixWorld(true);
 
-          // Exact 1:1 HAL ALH Dhruv scale vs R22 (7.67m) + exact radial tip distance for full-length rotor blur disc!
-          let scale = 1.1796;
+          // Exact 1:1 HAL ALH Dhruv scale vs R22 (12.89m fuselage length, ~4.2m height) + exact radial tip distance
+          let scale = 0.914;
           let rawTipRadius = 7.9;
           if (foundMain) {
             const mBox = new THREE.Box3().setFromObject(foundMain);
             const mSize = new THREE.Vector3();
             mBox.getSize(mSize);
             const rawRotorDia = Math.max(mSize.x, mSize.z);
-            if (rawRotorDia > 1.0) scale = 13.20 / rawRotorDia;
+            if (rawRotorDia > 1.0) scale = 10.24 / rawRotorDia;
             if (foundMain.geometry && foundMain.geometry.attributes.position) {
               const mPos = foundMain.geometry.attributes.position;
               let maxR = 0;
@@ -5263,11 +5287,6 @@
           let scale = 1.2852;
           let rawTipRadius = 6.885;
           if (foundMain) {
-            const mBox = new THREE.Box3().setFromObject(foundMain);
-            const mSize = new THREE.Vector3();
-            mBox.getSize(mSize);
-            const rawRotorDia = Math.max(mSize.x, mSize.z);
-            if (rawRotorDia > 1.0) scale = 15.20 / rawRotorDia;
             let maxR = 0;
             foundMain.traverse((ch) => {
               if (!ch.isMesh || !ch.geometry || !ch.geometry.attributes.position) return;
@@ -5277,7 +5296,11 @@
                 if (r > maxR) maxR = r;
               }
             });
-            if (maxR > 1.0) rawTipRadius = maxR;
+            if (maxR > 1.0) {
+              rawTipRadius = maxR;
+              // Exact 1:1 SH-60B Seahawk true tip-to-tip rotor diameter (16.36m, ~15.2m fuselage)
+              scale = 16.36 / (maxR * 2);
+            }
           }
           wrap.scale.setScalar(scale);
           wrap.updateMatrixWorld(true);
@@ -5856,8 +5879,8 @@
           wrap.add(root);
           wrap.updateMatrixWorld(true);
 
-          // Scale 1.35x (~4.95m length, 3.35m width) for crisp on-pad presence while staying compact & zippy
-          const scale = 1.35;
+          // Exact 1:1 Jetson ONE personal eVTOL scale vs R22 (~3.12m length, ~1.70m width, ~1.37m height)
+          const scale = 0.85;
           wrap.scale.setScalar(scale);
           wrap.updateMatrixWorld(true);
 
@@ -6292,8 +6315,8 @@
           wrap.add(root);
           wrap.updateMatrixWorld(true);
 
-          // Exact 1:1 heavy twin-turbine rescue lifter scale vs R22 (7.67m): 14.02m (46 ft) main rotor diameter
-          let scale = 0.9616;
+          // Exact 1:1 Airbus AS350 / H125 Écureuil scale vs R22 (7.67m): 10.69m main rotor diameter
+          let scale = 0.733;
           if (foundMain && foundMain.geometry && foundMain.geometry.boundingBox) {
             const bb = foundMain.geometry.boundingBox;
             // Exact radius from centered hub (0, 0) to furthest blade tip
@@ -6303,7 +6326,7 @@
               Math.abs(bb.min.z),
               Math.abs(bb.max.z)
             );
-            if (maxR > 1.0) scale = 14.02 / (maxR * 2);
+            if (maxR > 1.0) scale = 10.69 / (maxR * 2);
           }
           wrap.scale.setScalar(scale);
           wrap.updateMatrixWorld(true);
