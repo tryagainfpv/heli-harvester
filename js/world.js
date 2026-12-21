@@ -3927,9 +3927,15 @@
       this._buildRiver();
 
       await report(40, 'Loading cel-shaded traffic, UTV & farm animal models...');
-      await this._loadTrafficPack();
-      await this._loadCrewUtv();
-      await this._loadFarmAnimals();
+      const _withTimeout = (p, ms = 5000) => Promise.race([
+        Promise.resolve(p).catch(() => {}),
+        new Promise((r) => setTimeout(r, ms))
+      ]);
+      await Promise.all([
+        _withTimeout(this._loadTrafficPack(), 5000),
+        _withTimeout(this._loadCrewUtv(), 5000),
+        _withTimeout(this._loadFarmAnimals(), 5000)
+      ]);
 
       await report(46, 'Staging 18-wheeler, mobile refueling rig & barn...');
       this._buildHighwayAndTruck();

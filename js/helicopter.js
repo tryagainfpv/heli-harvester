@@ -2955,8 +2955,7 @@
         aftNavPos: new THREE.Vector3(0, 0.72, -6.45)
       };
 
-      // Load Kestrel's new cel-shaded GLB stock livery directly (replaces legacy FBX)
-      this._loadKestrelLiveryGLB('stock', 'assets/liveries/kestrel_stock.glb?v=7');
+      // Lazy-load Kestrel's cel-shaded GLB on first setModel/setLivery so boot never downloads unused aircraft!
       return;
 
       if (typeof THREE.FBXLoader === 'undefined') return;
@@ -3315,7 +3314,7 @@
           wrap.name = 'service1a_livery_stock';
           svc.add(wrap);
           if (window.applyGlobalCelShading) {
-            window.applyGlobalCelShading(wrap, { isHelicopter: true, outlineWidth: 0.013, addCreases: true, creaseAngle: 20, maxCreaseVerts: 40000 });
+            window.applyGlobalCelShading(wrap, { isHelicopter: true, outlineWidth: 0.013, addCreases: false });
           }
 
           this._liveryVariants.service1a.stock = {
@@ -3361,7 +3360,7 @@
       this._r22Variants = this._r22Variants || {};
       this.activeLiveries = this.activeLiveries || { r22: 'stock' };
       const url = window.__R22_GLB_URL || 'assets/r22.glb';
-      this._loadR22Variant('stock', url);
+      // Lazy-load R22 GLB on first setModel/setLivery (saves bandwidth on boot)
     }
 
     /**
@@ -3826,7 +3825,7 @@
           const svc = this.models.service1a.group;
           svc.add(wrap);
           if (window.applyGlobalCelShading) {
-            window.applyGlobalCelShading(wrap, { isHelicopter: true, outlineWidth: 0.013, addCreases: true, creaseAngle: 20, maxCreaseVerts: 40000 });
+            window.applyGlobalCelShading(wrap, { isHelicopter: true, outlineWidth: 0.013, addCreases: false });
           }
           for (const dm of decalMeshes) {
             const dMats = Array.isArray(dm.material) ? dm.material : [dm.material];
@@ -4189,7 +4188,7 @@
       this.activeLiveries = this.activeLiveries || {};
       if (!this.activeLiveries.littlebird) this.activeLiveries.littlebird = 'stock';
       const url = window.__PEREGRINE_GLB_URL || 'assets/liveries/peregrine_pacific_charter.glb';
-      this._loadPeregrineVariant('stock', url);
+      // Lazy-load Peregrine GLB on first setModel/setLivery
     }
 
     _loadPeregrineVariant(liveryId, url) {
@@ -4457,7 +4456,7 @@
       this.activeLiveries = this.activeLiveries || {};
       if (!this.activeLiveries.md500) this.activeLiveries.md500 = 'stock';
       const url = window.__SPARROW_GLB_URL || 'assets/liveries/sparrow_alpine_med.glb';
-      this._loadSparrowVariant('stock', url);
+      // Lazy-load Sparrow GLB on first setModel/setLivery
     }
 
     _loadSparrowVariant(liveryId, url) {
@@ -4724,7 +4723,7 @@
       this.activeLiveries = this.activeLiveries || {};
       if (!this.activeLiveries.uh60) this.activeLiveries.uh60 = 'stock';
       const url = window.__RAVEN_GLB_URL || 'assets/liveries/raven_forestry_huey.glb';
-      this._loadRavenVariant('stock', url);
+      // Lazy-load Raven GLB on first setModel/setLivery
     }
 
     _loadRavenVariant(liveryId, url) {
@@ -4762,10 +4761,16 @@
           const root = gltf.scene;
           let foundMain = null;
           let foundTail = null;
+          let fallbackMainProp = null;
+          let fallbackPropGround = null;
+          let fallbackSubProp = null;
 
           root.traverse((obj) => {
             if (obj.name === 'MainRotor') foundMain = obj;
             if (obj.name === 'TailRotor') foundTail = obj;
+            if (obj.name === 'main_prop') fallbackMainProp = obj;
+            if (obj.name === 'prop_ground') fallbackPropGround = obj;
+            if (obj.name === 'sub_prop') fallbackSubProp = obj;
             if (obj.isMesh) {
               const nm = (obj.name || '').toLowerCase();
               if (nm === 'grass') {
@@ -4790,6 +4795,37 @@
               }
             }
           });
+
+          // Handle Raven GLBs exported with original UH-1N rotor names ('prop_ground'/'main_prop' & 'sub_prop')
+          if (!foundMain && (fallbackPropGround || fallbackMainProp)) {
+            root.updateMatrixWorld(true);
+            const rBox = new THREE.Box3();
+            if (fallbackPropGround) rBox.expandByObject(fallbackPropGround);
+            if (fallbackMainProp) rBox.expandByObject(fallbackMainProp);
+            const hubCenter = new THREE.Vector3();
+            rBox.getCenter(hubCenter);
+            const mrPivot = new THREE.Group();
+            mrPivot.name = 'MainRotor';
+            mrPivot.position.copy(hubCenter);
+            root.add(mrPivot);
+            mrPivot.updateMatrixWorld(true);
+            if (fallbackPropGround) mrPivot.attach(fallbackPropGround);
+            if (fallbackMainProp) mrPivot.attach(fallbackMainProp);
+            foundMain = mrPivot;
+          }
+          if (!foundTail && fallbackSubProp) {
+            root.updateMatrixWorld(true);
+            const tBox = new THREE.Box3().setFromObject(fallbackSubProp);
+            const tCenter = new THREE.Vector3();
+            tBox.getCenter(tCenter);
+            const trPivot = new THREE.Group();
+            trPivot.name = 'TailRotor';
+            trPivot.position.copy(tCenter);
+            root.add(trPivot);
+            trPivot.updateMatrixWorld(true);
+            trPivot.attach(fallbackSubProp);
+            foundTail = trPivot;
+          }
 
           const wrap = new THREE.Group();
           wrap.add(root);
@@ -5014,7 +5050,7 @@
       this._liveryVariants.gull = this._liveryVariants.gull || {};
       this.activeLiveries = this.activeLiveries || {};
       if (!this.activeLiveries.gull) this.activeLiveries.gull = 'stock';
-      this._loadGullVariant('stock', 'assets/liveries/gull_coastal_utility.glb?v=6');
+      // Lazy-load Gull GLB on first setModel/setLivery
     }
 
     _loadGullVariant(liveryId, url) {
@@ -5221,7 +5257,7 @@
       this._liveryVariants.paladin = this._liveryVariants.paladin || {};
       this.activeLiveries = this.activeLiveries || {};
       if (!this.activeLiveries.paladin) this.activeLiveries.paladin = 'stock';
-      this._loadPaladinVariant('stock', 'assets/liveries/paladin_naval_slate.glb?v=6');
+      // Lazy-load Paladin GLB on first setModel/setLivery
     }
 
     _loadPaladinVariant(liveryId, url) {
@@ -5426,7 +5462,7 @@
       this._liveryVariants.albatross = this._liveryVariants.albatross || {};
       this.activeLiveries = this.activeLiveries || {};
       if (!this.activeLiveries.albatross) this.activeLiveries.albatross = 'stock';
-      this._loadAlbatrossVariant('stock', 'assets/liveries/albatross_maritime_rescue.glb');
+      // Lazy-load Albatross GLB on first setModel/setLivery
     }
 
     _loadAlbatrossVariant(liveryId, url) {
@@ -5631,7 +5667,7 @@
       this._liveryVariants.panther = this._liveryVariants.panther || {};
       this.activeLiveries = this.activeLiveries || {};
       if (!this.activeLiveries.panther) this.activeLiveries.panther = 'stock';
-      this._loadPantherVariant('stock', 'assets/liveries/panther_olive_scout.glb?v=2');
+      // Lazy-load Panther GLB on first setModel/setLivery
     }
 
     _loadPantherVariant(liveryId, url) {
@@ -5817,7 +5853,7 @@
       this._liveryVariants.spark = this._liveryVariants.spark || {};
       this.activeLiveries = this.activeLiveries || {};
       if (!this.activeLiveries.spark) this.activeLiveries.spark = 'stock';
-      this._loadSparkVariant('stock', 'assets/liveries/spark_formula_electric.glb?v=2');
+      // Lazy-load Spark GLB on first setModel/setLivery
     }
 
     _loadSparkVariant(liveryId, url) {
@@ -5969,7 +6005,7 @@
       this._liveryVariants.bluejay = this._liveryVariants.bluejay || {};
       this.activeLiveries = this.activeLiveries || {};
       if (!this.activeLiveries.bluejay) this.activeLiveries.bluejay = 'stock';
-      this._loadBlueJayVariant('stock', 'assets/liveries/bluejay_bluejay_classic.glb?v=2');
+      // Lazy-load Blue Jay GLB on first setModel/setLivery
     }
 
     _loadBlueJayVariant(liveryId, url) {
@@ -6167,7 +6203,7 @@
       this.activeLiveries = this.activeLiveries || {};
       if (!this.activeLiveries.phoenix) this.activeLiveries.phoenix = 'stock';
       const defaultPhxUrl = window.__PHOENIX_GLB_URL || 'assets/liveries/phoenix_skycrane.glb';
-      this._loadPhoenixVariant('stock', defaultPhxUrl);
+      // Lazy-load Phoenix GLB on first setModel/setLivery
     }
 
     _loadPhoenixVariant(liveryId, url) {
@@ -6696,6 +6732,15 @@
       this.modelId = id;
       for (const key of Object.keys(this.models)) {
         this.models[key].group.visible = key === id;
+      }
+      // Lazy-load active livery (defaults to 'stock') on first display so boot never downloads unused GLBs!
+      const activeLid = (this.activeLiveries && this.activeLiveries[id]) || 'stock';
+      const hasLoaded = id === 'r22'
+        ? Boolean(this._r22Variants && this._r22Variants[activeLid])
+        : Boolean(this._liveryVariants && this._liveryVariants[id] && this._liveryVariants[id][activeLid]);
+      const isLoading = Boolean(this._liveryLoading && this._liveryLoading[`${id}:${activeLid}`]);
+      if (!hasLoaded && !isLoading) {
+        this.setLivery(id, activeLid);
       }
       const active = this.models[id];
       this.setMultiplayerBalanced(this.mpBalanced);

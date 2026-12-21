@@ -942,8 +942,8 @@
       setProg(84, 'Assembling helicopters & glass avionics...');
       await tick();
       this.heli = new window.Helicopter(this.scene);
-      this.heli.setModel(this.heliModel);
       this._applyEquippedLivery(this.heliModel);
+      this.heli.setModel(this.heliModel);
       this._syncFuelTruckForModel(this.heliModel);
 
       setProg(91, 'Charting aerial topographic MFD map...');
@@ -10650,6 +10650,15 @@
       const spec = HELI_CATALOG[this.hangarIdx] || HELI_CATALOG[0];
       const owned = this.career.ownedHelis.includes(spec.id);
       const equipped = this.career.selectedHeli === spec.id;
+
+      // Apply target livery FIRST so lazy-loading fetches ONLY the equipped/previewed livery (never 'stock'!)
+      const livList = LIVERY_CATALOG[spec.id] || [];
+      const eqLivId = (this.career.selectedLiveries && this.career.selectedLiveries[spec.id]) || 'stock';
+      const targetLivId = owned ? (this._hangarPreviewLivery || eqLivId) : 'stock';
+      const targetLivEntry = livList.find((l) => l.id === targetLivId) || livList[0];
+      if (targetLivEntry && this.heli && typeof this.heli.setLivery === 'function') {
+        this.heli.setLivery(spec.id, targetLivEntry.id, targetLivEntry.url);
+      }
 
       // Switch 3D airframe & apply pure pitch-black unlit silhouette if LOCKED!
       this.heli._hangarStatic = true;
