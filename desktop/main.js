@@ -143,6 +143,11 @@ if (!gotLock) {
     mainWindow.once('ready-to-show', () => {
       mainWindow.maximize();
       mainWindow.show();
+      setTimeout(() => {
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.webContents.executeJavaScript("window.dispatchEvent(new Event('resize'));").catch(() => {});
+        }
+      }, 150);
     });
 
     mainWindow.webContents.on('before-input-event', (event, input) => {
