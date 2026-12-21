@@ -405,13 +405,13 @@
       { id: 'prism_wildfire', name: 'Prismatic Wildfire', price: 8500, flagship: true, colors: ['#1e1033', '#ec4899', '#f97316'], url: 'assets/liveries/albatross_prism_wildfire.glb' }
     ],
     paladin: [
-      { id: 'stock',            name: 'Naval Grey',       price: 0,    colors: ['#6b7280', '#374151', '#1f2937'], url: 'assets/liveries/paladin_naval_slate.glb?v=12' },
-      { id: 'alpine_amber',     name: 'U.S. Coast Guard', price: 4200, colors: ['#ea580c', '#f8fafc', '#1e3a8a'], url: 'assets/liveries/paladin_alpine_amber.glb?v=12' },
-      { id: 'knight_herald',    name: 'Digital Camo',     price: 6200, flagship: true, colors: ['#334155', '#64748b', '#93c5fd'], url: 'assets/liveries/paladin_knight_herald.glb?v=12' },
-      { id: 'abyssal_sonar',    name: 'Deep Sea Squadron', price: 7200, flagship: true, colors: ['#1d4ed8', '#22d3ee', '#cbd5e1'], url: 'assets/liveries/paladin_abyssal_sonar.glb?v=12' },
-      { id: 'desert_sandstorm', name: 'Torn Carbon',      price: 7800, flagship: true, colors: ['#334155', '#84cc16', '#f8fafc'], url: 'assets/liveries/paladin_desert_sandstorm.glb?v=12' },
-      { id: 'copper_forge',     name: 'Magma Striker',    price: 8600, flagship: true, colors: ['#292524', '#ea580c', '#facc15'], url: 'assets/liveries/paladin_copper_forge.glb?v=12' },
-      { id: 'valkyrie_plume',   name: 'Dragon Scale',     price: 9500, flagship: true, colors: ['#065f46', '#991b1b', '#d97706'], url: 'assets/liveries/paladin_valkyrie_plume.glb?v=12' }
+      { id: 'stock',            name: 'Naval Grey',       price: 0,    colors: ['#6b7280', '#374151', '#1f2937'], url: 'assets/liveries/paladin_naval_slate.glb?v=13' },
+      { id: 'alpine_amber',     name: 'U.S. Coast Guard', price: 4200, colors: ['#ea580c', '#f8fafc', '#1e3a8a'], url: 'assets/liveries/paladin_alpine_amber.glb?v=13' },
+      { id: 'knight_herald',    name: 'Digital Camo',     price: 6200, flagship: true, colors: ['#334155', '#64748b', '#93c5fd'], url: 'assets/liveries/paladin_knight_herald.glb?v=13' },
+      { id: 'abyssal_sonar',    name: 'Deep Sea Squadron', price: 7200, flagship: true, colors: ['#1d4ed8', '#22d3ee', '#cbd5e1'], url: 'assets/liveries/paladin_abyssal_sonar.glb?v=13' },
+      { id: 'desert_sandstorm', name: 'Torn Carbon',      price: 7800, flagship: true, colors: ['#334155', '#84cc16', '#f8fafc'], url: 'assets/liveries/paladin_desert_sandstorm.glb?v=13' },
+      { id: 'copper_forge',     name: 'Magma Striker',    price: 8600, flagship: true, colors: ['#292524', '#ea580c', '#facc15'], url: 'assets/liveries/paladin_copper_forge.glb?v=13' },
+      { id: 'valkyrie_plume',   name: 'Dragon Scale',     price: 9500, flagship: true, colors: ['#065f46', '#991b1b', '#d97706'], url: 'assets/liveries/paladin_valkyrie_plume.glb?v=13' }
     ]
   };
 

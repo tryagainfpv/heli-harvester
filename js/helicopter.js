@@ -3418,7 +3418,7 @@
       } else if (modelId === 'albatross') {
         this._loadAlbatrossVariant(lid, url || 'assets/liveries/albatross_maritime_rescue.glb');
       } else if (modelId === 'paladin') {
-        this._loadPaladinVariant(lid, url || 'assets/liveries/paladin_naval_slate.glb?v=12');
+        this._loadPaladinVariant(lid, url || 'assets/liveries/paladin_naval_slate.glb?v=13');
       }
     }
 
