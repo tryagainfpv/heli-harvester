@@ -5038,27 +5038,29 @@
 
       const pos = geo.attributes.position;
       const colors = new Float32Array(pos.count * 3);
+      // Per-vertex biome weights: x = meadow/orchard grass (0..1), y = forest floor (0..1)
+      const biomes = new Float32Array(pos.count * 2);
 
-      // Season-specific terrain palettes (Autumn / Summer / Winter)
+      // Season-specific cel-shaded terrain palettes (Autumn / Summer / Winter)
       const isSummer = season === 'summer';
       const isWinter = season === 'winter';
-      const colGrass = new THREE.Color(isWinter ? 0xdce7f2 : isSummer ? 0x4b7c2c : 0x5b6c31);
-      const colMoss = new THREE.Color(isWinter ? 0xc2d5e8 : isSummer ? 0x396622 : 0x4a5b28);
-      const colDry = new THREE.Color(isWinter ? 0xeaf2fa : isSummer ? 0x6f8d3a : 0x8a7545);
-      const colSoil = new THREE.Color(isWinter ? 0xaab9c8 : isSummer ? 0x51422c : 0x5a452d);
-      const colDirtRoad = new THREE.Color(isWinter ? 0x9aa8b6 : 0x6c5136);
-      const colMudRut = new THREE.Color(isWinter ? 0x7d8d9e : 0x4b3824);
-      const colGravel = new THREE.Color(isWinter ? 0xb4c0cc : 0x7b746d);
-      const colRiverBank = new THREE.Color(isWinter ? 0xc5d4e2 : 0x6d6150);
-      const colForestFloor = new THREE.Color(isWinter ? 0xc0d2e2 : isSummer ? 0x1b3316 : 0x2e2614);
-      const colFoothillPine = new THREE.Color(isWinter ? 0x9fb6cb : 0x1b301f); // lush evergreen slope carpet matching mountain timberline
-      const colAlpineScree = new THREE.Color(isWinter ? 0xcbd8e6 : 0x454a52);
-      const colFarmAccess = new THREE.Color(isWinter ? 0xaab7c4 : 0x8a7152);
-      const colCornSoil = new THREE.Color(isWinter ? 0xb8c6d4 : 0x4e3c24);
-      const colCornA = new THREE.Color(isWinter ? 0xd3dfe9 : isSummer ? 0x3b7a28 : 0xb89638);
-      const colCornB = new THREE.Color(isWinter ? 0xc6d5e3 : isSummer ? 0x4f8f32 : 0x9b8736);
-      const colSoyA = new THREE.Color(isWinter ? 0xc9d7e4 : isSummer ? 0x5ca032 : 0x708b36);
-      const colSoyB = new THREE.Color(isWinter ? 0xbfd0df : isSummer ? 0x7ab43c : 0x9ea342);
+      const colGrass = new THREE.Color(isWinter ? 0xdce7f2 : isSummer ? 0x6ba644 : 0x729642);
+      const colMoss = new THREE.Color(isWinter ? 0xc2d5e8 : isSummer ? 0x4b7d48 : 0x527848);
+      const colDry = new THREE.Color(isWinter ? 0xeaf2fa : isSummer ? 0x8bc052 : 0x989e48);
+      const colSoil = new THREE.Color(isWinter ? 0xaab9c8 : isSummer ? 0x5d4c34 : 0x634d34);
+      const colDirtRoad = new THREE.Color(isWinter ? 0x9aa8b6 : 0x72573b);
+      const colMudRut = new THREE.Color(isWinter ? 0x7d8d9e : 0x523e28);
+      const colGravel = new THREE.Color(isWinter ? 0xb4c0cc : 0x7e7870);
+      const colRiverBank = new THREE.Color(isWinter ? 0xc5d4e2 : 0x736654);
+      const colForestFloor = new THREE.Color(isWinter ? 0xc0d2e2 : isSummer ? 0x35542b : 0x4b3f27);
+      const colFoothillPine = new THREE.Color(isWinter ? 0x9fb6cb : 0x26412b); // lush evergreen slope carpet matching mountain timberline
+      const colAlpineScree = new THREE.Color(isWinter ? 0xcbd8e6 : 0x4d535c);
+      const colFarmAccess = new THREE.Color(isWinter ? 0xaab7c4 : 0x8d7556);
+      const colCornSoil = new THREE.Color(isWinter ? 0xb8c6d4 : 0x544128);
+      const colCornA = new THREE.Color(isWinter ? 0xd3dfe9 : isSummer ? 0x488c32 : 0xc09e3e);
+      const colCornB = new THREE.Color(isWinter ? 0xc6d5e3 : isSummer ? 0x5ba03a : 0xa48e3b);
+      const colSoyA = new THREE.Color(isWinter ? 0xc9d7e4 : isSummer ? 0x64aa38 : 0x78963c);
+      const colSoyB = new THREE.Color(isWinter ? 0xbfd0df : isSummer ? 0x82bc44 : 0xa4aa46);
       const tmpCol = new THREE.Color();
 
       for (let i = 0; i < pos.count; i++) {
@@ -5078,6 +5080,8 @@
         const onBackDirt = !inOrchard && distRoad >= 12 && isOnDirtRoad(x, z, 2.5);
 
         let c;
+        let grassW = 0.0;
+        let forestW = 0.0;
         if (distRiver < rw + 9 || nearPond) {
           c = colRiverBank;
         } else if (distRoad < 12) {
@@ -5087,11 +5091,14 @@
         } else if (onFarmTrack) {
           const rutFactor = Math.sin(laneDist * 2.4) * 0.5 + 0.5;
           c = tmpCol.copy(colDirtRoad).lerp(colMudRut, rutFactor * 0.55);
+          grassW = 0.15;
         } else if (inOrchard) {
+          grassW = 1.0;
           const patchA = Math.sin(x * 0.045 + Math.cos(z * 0.04)) * Math.cos(z * 0.048 - x * 0.022);
           const patchB = Math.sin((x + z) * 0.088) * Math.cos((x - z) * 0.076);
           if (patchA > 0.44 && patchB > 0.12) {
-            c = tmpCol.copy(colSoil).lerp(colDry, 0.45);
+            c = tmpCol.copy(colSoil).lerp(colDry, 0.55);
+            grassW = 0.55;
           } else if (patchA < -0.22) {
             c = tmpCol.copy(colMoss).lerp(colGrass, 0.45);
           } else {
@@ -5100,6 +5107,7 @@
         } else if (!inOrchard && isOnFarmAccessRoad(x, z, 1.0)) {
           c = colFarmAccess;
         } else if (!inOrchard && getFarmFieldAt(x, z)) {
+          grassW = 0.35;
           const ff = getFarmFieldAt(x, z);
           const rowCoord = ff.rowAxis === 'z' ? x : z;
           const stripe = Math.sin(rowCoord * 0.58) * 0.5 + 0.5;
@@ -5115,6 +5123,7 @@
           // Smoothly transition valley forest floor -> deep evergreen foothills -> alpine rock high on mountain slopes
           const distC = Math.hypot(x - 260, z);
           const foothillBlend = THREE.MathUtils.smoothstep(distC, 820, 1650);
+          forestW = 1.0 - THREE.MathUtils.smoothstep(y, 120, 210);
           tmpCol.copy(colForestFloor).lerp(colFoothillPine, Math.max(foothillBlend, THREE.MathUtils.smoothstep(y, 16, 58)));
           if (y > 185) {
             tmpCol.lerp(colAlpineScree, THREE.MathUtils.smoothstep(y, 185, 290));
@@ -5122,23 +5131,227 @@
           c = tmpCol;
         }
 
-        const n = Math.sin(x * 0.11) * Math.cos(z * 0.13) * (isWinter ? 0.025 : 0.042);
+        const n = Math.sin(x * 0.11) * Math.cos(z * 0.13) * (isWinter ? 0.02 : 0.03);
         colors[i * 3] = THREE.MathUtils.clamp(c.r + n, 0, 1);
         colors[i * 3 + 1] = THREE.MathUtils.clamp(c.g + n, 0, 1);
         colors[i * 3 + 2] = THREE.MathUtils.clamp(c.b + n * 0.6, 0, 1);
+        biomes[i * 2] = grassW;
+        biomes[i * 2 + 1] = forestW;
       }
 
       geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+      geo.setAttribute('aBiome', new THREE.BufferAttribute(biomes, 2));
       geo.computeVertexNormals();
 
-      const mat = new THREE.MeshStandardMaterial({
-        map: detailTex,
-        bumpMap: detailTex,
-        bumpScale: isWinter ? 0.14 : 0.28,
-        vertexColors: true,
-        roughness: isWinter ? 0.88 : 0.95,
-        metalness: 0.02
+      // Shared live uniforms for cel-shaded grass bands, forest leaf litter & rotor-wash white wind waves!
+      this._terrainUniforms = this._terrainUniforms || {
+        uWashHeli: { value: new THREE.Vector3(0, 0, 0) }, // x, z, strength (0..1)
+        uWashTime: { value: 0.0 },
+        uSeasonMode: { value: isWinter ? 2.0 : isSummer ? 1.0 : 0.0 }
+      };
+      this._terrainUniforms.uSeasonMode.value = isWinter ? 2.0 : isSummer ? 1.0 : 0.0;
+
+      const mat = new THREE.MeshToonMaterial({
+        color: 0xffffff,
+        gradientMap: getCelGradientTex(),
+        vertexColors: true
       });
+      const uTerr = this._terrainUniforms;
+      mat.onBeforeCompile = (shader) => {
+        shader.uniforms.uWashHeli = uTerr.uWashHeli;
+        shader.uniforms.uWashTime = uTerr.uWashTime;
+        shader.uniforms.uSeasonMode = uTerr.uSeasonMode;
+
+        shader.vertexShader = shader.vertexShader
+          .replace(
+            '#include <common>',
+            `#include <common>
+            attribute vec2 aBiome;
+            varying vec3 vTerrWorldPos;
+            varying vec2 vTerrBiome;
+            varying float vTerrViewDist;`
+          )
+          .replace(
+            '#include <begin_vertex>',
+            `#include <begin_vertex>
+            vec4 terrWp = modelMatrix * vec4(position, 1.0);
+            vTerrWorldPos = terrWp.xyz;
+            vTerrBiome = aBiome;`
+          )
+          .replace(
+            '#include <project_vertex>',
+            `#include <project_vertex>
+            vTerrViewDist = max(1.0, -mvPosition.z);`
+          );
+
+        shader.fragmentShader = shader.fragmentShader
+          .replace(
+            '#include <common>',
+            `#include <common>
+            uniform vec3 uWashHeli;
+            uniform float uWashTime;
+            uniform float uSeasonMode;
+            varying vec3 vTerrWorldPos;
+            varying vec2 vTerrBiome;
+            varying float vTerrViewDist;
+
+            float terrHash(vec2 p) {
+              return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+            }
+            float terrNoise(vec2 p) {
+              vec2 i = floor(p);
+              vec2 f = fract(p);
+              vec2 u = f * f * (3.0 - 2.0 * f);
+              return mix(
+                mix(terrHash(i + vec2(0.0, 0.0)), terrHash(i + vec2(1.0, 0.0)), u.x),
+                mix(terrHash(i + vec2(0.0, 1.0)), terrHash(i + vec2(1.0, 1.0)), u.x),
+                u.y
+              );
+            }
+            float terrFbm(vec2 p) {
+              return terrNoise(p) * 0.58 + terrNoise(p * 2.13 + vec2(17.3, 9.1)) * 0.28 + terrNoise(p * 4.41 - vec2(5.7, 23.4)) * 0.14;
+            }`
+          )
+          .replace(
+            '#include <color_fragment>',
+            `#include <color_fragment>
+            {
+              vec2 wp = vTerrWorldPos.xz;
+              float grassMask = clamp(vTerrBiome.x, 0.0, 1.0);
+              float forestMask = clamp(vTerrBiome.y, 0.0, 1.0);
+              float isWinterS = step(1.5, uSeasonMode);
+              float isSummerS = step(0.5, uSeasonMode) * (1.0 - isWinterS);
+              float nearFade = 1.0 - smoothstep(42.0, 115.0, vTerrViewDist);
+              float medFade = 1.0 - smoothstep(140.0, 380.0, vTerrViewDist);
+
+              // 1. CEL-SHADED MEADOW / ORCHARD GRASS (Ghibli / Zelda stepped color bands + jagged tuft borders + crisp ink grass strokes!)
+              if (grassMask > 0.05) {
+                // Organic jagged grass-tuft distortion along band edges (gives crisp painterly blade-edge borders!)
+                float tuftEdge = (terrNoise(wp * vec2(0.85, 1.65)) - 0.5) * 0.18 + (terrNoise(wp * 2.4) - 0.5) * 0.07;
+                float bandVal = terrFbm(wp * 0.036 + vec2(4.2, -1.9)) + tuftEdge * medFade;
+
+                // 3 crisp stepped grass tone bands (deep cool moss -> rich meadow -> bright sunlit lime)
+                float b1 = smoothstep(0.375, 0.385, bandVal);
+                float b2 = smoothstep(0.585, 0.595, bandVal);
+
+                vec3 gDeep = mix(vec3(0.28, 0.45, 0.34), vec3(0.24, 0.44, 0.33), isSummerS);
+                vec3 gMid  = mix(vec3(0.42, 0.59, 0.27), vec3(0.40, 0.63, 0.27), isSummerS);
+                vec3 gLit  = mix(vec3(0.56, 0.72, 0.33), vec3(0.54, 0.76, 0.32), isSummerS);
+                if (isWinterS > 0.5) {
+                  gDeep = vec3(0.68, 0.78, 0.88);
+                  gMid  = vec3(0.82, 0.89, 0.95);
+                  gLit  = vec3(0.93, 0.96, 0.99);
+                }
+                vec3 celGrass = mix(mix(gDeep, gMid, b1), gLit, b2);
+
+                // Crisp scattered cel-shaded grass-blade outlines & tiny meadow wildflowers (distance-faded cleanly)
+                if (nearFade > 0.02 && isWinterS < 0.5) {
+                  vec2 cell = floor(wp * 0.82);
+                  vec2 f = fract(wp * 0.82) - 0.5;
+                  float rnd = terrHash(cell);
+                  // ~36% of cells get a clean petite stylized 3-blade grass tuft
+                  if (rnd > 0.64) {
+                    vec2 off = (vec2(terrHash(cell + 3.1), terrHash(cell + 7.7)) - 0.5) * 0.46;
+                    vec2 q = f - off;
+                    float bladeC = smoothstep(0.020, 0.008, abs(q.x)) * step(-0.07, q.y) * step(q.y, 0.08);
+                    float bladeL = smoothstep(0.018, 0.007, abs(q.x + q.y * 0.58 + 0.038)) * step(-0.06, q.y) * step(q.y, 0.065);
+                    float bladeR = smoothstep(0.018, 0.007, abs(q.x - q.y * 0.58 - 0.038)) * step(-0.06, q.y) * step(q.y, 0.065);
+                    float tuft = clamp(max(bladeC, max(bladeL, bladeR)), 0.0, 1.0) * nearFade;
+                    vec3 tuftCol = rnd > 0.82 ? (celGrass * 0.46) : (celGrass * 1.22 + vec3(0.03, 0.05, 0.0));
+                    celGrass = mix(celGrass, tuftCol, tuft * 0.68);
+                  } else if (rnd < 0.085) {
+                    // Occasional tiny Ghibli wildflowers (soft lavender / warm buttercup / cream clover)
+                    vec2 off = (vec2(terrHash(cell + 11.3), terrHash(cell + 19.7)) - 0.5) * 0.55;
+                    float dFl = length(f - off);
+                    float petal = (1.0 - smoothstep(0.028, 0.042, dFl)) * nearFade;
+                    float ring = (smoothstep(0.034, 0.044, dFl) * (1.0 - smoothstep(0.044, 0.056, dFl))) * nearFade;
+                    vec3 flCol = rnd < 0.045 ? vec3(0.86, 0.62, 0.94) : (rnd < 0.07 ? vec3(0.98, 0.88, 0.42) : vec3(0.96, 0.97, 0.92));
+                    celGrass = mix(celGrass, vec3(0.14, 0.20, 0.12), ring * 0.55);
+                    celGrass = mix(celGrass, flCol, petal * 0.92);
+                  }
+                }
+                diffuseColor.rgb = mix(diffuseColor.rgb, celGrass, grassMask * 0.86);
+              }
+
+              // 2. CEL-SHADED FOREST FLOOR WITH FALLEN LEAF LITTER
+              if (forestMask > 0.05) {
+                float fEdge = (terrNoise(wp * 0.95) - 0.5) * 0.16;
+                float fVal = terrFbm(wp * 0.048 + vec2(-9.1, 6.4)) + fEdge * medFade;
+                float fb1 = smoothstep(0.36, 0.39, fVal);
+                float fb2 = smoothstep(0.60, 0.63, fVal);
+
+                vec3 fDark = mix(vec3(0.20, 0.17, 0.11), vec3(0.14, 0.24, 0.14), isSummerS);
+                vec3 fMid  = mix(vec3(0.31, 0.26, 0.16), vec3(0.21, 0.34, 0.18), isSummerS);
+                vec3 fMoss = mix(vec3(0.28, 0.38, 0.21), vec3(0.28, 0.44, 0.22), isSummerS);
+                if (isWinterS > 0.5) {
+                  fDark = vec3(0.56, 0.67, 0.78);
+                  fMid  = vec3(0.70, 0.80, 0.89);
+                  fMoss = vec3(0.82, 0.89, 0.95);
+                }
+                vec3 celForest = mix(mix(fDark, fMid, fb1), fMoss, fb2);
+
+                // Crisp fallen autumn leaf litter & pine duff specks with subtle cel ink borders
+                if (nearFade > 0.02 && isWinterS < 0.5) {
+                  vec2 lCell = floor(wp * 0.72);
+                  vec2 lf = fract(wp * 0.72) - 0.5;
+                  float lr = terrHash(lCell + vec2(31.7, 14.2));
+                  if (lr > 0.52) {
+                    vec2 loff = (vec2(terrHash(lCell + 5.2), terrHash(lCell + 13.8)) - 0.5) * 0.52;
+                    vec2 q = lf - loff;
+                    float ang = lr * 6.2831;
+                    float ca = cos(ang), sa = sin(ang);
+                    vec2 rq = vec2(ca * q.x - sa * q.y, sa * q.x + ca * q.y);
+                    // Crisp stylized oval leaf silhouette + tiny dark ink outline
+                    float dLeaf = length(rq * vec2(1.0, 1.85));
+                    float leafFill = (1.0 - smoothstep(0.048, 0.062, dLeaf)) * nearFade;
+                    float leafEdge = (smoothstep(0.052, 0.064, dLeaf) * (1.0 - smoothstep(0.064, 0.078, dLeaf))) * nearFade;
+                    vec3 leafCol = lr > 0.84
+                      ? vec3(0.82, 0.36, 0.14)   // burnt autumn orange
+                      : (lr > 0.68 ? vec3(0.86, 0.64, 0.20) : vec3(0.56, 0.26, 0.14)); // golden ochre / russet
+                    if (isSummerS > 0.5) {
+                      leafCol = lr > 0.75 ? vec3(0.52, 0.42, 0.22) : vec3(0.36, 0.48, 0.20);
+                    }
+                    celForest = mix(celForest, vec3(0.08, 0.07, 0.05), leafEdge * 0.65);
+                    celForest = mix(celForest, leafCol, leafFill * 0.88);
+                  }
+                }
+                diffuseColor.rgb = mix(diffuseColor.rgb, celForest, forestMask * 0.78);
+              }
+
+              // 3. LIVE ROTOR-WASH SMALL WHITE WIND WAVES ON GRASS (delicate cel-shaded gust wisps rippling outward!)
+              float washStr = uWashHeli.z;
+              float washSurface = clamp(grassMask + forestMask * 0.55, 0.0, 1.0);
+              if (washStr > 0.01 && washSurface > 0.08) {
+                vec2 rel = wp - uWashHeli.xy;
+                float dist = length(rel);
+                if (dist > 1.8 && dist < 13.5) {
+                  float ang = atan(rel.y, rel.x);
+                  float radialEnv = smoothstep(1.9, 4.0, dist) * (1.0 - smoothstep(8.2, 13.2, dist));
+                  // Subtle wind-flattened bright-grass shimmer
+                  float ringPhase = dist * 0.42 - uWashTime * 2.6;
+                  float grassSheen = smoothstep(0.35, 0.90, sin(ringPhase * 6.28318)) * radialEnv * washStr * washSurface;
+                  diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.14 + vec3(0.03, 0.05, 0.01), grassSheen * 0.35);
+
+                  // Delicate, thin white wind-wave wisps (tapered arcs, never chunky radar rings!)
+                  float arc1Ang = sin(ang * 7.0 + uWashTime * 1.6 + floor(ringPhase) * 2.3);
+                  float arc1Radial = fract(ringPhase);
+                  float crest1 = smoothstep(0.84, 0.885, arc1Radial) * (1.0 - smoothstep(0.905, 0.945, arc1Radial));
+                  float wave1 = crest1 * smoothstep(0.35, 0.78, arc1Ang);
+
+                  float ringPhase2 = dist * 0.35 - uWashTime * 2.2 + 0.53;
+                  float arc2Ang = sin(ang * 6.0 - uWashTime * 1.3 + floor(ringPhase2) * 3.9);
+                  float arc2Radial = fract(ringPhase2);
+                  float crest2 = smoothstep(0.85, 0.895, arc2Radial) * (1.0 - smoothstep(0.91, 0.95, arc2Radial));
+                  float wave2 = crest2 * smoothstep(0.40, 0.82, arc2Ang);
+
+                  float whiteWave = clamp(max(wave1, wave2), 0.0, 1.0) * radialEnv * washStr * washSurface;
+                  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.97, 0.99, 1.0), whiteWave * 0.62);
+                }
+              }
+            }`
+          );
+      };
+      mat.customProgramCacheKey = () => 'terrain_cel_grass_v1';
       const terrain = new THREE.Mesh(geo, mat);
       terrain.receiveShadow = true;
       terrain.userData._noCelOutline = true;
@@ -14353,6 +14566,15 @@
 
       // Advance dynamic Day/Night Sky, Sun Arc, Shadows, Truck Headlights & Worker Headlamps!
       this.updateTimeOfDay(dayProgress, heliPos, timeSec);
+
+      // Drive live rotor-wash white grass waves directly underneath the hovering helicopter!
+      if (this._terrainUniforms && heliPos) {
+        const gY = getTerrainHeight(heliPos.x, heliPos.z);
+        const agl = Math.max(0, heliPos.y - gY);
+        const washStr = THREE.MathUtils.clamp(1.0 - (agl - 1.5) / 16.5, 0, 1);
+        this._terrainUniforms.uWashHeli.value.set(heliPos.x, heliPos.z, washStr);
+        this._terrainUniforms.uWashTime.value = timeSec;
+      }
 
       if (this.motesParticles) {
         const pos = this.motesParticles.geometry.attributes.position;
