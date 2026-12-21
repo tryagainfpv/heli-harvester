@@ -5355,31 +5355,31 @@
                   float ring1 = fract(dist * 0.48 - uWashTime * 2.8 + wobble);
                   float ring2 = fract(dist * 0.39 - uWashTime * 2.3 + 0.51 - wobble * 0.8);
 
-                  // Razor-thin hairline crests (~3-5cm wide!) broken into wispy grass-wave filaments
-                  float thin1 = smoothstep(0.925, 0.955, ring1) * (1.0 - smoothstep(0.965, 0.988, ring1));
-                  float seg1 = smoothstep(0.25, 0.72, sin(ang * 9.0 + uWashTime * 1.9 + floor(dist * 0.48 - uWashTime * 2.8) * 2.7));
-                  float thin2 = smoothstep(0.930, 0.958, ring2) * (1.0 - smoothstep(0.968, 0.990, ring2));
-                  float seg2 = smoothstep(0.30, 0.78, sin(ang * 7.0 - uWashTime * 1.5 + floor(dist * 0.39 - uWashTime * 2.3) * 4.1));
+                  // Ultra-skinny hairline crests (~1.5-2.5cm wide!) broken into wispy grass-wave filaments
+                  float thin1 = smoothstep(0.952, 0.964, ring1) * (1.0 - smoothstep(0.968, 0.978, ring1));
+                  float seg1 = smoothstep(0.28, 0.74, sin(ang * 9.0 + uWashTime * 1.9 + floor(dist * 0.48 - uWashTime * 2.8) * 2.7));
+                  float thin2 = smoothstep(0.955, 0.966, ring2) * (1.0 - smoothstep(0.970, 0.980, ring2));
+                  float seg2 = smoothstep(0.32, 0.78, sin(ang * 7.0 - uWashTime * 1.5 + floor(dist * 0.39 - uWashTime * 2.3) * 4.1));
 
-                  // Soft green grass-wave ripple behind the razor-thin white crest
-                  float grassRipple = (smoothstep(0.75, 0.93, ring1) * seg1 + smoothstep(0.78, 0.94, ring2) * seg2) * radialEnv * washStr * washSurface;
-                  diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.18 + vec3(0.04, 0.06, 0.01), clamp(grassRipple, 0.0, 1.0) * 0.38);
+                  // Subtle slender grass-wave ripple behind each hairline white crest
+                  float grassRipple = (smoothstep(0.86, 0.955, ring1) * seg1 + smoothstep(0.88, 0.958, ring2) * seg2) * radialEnv * washStr * washSurface;
+                  diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.15 + vec3(0.03, 0.04, 0.01), clamp(grassRipple, 0.0, 1.0) * 0.28);
 
                   float whiteLine = clamp(max(thin1 * seg1, thin2 * seg2), 0.0, 1.0) * radialEnv * washStr * washSurface;
-                  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.96, 1.0, 0.98), whiteLine * 0.78);
+                  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.96, 1.0, 0.98), whiteLine * 0.82);
                 }
               }
             }`
           );
       };
-      mat.customProgramCacheKey = () => 'terrain_cel_grass_v1';
+      mat.customProgramCacheKey = () => 'terrain_cel_grass_v2';
       const terrain = new THREE.Mesh(geo, mat);
       terrain.receiveShadow = true;
       terrain.userData._noCelOutline = true;
       this.mapGroup.add(terrain);
 
-      // Build physical 3D cel-shaded grass-tuft carpet (1 InstancedMesh draw call, wraps around the helicopter!)
-      this._build3DCelGrassCarpet(season);
+      // Shell grass blanket disabled for 60 FPS & seamless ground consistency; terrain shader handles cel grass + hairline rotor-wash waves
+      this._celGrassCarpet = null;
     }
 
     _build3DCelGrassCarpet(season) {
