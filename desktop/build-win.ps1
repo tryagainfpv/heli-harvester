@@ -22,6 +22,10 @@ function Sync-GameFiles {
 
   Copy-Item -Force (Join-Path $DesktopDir "main.js") (Join-Path $AppDir "main.js")
   Copy-Item -Force (Join-Path $DesktopDir "package.json") (Join-Path $AppDir "package.json")
+  $IconSrc = Join-Path $DesktopDir "icon.ico"
+  if (Test-Path $IconSrc) {
+    Copy-Item -Force $IconSrc (Join-Path $AppDir "icon.ico")
+  }
 
   Copy-Item -Force (Join-Path $RepoRoot "index.html") (Join-Path $GameDest "index.html")
   Copy-Item -Force (Join-Path $RepoRoot "style.css") (Join-Path $GameDest "style.css")
@@ -57,7 +61,25 @@ if (-not (Test-Path $ExePath)) {
   if (Test-Path $DefaultAsar) { Remove-Item -Force $DefaultAsar }
 }
 
+function Stamp-ExeIcon {
+  $IconSrc = Join-Path $DesktopDir "icon.ico"
+  if (-not (Test-Path $IconSrc) -or -not (Test-Path $ExePath)) { return }
+  New-Item -ItemType Directory -Force -Path $CacheDir | Out-Null
+  $Rcedit = Join-Path $CacheDir "rcedit-x64.exe"
+  if (-not (Test-Path $Rcedit)) {
+    Write-Host "Downloading rcedit-x64.exe to stamp Heli-Harvest.exe icon..."
+    Invoke-WebRequest -Uri "https://github.com/electron/rcedit/releases/download/v2.0.0/rcedit-x64.exe" -OutFile $Rcedit -UseBasicParsing
+  }
+  & $Rcedit $ExePath --set-icon $IconSrc --set-version-string "ProductName" "Heli-Harvest" --set-version-string "FileDescription" "Heli-Harvest"
+  if ($LASTEXITCODE -ne 0) {
+    Write-Warning "Could not stamp icon on Heli-Harvest.exe (is the app currently running?)."
+  } else {
+    Write-Host "Stamped Heli-Harvest logo icon into $ExePath!"
+  }
+}
+
 Sync-GameFiles
+Stamp-ExeIcon
 
 # Create/refresh Desktop shortcut for easy 1-click launch
 $Wsh = New-Object -ComObject WScript.Shell
@@ -65,8 +87,10 @@ $ShortcutPath = Join-Path ([Environment]::GetFolderPath("Desktop")) "Heli-Harves
 $Shortcut = $Wsh.CreateShortcut($ShortcutPath)
 $Shortcut.TargetPath = $ExePath
 $Shortcut.WorkingDirectory = $OutDir
+$Shortcut.IconLocation = "$ExePath,0"
 $Shortcut.Description = "Heli-Harvest (Windows Desktop Edition)"
 $Shortcut.Save()
+try { Start-Process -FilePath "ie4uinit.exe" -ArgumentList "-show" -NoNewWindow -ErrorAction SilentlyContinue } catch {}
 
 Write-Host "SUCCESS! Windows app ready at: $ExePath"
 Write-Host "Desktop shortcut created at: $ShortcutPath"

@@ -125,8 +125,10 @@ if (!gotLock) {
     gameServer = started.server;
 
     const wa = screen.getPrimaryDisplay().workAreaSize;
+    const iconPath = path.join(__dirname, 'icon.ico');
     mainWindow = new BrowserWindow({
       title: 'Heli-Harvest',
+      icon: fs.existsSync(iconPath) ? iconPath : undefined,
       width: wa.width || 1920,
       height: wa.height || 1080,
       minWidth: 1024,
