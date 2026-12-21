@@ -6059,8 +6059,8 @@ kbd {
   justify-content: center;
   gap: 8px;
   font-size: 12px;
-  font-weight: 700;
-  color: #cbd5e1;
+  font-weight: 800;
+  color: #1e293b;
   margin: 4px 0 6px;
   cursor: pointer;
   user-select: none;
@@ -6068,16 +6068,35 @@ kbd {
 .mp-public-toggle input[type="checkbox"] {
   width: 15px;
   height: 15px;
-  accent-color: #f59e0b;
+  accent-color: #d97706;
   cursor: pointer;
 }
 .mp-browse-btn {
   width: 100%;
   margin-top: 8px;
   padding: 10px 14px;
-  font-weight: 800;
-  letter-spacing: 0.04em;
+  font-weight: 900;
+  letter-spacing: 0.05em;
   text-transform: uppercase;
+  background: #1e293b !important;
+  color: #f8fafc !important;
+  border: 2px solid #0f172a !important;
+  box-shadow: 0 2px 0 #0f172a;
+}
+.mp-browse-btn:hover {
+  background: #334155 !important;
+}
+#btn-mp-browse-refresh,
+#btn-mp-browse-back {
+  background: #ffffff !important;
+  color: #0f172a !important;
+  border: 2px solid #0f172a !important;
+  box-shadow: 0 2px 0 #0f172a;
+  font-weight: 900;
+}
+#btn-mp-browse-refresh:hover,
+#btn-mp-browse-back:hover {
+  background: #f1f5f9 !important;
 }
 .mp-browse-head {
   display: flex;
