@@ -3047,6 +3047,36 @@
           alignGroup.add(fbx);
           alignGroup.rotation.y = pcaYawRad;
 
+          // Reconstruct MainRotor & TailRotor pivots for re-exported R22 liveries that flattened parent empties
+          root.updateMatrixWorld(true);
+          if (!foundMain && (fallbackMainBlades || fallbackMainHub)) {
+            const mrPivot = new THREE.Group();
+            mrPivot.name = 'MainRotor';
+            const pivotCenter = new THREE.Vector3(0, 0.926, -0.138);
+            if (fallbackMainBlades) {
+              const mb = new THREE.Box3().setFromObject(fallbackMainBlades);
+              mb.getCenter(pivotCenter);
+            }
+            mrPivot.position.copy(pivotCenter);
+            root.add(mrPivot);
+            mrPivot.updateMatrixWorld(true);
+            if (fallbackMainHub) mrPivot.attach(fallbackMainHub);
+            if (fallbackMainBlades) mrPivot.attach(fallbackMainBlades);
+            foundMain = mrPivot;
+          }
+          if (!foundTail && fallbackTailMesh) {
+            const trPivot = new THREE.Group();
+            trPivot.name = 'TailRotor';
+            const tb = new THREE.Box3().setFromObject(fallbackTailMesh);
+            const tc = new THREE.Vector3();
+            tb.getCenter(tc);
+            trPivot.position.copy(tc);
+            root.add(trPivot);
+            trPivot.updateMatrixWorld(true);
+            trPivot.attach(fallbackTailMesh);
+            foundTail = trPivot;
+          }
+
           const wrap = new THREE.Group();
           wrap.add(alignGroup);
           wrap.updateMatrixWorld(true);
@@ -3724,6 +3754,9 @@
           const root = gltf.scene;
           let foundMain = null;
           let foundTail = null;
+          let fallbackMainHub = null;
+          let fallbackMainBlades = null;
+          let fallbackTailMesh = null;
           const decalMeshes = [];
 
           const glassMat = new THREE.MeshToonMaterial({
@@ -3770,6 +3803,36 @@
               }
             }
           });
+
+          // Reconstruct MainRotor & TailRotor pivots for re-exported R22 liveries that flattened parent empties
+          root.updateMatrixWorld(true);
+          if (!foundMain && (fallbackMainBlades || fallbackMainHub)) {
+            const mrPivot = new THREE.Group();
+            mrPivot.name = 'MainRotor';
+            const pivotCenter = new THREE.Vector3(0, 0.926, -0.138);
+            if (fallbackMainBlades) {
+              const mb = new THREE.Box3().setFromObject(fallbackMainBlades);
+              mb.getCenter(pivotCenter);
+            }
+            mrPivot.position.copy(pivotCenter);
+            root.add(mrPivot);
+            mrPivot.updateMatrixWorld(true);
+            if (fallbackMainHub) mrPivot.attach(fallbackMainHub);
+            if (fallbackMainBlades) mrPivot.attach(fallbackMainBlades);
+            foundMain = mrPivot;
+          }
+          if (!foundTail && fallbackTailMesh) {
+            const trPivot = new THREE.Group();
+            trPivot.name = 'TailRotor';
+            const tb = new THREE.Box3().setFromObject(fallbackTailMesh);
+            const tc = new THREE.Vector3();
+            tb.getCenter(tc);
+            trPivot.position.copy(tc);
+            root.add(trPivot);
+            trPivot.updateMatrixWorld(true);
+            trPivot.attach(fallbackTailMesh);
+            foundTail = trPivot;
+          }
 
           const wrap = new THREE.Group();
           wrap.name = `service1a_livery_${liveryId}`;
@@ -3921,6 +3984,9 @@
           const root = gltf.scene;
           let foundMain = null;
           let foundTail = null;
+          let fallbackMainHub = null;
+          let fallbackMainBlades = null;
+          let fallbackTailMesh = null;
           const decalMeshes = [];
 
           const r22GlassMat = new THREE.MeshToonMaterial({
@@ -3934,6 +4000,9 @@
           root.traverse((obj) => {
             if (obj.name === 'MainRotor') foundMain = obj;
             if (obj.name === 'TailRotor') foundTail = obj;
+            if (obj.name === 'Cylinder.001' || obj.name === 'Cylinder001') fallbackMainHub = obj;
+            if (obj.name === 'Plane.001' || obj.name === 'Plane001') fallbackMainBlades = obj;
+            if (obj.name === 'Circle.007' || obj.name === 'Circle007') fallbackTailMesh = obj;
             if (obj.isMesh) {
               const nm = obj.name || '';
               const mats = obj.material ? (Array.isArray(obj.material) ? obj.material : [obj.material]) : [];
@@ -3968,6 +4037,36 @@
               }
             }
           });
+
+          // Reconstruct MainRotor & TailRotor pivots for re-exported R22 liveries that flattened parent empties
+          root.updateMatrixWorld(true);
+          if (!foundMain && (fallbackMainBlades || fallbackMainHub)) {
+            const mrPivot = new THREE.Group();
+            mrPivot.name = 'MainRotor';
+            const pivotCenter = new THREE.Vector3(0, 0.926, -0.138);
+            if (fallbackMainBlades) {
+              const mb = new THREE.Box3().setFromObject(fallbackMainBlades);
+              mb.getCenter(pivotCenter);
+            }
+            mrPivot.position.copy(pivotCenter);
+            root.add(mrPivot);
+            mrPivot.updateMatrixWorld(true);
+            if (fallbackMainHub) mrPivot.attach(fallbackMainHub);
+            if (fallbackMainBlades) mrPivot.attach(fallbackMainBlades);
+            foundMain = mrPivot;
+          }
+          if (!foundTail && fallbackTailMesh) {
+            const trPivot = new THREE.Group();
+            trPivot.name = 'TailRotor';
+            const tb = new THREE.Box3().setFromObject(fallbackTailMesh);
+            const tc = new THREE.Vector3();
+            tb.getCenter(tc);
+            trPivot.position.copy(tc);
+            root.add(trPivot);
+            trPivot.updateMatrixWorld(true);
+            trPivot.attach(fallbackTailMesh);
+            foundTail = trPivot;
+          }
 
           const wrap = new THREE.Group();
           wrap.name = `r22_livery_${liveryId}`;
@@ -4234,6 +4333,9 @@
           root.traverse((obj) => {
             if (obj.name === 'MainRotor') foundMain = obj;
             if (obj.name === 'TailRotor') foundTail = obj;
+            if (obj.name === 'Cylinder.001' || obj.name === 'Cylinder001') fallbackMainHub = obj;
+            if (obj.name === 'Plane.001' || obj.name === 'Plane001') fallbackMainBlades = obj;
+            if (obj.name === 'Circle.007' || obj.name === 'Circle007') fallbackTailMesh = obj;
             if (obj.isMesh) {
               obj.castShadow = true;
               obj.receiveShadow = true;
@@ -4249,6 +4351,36 @@
               }
             }
           });
+
+          // Reconstruct MainRotor & TailRotor pivots for re-exported R22 liveries that flattened parent empties
+          root.updateMatrixWorld(true);
+          if (!foundMain && (fallbackMainBlades || fallbackMainHub)) {
+            const mrPivot = new THREE.Group();
+            mrPivot.name = 'MainRotor';
+            const pivotCenter = new THREE.Vector3(0, 0.926, -0.138);
+            if (fallbackMainBlades) {
+              const mb = new THREE.Box3().setFromObject(fallbackMainBlades);
+              mb.getCenter(pivotCenter);
+            }
+            mrPivot.position.copy(pivotCenter);
+            root.add(mrPivot);
+            mrPivot.updateMatrixWorld(true);
+            if (fallbackMainHub) mrPivot.attach(fallbackMainHub);
+            if (fallbackMainBlades) mrPivot.attach(fallbackMainBlades);
+            foundMain = mrPivot;
+          }
+          if (!foundTail && fallbackTailMesh) {
+            const trPivot = new THREE.Group();
+            trPivot.name = 'TailRotor';
+            const tb = new THREE.Box3().setFromObject(fallbackTailMesh);
+            const tc = new THREE.Vector3();
+            tb.getCenter(tc);
+            trPivot.position.copy(tc);
+            root.add(trPivot);
+            trPivot.updateMatrixWorld(true);
+            trPivot.attach(fallbackTailMesh);
+            foundTail = trPivot;
+          }
 
           const wrap = new THREE.Group();
           wrap.add(root);
@@ -4507,6 +4639,9 @@
           root.traverse((obj) => {
             if (obj.name === 'MainRotor') foundMain = obj;
             if (obj.name === 'TailRotor') foundTail = obj;
+            if (obj.name === 'Cylinder.001' || obj.name === 'Cylinder001') fallbackMainHub = obj;
+            if (obj.name === 'Plane.001' || obj.name === 'Plane001') fallbackMainBlades = obj;
+            if (obj.name === 'Circle.007' || obj.name === 'Circle007') fallbackTailMesh = obj;
             if (obj.isMesh) {
               obj.castShadow = true;
               obj.receiveShadow = true;
@@ -4521,6 +4656,36 @@
               }
             }
           });
+
+          // Reconstruct MainRotor & TailRotor pivots for re-exported R22 liveries that flattened parent empties
+          root.updateMatrixWorld(true);
+          if (!foundMain && (fallbackMainBlades || fallbackMainHub)) {
+            const mrPivot = new THREE.Group();
+            mrPivot.name = 'MainRotor';
+            const pivotCenter = new THREE.Vector3(0, 0.926, -0.138);
+            if (fallbackMainBlades) {
+              const mb = new THREE.Box3().setFromObject(fallbackMainBlades);
+              mb.getCenter(pivotCenter);
+            }
+            mrPivot.position.copy(pivotCenter);
+            root.add(mrPivot);
+            mrPivot.updateMatrixWorld(true);
+            if (fallbackMainHub) mrPivot.attach(fallbackMainHub);
+            if (fallbackMainBlades) mrPivot.attach(fallbackMainBlades);
+            foundMain = mrPivot;
+          }
+          if (!foundTail && fallbackTailMesh) {
+            const trPivot = new THREE.Group();
+            trPivot.name = 'TailRotor';
+            const tb = new THREE.Box3().setFromObject(fallbackTailMesh);
+            const tc = new THREE.Vector3();
+            tb.getCenter(tc);
+            trPivot.position.copy(tc);
+            root.add(trPivot);
+            trPivot.updateMatrixWorld(true);
+            trPivot.attach(fallbackTailMesh);
+            foundTail = trPivot;
+          }
 
           const wrap = new THREE.Group();
           wrap.add(root);
@@ -4788,6 +4953,9 @@
           root.traverse((obj) => {
             if (obj.name === 'MainRotor') foundMain = obj;
             if (obj.name === 'TailRotor') foundTail = obj;
+            if (obj.name === 'Cylinder.001' || obj.name === 'Cylinder001') fallbackMainHub = obj;
+            if (obj.name === 'Plane.001' || obj.name === 'Plane001') fallbackMainBlades = obj;
+            if (obj.name === 'Circle.007' || obj.name === 'Circle007') fallbackTailMesh = obj;
             if (obj.name === 'main_prop') fallbackMainProp = obj;
             if (obj.name === 'prop_ground') fallbackPropGround = obj;
             if (obj.name === 'sub_prop') fallbackSubProp = obj;
@@ -4844,6 +5012,36 @@
             root.add(trPivot);
             trPivot.updateMatrixWorld(true);
             trPivot.attach(fallbackSubProp);
+            foundTail = trPivot;
+          }
+
+          // Reconstruct MainRotor & TailRotor pivots for re-exported R22 liveries that flattened parent empties
+          root.updateMatrixWorld(true);
+          if (!foundMain && (fallbackMainBlades || fallbackMainHub)) {
+            const mrPivot = new THREE.Group();
+            mrPivot.name = 'MainRotor';
+            const pivotCenter = new THREE.Vector3(0, 0.926, -0.138);
+            if (fallbackMainBlades) {
+              const mb = new THREE.Box3().setFromObject(fallbackMainBlades);
+              mb.getCenter(pivotCenter);
+            }
+            mrPivot.position.copy(pivotCenter);
+            root.add(mrPivot);
+            mrPivot.updateMatrixWorld(true);
+            if (fallbackMainHub) mrPivot.attach(fallbackMainHub);
+            if (fallbackMainBlades) mrPivot.attach(fallbackMainBlades);
+            foundMain = mrPivot;
+          }
+          if (!foundTail && fallbackTailMesh) {
+            const trPivot = new THREE.Group();
+            trPivot.name = 'TailRotor';
+            const tb = new THREE.Box3().setFromObject(fallbackTailMesh);
+            const tc = new THREE.Vector3();
+            tb.getCenter(tc);
+            trPivot.position.copy(tc);
+            root.add(trPivot);
+            trPivot.updateMatrixWorld(true);
+            trPivot.attach(fallbackTailMesh);
             foundTail = trPivot;
           }
 
@@ -5104,6 +5302,9 @@
           root.traverse((obj) => {
             if (obj.name === 'MainRotor') foundMain = obj;
             if (obj.name === 'TailRotor') foundTail = obj;
+            if (obj.name === 'Cylinder.001' || obj.name === 'Cylinder001') fallbackMainHub = obj;
+            if (obj.name === 'Plane.001' || obj.name === 'Plane001') fallbackMainBlades = obj;
+            if (obj.name === 'Circle.007' || obj.name === 'Circle007') fallbackTailMesh = obj;
             if (obj.isMesh) {
               const nm = (obj.name || '').toLowerCase();
               if (nm === 'glass' || nm.includes('window')) {
@@ -5127,6 +5328,36 @@
               }
             }
           });
+
+          // Reconstruct MainRotor & TailRotor pivots for re-exported R22 liveries that flattened parent empties
+          root.updateMatrixWorld(true);
+          if (!foundMain && (fallbackMainBlades || fallbackMainHub)) {
+            const mrPivot = new THREE.Group();
+            mrPivot.name = 'MainRotor';
+            const pivotCenter = new THREE.Vector3(0, 0.926, -0.138);
+            if (fallbackMainBlades) {
+              const mb = new THREE.Box3().setFromObject(fallbackMainBlades);
+              mb.getCenter(pivotCenter);
+            }
+            mrPivot.position.copy(pivotCenter);
+            root.add(mrPivot);
+            mrPivot.updateMatrixWorld(true);
+            if (fallbackMainHub) mrPivot.attach(fallbackMainHub);
+            if (fallbackMainBlades) mrPivot.attach(fallbackMainBlades);
+            foundMain = mrPivot;
+          }
+          if (!foundTail && fallbackTailMesh) {
+            const trPivot = new THREE.Group();
+            trPivot.name = 'TailRotor';
+            const tb = new THREE.Box3().setFromObject(fallbackTailMesh);
+            const tc = new THREE.Vector3();
+            tb.getCenter(tc);
+            trPivot.position.copy(tc);
+            root.add(trPivot);
+            trPivot.updateMatrixWorld(true);
+            trPivot.attach(fallbackTailMesh);
+            foundTail = trPivot;
+          }
 
           const wrap = new THREE.Group();
           wrap.add(root);
@@ -5311,6 +5542,9 @@
           root.traverse((obj) => {
             if (obj.name === 'MainRotor') foundMain = obj;
             if (obj.name === 'TailRotor') foundTail = obj;
+            if (obj.name === 'Cylinder.001' || obj.name === 'Cylinder001') fallbackMainHub = obj;
+            if (obj.name === 'Plane.001' || obj.name === 'Plane001') fallbackMainBlades = obj;
+            if (obj.name === 'Circle.007' || obj.name === 'Circle007') fallbackTailMesh = obj;
             if (obj.isMesh) {
               const nm = (obj.name || '').toLowerCase();
               if (nm === 'glass' || nm.includes('window')) {
@@ -5334,6 +5568,36 @@
               }
             }
           });
+
+          // Reconstruct MainRotor & TailRotor pivots for re-exported R22 liveries that flattened parent empties
+          root.updateMatrixWorld(true);
+          if (!foundMain && (fallbackMainBlades || fallbackMainHub)) {
+            const mrPivot = new THREE.Group();
+            mrPivot.name = 'MainRotor';
+            const pivotCenter = new THREE.Vector3(0, 0.926, -0.138);
+            if (fallbackMainBlades) {
+              const mb = new THREE.Box3().setFromObject(fallbackMainBlades);
+              mb.getCenter(pivotCenter);
+            }
+            mrPivot.position.copy(pivotCenter);
+            root.add(mrPivot);
+            mrPivot.updateMatrixWorld(true);
+            if (fallbackMainHub) mrPivot.attach(fallbackMainHub);
+            if (fallbackMainBlades) mrPivot.attach(fallbackMainBlades);
+            foundMain = mrPivot;
+          }
+          if (!foundTail && fallbackTailMesh) {
+            const trPivot = new THREE.Group();
+            trPivot.name = 'TailRotor';
+            const tb = new THREE.Box3().setFromObject(fallbackTailMesh);
+            const tc = new THREE.Vector3();
+            tb.getCenter(tc);
+            trPivot.position.copy(tc);
+            root.add(trPivot);
+            trPivot.updateMatrixWorld(true);
+            trPivot.attach(fallbackTailMesh);
+            foundTail = trPivot;
+          }
 
           const wrap = new THREE.Group();
           wrap.add(root);
@@ -5516,6 +5780,9 @@
           root.traverse((obj) => {
             if (obj.name === 'MainRotor') foundMain = obj;
             if (obj.name === 'TailRotor') foundTail = obj;
+            if (obj.name === 'Cylinder.001' || obj.name === 'Cylinder001') fallbackMainHub = obj;
+            if (obj.name === 'Plane.001' || obj.name === 'Plane001') fallbackMainBlades = obj;
+            if (obj.name === 'Circle.007' || obj.name === 'Circle007') fallbackTailMesh = obj;
             if (obj.isMesh) {
               const nm = (obj.name || '').toLowerCase();
               if (nm === 'glass' || nm.includes('window')) {
@@ -5539,6 +5806,36 @@
               }
             }
           });
+
+          // Reconstruct MainRotor & TailRotor pivots for re-exported R22 liveries that flattened parent empties
+          root.updateMatrixWorld(true);
+          if (!foundMain && (fallbackMainBlades || fallbackMainHub)) {
+            const mrPivot = new THREE.Group();
+            mrPivot.name = 'MainRotor';
+            const pivotCenter = new THREE.Vector3(0, 0.926, -0.138);
+            if (fallbackMainBlades) {
+              const mb = new THREE.Box3().setFromObject(fallbackMainBlades);
+              mb.getCenter(pivotCenter);
+            }
+            mrPivot.position.copy(pivotCenter);
+            root.add(mrPivot);
+            mrPivot.updateMatrixWorld(true);
+            if (fallbackMainHub) mrPivot.attach(fallbackMainHub);
+            if (fallbackMainBlades) mrPivot.attach(fallbackMainBlades);
+            foundMain = mrPivot;
+          }
+          if (!foundTail && fallbackTailMesh) {
+            const trPivot = new THREE.Group();
+            trPivot.name = 'TailRotor';
+            const tb = new THREE.Box3().setFromObject(fallbackTailMesh);
+            const tc = new THREE.Vector3();
+            tb.getCenter(tc);
+            trPivot.position.copy(tc);
+            root.add(trPivot);
+            trPivot.updateMatrixWorld(true);
+            trPivot.attach(fallbackTailMesh);
+            foundTail = trPivot;
+          }
 
           const wrap = new THREE.Group();
           wrap.add(root);
@@ -5721,6 +6018,9 @@
           root.traverse((obj) => {
             if (obj.name === 'MainRotor') foundMain = obj;
             if (obj.name === 'TailRotor') foundTail = obj;
+            if (obj.name === 'Cylinder.001' || obj.name === 'Cylinder001') fallbackMainHub = obj;
+            if (obj.name === 'Plane.001' || obj.name === 'Plane001') fallbackMainBlades = obj;
+            if (obj.name === 'Circle.007' || obj.name === 'Circle007') fallbackTailMesh = obj;
             if (obj.isMesh) {
               const nm = (obj.name || '').toLowerCase();
               if (nm === 'glass' || nm.includes('window')) {
@@ -5744,6 +6044,36 @@
               }
             }
           });
+
+          // Reconstruct MainRotor & TailRotor pivots for re-exported R22 liveries that flattened parent empties
+          root.updateMatrixWorld(true);
+          if (!foundMain && (fallbackMainBlades || fallbackMainHub)) {
+            const mrPivot = new THREE.Group();
+            mrPivot.name = 'MainRotor';
+            const pivotCenter = new THREE.Vector3(0, 0.926, -0.138);
+            if (fallbackMainBlades) {
+              const mb = new THREE.Box3().setFromObject(fallbackMainBlades);
+              mb.getCenter(pivotCenter);
+            }
+            mrPivot.position.copy(pivotCenter);
+            root.add(mrPivot);
+            mrPivot.updateMatrixWorld(true);
+            if (fallbackMainHub) mrPivot.attach(fallbackMainHub);
+            if (fallbackMainBlades) mrPivot.attach(fallbackMainBlades);
+            foundMain = mrPivot;
+          }
+          if (!foundTail && fallbackTailMesh) {
+            const trPivot = new THREE.Group();
+            trPivot.name = 'TailRotor';
+            const tb = new THREE.Box3().setFromObject(fallbackTailMesh);
+            const tc = new THREE.Vector3();
+            tb.getCenter(tc);
+            trPivot.position.copy(tc);
+            root.add(trPivot);
+            trPivot.updateMatrixWorld(true);
+            trPivot.attach(fallbackTailMesh);
+            foundTail = trPivot;
+          }
 
           const wrap = new THREE.Group();
           wrap.add(root);
@@ -5931,6 +6261,36 @@
             }
           });
 
+          // Reconstruct MainRotor & TailRotor pivots for re-exported R22 liveries that flattened parent empties
+          root.updateMatrixWorld(true);
+          if (!foundMain && (fallbackMainBlades || fallbackMainHub)) {
+            const mrPivot = new THREE.Group();
+            mrPivot.name = 'MainRotor';
+            const pivotCenter = new THREE.Vector3(0, 0.926, -0.138);
+            if (fallbackMainBlades) {
+              const mb = new THREE.Box3().setFromObject(fallbackMainBlades);
+              mb.getCenter(pivotCenter);
+            }
+            mrPivot.position.copy(pivotCenter);
+            root.add(mrPivot);
+            mrPivot.updateMatrixWorld(true);
+            if (fallbackMainHub) mrPivot.attach(fallbackMainHub);
+            if (fallbackMainBlades) mrPivot.attach(fallbackMainBlades);
+            foundMain = mrPivot;
+          }
+          if (!foundTail && fallbackTailMesh) {
+            const trPivot = new THREE.Group();
+            trPivot.name = 'TailRotor';
+            const tb = new THREE.Box3().setFromObject(fallbackTailMesh);
+            const tc = new THREE.Vector3();
+            tb.getCenter(tc);
+            trPivot.position.copy(tc);
+            root.add(trPivot);
+            trPivot.updateMatrixWorld(true);
+            trPivot.attach(fallbackTailMesh);
+            foundTail = trPivot;
+          }
+
           const wrap = new THREE.Group();
           wrap.add(root);
           wrap.updateMatrixWorld(true);
@@ -6081,6 +6441,9 @@
           root.traverse((obj) => {
             if (obj.name === 'MainRotor') foundMain = obj;
             if (obj.name === 'TailRotor') foundTail = obj;
+            if (obj.name === 'Cylinder.001' || obj.name === 'Cylinder001') fallbackMainHub = obj;
+            if (obj.name === 'Plane.001' || obj.name === 'Plane001') fallbackMainBlades = obj;
+            if (obj.name === 'Circle.007' || obj.name === 'Circle007') fallbackTailMesh = obj;
             if (obj.isMesh) {
               const nm = (obj.name || '').toLowerCase();
               if (nm === 'glass' || nm.includes('window')) {
@@ -6104,6 +6467,36 @@
               }
             }
           });
+
+          // Reconstruct MainRotor & TailRotor pivots for re-exported R22 liveries that flattened parent empties
+          root.updateMatrixWorld(true);
+          if (!foundMain && (fallbackMainBlades || fallbackMainHub)) {
+            const mrPivot = new THREE.Group();
+            mrPivot.name = 'MainRotor';
+            const pivotCenter = new THREE.Vector3(0, 0.926, -0.138);
+            if (fallbackMainBlades) {
+              const mb = new THREE.Box3().setFromObject(fallbackMainBlades);
+              mb.getCenter(pivotCenter);
+            }
+            mrPivot.position.copy(pivotCenter);
+            root.add(mrPivot);
+            mrPivot.updateMatrixWorld(true);
+            if (fallbackMainHub) mrPivot.attach(fallbackMainHub);
+            if (fallbackMainBlades) mrPivot.attach(fallbackMainBlades);
+            foundMain = mrPivot;
+          }
+          if (!foundTail && fallbackTailMesh) {
+            const trPivot = new THREE.Group();
+            trPivot.name = 'TailRotor';
+            const tb = new THREE.Box3().setFromObject(fallbackTailMesh);
+            const tc = new THREE.Vector3();
+            tb.getCenter(tc);
+            trPivot.position.copy(tc);
+            root.add(trPivot);
+            trPivot.updateMatrixWorld(true);
+            trPivot.attach(fallbackTailMesh);
+            foundTail = trPivot;
+          }
 
           const wrap = new THREE.Group();
           wrap.add(root);
@@ -6315,6 +6708,9 @@
           root.traverse((obj) => {
             if (obj.name === 'MainRotor') foundMain = obj;
             if (obj.name === 'TailRotor') foundTail = obj;
+            if (obj.name === 'Cylinder.001' || obj.name === 'Cylinder001') fallbackMainHub = obj;
+            if (obj.name === 'Plane.001' || obj.name === 'Plane001') fallbackMainBlades = obj;
+            if (obj.name === 'Circle.007' || obj.name === 'Circle007') fallbackTailMesh = obj;
             if (obj.isMesh) {
               obj.castShadow = true;
               obj.receiveShadow = true;
@@ -6387,6 +6783,36 @@
             lines.renderOrder = 1;
             lines.userData._isCelOutline = true;
             mesh.add(lines);
+          }
+
+          // Reconstruct MainRotor & TailRotor pivots for re-exported R22 liveries that flattened parent empties
+          root.updateMatrixWorld(true);
+          if (!foundMain && (fallbackMainBlades || fallbackMainHub)) {
+            const mrPivot = new THREE.Group();
+            mrPivot.name = 'MainRotor';
+            const pivotCenter = new THREE.Vector3(0, 0.926, -0.138);
+            if (fallbackMainBlades) {
+              const mb = new THREE.Box3().setFromObject(fallbackMainBlades);
+              mb.getCenter(pivotCenter);
+            }
+            mrPivot.position.copy(pivotCenter);
+            root.add(mrPivot);
+            mrPivot.updateMatrixWorld(true);
+            if (fallbackMainHub) mrPivot.attach(fallbackMainHub);
+            if (fallbackMainBlades) mrPivot.attach(fallbackMainBlades);
+            foundMain = mrPivot;
+          }
+          if (!foundTail && fallbackTailMesh) {
+            const trPivot = new THREE.Group();
+            trPivot.name = 'TailRotor';
+            const tb = new THREE.Box3().setFromObject(fallbackTailMesh);
+            const tc = new THREE.Vector3();
+            tb.getCenter(tc);
+            trPivot.position.copy(tc);
+            root.add(trPivot);
+            trPivot.updateMatrixWorld(true);
+            trPivot.attach(fallbackTailMesh);
+            foundTail = trPivot;
           }
 
           const wrap = new THREE.Group();
