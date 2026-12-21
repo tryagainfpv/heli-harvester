@@ -993,6 +993,7 @@
 
       setProg(100, '');
       this.readyToLaunch = true;
+      window.dispatchEvent(new Event('resize'));
       this._initMenuDroneShow();
       if (elLoading) elLoading.classList.add('live-drone');
       ['score-wrap', 'mfd-wrap', 'fuel-wrap', 'key-overlay'].forEach((id) => {

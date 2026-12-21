@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Menu, session } = require('electron');
+const { app, BrowserWindow, Menu, session, screen } = require('electron');
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
@@ -124,10 +124,11 @@ if (!gotLock) {
     const started = await startLocalGameServer(gameRoot);
     gameServer = started.server;
 
+    const wa = screen.getPrimaryDisplay().workAreaSize;
     mainWindow = new BrowserWindow({
       title: 'Heli-Harvest',
-      width: 1600,
-      height: 900,
+      width: wa.width || 1920,
+      height: wa.height || 1080,
       minWidth: 1024,
       minHeight: 600,
       backgroundColor: '#0d141c',
@@ -140,15 +141,22 @@ if (!gotLock) {
       }
     });
 
+    mainWindow.maximize();
+
     mainWindow.once('ready-to-show', () => {
-      mainWindow.maximize();
       mainWindow.show();
-      setTimeout(() => {
-        if (mainWindow && !mainWindow.isDestroyed()) {
-          mainWindow.webContents.executeJavaScript("window.dispatchEvent(new Event('resize'));").catch(() => {});
-        }
-      }, 150);
     });
+
+    const syncResize = () => {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.executeJavaScript("window.dispatchEvent(new Event('resize'));").catch(() => {});
+      }
+    };
+    mainWindow.webContents.on('did-finish-load', syncResize);
+    mainWindow.on('maximize', syncResize);
+    mainWindow.on('unmaximize', syncResize);
+    mainWindow.on('enter-full-screen', syncResize);
+    mainWindow.on('leave-full-screen', syncResize);
 
     // Allow clicking X / Alt+F4 to close immediately even if game.js has a beforeunload handler
     mainWindow.webContents.on('will-prevent-unload', (event) => {
