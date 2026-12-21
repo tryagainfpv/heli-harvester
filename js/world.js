@@ -5142,6 +5142,8 @@
       geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
       geo.setAttribute('aBiome', new THREE.BufferAttribute(biomes, 2));
       geo.computeVertexNormals();
+      // Save terrain grid arrays so the close-range grass blanket samples the EXACT 1:1 ground color & smooth biome fade!
+      this._terrainGrid = { size, segs, offsetX: 260, colors, biomes };
 
       // Shared live uniforms for cel-shaded grass bands, forest leaf litter & rotor-wash white wind waves!
       this._terrainUniforms = this._terrainUniforms || {
@@ -5399,14 +5401,16 @@
       geo.rotateX(-Math.PI / 2);
       const posAttr = geo.attributes.position;
       const maskArr = new Float32Array(posAttr.count);
-      const shadeArr = new Float32Array(posAttr.count);
+      const groundColArr = new Float32Array(posAttr.count * 3);
+      const biomeArr = new Float32Array(posAttr.count * 2);
       const baseXZ = new Float32Array(posAttr.count * 2);
       for (let i = 0; i < posAttr.count; i++) {
         baseXZ[i * 2] = posAttr.getX(i);
         baseXZ[i * 2 + 1] = posAttr.getZ(i);
       }
       geo.setAttribute('aGrassMask', new THREE.BufferAttribute(maskArr, 1));
-      geo.setAttribute('aTreeShade', new THREE.BufferAttribute(shadeArr, 1));
+      geo.setAttribute('aGroundCol', new THREE.BufferAttribute(groundColArr, 3));
+      geo.setAttribute('aGroundBiome', new THREE.BufferAttribute(biomeArr, 2));
 
       // Per-instance normalized shell height h in (0.14 .. 1.0)
       const shellHeights = new Float32Array(LAYERS);
@@ -5437,14 +5441,16 @@
             '#include <common>',
             `#include <common>
             attribute float aGrassMask;
-            attribute float aTreeShade;
+            attribute vec3 aGroundCol;
+            attribute vec2 aGroundBiome;
             attribute float aShellH;
             uniform vec3 uWashHeli;
             uniform float uWashTime;
             varying vec3 vShellWp;
             varying float vShellH;
             varying float vGrassMask;
-            varying float vTreeShade;
+            varying vec3 vGroundCol;
+            varying vec2 vGroundBiome;
             varying float vShellDist;`
           )
           .replace(
@@ -5452,7 +5458,8 @@
             `#include <begin_vertex>
             vShellH = aShellH;
             vGrassMask = aGrassMask;
-            vTreeShade = aTreeShade;
+            vGroundCol = aGroundCol;
+            vGroundBiome = aGroundBiome;
             vec4 baseWp = modelMatrix * vec4(transformed, 1.0);
             float vDist = length(baseWp.xz - uWashHeli.xy);
             float vEdgeFade = 1.0 - smoothstep(10.0, 25.5, vDist);
@@ -5478,7 +5485,8 @@
             varying vec3 vShellWp;
             varying float vShellH;
             varying float vGrassMask;
-            varying float vTreeShade;
+            varying vec3 vGroundCol;
+            varying vec2 vGroundBiome;
             varying float vShellDist;
 
             float shHash(vec2 p) {
@@ -5569,69 +5577,60 @@
 
               if (!hit1 && !hit2) discard;
 
-              // Rich Firewatch / Ghibli cel-shaded root-to-tip grass palette in TRUE LINEAR RGB
-              // + LARGE organic 50m-80m color blobs (warm golden meadow swells, cool emerald hollows, tawny dry patches)
-              // + darker earthy pine-duff brown under trees!
+              // EXACT 1:1 GROUND COLOR MATCH: compute the exact same terrain surface color beneath this grass pixel
+              // (including brown dirt edges, mossy hollows, forest floor, and large organic autumn blobs!)
               float isSummerS = step(0.5, uSeasonMode) * (1.0 - step(1.5, uSeasonMode));
               float patchN = shNoise(wp * 0.042 + vec2(3.1, -2.4));
               float pBand = smoothstep(0.40, 0.58, patchN);
 
-              // Big landscape-scale organic blobs (~55m-90m across) so hillsides never look monotone!
               float bigWarm = smoothstep(0.32, 0.70, shNoise(wp * 0.013 + vec2(11.4, -7.2)));
               float bigCool = smoothstep(0.34, 0.72, shNoise(wp * 0.017 + vec2(-14.3, 9.8)));
               float bigDry  = smoothstep(0.58, 0.84, shNoise(wp * 0.011 + vec2(27.1, 18.6)));
 
-              vec3 rootCol = mix(vec3(0.026, 0.036, 0.016), vec3(0.022, 0.042, 0.016), isSummerS);
-              vec3 midColA = mix(vec3(0.068, 0.102, 0.034), vec3(0.058, 0.125, 0.034), isSummerS);
-              vec3 midColB = mix(vec3(0.112, 0.145, 0.042), vec3(0.095, 0.172, 0.042), isSummerS);
-              vec3 tipColA = mix(vec3(0.148, 0.185, 0.054), vec3(0.128, 0.222, 0.050), isSummerS);
-              vec3 tipColB = mix(vec3(0.195, 0.222, 0.064), vec3(0.168, 0.260, 0.058), isSummerS);
+              vec3 gMidA = mix(vec3(0.068, 0.102, 0.034), vec3(0.058, 0.125, 0.034), isSummerS);
+              vec3 gMidB = mix(vec3(0.112, 0.145, 0.042), vec3(0.095, 0.172, 0.042), isSummerS);
+              vec3 gTipA = mix(vec3(0.148, 0.185, 0.054), vec3(0.128, 0.222, 0.050), isSummerS);
+              vec3 gTipB = mix(vec3(0.195, 0.222, 0.064), vec3(0.168, 0.260, 0.058), isSummerS);
 
-              vec3 midCol = mix(midColA, midColB, pBand);
-              vec3 tipCol = mix(tipColA, tipColB, pBand);
-
-              // Exact 1:1 match to underlying terrain's muted autumn organic color blobs!
+              vec3 gMid = mix(gMidA, gMidB, pBand);
+              vec3 gLit = mix(gTipA, gTipB, pBand);
               vec3 warmMeadow = mix(vec3(0.175, 0.158, 0.048), vec3(0.155, 0.195, 0.046), isSummerS);
               vec3 coolMeadow = mix(vec3(0.042, 0.088, 0.046), vec3(0.036, 0.105, 0.046), isSummerS);
               vec3 dryTawny   = mix(vec3(0.165, 0.118, 0.042), vec3(0.145, 0.138, 0.040), isSummerS);
 
-              midCol = mix(midCol, warmMeadow, bigWarm * 0.42);
-              tipCol = mix(tipCol, warmMeadow * 1.38, bigWarm * 0.38);
-              midCol = mix(midCol, coolMeadow, bigCool * 0.44);
-              tipCol = mix(tipCol, coolMeadow * 1.45, bigCool * 0.34);
-              midCol = mix(midCol, dryTawny,   bigDry * 0.36);
-              tipCol = mix(tipCol, dryTawny * 1.28, bigDry * 0.30);
+              gMid = mix(gMid, warmMeadow, bigWarm * 0.42);
+              gLit = mix(gLit, warmMeadow * 1.38, bigWarm * 0.38);
+              gMid = mix(gMid, coolMeadow, bigCool * 0.44);
+              gLit = mix(gLit, coolMeadow * 1.45, bigCool * 0.34);
+              gMid = mix(gMid, dryTawny,   bigDry * 0.36);
+              gLit = mix(gLit, dryTawny * 1.28, bigDry * 0.30);
 
-              // Darker, browner earthy pine-duff shade directly under trees & forest canopies!
-              float tShade = clamp(vTreeShade, 0.0, 1.0);
-              vec3 underTreeRoot = vec3(0.028, 0.020, 0.009);
-              vec3 underTreeMid  = vec3(0.068, 0.056, 0.020);
-              vec3 underTreeTip  = vec3(0.095, 0.092, 0.026);
-              rootCol = mix(rootCol, underTreeRoot, tShade * 0.85);
-              midCol  = mix(midCol,  underTreeMid,  tShade * 0.78);
-              tipCol  = mix(tipCol,  underTreeTip,  tShade * 0.72);
+              vec3 celMeadow = mix(gMid * 0.86, gLit, 0.45);
+              vec3 fDark = mix(vec3(0.038, 0.028, 0.014), vec3(0.022, 0.052, 0.018), isSummerS);
+              vec3 fMid  = mix(vec3(0.088, 0.062, 0.026), vec3(0.044, 0.105, 0.028), isSummerS);
+              vec3 celForest = mix(fDark, fMid, 0.65);
 
-              // Normalize vertical AO by local mask height so tapered edges & path borders NEVER turn dark!
+              // Start from the EXACT bilinearly sampled terrain vertex color beneath this blade (brown dirt, soil, moss, etc.)
+              vec3 baseGround = vGroundCol;
+              baseGround = mix(baseGround, celMeadow, clamp(vGroundBiome.x, 0.0, 1.0) * 0.92);
+              baseGround = mix(baseGround, celForest, clamp(vGroundBiome.y, 0.0, 1.0) * 0.72);
+
+              // Subtle root-to-tip shading directly on top of baseGround -> 1:1 color match everywhere!
               float relH = clamp(h / max(0.18, mask), 0.0, 1.0);
-              // Compress high-contrast root/tip sparkle at aerial distance + lift AO smoothly near outer edge
-              float aoH = mix(0.62, relH, smoothstep(0.0, 0.55, edgeFade) * (1.0 - distSoft * 0.75));
-              vec3 grassCol = aoH < 0.34
-                ? mix(rootCol, midCol, smoothstep(0.06, 0.34, aoH))
-                : mix(midCol, tipCol, smoothstep(0.34, 0.90, aoH));
-              // Gentle color match to underlying sunlit terrain as edgeFade approaches 0 or at high altitude
-              vec3 farTerrainMatch = mix(midCol, tipCol, 0.42);
-              grassCol = mix(farTerrainMatch, grassCol, smoothstep(0.0, 0.65, edgeFade) * (1.0 - distSoft * 0.45));
+              float aoH = mix(0.65, relH, smoothstep(0.0, 0.55, edgeFade) * (1.0 - distSoft * 0.75));
+              float shadeMul = mix(0.66, 1.14, smoothstep(0.05, 0.92, aoH));
+              vec3 grassCol = baseGround * shadeMul;
 
               // Subtle wind-shimmer + razor-thin bright sunlit-white wave crests on bending rotor-wash tips!
-              grassCol = mix(grassCol, tipCol * 1.25, washBendGlow);
+              grassCol = mix(grassCol, baseGround * 1.30, washBendGlow);
               grassCol = mix(grassCol, vec3(0.88, 0.96, 0.72), washCrest * 0.82);
               diffuseColor.rgb = grassCol;
-              // Smooth altitude + feathered edge transparency fade (transparent -> solid as you descend close to ground!)
-              diffuseColor.a = clamp(smoothstep(0.0, 0.55, edgeFade) * smoothstep(0.0, 0.35, vGrassMask) * uGrassAlpha, 0.0, 1.0);
+              // Smooth altitude + feathered edge + smooth path-mask transparency fade (ZERO harsh zig-zag edges!)
+              diffuseColor.a = clamp(smoothstep(0.0, 0.55, edgeFade) * smoothstep(0.05, 0.65, vGrassMask) * uGrassAlpha, 0.0, 1.0);
             }`
           );
       };
-      shellMat.customProgramCacheKey = () => 'cel_shell_grass_blanket_v10';
+      shellMat.customProgramCacheKey = () => 'cel_shell_grass_blanket_v11';
 
       const shellInst = new THREE.InstancedMesh(geo, shellMat, LAYERS);
       const idMat = new THREE.Matrix4();
@@ -5672,28 +5671,16 @@
       cg.mesh.position.set(cx, 0, cz);
       const posAttr = cg.geo.attributes.position;
       const maskAttr = cg.geo.attributes.aGrassMask;
-      const shadeAttr = cg.geo.attributes.aTreeShade;
+      const gColAttr = cg.geo.attributes.aGroundCol;
+      const gBioAttr = cg.geo.attributes.aGroundBiome;
       const baseXZ = cg.baseXZ;
-
-      // Build lightweight spatial hash of orchard trees (rebuilt once when trees populate) for instant under-tree shade!
-      if (!cg._treeHash || treesChanged) {
-        const th = new Map();
-        const CELL = 12;
-        for (let t = 0; t < trees.length; t++) {
-          const tr = trees[t];
-          if (!tr || !tr.position) continue;
-          const tx = tr.position.x;
-          const tz = tr.position.z;
-          const k = `${Math.floor(tx / CELL)},${Math.floor(tz / CELL)}`;
-          let arr = th.get(k);
-          if (!arr) { arr = []; th.set(k, arr); }
-          arr.push(tx, tz);
-        }
-        cg._treeHash = th;
-        cg._treeHashLen = trees.length;
-      }
-      const treeHash = cg._treeHash;
-      const TCELL = 12;
+      const tg = this._terrainGrid;
+      const tCols = tg ? tg.colors : null;
+      const tBios = tg ? tg.biomes : null;
+      const tSegs = tg ? tg.segs : 260;
+      const tSize = tg ? tg.size : 6800;
+      const tOffX = tg ? tg.offsetX : 260;
+      const tStride = tSegs + 1;
 
       for (let i = 0; i < posAttr.count; i++) {
         const lx = baseXZ[i * 2];
@@ -5705,58 +5692,58 @@
         const hX = getTerrainHeight(wx + 2.2, wz);
         const hZ = getTerrainHeight(wx, wz + 2.2);
         const slope = Math.hypot(hX - hC, hZ - hC) / 2.2;
-        posAttr.setY(i, hC + 0.05 + Math.min(0.45, slope * 0.24));
+        posAttr.setY(i, hC + 0.04 + Math.min(0.35, slope * 0.20));
 
-        const inOrch = isInsideOrchardMask(wx, wz, 2.5);
+        // Bilinearly sample EXACT underlying terrain vertex color & smooth biome weights (1:1 match!)
+        let gr = 0.09, gg = 0.13, gb = 0.04, gw = 0.0, fw = 0.0;
+        if (tCols && tBios) {
+          const fu = THREE.MathUtils.clamp(((wx - tOffX) / tSize + 0.5) * tSegs, 0, tSegs - 0.001);
+          const fv = THREE.MathUtils.clamp((wz / tSize + 0.5) * tSegs, 0, tSegs - 0.001);
+          const x0 = Math.floor(fu), z0 = Math.floor(fv);
+          const tx = fu - x0, tz = fv - z0;
+          const x1 = Math.min(tSegs, x0 + 1), z1 = Math.min(tSegs, z0 + 1);
+          const i00 = z0 * tStride + x0;
+          const i10 = z0 * tStride + x1;
+          const i01 = z1 * tStride + x0;
+          const i11 = z1 * tStride + x1;
+          const w00 = (1 - tx) * (1 - tz);
+          const w10 = tx * (1 - tz);
+          const w01 = (1 - tx) * tz;
+          const w11 = tx * tz;
+          gr = tCols[i00 * 3] * w00 + tCols[i10 * 3] * w10 + tCols[i01 * 3] * w01 + tCols[i11 * 3] * w11;
+          gg = tCols[i00 * 3 + 1] * w00 + tCols[i10 * 3 + 1] * w10 + tCols[i01 * 3 + 1] * w01 + tCols[i11 * 3 + 1] * w11;
+          gb = tCols[i00 * 3 + 2] * w00 + tCols[i10 * 3 + 2] * w10 + tCols[i01 * 3 + 2] * w01 + tCols[i11 * 3 + 2] * w11;
+          gw = tBios[i00 * 2] * w00 + tBios[i10 * 2] * w10 + tBios[i01 * 2] * w01 + tBios[i11 * 2] * w11;
+          fw = tBios[i00 * 2 + 1] * w00 + tBios[i10 * 2 + 1] * w10 + tBios[i01 * 2 + 1] * w01 + tBios[i11 * 2 + 1] * w11;
+        }
+        // Convert sampled sRGB vertex color -> linear RGB to match Three.js MeshToonMaterial vertex color pipeline
+        gColAttr.setXYZ(i, gr * gr, gg * gg, gb * gb);
+        gBioAttr.setXY(i, gw, fw);
+
+        // Smooth continuous grass mask (NO harsh binary zig-zag lines along dirt lanes, roads, or rivers!)
         const distRoad = Math.abs(wx - getRoadX(wz));
         const distRiver = Math.abs(wz - getRiverZ(wx));
         const rw = getRiverHalfWidth(wx);
+        const roadFade = THREE.MathUtils.smoothstep(distRoad, 11.5, 16.0);
+        const riverFade = THREE.MathUtils.smoothstep(distRiver, rw + 7.5, rw + 13.5);
+        const inOrch = isInsideOrchardMask(wx, wz, 2.5);
         const nearPond = inOrch && isInsideOrchardPond(wx, wz, 4.5);
-        const onLane = inOrch && getHarvestLaneDist(wx, wz) < 0.95;
-        const onDirt = !inOrch && distRoad >= 12 && isOnDirtRoad(wx, wz, 2.8);
-        const onFarmRoad = !inOrch && isOnFarmAccessRoad(wx, wz, 1.5);
+        const laneFade = inOrch ? THREE.MathUtils.smoothstep(getHarvestLaneDist(wx, wz), 0.72, 2.05) : 1.0;
         const onField = !inOrch && Boolean(getFarmFieldAt(wx, wz));
+        const altFade = hC < 125 ? 1.0 : Math.max(0, 1.0 - (hC - 125) / 35.0);
 
         let m = 0.0;
-        let ts = 0.0;
-        if (distRoad > 13.0 && distRiver > rw + 9.0 && !nearPond && !onLane && !onDirt && !onFarmRoad && !onField) {
-          if (inOrch) {
-            m = 1.0;
-            // Check nearby orchard trees for darker, browner under-canopy shade
-            const gxC = Math.floor(wx / TCELL);
-            const gzC = Math.floor(wz / TCELL);
-            let minD2 = 1e9;
-            for (let ox = -1; ox <= 1; ox++) {
-              for (let oz = -1; oz <= 1; oz++) {
-                const bucket = treeHash.get(`${gxC + ox},${gzC + oz}`);
-                if (!bucket) continue;
-                for (let b = 0; b < bucket.length; b += 2) {
-                  const dx = wx - bucket[b];
-                  const dz = wz - bucket[b + 1];
-                  const d2 = dx * dx + dz * dz;
-                  if (d2 < minD2) minD2 = d2;
-                }
-              }
-            }
-            if (minD2 < 26.0) {
-              const d = Math.sqrt(minD2);
-              ts = Math.max(0, Math.min(1, 1.0 - (d - 1.2) / 3.9));
-            }
-          } else {
-            // Full grass coverage across ALL grassy hills & steep slopes right up to mountain rock/snowline (~150m)!
-            const altFade = hC < 125 ? 1.0 : Math.max(0, 1.0 - (hC - 125) / 35.0);
-            m = 0.90 * altFade;
-            // Woodland slopes get richer, darker earthy under-canopy tint
-            const fNoise = 0.5 + 0.5 * Math.sin(wx * 0.045) * Math.cos(wz * 0.045);
-            ts = 0.35 + 0.45 * fNoise;
-          }
+        if (!nearPond && !onField) {
+          // Use the terrain's own smooth biome weights so grass fades out identically to the ground path fade!
+          const bioStrength = Math.max(gw, fw * 0.72);
+          m = bioStrength * roadFade * riverFade * laneFade * altFade;
         }
         maskAttr.setX(i, m);
-        shadeAttr.setX(i, ts);
       }
       posAttr.needsUpdate = true;
       maskAttr.needsUpdate = true;
-      shadeAttr.needsUpdate = true;
+      gColAttr.needsUpdate = true;
+      gBioAttr.needsUpdate = true;
     }
 
     _buildRiver() {
