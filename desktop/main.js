@@ -150,6 +150,11 @@ if (!gotLock) {
       }, 150);
     });
 
+    // Allow clicking X / Alt+F4 to close immediately even if game.js has a beforeunload handler
+    mainWindow.webContents.on('will-prevent-unload', (event) => {
+      event.preventDefault();
+    });
+
     mainWindow.webContents.on('before-input-event', (event, input) => {
       if (input.type !== 'keyDown') return;
       if (input.key === 'F11' || (input.alt && input.key === 'Enter')) {
@@ -161,6 +166,9 @@ if (!gotLock) {
       } else if (input.key === 'F5' || (input.control && input.key.toLowerCase() === 'r')) {
         event.preventDefault();
         mainWindow.webContents.reloadIgnoringCache();
+      } else if ((input.alt && input.key === 'F4') || (input.control && input.key.toLowerCase() === 'q')) {
+        event.preventDefault();
+        if (mainWindow && !mainWindow.isDestroyed()) mainWindow.destroy();
       }
     });
 
@@ -173,9 +181,12 @@ if (!gotLock) {
 
   app.on('window-all-closed', () => {
     if (gameServer) {
-      try { gameServer.close(); } catch (_) {}
+      try {
+        if (typeof gameServer.closeAllConnections === 'function') gameServer.closeAllConnections();
+        gameServer.close();
+      } catch (_) {}
       gameServer = null;
     }
-    app.quit();
+    app.exit(0);
   });
 }
