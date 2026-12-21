@@ -5224,53 +5224,46 @@
               float nearFade = 1.0 - smoothstep(42.0, 115.0, vTerrViewDist);
               float medFade = 1.0 - smoothstep(140.0, 380.0, vTerrViewDist);
 
-              // 1. CEL-SHADED MEADOW / ORCHARD GRASS (Ghibli / Zelda stepped color bands + jagged tuft borders + crisp ink grass strokes!)
+              // 1. ROUGH PAINTERLY CEL-SHADED MEADOW GRASS (crisp multi-scale blade grain + stepped color bands!)
               if (grassMask > 0.05) {
-                // Organic jagged grass-tuft distortion along band edges (gives crisp painterly blade-edge borders!)
-                float tuftEdge = (terrNoise(wp * vec2(0.85, 1.65)) - 0.5) * 0.18 + (terrNoise(wp * 2.4) - 0.5) * 0.07;
-                float bandVal = terrFbm(wp * 0.036 + vec2(4.2, -1.9)) + tuftEdge * medFade;
+                // Fine rough grass-blade grain so the ground never looks like flat plastic paint
+                float fineGrain = terrNoise(wp * vec2(5.2, 7.8)) * 0.65 + terrNoise(wp * 13.5) * 0.35;
+                float tuftEdge = (terrNoise(wp * vec2(1.4, 2.6)) - 0.5) * 0.22 + (fineGrain - 0.5) * 0.14;
+                float bandVal = terrFbm(wp * 0.042 + vec2(4.2, -1.9)) + tuftEdge * medFade;
 
                 // 3 crisp stepped grass tone bands (deep cool moss -> rich meadow -> bright sunlit lime)
-                float b1 = smoothstep(0.375, 0.385, bandVal);
-                float b2 = smoothstep(0.585, 0.595, bandVal);
+                float b1 = smoothstep(0.37, 0.382, bandVal);
+                float b2 = smoothstep(0.575, 0.588, bandVal);
 
-                vec3 gDeep = mix(vec3(0.28, 0.45, 0.34), vec3(0.24, 0.44, 0.33), isSummerS);
-                vec3 gMid  = mix(vec3(0.42, 0.59, 0.27), vec3(0.40, 0.63, 0.27), isSummerS);
-                vec3 gLit  = mix(vec3(0.56, 0.72, 0.33), vec3(0.54, 0.76, 0.32), isSummerS);
+                vec3 gDeep = mix(vec3(0.27, 0.44, 0.33), vec3(0.24, 0.44, 0.33), isSummerS);
+                vec3 gMid  = mix(vec3(0.41, 0.58, 0.27), vec3(0.39, 0.62, 0.27), isSummerS);
+                vec3 gLit  = mix(vec3(0.55, 0.71, 0.32), vec3(0.53, 0.75, 0.31), isSummerS);
                 if (isWinterS > 0.5) {
                   gDeep = vec3(0.68, 0.78, 0.88);
                   gMid  = vec3(0.82, 0.89, 0.95);
                   gLit  = vec3(0.93, 0.96, 0.99);
                 }
                 vec3 celGrass = mix(mix(gDeep, gMid, b1), gLit, b2);
+                // Crisp stepped rough grass-grain stipple (2-tone micro-texture so ground feels thick & textured)
+                float roughStep = step(0.56, fineGrain) - step(fineGrain, 0.28);
+                celGrass *= (1.0 + roughStep * 0.095 * nearFade);
 
-                // Crisp scattered cel-shaded grass-blade outlines & tiny meadow wildflowers (distance-faded cleanly)
+                // Subtle occasional Ghibli wildflowers (lavender / buttercup / cream)
                 if (nearFade > 0.02 && isWinterS < 0.5) {
-                  vec2 cell = floor(wp * 0.82);
-                  vec2 f = fract(wp * 0.82) - 0.5;
+                  vec2 cell = floor(wp * 0.88);
+                  vec2 f = fract(wp * 0.88) - 0.5;
                   float rnd = terrHash(cell);
-                  // ~36% of cells get a clean petite stylized 3-blade grass tuft
-                  if (rnd > 0.64) {
-                    vec2 off = (vec2(terrHash(cell + 3.1), terrHash(cell + 7.7)) - 0.5) * 0.46;
-                    vec2 q = f - off;
-                    float bladeC = smoothstep(0.020, 0.008, abs(q.x)) * step(-0.07, q.y) * step(q.y, 0.08);
-                    float bladeL = smoothstep(0.018, 0.007, abs(q.x + q.y * 0.58 + 0.038)) * step(-0.06, q.y) * step(q.y, 0.065);
-                    float bladeR = smoothstep(0.018, 0.007, abs(q.x - q.y * 0.58 - 0.038)) * step(-0.06, q.y) * step(q.y, 0.065);
-                    float tuft = clamp(max(bladeC, max(bladeL, bladeR)), 0.0, 1.0) * nearFade;
-                    vec3 tuftCol = rnd > 0.82 ? (celGrass * 0.46) : (celGrass * 1.22 + vec3(0.03, 0.05, 0.0));
-                    celGrass = mix(celGrass, tuftCol, tuft * 0.68);
-                  } else if (rnd < 0.085) {
-                    // Occasional tiny Ghibli wildflowers (soft lavender / warm buttercup / cream clover)
+                  if (rnd < 0.075) {
                     vec2 off = (vec2(terrHash(cell + 11.3), terrHash(cell + 19.7)) - 0.5) * 0.55;
                     float dFl = length(f - off);
-                    float petal = (1.0 - smoothstep(0.028, 0.042, dFl)) * nearFade;
-                    float ring = (smoothstep(0.034, 0.044, dFl) * (1.0 - smoothstep(0.044, 0.056, dFl))) * nearFade;
-                    vec3 flCol = rnd < 0.045 ? vec3(0.86, 0.62, 0.94) : (rnd < 0.07 ? vec3(0.98, 0.88, 0.42) : vec3(0.96, 0.97, 0.92));
+                    float petal = (1.0 - smoothstep(0.024, 0.036, dFl)) * nearFade;
+                    float ring = (smoothstep(0.030, 0.038, dFl) * (1.0 - smoothstep(0.038, 0.048, dFl))) * nearFade;
+                    vec3 flCol = rnd < 0.038 ? vec3(0.86, 0.62, 0.94) : (rnd < 0.06 ? vec3(0.98, 0.88, 0.42) : vec3(0.96, 0.97, 0.92));
                     celGrass = mix(celGrass, vec3(0.14, 0.20, 0.12), ring * 0.55);
-                    celGrass = mix(celGrass, flCol, petal * 0.92);
+                    celGrass = mix(celGrass, flCol, petal * 0.90);
                   }
                 }
-                diffuseColor.rgb = mix(diffuseColor.rgb, celGrass, grassMask * 0.86);
+                diffuseColor.rgb = mix(diffuseColor.rgb, celGrass, grassMask * 0.88);
               }
 
               // 2. CEL-SHADED FOREST FLOOR WITH FALLEN LEAF LITTER
@@ -5318,34 +5311,32 @@
                 diffuseColor.rgb = mix(diffuseColor.rgb, celForest, forestMask * 0.78);
               }
 
-              // 3. LIVE ROTOR-WASH SMALL WHITE WIND WAVES ON GRASS (delicate cel-shaded gust wisps rippling outward!)
+              // 3. RAZOR-THIN ROTOR-WASH GRASS WAVES (ultra-fine white wind filaments + subtle grass-bend highlight!)
               float washStr = uWashHeli.z;
-              float washSurface = clamp(grassMask + forestMask * 0.55, 0.0, 1.0);
+              float washSurface = clamp(grassMask + forestMask * 0.45, 0.0, 1.0);
               if (washStr > 0.01 && washSurface > 0.08) {
                 vec2 rel = wp - uWashHeli.xy;
                 float dist = length(rel);
                 if (dist > 1.8 && dist < 13.5) {
                   float ang = atan(rel.y, rel.x);
-                  float radialEnv = smoothstep(1.9, 4.0, dist) * (1.0 - smoothstep(8.2, 13.2, dist));
-                  // Subtle wind-flattened bright-grass shimmer
-                  float ringPhase = dist * 0.42 - uWashTime * 2.6;
-                  float grassSheen = smoothstep(0.35, 0.90, sin(ringPhase * 6.28318)) * radialEnv * washStr * washSurface;
-                  diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.14 + vec3(0.03, 0.05, 0.01), grassSheen * 0.35);
+                  float radialEnv = smoothstep(2.0, 4.2, dist) * (1.0 - smoothstep(8.5, 13.2, dist));
+                  // Organic wobble so wind waves look like rippling grass, never geometric circles
+                  float wobble = (terrNoise(vec2(ang * 3.0, dist * 0.45 - uWashTime * 1.8)) - 0.5) * 0.28;
+                  float ring1 = fract(dist * 0.48 - uWashTime * 2.8 + wobble);
+                  float ring2 = fract(dist * 0.39 - uWashTime * 2.3 + 0.51 - wobble * 0.8);
 
-                  // Delicate, thin white wind-wave wisps (tapered arcs, never chunky radar rings!)
-                  float arc1Ang = sin(ang * 7.0 + uWashTime * 1.6 + floor(ringPhase) * 2.3);
-                  float arc1Radial = fract(ringPhase);
-                  float crest1 = smoothstep(0.84, 0.885, arc1Radial) * (1.0 - smoothstep(0.905, 0.945, arc1Radial));
-                  float wave1 = crest1 * smoothstep(0.35, 0.78, arc1Ang);
+                  // Razor-thin hairline crests (~3-5cm wide!) broken into wispy grass-wave filaments
+                  float thin1 = smoothstep(0.925, 0.955, ring1) * (1.0 - smoothstep(0.965, 0.988, ring1));
+                  float seg1 = smoothstep(0.25, 0.72, sin(ang * 9.0 + uWashTime * 1.9 + floor(dist * 0.48 - uWashTime * 2.8) * 2.7));
+                  float thin2 = smoothstep(0.930, 0.958, ring2) * (1.0 - smoothstep(0.968, 0.990, ring2));
+                  float seg2 = smoothstep(0.30, 0.78, sin(ang * 7.0 - uWashTime * 1.5 + floor(dist * 0.39 - uWashTime * 2.3) * 4.1));
 
-                  float ringPhase2 = dist * 0.35 - uWashTime * 2.2 + 0.53;
-                  float arc2Ang = sin(ang * 6.0 - uWashTime * 1.3 + floor(ringPhase2) * 3.9);
-                  float arc2Radial = fract(ringPhase2);
-                  float crest2 = smoothstep(0.85, 0.895, arc2Radial) * (1.0 - smoothstep(0.91, 0.95, arc2Radial));
-                  float wave2 = crest2 * smoothstep(0.40, 0.82, arc2Ang);
+                  // Soft green grass-wave ripple behind the razor-thin white crest
+                  float grassRipple = (smoothstep(0.75, 0.93, ring1) * seg1 + smoothstep(0.78, 0.94, ring2) * seg2) * radialEnv * washStr * washSurface;
+                  diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.18 + vec3(0.04, 0.06, 0.01), clamp(grassRipple, 0.0, 1.0) * 0.38);
 
-                  float whiteWave = clamp(max(wave1, wave2), 0.0, 1.0) * radialEnv * washStr * washSurface;
-                  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.97, 0.99, 1.0), whiteWave * 0.62);
+                  float whiteLine = clamp(max(thin1 * seg1, thin2 * seg2), 0.0, 1.0) * radialEnv * washStr * washSurface;
+                  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.96, 1.0, 0.98), whiteLine * 0.78);
                 }
               }
             }`
@@ -5356,6 +5347,194 @@
       terrain.receiveShadow = true;
       terrain.userData._noCelOutline = true;
       this.mapGroup.add(terrain);
+
+      // Build physical 3D cel-shaded grass-tuft carpet (1 InstancedMesh draw call, wraps around the helicopter!)
+      this._build3DCelGrassCarpet(season);
+    }
+
+    _build3DCelGrassCarpet(season) {
+      const isWinter = season === 'winter';
+      const isSummer = season === 'summer';
+      // Build a single crisp 3-blade cel-shaded grass clump geometry (9 triangles, vertex-colored root-to-tip!)
+      const positions = [];
+      const normals = [];
+      const vcolors = [];
+      const rootCol = new THREE.Color(isWinter ? 0x9fb3c4 : isSummer ? 0x2f5e24 : 0x3b5926);
+      const tipCol  = new THREE.Color(isWinter ? 0xdce8f4 : isSummer ? 0x86c444 : 0x8db248);
+      const blades = [
+        { ang: 0.0,   lean: 0.16, h: isWinter ? 0.36 : 0.62, w: 0.13, ox: 0.0,   oz: 0.0 },
+        { ang: 2.09,  lean: 0.20, h: isWinter ? 0.30 : 0.54, w: 0.12, ox: 0.07,  oz: 0.05 },
+        { ang: 4.18,  lean: 0.19, h: isWinter ? 0.32 : 0.58, w: 0.12, ox: -0.06, oz: 0.06 },
+        { ang: 1.05,  lean: 0.23, h: isWinter ? 0.26 : 0.46, w: 0.11, ox: 0.05,  oz: -0.07 },
+        { ang: 3.14,  lean: 0.22, h: isWinter ? 0.28 : 0.50, w: 0.11, ox: -0.07, oz: -0.05 }
+      ];
+      const pushVert = (x, y, z, nx, ny, nz, col) => {
+        positions.push(x, y, z);
+        normals.push(nx, ny, nz);
+        vcolors.push(col.r, col.g, col.b);
+      };
+      for (const b of blades) {
+        const ca = Math.cos(b.ang), sa = Math.sin(b.ang);
+        const hw = b.w * 0.5;
+        const bx0 = b.ox - sa * hw, bz0 = b.oz + ca * hw;
+        const bx1 = b.ox + sa * hw, bz1 = b.oz - ca * hw;
+        const mx = b.ox + ca * b.lean * 0.45, mz = b.oz + sa * b.lean * 0.45, my = b.h * 0.52;
+        const tx = b.ox + ca * b.lean, tz = b.oz + sa * b.lean, ty = b.h;
+        const midCol = rootCol.clone().lerp(tipCol, 0.58);
+        // Lower quad (2 tris) + pointed blade tip (1 tri)
+        pushVert(bx0, 0, bz0, 0, 1, 0, rootCol);
+        pushVert(bx1, 0, bz1, 0, 1, 0, rootCol);
+        pushVert(mx + sa * hw * 0.55, my, mz - ca * hw * 0.55, 0, 1, 0, midCol);
+
+        pushVert(bx0, 0, bz0, 0, 1, 0, rootCol);
+        pushVert(mx + sa * hw * 0.55, my, mz - ca * hw * 0.55, 0, 1, 0, midCol);
+        pushVert(mx - sa * hw * 0.55, my, mz + ca * hw * 0.55, 0, 1, 0, midCol);
+
+        pushVert(mx - sa * hw * 0.55, my, mz + ca * hw * 0.55, 0, 1, 0, midCol);
+        pushVert(mx + sa * hw * 0.55, my, mz - ca * hw * 0.55, 0, 1, 0, midCol);
+        pushVert(tx, ty, tz, 0, 1, 0, tipCol);
+      }
+      const tuftGeo = new THREE.BufferGeometry();
+      tuftGeo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      tuftGeo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+      tuftGeo.setAttribute('color', new THREE.Float32BufferAttribute(vcolors, 3));
+
+      const uTerr = this._terrainUniforms;
+      const tuftMat = new THREE.MeshToonMaterial({
+        color: 0xffffff,
+        gradientMap: getCelGradientTex(),
+        vertexColors: true,
+        side: THREE.DoubleSide
+      });
+      tuftMat.onBeforeCompile = (shader) => {
+        shader.uniforms.uWashHeli = uTerr.uWashHeli;
+        shader.uniforms.uWashTime = uTerr.uWashTime;
+        shader.vertexShader = shader.vertexShader
+          .replace(
+            '#include <common>',
+            `#include <common>
+            uniform vec3 uWashHeli;
+            uniform float uWashTime;
+            varying float vBladeTip;
+            varying float vWashHit;`
+          )
+          .replace(
+            '#include <begin_vertex>',
+            `#include <begin_vertex>
+            vBladeTip = clamp(position.y * 1.9, 0.0, 1.0);
+            vWashHit = 0.0;
+            vec3 instOrigin = vec3(instanceMatrix[3][0], instanceMatrix[3][1], instanceMatrix[3][2]);
+            // Gentle ambient meadow breeze sway
+            float breeze = sin(uWashTime * 2.1 + instOrigin.x * 0.35 + instOrigin.z * 0.28) * 0.14;
+            transformed.x += breeze * vBladeTip * vBladeTip;
+            // Physical radial rotor-wash grass bending + outward rippling wave crest!
+            float wStr = uWashHeli.z;
+            if (wStr > 0.01) {
+              vec2 rel = instOrigin.xz - uWashHeli.xy;
+              float dist = length(rel);
+              if (dist > 0.6 && dist < 14.5) {
+                vec2 dir = rel / max(0.001, dist);
+                float env = smoothstep(0.8, 3.2, dist) * (1.0 - smoothstep(8.5, 14.2, dist));
+                float wavePulse = 0.65 + 0.35 * sin(dist * 2.8 - uWashTime * 15.0);
+                float bend = env * wStr * wavePulse * 0.68 * vBladeTip * vBladeTip;
+                transformed.x += dir.x * bend;
+                transformed.z += dir.y * bend;
+                transformed.y -= bend * 0.42;
+                // Highlight razor-thin wave crest tips as the grass bends outward!
+                float crest = smoothstep(0.75, 0.98, sin(dist * 2.8 - uWashTime * 15.0));
+                vWashHit = crest * env * wStr * vBladeTip;
+              }
+            }`
+          );
+        shader.fragmentShader = shader.fragmentShader
+          .replace(
+            '#include <common>',
+            `#include <common>
+            varying float vBladeTip;
+            varying float vWashHit;`
+          )
+          .replace(
+            '#include <color_fragment>',
+            `#include <color_fragment>
+            // Subtle dark cel-ink shading at tuft roots & bright wind-blown sunlit sheen on bending wave tips!
+            diffuseColor.rgb *= mix(0.68, 1.08, vBladeTip);
+            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.95, 1.0, 0.94), vWashHit * 0.55);`
+          );
+      };
+      tuftMat.customProgramCacheKey = () => 'cel_3d_grass_carpet_v1';
+
+      // 60x60 = 3,600 physical 3D grass clumps covering ~88m x 88m around the helicopter!
+      const GRID = 60;
+      const STEP = 1.48;
+      const COUNT = GRID * GRID;
+      const grassInst = new THREE.InstancedMesh(tuftGeo, tuftMat, COUNT);
+      grassInst.frustumCulled = false;
+      grassInst.castShadow = false;
+      grassInst.receiveShadow = true;
+      grassInst.userData._noCelOutline = true;
+      this.mapGroup.add(grassInst);
+
+      this._celGrassCarpet = {
+        mesh: grassInst,
+        grid: GRID,
+        step: STEP,
+        lastCx: 1e9,
+        lastCz: 1e9,
+        dummy: new THREE.Object3D()
+      };
+      this._update3DCelGrassCarpet(95, -15);
+    }
+
+    _update3DCelGrassCarpet(hx, hz) {
+      const cg = this._celGrassCarpet;
+      if (!cg || !cg.mesh) return;
+      const step = cg.step;
+      const cx = Math.round(hx / step);
+      const cz = Math.round(hz / step);
+      // Only rebuild instance matrices when helicopter moves >= 2 grid cells (~3m) -> near-zero CPU cost!
+      if (Math.abs(cx - cg.lastCx) < 2 && Math.abs(cz - cg.lastCz) < 2) return;
+      cg.lastCx = cx;
+      cg.lastCz = cz;
+
+      const half = cg.grid >> 1;
+      const dummy = cg.dummy;
+      let idx = 0;
+      for (let gx = -half; gx < half; gx++) {
+        for (let gz = -half; gz < half; gz++) {
+          const ix = cx + gx;
+          const iz = cz + gz;
+          // Deterministic per-cell jitter so clumps stay glued to the world as you fly!
+          const h1 = Math.sin(ix * 127.1 + iz * 311.7) * 43758.5453;
+          const r1 = h1 - Math.floor(h1);
+          const h2 = Math.sin(ix * 269.5 + iz * 183.3) * 43758.5453;
+          const r2 = h2 - Math.floor(h2);
+          const wx = (ix + (r1 - 0.5) * 0.85) * step;
+          const wz = (iz + (r2 - 0.5) * 0.85) * step;
+
+          const inOrch = isInsideOrchardMask(wx, wz, 1.0);
+          const distRoad = Math.abs(wx - getRoadX(wz));
+          const distRiver = Math.abs(wz - getRiverZ(wx));
+          const rw = getRiverHalfWidth(wx);
+          const nearPond = inOrch && isInsideOrchardPond(wx, wz, 4.5);
+          const onLane = inOrch && getHarvestLaneDist(wx, wz) < 0.9;
+          const show = inOrch && distRoad > 13.5 && distRiver > rw + 9.5 && !nearPond && !onLane;
+
+          if (!show) {
+            dummy.position.set(wx, -999, wz);
+            dummy.scale.set(0.001, 0.001, 0.001);
+            dummy.rotation.set(0, 0, 0);
+          } else {
+            const wy = getTerrainHeight(wx, wz);
+            const sc = 0.85 + r1 * 0.85;
+            dummy.position.set(wx, wy - 0.03, wz);
+            dummy.rotation.set(0, r2 * Math.PI * 2, 0);
+            dummy.scale.set(sc, sc * (0.85 + r2 * 0.5), sc);
+          }
+          dummy.updateMatrix();
+          cg.mesh.setMatrixAt(idx++, dummy.matrix);
+        }
+      }
+      cg.mesh.instanceMatrix.needsUpdate = true;
     }
 
     _buildRiver() {
@@ -14567,13 +14746,16 @@
       // Advance dynamic Day/Night Sky, Sun Arc, Shadows, Truck Headlights & Worker Headlamps!
       this.updateTimeOfDay(dayProgress, heliPos, timeSec);
 
-      // Drive live rotor-wash white grass waves directly underneath the hovering helicopter!
+      // Drive live rotor-wash white grass waves & 3D cel-shaded grass carpet around the helicopter!
       if (this._terrainUniforms && heliPos) {
         const gY = getTerrainHeight(heliPos.x, heliPos.z);
         const agl = Math.max(0, heliPos.y - gY);
         const washStr = THREE.MathUtils.clamp(1.0 - (agl - 1.5) / 16.5, 0, 1);
         this._terrainUniforms.uWashHeli.value.set(heliPos.x, heliPos.z, washStr);
         this._terrainUniforms.uWashTime.value = timeSec;
+        if (this._celGrassCarpet) {
+          this._update3DCelGrassCarpet(heliPos.x, heliPos.z);
+        }
       }
 
       if (this.motesParticles) {
