@@ -5147,8 +5147,12 @@
       this._terrainUniforms = this._terrainUniforms || {
         uWashHeli: { value: new THREE.Vector3(0, 0, 0) }, // x, z, strength (0..1)
         uWashTime: { value: 0.0 },
-        uSeasonMode: { value: isWinter ? 2.0 : isSummer ? 1.0 : 0.0 }
+        uSeasonMode: { value: isWinter ? 2.0 : isSummer ? 1.0 : 0.0 },
+        uGrassAlpha: { value: 0.0 }
       };
+      if (!this._terrainUniforms.uGrassAlpha) {
+        this._terrainUniforms.uGrassAlpha = { value: 0.0 };
+      }
       this._terrainUniforms.uSeasonMode.value = isWinter ? 2.0 : isSummer ? 1.0 : 0.0;
 
       const mat = new THREE.MeshToonMaterial({
@@ -5191,6 +5195,7 @@
             uniform vec3 uWashHeli;
             uniform float uWashTime;
             uniform float uSeasonMode;
+            uniform float uGrassAlpha;
             varying vec3 vTerrWorldPos;
             varying vec2 vTerrBiome;
             varying float vTerrViewDist;
@@ -5384,12 +5389,12 @@
         return;
       }
 
-      // 14-layer GPU Shell-Textured Velvet Grass Blanket (1 single InstancedMesh draw call!)
-      // Massive 520m (260m radius!) coverage, slope-conforming on steep hillsides, big organic color blobs & earthy shade under trees!
-      const SIZE = 520;
-      const SEGS = 124;
-      const LAYERS = 14;
-      const MAX_H = 0.36;
+      // Ultra-lightweight 7-layer close-range GPU Shell Grass Blanket (1 draw call, ONLY visible when <19m AGL!)
+      // Small 54m (27m radius, 93x smaller fill-rate!) soft-feathered patch that alpha-fades in smoothly when descending!
+      const SIZE = 54;
+      const SEGS = 28;
+      const LAYERS = 7;
+      const MAX_H = 0.34;
 
       const geo = new THREE.PlaneGeometry(SIZE, SIZE, SEGS, SEGS);
       geo.rotateX(-Math.PI / 2);
@@ -5404,7 +5409,7 @@
       geo.setAttribute('aGrassMask', new THREE.BufferAttribute(maskArr, 1));
       geo.setAttribute('aTreeShade', new THREE.BufferAttribute(shadeArr, 1));
 
-      // Per-instance normalized shell height h in (0.07 .. 1.0)
+      // Per-instance normalized shell height h in (0.14 .. 1.0)
       const shellHeights = new Float32Array(LAYERS);
       for (let l = 0; l < LAYERS; l++) {
         shellHeights[l] = (l + 1) / LAYERS;
@@ -5415,7 +5420,9 @@
       const shellMat = new THREE.MeshToonMaterial({
         color: 0xffffff,
         gradientMap: getCelGradientTex(),
-        side: THREE.DoubleSide,
+        side: THREE.FrontSide,
+        transparent: true,
+        depthWrite: false,
         polygonOffset: true,
         polygonOffsetFactor: -1,
         polygonOffsetUnits: -2
@@ -5424,6 +5431,7 @@
         shader.uniforms.uWashHeli = uTerr.uWashHeli;
         shader.uniforms.uWashTime = uTerr.uWashTime;
         shader.uniforms.uSeasonMode = uTerr.uSeasonMode;
+        shader.uniforms.uGrassAlpha = uTerr.uGrassAlpha;
 
         shader.vertexShader = shader.vertexShader
           .replace(
@@ -5448,7 +5456,7 @@
             vTreeShade = aTreeShade;
             vec4 baseWp = modelMatrix * vec4(transformed, 1.0);
             float vDist = length(baseWp.xz - uWashHeli.xy);
-            float vEdgeFade = 1.0 - smoothstep(155.0, 248.0, vDist);
+            float vEdgeFade = 1.0 - smoothstep(10.0, 25.5, vDist);
             float lift = aShellH * ${MAX_H.toFixed(3)} * clamp(aGrassMask, 0.0, 1.0) * vEdgeFade;
             transformed.y += lift;
             vec4 swp = modelMatrix * vec4(transformed, 1.0);
@@ -5467,6 +5475,7 @@
             uniform vec3 uWashHeli;
             uniform float uWashTime;
             uniform float uSeasonMode;
+            uniform float uGrassAlpha;
             varying vec3 vShellWp;
             varying float vShellH;
             varying float vGrassMask;
@@ -5494,12 +5503,12 @@
               vec2 wp = vShellWp.xz;
               float h = vShellH;
 
-              // Massive organic noise-feathered edge (155m..245m) so there is NEVER a visible edge or pop-in ring!
+              // Small soft noise-feathered close-range radius (10m..25m) that smoothly alpha-fades over the color-matched ground!
               float edgeDist = length(wp - uWashHeli.xy);
-              float edgeNoise = (shNoise(wp * 0.020 + vec2(4.7, -8.3)) - 0.5) * 42.0;
-              float edgeFade = 1.0 - smoothstep(155.0, 245.0, edgeDist + edgeNoise);
+              float edgeNoise = (shNoise(wp * 0.14 + vec2(4.7, -8.3)) - 0.5) * 4.5;
+              float edgeFade = 1.0 - smoothstep(10.0, 25.0, edgeDist + edgeNoise);
               float mask = vGrassMask * edgeFade;
-              if (mask < 0.04) discard;
+              if (mask < 0.03 || uGrassAlpha < 0.01) discard;
 
               // Ambient rolling wind sway across the entire thick grass blanket
               float windWave = sin(wp.x * 0.22 + wp.y * 0.16 + uWashTime * 2.0);
@@ -5618,10 +5627,12 @@
               grassCol = mix(grassCol, tipCol * 1.25, washBendGlow);
               grassCol = mix(grassCol, vec3(0.88, 0.96, 0.72), washCrest * 0.82);
               diffuseColor.rgb = grassCol;
+              // Smooth altitude + feathered edge transparency fade (transparent -> solid as you descend close to ground!)
+              diffuseColor.a = clamp(smoothstep(0.0, 0.55, edgeFade) * smoothstep(0.0, 0.35, vGrassMask) * uGrassAlpha, 0.0, 1.0);
             }`
           );
       };
-      shellMat.customProgramCacheKey = () => 'cel_shell_grass_blanket_v9';
+      shellMat.customProgramCacheKey = () => 'cel_shell_grass_blanket_v10';
 
       const shellInst = new THREE.InstancedMesh(geo, shellMat, LAYERS);
       const idMat = new THREE.Matrix4();
@@ -14958,15 +14969,23 @@
       // Advance dynamic Day/Night Sky, Sun Arc, Shadows, Truck Headlights & Worker Headlamps!
       this.updateTimeOfDay(dayProgress, heliPos, timeSec);
 
-      // Drive live rotor-wash white grass waves & 3D cel-shaded grass carpet around the helicopter!
+      // Drive live rotor-wash white grass waves & close-range altitude-faded 3D grass carpet (0 cost when flying high!)
       if (this._terrainUniforms && heliPos) {
         const gY = getTerrainHeight(heliPos.x, heliPos.z);
         const agl = Math.max(0, heliPos.y - gY);
         const washStr = THREE.MathUtils.clamp(1.0 - (agl - 1.5) / 16.5, 0, 1);
+        const grassAlpha = THREE.MathUtils.clamp((19.0 - agl) / 11.5, 0, 1);
         this._terrainUniforms.uWashHeli.value.set(heliPos.x, heliPos.z, washStr);
         this._terrainUniforms.uWashTime.value = timeSec;
+        if (this._terrainUniforms.uGrassAlpha) {
+          this._terrainUniforms.uGrassAlpha.value = grassAlpha;
+        }
         if (this._celGrassCarpet) {
-          this._update3DCelGrassCarpet(heliPos.x, heliPos.z);
+          const showGrass = grassAlpha > 0.008;
+          this._celGrassCarpet.mesh.visible = showGrass;
+          if (showGrass) {
+            this._update3DCelGrassCarpet(heliPos.x, heliPos.z);
+          }
         }
       }
 
