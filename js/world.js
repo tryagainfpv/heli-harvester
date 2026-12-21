@@ -5195,7 +5195,6 @@
             uniform vec3 uWashHeli;
             uniform float uWashTime;
             uniform float uSeasonMode;
-            uniform float uGrassAlpha;
             varying vec3 vTerrWorldPos;
             varying vec2 vTerrBiome;
             varying float vTerrViewDist;
