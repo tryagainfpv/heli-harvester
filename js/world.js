@@ -5367,7 +5367,7 @@
       const SIZE = 210;
       const SEGS = 76;
       const LAYERS = 14;
-      const MAX_H = 0.42;
+      const MAX_H = 0.36;
 
       const geo = new THREE.PlaneGeometry(SIZE, SIZE, SEGS, SEGS);
       geo.rotateX(-Math.PI / 2);
@@ -5496,31 +5496,31 @@
                 }
               }
 
-              // Domain-warped DUAL rotated grass-blade grids -> completely eliminates square "cornrow" grid lines!
-              vec2 warp = (vec2(shNoise(wp * 0.72), shNoise(wp * 0.72 + vec2(17.3, 9.1))) - 0.5) * 0.95;
+              // Domain-warped DUAL rotated fine grass-blade grids (~450 slender blades/m² -> silky Firewatch velvet, zero thick fingers!)
+              vec2 warp = (vec2(shNoise(wp * 0.85), shNoise(wp * 0.85 + vec2(17.3, 9.1))) - 0.5) * 0.65;
               vec2 pBase = wp + warp + bendOff;
 
-              // Grid A (primary lush blades)
-              vec2 gUV1 = pBase * 5.6;
+              // Grid A (fine slender primary blades)
+              vec2 gUV1 = pBase * 13.5;
               vec2 c1 = floor(gUV1);
               vec2 f1 = fract(gUV1) - 0.5;
               float r1 = shHash(c1);
-              vec2 j1 = (vec2(shHash(c1 + 13.7), shHash(c1 + 29.3)) - 0.5) * 0.62;
+              vec2 j1 = (vec2(shHash(c1 + 13.7), shHash(c1 + 29.3)) - 0.5) * 0.58;
               float d1 = length(f1 - j1);
-              float h1 = (0.54 + 0.46 * r1) * mask;
-              float rad1 = mix(0.68, 0.14, h / max(0.14, h1));
+              float h1 = (0.50 + 0.50 * r1) * mask;
+              float rad1 = mix(0.60, 0.06, pow(clamp(h / max(0.14, h1), 0.0, 1.0), 0.85));
               bool hit1 = (h <= h1 && d1 <= rad1);
 
-              // Grid B (37-deg rotated secondary blades filling all diagonal gaps for velvety continuity!)
+              // Grid B (37-deg rotated secondary fine blades filling all gaps for plush continuous density!)
               vec2 pRot = vec2(pBase.x * 0.7986 - pBase.y * 0.6018, pBase.x * 0.6018 + pBase.y * 0.7986);
-              vec2 gUV2 = pRot * 7.1 + vec2(3.7, -5.2);
+              vec2 gUV2 = pRot * 17.2 + vec2(3.7, -5.2);
               vec2 c2 = floor(gUV2);
               vec2 f2 = fract(gUV2) - 0.5;
               float r2 = shHash(c2 + 41.1);
-              vec2 j2 = (vec2(shHash(c2 + 53.3), shHash(c2 + 71.9)) - 0.5) * 0.62;
+              vec2 j2 = (vec2(shHash(c2 + 53.3), shHash(c2 + 71.9)) - 0.5) * 0.58;
               float d2 = length(f2 - j2);
-              float h2 = (0.50 + 0.50 * r2) * mask;
-              float rad2 = mix(0.64, 0.13, h / max(0.14, h2));
+              float h2 = (0.46 + 0.54 * r2) * mask;
+              float rad2 = mix(0.56, 0.055, pow(clamp(h / max(0.14, h2), 0.0, 1.0), 0.85));
               bool hit2 = (h <= h2 && d2 <= rad2);
 
               if (!hit1 && !hit2) discard;
@@ -5558,7 +5558,7 @@
             }`
           );
       };
-      shellMat.customProgramCacheKey = () => 'cel_shell_grass_blanket_v3';
+      shellMat.customProgramCacheKey = () => 'cel_shell_grass_blanket_v4';
 
       const shellInst = new THREE.InstancedMesh(geo, shellMat, LAYERS);
       const idMat = new THREE.Matrix4();
