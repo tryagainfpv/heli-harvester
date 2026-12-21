@@ -163,7 +163,7 @@ if (!gotLock) {
       } else if (input.key === 'F12') {
         event.preventDefault();
         mainWindow.webContents.toggleDevTools();
-      } else if (input.key === 'F5' || (input.control && input.key.toLowerCase() === 'r')) {
+      } else if (input.key === 'F5') {
         event.preventDefault();
         mainWindow.webContents.reloadIgnoringCache();
       } else if (input.alt && input.key === 'F4') {
