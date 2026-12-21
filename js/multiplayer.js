@@ -1177,7 +1177,14 @@
       }
 
       if (msg.type === 'restart_req' && this.role === 'host') {
-        this._launchNewShiftFromHost();
+        // Host-only: ignore client restart requests
+        return;
+      }
+
+      if (msg.type === 'skip_intro') {
+        if (this.role !== 'host' && this.onSkipIntroCutscene) {
+          this.onSkipIntroCutscene();
+        }
         return;
       }
 
@@ -1268,12 +1275,9 @@
       }
 
       if (msg.type === 'return_lobby') {
-        if (this.role === 'host' && !fromBC) {
-          for (const [pid, conn] of this.clientConns.entries()) {
-            if (pid !== msg.from && conn && conn.open) {
-              try { conn.send(msg); } catch (_) {}
-            }
-          }
+        // Host-only: ignore client return_lobby requests
+        if (this.role === 'host') {
+          return;
         }
         this.hostInShift = false;
         this._resetToWaitingRoom();
@@ -2403,12 +2407,13 @@
     }
 
     requestRestartShift() {
-      if (!this.active) return;
-      if (this.role === 'host') {
-        this._launchNewShiftFromHost();
-      } else {
-        this._sendToAll({ type: 'restart_req' });
-      }
+      if (!this.active || this.role !== 'host') return;
+      this._launchNewShiftFromHost();
+    }
+
+    sendSkipIntroCutscene() {
+      if (!this.active || this.role !== 'host') return;
+      this._sendToAll({ type: 'skip_intro' });
     }
 
     sendCowDartsTurn(turnIdx, round, activeId) {
@@ -2664,7 +2669,7 @@
     }
 
     requestReturnToLobby() {
-      if (!this.active) return;
+      if (!this.active || this.role !== 'host') return;
       this._sendToAll({ type: 'return_lobby' });
       this._resetToWaitingRoom();
     }

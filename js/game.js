@@ -3345,10 +3345,7 @@
 
         if (code === 'KeyK' && !e.repeat && (this.tutorialActive || this.introCutsceneActive)) {
           if (this.introCutsceneActive && this.introCutsceneKind) {
-            this.introCutsceneActive = false;
-            this.introCutsceneKind = null;
-            this._hideRadioCaption();
-            this._relockCameraIfEnabled();
+            this._skipActiveIntroCutscene(false);
           } else {
             this._skipTutorial();
           }
@@ -4732,6 +4729,7 @@
       if (btnMpResRestart) {
         btnMpResRestart.addEventListener('click', (e) => {
           e.stopPropagation();
+          if (this.mp && this.mp.active && this.mp.role !== 'host') return;
           const resModal = document.getElementById('mp-results-modal');
           if (resModal) resModal.classList.add('hidden');
           if (this.mp && this.mp.active) this.mp.requestRestartShift();
@@ -4742,9 +4740,14 @@
       if (btnMpResLobby) {
         btnMpResLobby.addEventListener('click', (e) => {
           e.stopPropagation();
+          if (this.mp && this.mp.active && this.mp.role !== 'host') return;
           if (this.mp && this.mp.active) this.mp.requestReturnToLobby();
         });
       }
+
+      this.mp.onSkipIntroCutscene = () => {
+        this._skipActiveIntroCutscene(true);
+      };
       const btnMpResQuit = document.getElementById('btn-mp-res-quit');
       if (btnMpResQuit) {
         btnMpResQuit.addEventListener('click', (e) => {
@@ -8080,6 +8083,23 @@
         });
       }
 
+      // Only the Host can trigger Restart or Back to Hangar after a multiplayer match
+      const isHost = !this.mp || !this.mp.active || this.mp.role === 'host';
+      const btnResRestart = document.getElementById('btn-mp-res-restart');
+      const btnResLobby = document.getElementById('btn-mp-res-lobby');
+      if (btnResRestart) {
+        btnResRestart.disabled = !isHost;
+        btnResRestart.style.opacity = isHost ? '' : '0.45';
+        btnResRestart.style.cursor = isHost ? '' : 'not-allowed';
+        btnResRestart.textContent = isHost ? 'Restart' : 'Restart (Host)';
+      }
+      if (btnResLobby) {
+        btnResLobby.disabled = !isHost;
+        btnResLobby.style.opacity = isHost ? '' : '0.45';
+        btnResLobby.style.cursor = isHost ? '' : 'not-allowed';
+        btnResLobby.textContent = isHost ? 'Hangar' : 'Hangar (Host)';
+      }
+
       modal.classList.remove('hidden');
     }
 
@@ -9221,9 +9241,7 @@
       // Skip active Radio / Tutorial dialogue or Intro Cutscene with B or X on controller!
       if ((this._radioPlaying || this.introCutsceneActive) && (justPressed(1) || justPressed(2))) {
         if (this.introCutsceneActive && this.introCutsceneKind) {
-          this.introCutsceneActive = false;
-          this.introCutsceneKind = null;
-          this._hideRadioCaption();
+          this._skipActiveIntroCutscene(false);
         } else if (this.elRadioCapSkip && !this.elRadioCapSkip.classList.contains('hidden')) {
           this.elRadioCapSkip.click();
         } else if (this._radioPlaying) {
@@ -10453,7 +10471,7 @@
       this.shiftCrashed = false;
       this._crashEndScheduled = false;
 
-      // Commit earnings, trees & shift counter to persistent career profile!
+      // Commit ONLY this leg's earnings & trees to persistent career profile (day shift was already banked if overtime!)
       this.career.bank += shiftTotal;
       this.career.totalEarnings += shiftTotal;
       this.career.totalTrees += totalShiftTrees;
@@ -10461,22 +10479,60 @@
       this.career.lastShiftWasMinigame = false;
       this._saveCareer();
 
+      // Snapshot day shift totals before Overtime, or combine Day Shift + Night Overtime for the final invoice!
+      const daySnap = wasOvertime ? this._dayShiftSnapshot : null;
+      if (!wasOvertime) {
+        this._dayShiftSnapshot = {
+          inZoneTrees,
+          miss,
+          bullseye,
+          close,
+          outer,
+          totalTrees: totalShiftTrees,
+          basePay: this.shiftBasePay,
+          bonusPay: this.shiftBonusPay,
+          missPay: this.shiftMissPay,
+          abilityBonus,
+          fuelCost,
+          opsCost,
+          insuranceCost,
+          netPay: shiftTotal,
+          wasCrashed
+        };
+      } else {
+        this._dayShiftSnapshot = null;
+      }
+
+      const dispInZone = inZoneTrees + (daySnap ? daySnap.inZoneTrees : 0);
+      const dispBasePay = this.shiftBasePay + (daySnap ? daySnap.basePay : 0);
+      const dispMiss = miss + (daySnap ? daySnap.miss : 0);
+      const dispMissPay = this.shiftMissPay + (daySnap ? daySnap.missPay : 0);
+      const dispBull = bullseye + (daySnap ? daySnap.bullseye : 0);
+      const dispClose = close + (daySnap ? daySnap.close : 0);
+      const dispOuter = outer + (daySnap ? daySnap.outer : 0);
+      const dispBonusPay = this.shiftBonusPay + (daySnap ? daySnap.bonusPay : 0);
+      const dispAbility = abilityBonus + (daySnap ? daySnap.abilityBonus : 0);
+      const dispFuel = fuelCost + (daySnap ? daySnap.fuelCost : 0);
+      const dispOps = opsCost + (daySnap ? daySnap.opsCost : 0);
+      const dispIns = insuranceCost + (daySnap ? daySnap.insuranceCost : 0);
+      const dispTotal = shiftTotal + (daySnap ? daySnap.netPay : 0);
+
       const setTxt = (id, val) => {
         const el = document.getElementById(id);
         if (el) el.textContent = val;
       };
-      setTxt('inv-inzone-cnt', String(inZoneTrees));
-      setTxt('inv-inzone-pay', `$${this.shiftBasePay.toLocaleString()}`);
-      setTxt('inv-miss-cnt', String(miss));
-      setTxt('inv-miss-pay', `$${this.shiftMissPay.toLocaleString()}`);
-      setTxt('inv-bull-cnt', String(bullseye));
-      setTxt('inv-inner-cnt', String(close));
-      setTxt('inv-outer-cnt', String(outer));
-      setTxt('inv-bonus-pay', `+$${this.shiftBonusPay.toLocaleString()}`);
+      setTxt('inv-inzone-cnt', String(dispInZone));
+      setTxt('inv-inzone-pay', `$${dispBasePay.toLocaleString()}`);
+      setTxt('inv-miss-cnt', String(dispMiss));
+      setTxt('inv-miss-pay', `$${dispMissPay.toLocaleString()}`);
+      setTxt('inv-bull-cnt', String(dispBull));
+      setTxt('inv-inner-cnt', String(dispClose));
+      setTxt('inv-outer-cnt', String(dispOuter));
+      setTxt('inv-bonus-pay', `+$${dispBonusPay.toLocaleString()}`);
       const elAbRow = document.getElementById('inv-ability-row');
-      if (elAbRow) elAbRow.classList.toggle('hidden', abilityBonus <= 0);
+      if (elAbRow) elAbRow.classList.toggle('hidden', dispAbility <= 0);
       setTxt('inv-ability-label', `${spec.name} Bonus (+${Math.round((spec.payoutMult - 1) * 100)}%)`);
-      setTxt('inv-ability-pay', `+$${abilityBonus.toLocaleString()}`);
+      setTxt('inv-ability-pay', `+$${dispAbility.toLocaleString()}`);
       setTxt(
         'inv-fuel-label',
         spec.fuelCostPerTank === 0
@@ -10485,14 +10541,24 @@
             ? 'AVGAS 100LL Fuel Costs'
             : 'Jet-A Turbine Fuel Costs'
       );
-      setTxt('inv-fuel-cost', fuelCost > 0 ? `-$${fuelCost.toLocaleString()}` : '$0');
+      setTxt('inv-fuel-cost', dispFuel > 0 ? `-$${dispFuel.toLocaleString()}` : '$0');
       const elOpsRow = document.getElementById('inv-ops-row');
-      if (elOpsRow) elOpsRow.classList.toggle('hidden', opsCost <= 0);
-      setTxt('inv-ops-cost', opsCost > 0 ? `-$${opsCost.toLocaleString()}` : '$0');
+      if (elOpsRow) elOpsRow.classList.toggle('hidden', dispOps <= 0);
+      setTxt('inv-ops-cost', dispOps > 0 ? `-$${dispOps.toLocaleString()}` : '$0');
       const elInsRow = document.getElementById('inv-insurance-row');
-      if (elInsRow) elInsRow.classList.toggle('hidden', !wasCrashed);
-      setTxt('inv-insurance-cost', insuranceCost > 0 ? `-$${insuranceCost.toLocaleString()}` : '-$0');
-      setTxt('inv-shift-total', `$${shiftTotal.toLocaleString()}`);
+      if (elInsRow) elInsRow.classList.toggle('hidden', !(wasCrashed || (daySnap && daySnap.wasCrashed)));
+      setTxt('inv-insurance-cost', dispIns > 0 ? `-$${dispIns.toLocaleString()}` : '-$0');
+
+      const elOtRow = document.getElementById('inv-ot-breakdown-row');
+      if (elOtRow) {
+        elOtRow.classList.toggle('hidden', !daySnap);
+        if (daySnap) {
+          setTxt('inv-ot-breakdown-label', `Day Shift (${daySnap.totalTrees} trees) + Overtime (${totalShiftTrees} trees)`);
+          setTxt('inv-ot-breakdown-val', `$${daySnap.netPay.toLocaleString()} + $${shiftTotal.toLocaleString()}`);
+        }
+      }
+      setTxt('inv-shift-total-lbl', daySnap ? 'SHIFT + OVERTIME TOTAL' : 'SHIFT TOTAL PAYOUT');
+      setTxt('inv-shift-total', `$${dispTotal.toLocaleString()}`);
       setTxt('inv-career-trees', this.career.totalTrees.toLocaleString());
       setTxt('inv-career-earnings', `$${this.career.totalEarnings.toLocaleString()}`);
       setTxt('inv-career-bank', `$${this.career.bank.toLocaleString()}`);
@@ -10522,14 +10588,13 @@
       this.shiftCrashed = false;
       this._crashEndScheduled = false;
 
-      // Reset only this overtime leg's counters so banked daytime earnings are never double-counted
-      this.score = 0;
+      // Keep HUD score & treesLoaded climbing seamlessly from Day Shift into Night Overtime!
+      // Only reset overtime-leg accounting deltas so banked daytime earnings are never double-counted.
       this.shiftBasePay = 0;
       this.shiftBonusPay = 0;
       this.shiftMissPay = 0;
       this.shiftFuelCost = 0;
       this.refuelCostAccum = 0;
-      this.treesLoaded = 0;
       this.dropStats = { bullseye: 0, close: 0, outer: 0, miss: 0 };
       this.lastClockStr = '';
 
@@ -14591,6 +14656,28 @@
       }
       if (this.audio && this.audio.stopRadioVoice) this.audio.stopRadioVoice();
       if (this.elRadioCapBox) this.elRadioCapBox.classList.add('hidden');
+    }
+
+    _skipActiveIntroCutscene(fromHostSignal = false) {
+      if (!this.introCutsceneActive || !this.introCutsceneKind) return;
+      const inMp = Boolean(this.mp && this.mp.active);
+      if (inMp && !fromHostSignal && this.mp.role !== 'host') {
+        if (this._showDropToast) this._showDropToast('ONLY THE HOST CAN SKIP INTRO CUTSCENES', 'inner');
+        return;
+      }
+      if (inMp && !fromHostSignal && this.mp.role === 'host' && typeof this.mp.sendSkipIntroCutscene === 'function') {
+        this.mp.sendSkipIntroCutscene();
+      }
+      if (this._introCutsceneTimer) {
+        clearTimeout(this._introCutsceneTimer);
+        this._introCutsceneTimer = null;
+      }
+      this.introCutsceneActive = false;
+      this.introCutsceneKind = null;
+      this.lastTime = performance.now();
+      this._hideRadioCaption();
+      if (!this.cowDartsMode && this.elMfdWrap) this.elMfdWrap.classList.remove('hidden');
+      this._relockCameraIfEnabled();
     }
 
     _startMpIntroCutscene(kind, radioId, caption, doneToast) {
