@@ -935,10 +935,18 @@ kbd {
   text-shadow: 0 2px 10px rgba(0, 0, 0, 0.78);
 }
 
-.btn-title-music-mute {
+.title-left-corner {
   position: absolute;
   bottom: 18px;
   left: 22px;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.btn-title-music-mute {
+  position: relative;
   z-index: 4;
   padding: 8px 18px;
   border-radius: 6px;
@@ -973,9 +981,7 @@ kbd {
 
 /* Main Menu Language Selector (bottom-left beside Music button) */
 .title-lang-wrap {
-  position: absolute;
-  bottom: 18px;
-  left: 158px;
+  position: relative;
   z-index: 6;
 }
 
@@ -6275,4 +6281,58 @@ kbd {
   background: rgba(15, 23, 42, 0.55);
   border: 1.5px dashed #334155;
   border-radius: 8px;
+}
+
+/* ==========================================================================
+   Multi-Language Responsive Window & Button Sizing (i18n Overflow Guards)
+   ========================================================================== */
+html:not([lang="en"]) .pause-card,
+html:not([lang="en"]) .work-order-card,
+html:not([lang="en"]) .input-setup-card,
+html:not([lang="en"]) .invoice-card,
+html:not([lang="en"]) .mp-card,
+html:not([lang="en"]) .fs-popup-card {
+  max-width: min(94vw, 680px);
+  box-sizing: border-box;
+}
+
+html:not([lang="en"]) .btn-primary,
+html:not([lang="en"]) .btn-secondary,
+html:not([lang="en"]) .btn-launch,
+html:not([lang="en"]) .btn-title-hangar,
+html:not([lang="en"]) .input-choice-btn,
+html:not([lang="en"]) .opt-tab-btn,
+html:not([lang="en"]) .btn-opt-input-toggle,
+html:not([lang="en"]) .hangar-action-btn,
+html:not([lang="en"]) .hangar-buy-btn,
+html:not([lang="en"]) .btn-title-music-mute,
+html:not([lang="en"]) .btn-title-lang,
+html:not([lang="en"]) .btn-title-credits {
+  white-space: normal;
+  word-wrap: break-word;
+  overflow-wrap: break-word;
+  height: auto;
+  line-height: 1.25;
+}
+
+html:not([lang="en"]) .pause-actions,
+html:not([lang="en"]) .invoice-actions,
+html:not([lang="en"]) .opt-tabs {
+  flex-wrap: wrap;
+}
+
+html:not([lang="en"]) .opt-row,
+html:not([lang="en"]) .invoice-row {
+  gap: 10px;
+}
+
+html:not([lang="en"]) .opt-row label,
+html:not([lang="en"]) .invoice-row span {
+  white-space: normal;
+  word-wrap: break-word;
+}
+
+html:not([lang="en"]) .radio-caption-box {
+  max-width: min(92vw, 620px);
+  height: auto;
 }
