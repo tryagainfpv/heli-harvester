@@ -16243,8 +16243,21 @@
         if (o.userData && o.userData.isCockpitInterior) o.visible = false;
       });
       ai.modelClone = clone;
-      ai.rotor = clone.getObjectByName(tagMain) || null;
-      ai.tailRotor = clone.getObjectByName(tagTail) || null;
+      let visWrap = null;
+      for (const ch of clone.children) {
+        if (ch.visible && /_livery_|_stock/i.test(ch.name || '')) {
+          visWrap = ch;
+          break;
+        }
+      }
+      ai.rotor = (visWrap && (visWrap.getObjectByName(tagMain) || visWrap.getObjectByName('MainRotor')))
+        || clone.getObjectByName(tagMain)
+        || clone.getObjectByName('MainRotor')
+        || null;
+      ai.tailRotor = (visWrap && (visWrap.getObjectByName(tagTail) || visWrap.getObjectByName('TailRotor')))
+        || clone.getObjectByName(tagTail)
+        || clone.getObjectByName('TailRotor')
+        || null;
       ai.srcMainRotorRef = src.mainRotor || null;
       ai.srcChildCount = src.group.children.length;
       ai.root.add(clone);
@@ -16390,6 +16403,7 @@
 
       // Keep the parked player helicopter on the landing pad gently idling so its rotors aren't frozen in flyby shots
       if (this.heli) {
+        this.heli._hangarStatic = false;
         this.heli.rotorRpm = 0.45;
         this.heli.collective = 0.15;
         this.heli.updateVisuals(dt, timeSec, FUEL_PAD_CENTER.y, FUEL_PAD_CENTER.y, 0.15);
