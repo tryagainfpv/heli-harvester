@@ -1,0 +1,8 @@
+{
+  "name": "heli-harvest-desktop",
+  "productName": "Heli-Harvest",
+  "version": "1.0.0",
+  "description": "Heli-Harvest Windows Desktop Edition",
+  "main": "main.js",
+  "private": true
+}
