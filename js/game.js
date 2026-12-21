@@ -3925,13 +3925,21 @@
       const btnMp = document.getElementById('btn-multiplayer');
       const overlay = document.getElementById('mp-overlay');
       const lobbyView = document.getElementById('mp-lobby-view');
+      const browseView = document.getElementById('mp-browse-view');
       const waitView = document.getElementById('mp-waiting-view');
       const btnHost = document.getElementById('btn-mp-host');
       const hostNameInput = document.getElementById('mp-host-name-input');
+      const hostPublicChk = document.getElementById('mp-host-public-chk');
       const btnJoin = document.getElementById('btn-mp-join');
+      const btnBrowse = document.getElementById('btn-mp-browse');
+      const btnBrowseRefresh = document.getElementById('btn-mp-browse-refresh');
+      const btnBrowseBack = document.getElementById('btn-mp-browse-back');
+      const browseStatus = document.getElementById('mp-browse-status');
+      const browseList = document.getElementById('mp-browse-list');
       const codeInput = document.getElementById('mp-code-input');
       const lobbyMsg = document.getElementById('mp-lobby-msg');
       const btnBack = document.getElementById('btn-mp-back');
+      let browsePollTimer = null;
 
       const roomCodeVal = document.getElementById('mp-room-code-val');
       const btnCopy = document.getElementById('btn-mp-copy-code');
@@ -4128,22 +4136,130 @@
         }
       };
 
+      const stopBrowsePoll = () => {
+        if (browsePollTimer) {
+          clearInterval(browsePollTimer);
+          browsePollTimer = null;
+        }
+      };
+
+      const modeDisplayNames = {
+        normal: 'Team Harvest',
+        timber_rush: 'Timber Rush VS',
+        wildfire: 'Team Wildfire',
+        firestorm_vs: 'Firestorm VS',
+        crop_dust: 'Team Crop Dust',
+        dust_devil: 'Dust Devil VS',
+        obstacle_race: 'Obstacle Race',
+        obstacle_tt: 'Obstacle Time Trial',
+        tree_thief: 'Tree Thief',
+        supply_convoy: 'Storm Supply Convoy',
+        tower_stack: 'Precision Tower Stack',
+        musical_pads: 'Musical Helipads',
+        cow_darts: 'Cow Darts'
+      };
+
+      const refreshBrowseRooms = async () => {
+        if (!browseList || !this.mp || typeof this.mp.browsePublicRooms !== 'function') return;
+        if (browseStatus) browseStatus.textContent = 'Scanning for open flight crews...';
+        const rooms = await this.mp.browsePublicRooms();
+        if (!browseView || browseView.classList.contains('hidden')) return;
+        browseList.innerHTML = '';
+        if (!rooms || rooms.length === 0) {
+          if (browseStatus) browseStatus.textContent = 'No public rooms open right now.';
+          const empty = document.createElement('div');
+          empty.className = 'mp-browse-empty';
+          empty.textContent = 'No public rooms found. Host a Public Game and your room will appear right here for other pilots!';
+          browseList.appendChild(empty);
+          return;
+        }
+        if (browseStatus) {
+          browseStatus.textContent = `${rooms.length} open ${rooms.length === 1 ? 'room' : 'rooms'} found — click Join to hop in!`;
+        }
+        for (const r of rooms) {
+          const row = document.createElement('div');
+          row.className = 'mp-browse-row';
+
+          const info = document.createElement('div');
+          info.className = 'mp-browse-info';
+
+          const title = document.createElement('div');
+          title.className = 'mp-browse-title';
+          const codeSpan = document.createElement('span');
+          codeSpan.textContent = `WO #${r.code}`;
+          const badge = document.createElement('span');
+          badge.className = 'mp-browse-badge' + (r.inShift ? ' inflight' : '');
+          badge.textContent = r.inShift ? 'IN FLIGHT' : 'LOBBY';
+          title.append(codeSpan, badge);
+
+          const sub = document.createElement('div');
+          sub.className = 'mp-browse-sub';
+          const modeLbl = modeDisplayNames[r.mode] || r.mode || 'Team Harvest';
+          sub.textContent = `Host: ${r.hostName || 'Pilot'} · ${modeLbl}`;
+          info.append(title, sub);
+
+          const right = document.createElement('div');
+          right.className = 'mp-browse-right';
+          const slots = document.createElement('span');
+          slots.className = 'mp-browse-slots';
+          const curP = r.players || 1;
+          const maxP = r.maxPlayers || 4;
+          slots.textContent = `${curP}/${maxP}`;
+
+          const jBtn = document.createElement('button');
+          jBtn.type = 'button';
+          jBtn.className = 'btn-hangar mp-browse-join';
+          const full = curP >= maxP;
+          jBtn.textContent = full ? 'Full' : r.inShift ? 'Busy' : 'Join';
+          jBtn.disabled = full || Boolean(r.inShift);
+          jBtn.addEventListener('click', (ev) => {
+            ev.stopPropagation();
+            stopBrowsePoll();
+            populateHelis();
+            const ok = this.mp.joinRoom(r.code, getCurrentLocalPayload());
+            if (ok) {
+              if (roomCodeVal) roomCodeVal.textContent = this.mp.roomCode || r.code;
+              showWaitingView();
+            }
+          });
+
+          right.append(slots, jBtn);
+          row.append(info, right);
+          browseList.appendChild(row);
+        }
+      };
+
+      const showBrowseView = () => {
+        stopWaiting3DPreview(true);
+        if (chatWrap) chatWrap.classList.add('hidden');
+        if (lobbyView) lobbyView.classList.add('hidden');
+        if (waitView) waitView.classList.add('hidden');
+        if (browseView) browseView.classList.remove('hidden');
+        refreshBrowseRooms();
+        stopBrowsePoll();
+        browsePollTimer = setInterval(refreshBrowseRooms, 6000);
+      };
+
       const showLobbyView = () => {
+        stopBrowsePoll();
         stopWaiting3DPreview(true);
         if (chatWrap) chatWrap.classList.add('hidden');
         if (chatLog) chatLog.innerHTML = '';
         if (lobbyView) lobbyView.classList.remove('hidden');
+        if (browseView) browseView.classList.add('hidden');
         if (waitView) waitView.classList.add('hidden');
         if (lobbyMsg) lobbyMsg.textContent = '';
       };
 
       const showWaitingView = () => {
+        stopBrowsePoll();
         if (this.vfx) {
           this.vfx.clear();
           this.vfx.hideAllExhaust();
         }
         overlay.classList.remove('hidden');
         if (lobbyView) lobbyView.classList.add('hidden');
+        if (browseView) browseView.classList.add('hidden');
         if (waitView) waitView.classList.remove('hidden');
         overlay.classList.add('in-waiting');
         bumpChatVisibility(true);
@@ -4186,9 +4302,31 @@
           e.stopPropagation();
           populateHelis();
           const customName = hostNameInput ? hostNameInput.value : '';
-          const code = this.mp.hostRoom(getCurrentLocalPayload(), customName);
+          const isPublic = hostPublicChk ? hostPublicChk.checked : true;
+          const code = this.mp.hostRoom(getCurrentLocalPayload(), customName, isPublic);
           if (roomCodeVal) roomCodeVal.textContent = code;
           showWaitingView();
+        });
+      }
+
+      if (btnBrowse) {
+        btnBrowse.addEventListener('click', (e) => {
+          e.stopPropagation();
+          showBrowseView();
+        });
+      }
+
+      if (btnBrowseRefresh) {
+        btnBrowseRefresh.addEventListener('click', (e) => {
+          e.stopPropagation();
+          refreshBrowseRooms();
+        });
+      }
+
+      if (btnBrowseBack) {
+        btnBrowseBack.addEventListener('click', (e) => {
+          e.stopPropagation();
+          showLobbyView();
         });
       }
 

@@ -6049,3 +6049,131 @@ kbd {
   font-size: 15px;
   color: #15803d;
 }
+
+/* =========================================================================
+   MULTIPLAYER PUBLIC ROOM BROWSER
+   ========================================================================= */
+.mp-public-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #cbd5e1;
+  margin: 4px 0 6px;
+  cursor: pointer;
+  user-select: none;
+}
+.mp-public-toggle input[type="checkbox"] {
+  width: 15px;
+  height: 15px;
+  accent-color: #f59e0b;
+  cursor: pointer;
+}
+.mp-browse-btn {
+  width: 100%;
+  margin-top: 8px;
+  padding: 10px 14px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.mp-browse-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+  text-align: left;
+}
+.mp-browse-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 280px;
+  overflow-y: auto;
+  margin: 8px 0;
+  padding-right: 2px;
+}
+.mp-browse-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  background: rgba(15, 23, 42, 0.88);
+  border: 2px solid #334155;
+  border-radius: 8px;
+  text-align: left;
+}
+.mp-browse-row:hover {
+  border-color: #f59e0b;
+}
+.mp-browse-info {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.mp-browse-title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 14px;
+  font-weight: 900;
+  color: #f8fafc;
+  letter-spacing: 0.03em;
+}
+.mp-browse-sub {
+  font-size: 11px;
+  font-weight: 700;
+  color: #94a3b8;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mp-browse-badge {
+  display: inline-block;
+  padding: 2px 6px;
+  font-size: 10px;
+  font-weight: 900;
+  border-radius: 4px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  background: #14532d;
+  color: #86efac;
+  border: 1px solid #22c55e;
+}
+.mp-browse-badge.inflight {
+  background: #451a03;
+  color: #fde68a;
+  border-color: #f59e0b;
+}
+.mp-browse-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+.mp-browse-slots {
+  font-family: 'Consolas', 'Courier New', monospace;
+  font-size: 12px;
+  font-weight: 900;
+  color: #e2e8f0;
+}
+.mp-browse-join {
+  padding: 6px 12px !important;
+  font-size: 12px !important;
+  min-width: 64px;
+}
+.mp-browse-empty {
+  padding: 22px 14px;
+  text-align: center;
+  font-size: 12px;
+  font-weight: 700;
+  color: #94a3b8;
+  background: rgba(15, 23, 42, 0.55);
+  border: 1.5px dashed #334155;
+  border-radius: 8px;
+}

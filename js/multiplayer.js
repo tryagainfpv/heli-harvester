@@ -2,6 +2,7 @@
   'use strict';
 
   const PEER_PREFIX = 'heliharvest-mp-';
+  const PUBLIC_HUB_ID = 'heliharvest-public-hub-v1';
   const SEND_INTERVAL_MS = 28; // ~35 Hz smooth real-time state sync
 
   // True 1:1 main rotor target diameters (meters) matching js/helicopter.js
@@ -812,7 +813,7 @@
         .slice(0, 16);
     }
 
-    hostRoom(localPlayer, customRoomName = '') {
+    hostRoom(localPlayer, customRoomName = '', isPublic = true) {
       this.leaveRoom();
       const customCode = this.sanitizeRoomCode(customRoomName);
       const isCustom = Boolean(customCode);
@@ -822,6 +823,7 @@
       this.active = true;
       this.inShift = false;
       this.gameMode = 'normal';
+      this.isPublicRoom = Boolean(isPublic);
 
       const me = Object.assign({
         id: this.localId,
@@ -847,8 +849,11 @@
           this.peer = new window.Peer(peerId);
           this.peer.on('open', () => {
             this.transportMode = 'peerjs';
-            this._emitStatus(`Room ${code} ready! Share the room name with your crew.`);
+            this._emitStatus(`Room ${code} ready! ${this.isPublicRoom ? 'Listed in Open Rooms.' : 'Private — share code with your crew.'}`);
             this._emitLobby();
+            if (this.isPublicRoom) {
+              this._startPublicListing();
+            }
           });
           this.peer.on('connection', (conn) => {
             this._wireHostClientConn(conn);
@@ -2664,7 +2669,206 @@
       this._resetToWaitingRoom();
     }
 
+    // =========================================================================
+    // ZERO-SERVER PUBLIC ROOM DIRECTORY (Distributed PeerJS Hub + Auto-Failover)
+    // =========================================================================
+    _buildPublicRoomMeta() {
+      const hostP = this.players.get(this.localId);
+      return {
+        code: this.roomCode,
+        hostName: (hostP && hostP.name) ? hostP.name : 'Pilot 1',
+        mode: this.gameMode || 'normal',
+        players: Math.max(1, this.players.size),
+        maxPlayers: 4,
+        inShift: Boolean(this.inShift),
+        updatedAt: Date.now()
+      };
+    }
+
+    _pruneHubRooms() {
+      if (!this._hubRooms) return;
+      const now = Date.now();
+      for (const [code, info] of this._hubRooms.entries()) {
+        if (!info || (now - (info.updatedAt || 0)) > 32000) {
+          this._hubRooms.delete(code);
+        }
+      }
+    }
+
+    _getHubRoomList() {
+      this._pruneHubRooms();
+      if (this.active && this.role === 'host' && this.isPublicRoom && this.roomCode && this._hubRooms) {
+        this._hubRooms.set(this.roomCode, this._buildPublicRoomMeta());
+      }
+      const arr = this._hubRooms ? Array.from(this._hubRooms.values()) : [];
+      arr.sort((a, b) => {
+        if (Boolean(a.inShift) !== Boolean(b.inShift)) return a.inShift ? 1 : -1;
+        return (b.players || 1) - (a.players || 1);
+      });
+      return arr;
+    }
+
+    _claimPublicHub() {
+      if (this._hubPeer || typeof window.Peer === 'undefined') return;
+      if (!this.active || this.role !== 'host' || !this.isPublicRoom) return;
+      try {
+        this._hubRooms = this._hubRooms || new Map();
+        const hp = new window.Peer(PUBLIC_HUB_ID);
+        this._hubPeer = hp;
+        hp.on('open', () => {
+          if (!this.active || !this.isPublicRoom) {
+            try { hp.destroy(); } catch (_) {}
+            this._hubPeer = null;
+            return;
+          }
+          this._hubRooms.set(this.roomCode, this._buildPublicRoomMeta());
+        });
+        hp.on('connection', (conn) => {
+          conn.on('data', (msg) => {
+            if (!msg || typeof msg !== 'object') return;
+            if (msg.t === 'reg' && msg.room && msg.room.code) {
+              const clean = Object.assign({}, msg.room, { updatedAt: Date.now() });
+              this._hubRooms.set(clean.code, clean);
+              try { conn.send({ t: 'ack', ok: true }); } catch (_) {}
+            } else if (msg.t === 'unreg' && msg.code) {
+              this._hubRooms.delete(msg.code);
+            } else if (msg.t === 'list') {
+              try { conn.send({ t: 'list', rooms: this._getHubRoomList() }); } catch (_) {}
+            }
+          });
+        });
+        hp.on('error', () => {
+          // Another host already owns the hub ID — clean up and keep reporting to them
+          if (this._hubPeer === hp) this._hubPeer = null;
+          try { hp.destroy(); } catch (_) {}
+        });
+      } catch (_) {
+        this._hubPeer = null;
+      }
+    }
+
+    _syncPublicRoomNow() {
+      if (!this.active || this.role !== 'host' || !this.isPublicRoom || !this.roomCode) return;
+      const meta = this._buildPublicRoomMeta();
+      if (this._hubPeer && !this._hubPeer.destroyed && this._hubPeer.open) {
+        this._hubRooms = this._hubRooms || new Map();
+        this._hubRooms.set(this.roomCode, meta);
+        this._pruneHubRooms();
+        return;
+      }
+      if (!this.peer || this.peer.destroyed || !this.peer.open) return;
+      try {
+        const conn = this.peer.connect(PUBLIC_HUB_ID, { reliable: true });
+        let settled = false;
+        const timer = setTimeout(() => {
+          if (settled) return;
+          settled = true;
+          try { conn.close(); } catch (_) {}
+          // Hub did not respond -> claim hub role automatically!
+          this._claimPublicHub();
+        }, 2400);
+        conn.on('open', () => {
+          try { conn.send({ t: 'reg', room: meta }); } catch (_) {}
+        });
+        conn.on('data', (msg) => {
+          if (msg && msg.t === 'ack') {
+            settled = true;
+            clearTimeout(timer);
+            setTimeout(() => { try { conn.close(); } catch (_) {} }, 150);
+          }
+        });
+        conn.on('error', () => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          this._claimPublicHub();
+        });
+      } catch (_) {
+        this._claimPublicHub();
+      }
+    }
+
+    _startPublicListing() {
+      this._stopPublicListing();
+      if (!this.isPublicRoom || this.role !== 'host') return;
+      this._syncPublicRoomNow();
+      this._publicHeartbeatTimer = setInterval(() => {
+        this._syncPublicRoomNow();
+      }, 10000);
+    }
+
+    _stopPublicListing() {
+      if (this._publicHeartbeatTimer) {
+        clearInterval(this._publicHeartbeatTimer);
+        this._publicHeartbeatTimer = null;
+      }
+      if (this.role === 'host' && this.roomCode && this.peer && !this.peer.destroyed && this.peer.open && !this._hubPeer) {
+        try {
+          const code = this.roomCode;
+          const c = this.peer.connect(PUBLIC_HUB_ID, { reliable: true });
+          c.on('open', () => {
+            try { c.send({ t: 'unreg', code }); } catch (_) {}
+            setTimeout(() => { try { c.close(); } catch (_) {} }, 120);
+          });
+        } catch (_) {}
+      }
+      if (this._hubPeer) {
+        try { this._hubPeer.destroy(); } catch (_) {}
+        this._hubPeer = null;
+      }
+      if (this._hubRooms) {
+        this._hubRooms.clear();
+      }
+    }
+
+    browsePublicRooms() {
+      return new Promise((resolve) => {
+        // If we happen to be the active hub locally, return immediately
+        if (this._hubPeer && !this._hubPeer.destroyed && this._hubPeer.open) {
+          resolve(this._getHubRoomList());
+          return;
+        }
+        if (typeof window.Peer === 'undefined') {
+          resolve([]);
+          return;
+        }
+        let done = false;
+        let tempPeer = null;
+        const finish = (rooms) => {
+          if (done) return;
+          done = true;
+          if (timer) clearTimeout(timer);
+          if (tempPeer) {
+            try { tempPeer.destroy(); } catch (_) {}
+            tempPeer = null;
+          }
+          resolve(Array.isArray(rooms) ? rooms : []);
+        };
+        const timer = setTimeout(() => finish([]), 3800);
+        try {
+          tempPeer = new window.Peer();
+          tempPeer.on('open', () => {
+            if (done) return;
+            const conn = tempPeer.connect(PUBLIC_HUB_ID, { reliable: true });
+            conn.on('open', () => {
+              try { conn.send({ t: 'list' }); } catch (_) {}
+            });
+            conn.on('data', (msg) => {
+              if (msg && msg.t === 'list') {
+                finish(msg.rooms || []);
+              }
+            });
+            conn.on('error', () => finish([]));
+          });
+          tempPeer.on('error', () => finish([]));
+        } catch (_) {
+          finish([]);
+        }
+      });
+    }
+
     leaveRoom() {
+      this._stopPublicListing();
       if (this.active) {
         this._sendToAll({ type: 'leave_room', from: this.localId });
       }
