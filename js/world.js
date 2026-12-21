@@ -5363,11 +5363,11 @@
       }
 
       // 14-layer GPU Shell-Textured Velvet Grass Blanket (1 single InstancedMesh draw call!)
-      // Dual rotated domain-warped blade grids eliminate all square-grid rows -> continuous plush Firewatch grass blanket!
-      const SIZE = 124;
-      const SEGS = 62;
+      // Wide 210m radius with organic 42m noise-feathered blend & normalized blade AO (zero dark rim!)
+      const SIZE = 210;
+      const SEGS = 76;
       const LAYERS = 14;
-      const MAX_H = 0.44;
+      const MAX_H = 0.42;
 
       const geo = new THREE.PlaneGeometry(SIZE, SIZE, SEGS, SEGS);
       geo.rotateX(-Math.PI / 2);
@@ -5416,7 +5416,10 @@
             `#include <begin_vertex>
             vShellH = aShellH;
             vGrassMask = aGrassMask;
-            float lift = aShellH * ${MAX_H.toFixed(3)} * clamp(aGrassMask, 0.0, 1.0);
+            vec4 baseWp = modelMatrix * vec4(transformed, 1.0);
+            float vDist = length(baseWp.xz - uWashHeli.xy);
+            float vEdgeFade = 1.0 - smoothstep(52.0, 98.0, vDist);
+            float lift = aShellH * ${MAX_H.toFixed(3)} * clamp(aGrassMask, 0.0, 1.0) * vEdgeFade;
             transformed.y += lift;
             vec4 swp = modelMatrix * vec4(transformed, 1.0);
             vShellWp = swp.xyz;`
@@ -5457,14 +5460,15 @@
             '#include <color_fragment>',
             `#include <color_fragment>
             {
-              // Smooth circular fade near blanket outer edge (~54m) so there is NEVER a square seam!
-              float edgeDist = length(vShellWp.xz - uWashHeli.xy);
-              float edgeFade = 1.0 - smoothstep(42.0, 58.0, edgeDist);
-              float mask = vGrassMask * edgeFade;
-              if (mask < 0.06) discard;
-
               vec2 wp = vShellWp.xz;
               float h = vShellH;
+
+              // Wide organic noise-feathered edge (50m..96m) so there is NEVER a visible circle or pop-in ring!
+              float edgeDist = length(wp - uWashHeli.xy);
+              float edgeNoise = (shNoise(wp * 0.032 + vec2(4.7, -8.3)) - 0.5) * 26.0;
+              float edgeFade = 1.0 - smoothstep(50.0, 96.0, edgeDist + edgeNoise);
+              float mask = vGrassMask * edgeFade;
+              if (mask < 0.04) discard;
 
               // Ambient rolling wind sway across the entire thick grass blanket
               float windWave = sin(wp.x * 0.22 + wp.y * 0.16 + uWashTime * 2.0);
@@ -5536,10 +5540,16 @@
               vec3 midCol = mix(midColA, midColB, pBand);
               vec3 tipCol = mix(tipColA, tipColB, pBand);
 
-              // Crisp cel-shaded vertical AO gradient (dark shadowed roots -> lush mid -> glowing sunlit Firewatch tips)
-              vec3 grassCol = h < 0.34
-                ? mix(rootCol, midCol, smoothstep(0.06, 0.34, h))
-                : mix(midCol, tipCol, smoothstep(0.34, 0.90, h));
+              // Normalize vertical AO by local mask height so tapered edges & path borders NEVER turn dark!
+              float relH = clamp(h / max(0.18, mask), 0.0, 1.0);
+              // As grass feathers into distant terrain (edgeFade -> 0), lift AO smoothly toward sunlit terrain green
+              float aoH = mix(0.62, relH, smoothstep(0.0, 0.55, edgeFade));
+              vec3 grassCol = aoH < 0.34
+                ? mix(rootCol, midCol, smoothstep(0.06, 0.34, aoH))
+                : mix(midCol, tipCol, smoothstep(0.34, 0.90, aoH));
+              // Gentle color match to underlying sunlit terrain as edgeFade approaches 0
+              vec3 farTerrainMatch = mix(midCol, tipCol, 0.42);
+              grassCol = mix(farTerrainMatch, grassCol, smoothstep(0.0, 0.65, edgeFade));
 
               // Subtle wind-shimmer + razor-thin bright sunlit-white wave crests on bending rotor-wash tips!
               grassCol = mix(grassCol, tipCol * 1.25, washBendGlow);
@@ -5548,7 +5558,7 @@
             }`
           );
       };
-      shellMat.customProgramCacheKey = () => 'cel_shell_grass_blanket_v2';
+      shellMat.customProgramCacheKey = () => 'cel_shell_grass_blanket_v3';
 
       const shellInst = new THREE.InstancedMesh(geo, shellMat, LAYERS);
       const idMat = new THREE.Matrix4();
