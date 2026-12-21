@@ -428,6 +428,7 @@
       debugAuthed: false,
       tutorialCompleted: false,
       inputSetupDone: false,
+      flightModeSetupDone: false,
       options: {
         volume: 0.85,
         dialogueVolume: 1.0,
@@ -487,6 +488,11 @@
         def.inputSetupDone = saved.inputSetupDone;
       } else if (saved.tutorialCompleted === true || def.totalTrees > 0 || def.totalEarnings > 0) {
         def.inputSetupDone = true;
+      }
+      if (typeof saved.flightModeSetupDone === 'boolean') {
+        def.flightModeSetupDone = saved.flightModeSetupDone;
+      } else if (saved.tutorialCompleted === true || def.totalTrees > 0 || def.totalEarnings > 0) {
+        def.flightModeSetupDone = true;
       }
       if (saved.options && typeof saved.options === 'object') {
         if (typeof saved.options.volume === 'number' && !Number.isNaN(saved.options.volume)) {
@@ -1137,7 +1143,11 @@
           this._syncKidModeUi();
           this._refreshRadioCaptionDisplay();
           this._closeInputSetupModal();
-          this._proceedAfterInputSetup();
+          if (this.career && !this.career.flightModeSetupDone) {
+            this._openFlightModeOnboardingModal();
+          } else {
+            this._proceedAfterInputSetup();
+          }
         });
       }
       if (btnInputXbox) {
@@ -1756,6 +1766,8 @@
           // Play opens the indoor hangar (after first-time Keyboard / Xbox setup on fresh profiles)
           if (this.career && !this.career.inputSetupDone) {
             this._openInputSetupModal();
+          } else if (this.career && !this.career.flightModeSetupDone) {
+            this._openFlightModeOnboardingModal();
           } else {
             this._proceedAfterInputSetup();
           }
@@ -2252,10 +2264,20 @@
           e.stopPropagation();
           this._setFlightMode(mode);
           this._tutorialModeChosenThisRun = true;
+          if (this.career) {
+            this.career.flightModeSetupDone = true;
+            this._saveCareer();
+          }
+          const wasOnboarding = Boolean(this._flightModeOnboardingFlow);
+          this._flightModeOnboardingFlow = false;
           this.flightModeModalOpen = false;
           const modal = document.getElementById('flight-mode-modal');
           if (modal) modal.classList.add('hidden');
-          this._startTutorial(true);
+          if (wasOnboarding) {
+            this._proceedAfterInputSetup();
+          } else {
+            this._startTutorial(true);
+          }
         });
       };
       wireFmBtn('btn-fm-acro', 'acro');
@@ -8537,6 +8559,16 @@
       if (modal) modal.classList.add('hidden');
     }
 
+    _openFlightModeOnboardingModal() {
+      this._flightModeOnboardingFlow = true;
+      this.flightModeModalOpen = true;
+      const fmModal = document.getElementById('flight-mode-modal');
+      if (fmModal) fmModal.classList.remove('hidden');
+      if (document.pointerLockElement) {
+        try { document.exitPointerLock(); } catch (_) {}
+      }
+    }
+
     _proceedAfterInputSetup() {
       // From the title screen, Play now lands in the indoor hangar; Start Shift launches the day.
       this._openHangar('home');
@@ -8605,7 +8637,11 @@
         this._syncControlsLegendUi();
         this._syncKidModeUi();
         this._refreshRadioCaptionDisplay();
-        this._proceedAfterInputSetup();
+        if (this.career && !this.career.flightModeSetupDone) {
+          this._openFlightModeOnboardingModal();
+        } else {
+          this._proceedAfterInputSetup();
+        }
         return;
       }
       if (this.optionsModalOpen && this.elOptionsModal) {
@@ -14464,7 +14500,7 @@
     // Interactive First-Tree Flight Tutorial (10 Guided Steps + Replay/Skip)
     // =========================================================================
     _startTutorial(skipModePrompt = false) {
-      if (!skipModePrompt && !this._tutorialModeChosenThisRun) {
+      if (!skipModePrompt && !this._tutorialModeChosenThisRun && !(this.career && this.career.flightModeSetupDone)) {
         const fmModal = document.getElementById('flight-mode-modal');
         if (fmModal) {
           this.flightModeModalOpen = true;
