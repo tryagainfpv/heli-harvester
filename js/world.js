@@ -5364,9 +5364,9 @@
       }
 
       // 14-layer GPU Shell-Textured Velvet Grass Blanket (1 single InstancedMesh draw call!)
-      // Wide 210m radius with organic 42m noise-feathered blend & normalized blade AO (zero dark rim!)
-      const SIZE = 210;
-      const SEGS = 76;
+      // Massive 520m (260m radius!) coverage with 155m..245m organic noise-feathered blend -> zero visible edge from any altitude!
+      const SIZE = 520;
+      const SEGS = 112;
       const LAYERS = 14;
       const MAX_H = 0.36;
 
@@ -5419,7 +5419,7 @@
             vGrassMask = aGrassMask;
             vec4 baseWp = modelMatrix * vec4(transformed, 1.0);
             float vDist = length(baseWp.xz - uWashHeli.xy);
-            float vEdgeFade = 1.0 - smoothstep(52.0, 98.0, vDist);
+            float vEdgeFade = 1.0 - smoothstep(155.0, 248.0, vDist);
             float lift = aShellH * ${MAX_H.toFixed(3)} * clamp(aGrassMask, 0.0, 1.0) * vEdgeFade;
             transformed.y += lift;
             vec4 swp = modelMatrix * vec4(transformed, 1.0);
@@ -5464,10 +5464,10 @@
               vec2 wp = vShellWp.xz;
               float h = vShellH;
 
-              // Wide organic noise-feathered edge (50m..96m) so there is NEVER a visible circle or pop-in ring!
+              // Massive organic noise-feathered edge (155m..245m) so there is NEVER a visible edge or pop-in ring!
               float edgeDist = length(wp - uWashHeli.xy);
-              float edgeNoise = (shNoise(wp * 0.032 + vec2(4.7, -8.3)) - 0.5) * 26.0;
-              float edgeFade = 1.0 - smoothstep(50.0, 96.0, edgeDist + edgeNoise);
+              float edgeNoise = (shNoise(wp * 0.020 + vec2(4.7, -8.3)) - 0.5) * 42.0;
+              float edgeFade = 1.0 - smoothstep(155.0, 245.0, edgeDist + edgeNoise);
               float mask = vGrassMask * edgeFade;
               if (mask < 0.04) discard;
 
@@ -5564,7 +5564,7 @@
             }`
           );
       };
-      shellMat.customProgramCacheKey = () => 'cel_shell_grass_blanket_v5';
+      shellMat.customProgramCacheKey = () => 'cel_shell_grass_blanket_v6';
 
       const shellInst = new THREE.InstancedMesh(geo, shellMat, LAYERS);
       const idMat = new THREE.Matrix4();
