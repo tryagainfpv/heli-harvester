@@ -66,24 +66,6 @@
       handlingMult: 1.02
     },
     {
-      id: 'spark',
-      name: 'Spark',
-      price: 25000,
-      speed: 80,
-      load: 55,
-      handling: 96,
-      abilityTitle: 'Electric Power · Zero Fuel Cost',
-      abilityDesc: '8-rotor coaxial eVTOL — electric power, never needs the fuel truck, $0 fuel & $0 maintenance costs!',
-      fuelBurnMult: 0,
-      fuelCostPerTank: 0,
-      operatingCost: 0,
-      crashRepairCost: 1000,
-      payoutMult: 1.05,
-      speedMult: 1.08,
-      maxCapacity: 1,
-      handlingMult: 1.15
-    },
-    {
       id: 'service1a',
       name: 'Kestrel',
       price: 45000,
@@ -256,6 +238,24 @@
       maxCapacity: 4,
       handlingMult: 0.92,
       isLarge: true
+    },
+    {
+      id: 'spark',
+      name: 'Spark',
+      price: 1250000,
+      speed: 100,
+      load: 55,
+      handling: 100,
+      abilityTitle: 'Electric Power · Zero Fuel · Hyper-Agile · +35% Pay',
+      abilityDesc: 'Ultimate prestige 8-rotor coaxial eVTOL — fastest, most nimble craft in the sky with $0 fuel, $0 maintenance & +35% shift pay!',
+      fuelBurnMult: 0,
+      fuelCostPerTank: 0,
+      operatingCost: 0,
+      crashRepairCost: 0,
+      payoutMult: 1.35,
+      speedMult: 1.32,
+      maxCapacity: 1,
+      handlingMult: 1.24
     }
   ];
 
