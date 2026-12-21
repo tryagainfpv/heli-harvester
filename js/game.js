@@ -971,7 +971,7 @@
       setProg(100, '');
       this.readyToLaunch = true;
       this._initMenuDroneShow();
-      // Pre-build + pre-compile the indoor hangar AND silently warm up all equipped liveries on the title screen!
+      // Pre-build + pre-compile the indoor hangar shortly after load; gently preload ONLY the active heli's equipped livery (1 file, never floods network!)
       setTimeout(() => {
         const env = this._ensureHangarEnv();
         if (env) {
@@ -979,8 +979,10 @@
             this.renderer.compile(env.scene, this.camera);
           } catch (_) {}
         }
-        this._preloadEquippedLiveries();
       }, 900);
+      setTimeout(() => {
+        this._preloadActiveEquippedLivery();
+      }, 2600);
       if (elLoading) elLoading.classList.add('live-drone');
       ['score-wrap', 'mfd-wrap', 'fuel-wrap', 'key-overlay'].forEach((id) => {
         const el = document.getElementById(id);
@@ -10647,45 +10649,15 @@
       return prev;
     }
 
-    _preloadEquippedLiveries() {
+    _preloadActiveEquippedLivery() {
       if (!this.heli || typeof this.heli.setLivery !== 'function' || !this.career) return;
-      const owned = Array.isArray(this.career.ownedHelis) ? this.career.ownedHelis : ['r22', 'bluejay'];
-      const selMap = this.career.selectedLiveries || {};
-      let delay = 0;
-      for (const hid of owned) {
-        const lid = selMap[hid] || 'stock';
-        const list = LIVERY_CATALOG[hid] || [];
-        const entry = list.find((l) => l.id === lid) || list[0];
-        if (!entry) continue;
-        // Preload AND set as active livery for that airframe so it NEVER flashes 'stock' in the Hangar!
-        const d = delay;
-        delay += 180;
-        setTimeout(() => {
-          if (this.heli && typeof this.heli.setLivery === 'function') {
-            this.heli.setLivery(hid, entry.id, entry.url);
-          }
-        }, d);
-      }
-    }
-
-    _prefetchHangarLiveries(modelId) {
-      if (this._hangarPrefetchTimers) {
-        for (const t of this._hangarPrefetchTimers) clearTimeout(t);
-      }
-      this._hangarPrefetchTimers = [];
-      if (!this.heli || typeof this.heli.preloadLivery !== 'function') return;
-      const list = LIVERY_CATALOG[modelId] || [];
-      let delay = 120;
-      for (const entry of list) {
-        if (this.heli.isLiveryLoaded && this.heli.isLiveryLoaded(modelId, entry.id)) continue;
-        const t = setTimeout(() => {
-          if (!this.hangarActive) return;
-          if (this.heli && typeof this.heli.preloadLivery === 'function') {
-            this.heli.preloadLivery(modelId, entry.id, entry.url);
-          }
-        }, delay);
-        this._hangarPrefetchTimers.push(t);
-        delay += 150;
+      const hid = this.career.selectedHeli || 'r22';
+      const lid = (this.career.selectedLiveries && this.career.selectedLiveries[hid]) || 'stock';
+      if (lid === 'stock') return;
+      const list = LIVERY_CATALOG[hid] || [];
+      const entry = list.find((l) => l.id === lid);
+      if (entry) {
+        this.heli.setLivery(hid, entry.id, entry.url);
       }
     }
 
@@ -10794,11 +10766,10 @@
       const activeId = this._hangarPreviewLivery || equippedId;
       const activeEntry = list.find((l) => l.id === activeId) || list[0];
 
-      // Show the currently previewed / equipped livery live on the 3D helicopter & prefetch its swatches!
+      // Show the currently previewed / equipped livery live on the 3D helicopter!
       if (this.heli && typeof this.heli.setLivery === 'function') {
         this.heli.setLivery(spec.id, activeEntry.id, activeEntry.url);
       }
-      this._prefetchHangarLiveries(spec.id);
 
       if (nameEl) {
         nameEl.textContent = activeEntry.flagship ? `★ ${activeEntry.name} (Flagship)` : activeEntry.name;
