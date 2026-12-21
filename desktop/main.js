@@ -166,7 +166,7 @@ if (!gotLock) {
       } else if (input.key === 'F5' || (input.control && input.key.toLowerCase() === 'r')) {
         event.preventDefault();
         mainWindow.webContents.reloadIgnoringCache();
-      } else if ((input.alt && input.key === 'F4') || (input.control && input.key.toLowerCase() === 'q')) {
+      } else if (input.alt && input.key === 'F4') {
         event.preventDefault();
         if (mainWindow && !mainWindow.isDestroyed()) mainWindow.destroy();
       }
