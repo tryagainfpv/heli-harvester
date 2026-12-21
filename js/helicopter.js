@@ -3368,6 +3368,47 @@
      * Switches the active livery for any supported helicopter model (r22, service1a, md500, littlebird, phoenix).
      * Caches loaded GLB variants so subsequent switches in the Hangar are instantaneous!
      */
+    isLiveryLoaded(modelId, liveryId) {
+      const lid = liveryId || 'stock';
+      if (modelId === 'r22') {
+        return Boolean(this._r22Variants && this._r22Variants[lid]);
+      }
+      return Boolean(this._liveryVariants && this._liveryVariants[modelId] && this._liveryVariants[modelId][lid]);
+    }
+
+    preloadLivery(modelId, liveryId, url) {
+      const lid = liveryId || 'stock';
+      if (this.isLiveryLoaded(modelId, lid)) return;
+      if (modelId === 'r22') {
+        const targetUrl = url || (lid === 'stock' ? (window.__R22_GLB_URL || 'assets/r22.glb') : `assets/liveries/r22_${lid}.glb`);
+        this._loadR22Variant(lid, targetUrl);
+        return;
+      }
+      if (modelId === 'service1a') {
+        this._loadKestrelLiveryGLB(lid, url || `assets/liveries/kestrel_${lid}.glb?v=7`);
+      } else if (modelId === 'md500') {
+        this._loadSparrowVariant(lid, url || 'assets/liveries/sparrow_alpine_med.glb?v=7');
+      } else if (modelId === 'littlebird') {
+        this._loadPeregrineVariant(lid, url || 'assets/liveries/peregrine_pacific_charter.glb?v=7');
+      } else if (modelId === 'phoenix') {
+        this._loadPhoenixVariant(lid, url || 'assets/liveries/phoenix_skycrane.glb?v=7');
+      } else if (modelId === 'uh60') {
+        this._loadRavenVariant(lid, url || 'assets/liveries/raven_forestry_huey.glb');
+      } else if (modelId === 'gull') {
+        this._loadGullVariant(lid, url || 'assets/liveries/gull_coastal_utility.glb?v=7');
+      } else if (modelId === 'bluejay') {
+        this._loadBlueJayVariant(lid, url || 'assets/liveries/bluejay_bluejay_classic.glb?v=7');
+      } else if (modelId === 'spark') {
+        this._loadSparkVariant(lid, url || 'assets/liveries/spark_formula_electric.glb?v=2');
+      } else if (modelId === 'panther') {
+        this._loadPantherVariant(lid, url || 'assets/liveries/panther_olive_scout.glb?v=2');
+      } else if (modelId === 'albatross') {
+        this._loadAlbatrossVariant(lid, url || 'assets/liveries/albatross_maritime_rescue.glb');
+      } else if (modelId === 'paladin') {
+        this._loadPaladinVariant(lid, url || 'assets/liveries/paladin_naval_slate.glb?v=7');
+      }
+    }
+
     setLivery(modelId, liveryId, url) {
       const lid = liveryId || 'stock';
       this.activeLiveries = this.activeLiveries || {

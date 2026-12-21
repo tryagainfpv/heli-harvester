@@ -971,7 +971,7 @@
       setProg(100, '');
       this.readyToLaunch = true;
       this._initMenuDroneShow();
-      // Pre-build + pre-compile the indoor hangar shortly after load so opening it is instant
+      // Pre-build + pre-compile the indoor hangar AND silently warm up all equipped liveries on the title screen!
       setTimeout(() => {
         const env = this._ensureHangarEnv();
         if (env) {
@@ -979,6 +979,7 @@
             this.renderer.compile(env.scene, this.camera);
           } catch (_) {}
         }
+        this._preloadEquippedLiveries();
       }, 900);
       if (elLoading) elLoading.classList.add('live-drone');
       ['score-wrap', 'mfd-wrap', 'fuel-wrap', 'key-overlay'].forEach((id) => {
@@ -10646,10 +10647,61 @@
       return prev;
     }
 
+    _preloadEquippedLiveries() {
+      if (!this.heli || typeof this.heli.setLivery !== 'function' || !this.career) return;
+      const owned = Array.isArray(this.career.ownedHelis) ? this.career.ownedHelis : ['r22', 'bluejay'];
+      const selMap = this.career.selectedLiveries || {};
+      let delay = 0;
+      for (const hid of owned) {
+        const lid = selMap[hid] || 'stock';
+        const list = LIVERY_CATALOG[hid] || [];
+        const entry = list.find((l) => l.id === lid) || list[0];
+        if (!entry) continue;
+        // Preload AND set as active livery for that airframe so it NEVER flashes 'stock' in the Hangar!
+        const d = delay;
+        delay += 180;
+        setTimeout(() => {
+          if (this.heli && typeof this.heli.setLivery === 'function') {
+            this.heli.setLivery(hid, entry.id, entry.url);
+          }
+        }, d);
+      }
+    }
+
+    _prefetchHangarLiveries(modelId) {
+      if (this._hangarPrefetchTimers) {
+        for (const t of this._hangarPrefetchTimers) clearTimeout(t);
+      }
+      this._hangarPrefetchTimers = [];
+      if (!this.heli || typeof this.heli.preloadLivery !== 'function') return;
+      const list = LIVERY_CATALOG[modelId] || [];
+      let delay = 120;
+      for (const entry of list) {
+        if (this.heli.isLiveryLoaded && this.heli.isLiveryLoaded(modelId, entry.id)) continue;
+        const t = setTimeout(() => {
+          if (!this.hangarActive) return;
+          if (this.heli && typeof this.heli.preloadLivery === 'function') {
+            this.heli.preloadLivery(modelId, entry.id, entry.url);
+          }
+        }, delay);
+        this._hangarPrefetchTimers.push(t);
+        delay += 150;
+      }
+    }
+
     _renderHangarPreview() {
       const spec = HELI_CATALOG[this.hangarIdx] || HELI_CATALOG[0];
       const owned = this.career.ownedHelis.includes(spec.id);
       const equipped = this.career.selectedHeli === spec.id;
+
+      // Apply equipped / previewed livery BEFORE showing the model so 'stock' NEVER flashes first!
+      const livList = LIVERY_CATALOG[spec.id] || [];
+      const equippedLivId = (this.career.selectedLiveries && this.career.selectedLiveries[spec.id]) || 'stock';
+      const targetLivId = owned ? (this._hangarPreviewLivery || equippedLivId) : 'stock';
+      const targetLivEntry = livList.find((l) => l.id === targetLivId) || livList[0];
+      if (targetLivEntry && this.heli && typeof this.heli.setLivery === 'function') {
+        this.heli.setLivery(spec.id, targetLivEntry.id, targetLivEntry.url);
+      }
 
       // Switch 3D airframe & apply pure pitch-black unlit silhouette if LOCKED!
       this.heli._hangarStatic = true;
@@ -10742,10 +10794,11 @@
       const activeId = this._hangarPreviewLivery || equippedId;
       const activeEntry = list.find((l) => l.id === activeId) || list[0];
 
-      // Show the currently previewed / equipped livery live on the 3D helicopter!
+      // Show the currently previewed / equipped livery live on the 3D helicopter & prefetch its swatches!
       if (this.heli && typeof this.heli.setLivery === 'function') {
         this.heli.setLivery(spec.id, activeEntry.id, activeEntry.url);
       }
+      this._prefetchHangarLiveries(spec.id);
 
       if (nameEl) {
         nameEl.textContent = activeEntry.flagship ? `★ ${activeEntry.name} (Flagship)` : activeEntry.name;
