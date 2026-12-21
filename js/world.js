@@ -5245,9 +5245,10 @@
                   gLit  = vec3(0.84, 0.90, 0.96);
                 }
                 vec3 celGrass = mix(mix(gDeep, gMid, b1), gLit, b2);
-                // Crisp stepped rough grass-grain stipple (2-tone micro-texture so ground feels thick & textured)
+                // Soft subtle grass-grain stipple up close only (fades out above 24m so aerial view stays silky smooth!)
+                float grainFade = 1.0 - smoothstep(10.0, 26.0, vTerrViewDist);
                 float roughStep = step(0.56, fineGrain) - step(fineGrain, 0.28);
-                celGrass *= (1.0 + roughStep * 0.095 * nearFade);
+                celGrass *= (1.0 + roughStep * 0.042 * grainFade);
 
                 // Subtle occasional Ghibli wildflowers (lavender / buttercup / cream)
                 if (nearFade > 0.02 && isWinterS < 0.5) {
@@ -5500,15 +5501,19 @@
               vec2 warp = (vec2(shNoise(wp * 0.85), shNoise(wp * 0.85 + vec2(17.3, 9.1))) - 0.5) * 0.65;
               vec2 pBase = wp + warp + bendOff;
 
-              // Grid A (fine slender primary blades)
+              // Distance-based anti-aliasing factor: razor-fine blades up close (<14m), silky painterly smooth from the air (>44m)!
+              float distSoft = smoothstep(13.0, 46.0, vShellDist);
+
+              // Grid A (fine slender primary blades up close, smoothly broadening with distance to stop sub-pixel shimmer!)
               vec2 gUV1 = pBase * 13.5;
               vec2 c1 = floor(gUV1);
               vec2 f1 = fract(gUV1) - 0.5;
               float r1 = shHash(c1);
               vec2 j1 = (vec2(shHash(c1 + 13.7), shHash(c1 + 29.3)) - 0.5) * 0.58;
               float d1 = length(f1 - j1);
-              float h1 = (0.50 + 0.50 * r1) * mask;
+              float h1 = mix(0.50 + 0.50 * r1, 0.82, distSoft * 0.65) * mask;
               float rad1 = mix(0.60, 0.06, pow(clamp(h / max(0.14, h1), 0.0, 1.0), 0.85));
+              rad1 = mix(rad1, 0.82, distSoft * 0.82);
               bool hit1 = (h <= h1 && d1 <= rad1);
 
               // Grid B (37-deg rotated secondary fine blades filling all gaps for plush continuous density!)
@@ -5519,8 +5524,9 @@
               float r2 = shHash(c2 + 41.1);
               vec2 j2 = (vec2(shHash(c2 + 53.3), shHash(c2 + 71.9)) - 0.5) * 0.58;
               float d2 = length(f2 - j2);
-              float h2 = (0.46 + 0.54 * r2) * mask;
+              float h2 = mix(0.46 + 0.54 * r2, 0.82, distSoft * 0.65) * mask;
               float rad2 = mix(0.56, 0.055, pow(clamp(h / max(0.14, h2), 0.0, 1.0), 0.85));
+              rad2 = mix(rad2, 0.82, distSoft * 0.82);
               bool hit2 = (h <= h2 && d2 <= rad2);
 
               if (!hit1 && !hit2) discard;
@@ -5542,14 +5548,14 @@
 
               // Normalize vertical AO by local mask height so tapered edges & path borders NEVER turn dark!
               float relH = clamp(h / max(0.18, mask), 0.0, 1.0);
-              // As grass feathers into distant terrain (edgeFade -> 0), lift AO smoothly toward sunlit terrain green
-              float aoH = mix(0.62, relH, smoothstep(0.0, 0.55, edgeFade));
+              // Compress high-contrast root/tip sparkle at aerial distance + lift AO smoothly near outer edge
+              float aoH = mix(0.62, relH, smoothstep(0.0, 0.55, edgeFade) * (1.0 - distSoft * 0.75));
               vec3 grassCol = aoH < 0.34
                 ? mix(rootCol, midCol, smoothstep(0.06, 0.34, aoH))
                 : mix(midCol, tipCol, smoothstep(0.34, 0.90, aoH));
-              // Gentle color match to underlying sunlit terrain as edgeFade approaches 0
+              // Gentle color match to underlying sunlit terrain as edgeFade approaches 0 or at high altitude
               vec3 farTerrainMatch = mix(midCol, tipCol, 0.42);
-              grassCol = mix(farTerrainMatch, grassCol, smoothstep(0.0, 0.65, edgeFade));
+              grassCol = mix(farTerrainMatch, grassCol, smoothstep(0.0, 0.65, edgeFade) * (1.0 - distSoft * 0.45));
 
               // Subtle wind-shimmer + razor-thin bright sunlit-white wave crests on bending rotor-wash tips!
               grassCol = mix(grassCol, tipCol * 1.25, washBendGlow);
@@ -5558,7 +5564,7 @@
             }`
           );
       };
-      shellMat.customProgramCacheKey = () => 'cel_shell_grass_blanket_v4';
+      shellMat.customProgramCacheKey = () => 'cel_shell_grass_blanket_v5';
 
       const shellInst = new THREE.InstancedMesh(geo, shellMat, LAYERS);
       const idMat = new THREE.Matrix4();
