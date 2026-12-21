@@ -5235,26 +5235,37 @@
                 float b1 = smoothstep(0.37, 0.382, bandVal);
                 float b2 = smoothstep(0.575, 0.588, bandVal);
 
-                // True linear-RGB Firewatch/Ghibli meadow bands + large organic 50m-80m color blobs
-                // (Matches the 14-layer 3D grass blanket so distant hillsides never look monotone!)
-                float macroBlob = terrFbm(wp * 0.013 + vec2(11.4, -7.2));
-                float warmBlob  = smoothstep(0.38, 0.68, macroBlob);
-                float coolBlob  = smoothstep(0.62, 0.28, terrFbm(wp * 0.019 + vec2(-14.3, 9.8)));
-                vec3 gDeep = mix(vec3(0.055, 0.155, 0.024), vec3(0.044, 0.175, 0.022), isSummerS);
-                vec3 gMid  = mix(vec3(0.115, 0.255, 0.028), vec3(0.098, 0.295, 0.025), isSummerS);
-                vec3 gLit  = mix(vec3(0.205, 0.355, 0.036), vec3(0.175, 0.420, 0.032), isSummerS);
-                // Large warm sunlit golden-olive meadow swells vs cooler deep emerald hollows
-                vec3 gWarmTint = mix(vec3(0.19, 0.23, 0.035), vec3(0.16, 0.26, 0.030), isSummerS);
-                vec3 gCoolTint = mix(vec3(0.032, 0.135, 0.038), vec3(0.028, 0.150, 0.036), isSummerS);
-                gMid = mix(gMid, gWarmTint, warmBlob * 0.42);
-                gLit = mix(gLit, gWarmTint * 1.45, warmBlob * 0.38);
-                gDeep = mix(gDeep, gCoolTint, coolBlob * 0.38);
+                // Exact 1:1 shared linear-RGB meadow palette + large organic blobs (matches 3D grass blanket pixel-for-pixel!)
+                float bigWarm = smoothstep(0.32, 0.70, terrNoise(wp * 0.013 + vec2(11.4, -7.2)));
+                float bigCool = smoothstep(0.34, 0.72, terrNoise(wp * 0.017 + vec2(-14.3, 9.8)));
+                float bigDry  = smoothstep(0.58, 0.84, terrNoise(wp * 0.011 + vec2(27.1, 18.6)));
+                float pBandT  = smoothstep(0.40, 0.58, terrNoise(wp * 0.042 + vec2(3.1, -2.4)));
+
+                vec3 gMidA = mix(vec3(0.068, 0.175, 0.024), vec3(0.056, 0.205, 0.022), isSummerS);
+                vec3 gMidB = mix(vec3(0.125, 0.255, 0.028), vec3(0.108, 0.305, 0.026), isSummerS);
+                vec3 gTipA = mix(vec3(0.175, 0.320, 0.034), vec3(0.148, 0.390, 0.028), isSummerS);
+                vec3 gTipB = mix(vec3(0.255, 0.395, 0.040), vec3(0.228, 0.470, 0.036), isSummerS);
+
+                vec3 gMid = mix(gMidA, gMidB, pBandT);
+                vec3 gLit = mix(gTipA, gTipB, pBandT);
+                vec3 gWarmTint = mix(vec3(0.22, 0.27, 0.034), vec3(0.19, 0.32, 0.030), isSummerS);
+                vec3 gCoolTint = mix(vec3(0.034, 0.140, 0.038), vec3(0.028, 0.160, 0.036), isSummerS);
+                vec3 gDryTint  = mix(vec3(0.18, 0.145, 0.030), vec3(0.15, 0.175, 0.028), isSummerS);
+
+                gMid = mix(gMid, gWarmTint, bigWarm * 0.42);
+                gLit = mix(gLit, gWarmTint * 1.38, bigWarm * 0.38);
+                gMid = mix(gMid, gCoolTint, bigCool * 0.44);
+                gLit = mix(gLit, gCoolTint * 1.45, bigCool * 0.34);
+                gMid = mix(gMid, gDryTint,  bigDry * 0.36);
+                gLit = mix(gLit, gDryTint * 1.28, bigDry * 0.30);
+
+                vec3 gDeep = gMid * 0.78;
                 if (isWinterS > 0.5) {
                   gDeep = vec3(0.42, 0.56, 0.74);
                   gMid  = vec3(0.64, 0.76, 0.88);
                   gLit  = vec3(0.84, 0.90, 0.96);
                 }
-                vec3 celGrass = mix(mix(gDeep, gMid, b1), gLit, b2);
+                vec3 celGrass = mix(mix(gDeep, gMid, b1), gLit, b2 * 0.65);
                 // Soft subtle grass-grain stipple up close only (fades out above 24m so aerial view stays silky smooth!)
                 float grainFade = 1.0 - smoothstep(10.0, 26.0, vTerrViewDist);
                 float roughStep = step(0.56, fineGrain) - step(fineGrain, 0.28);
@@ -5275,7 +5286,7 @@
                     celGrass = mix(celGrass, flCol, petal * 0.90);
                   }
                 }
-                diffuseColor.rgb = mix(diffuseColor.rgb, celGrass, grassMask * 0.88);
+                diffuseColor.rgb = mix(diffuseColor.rgb, celGrass, grassMask * 0.96);
               }
 
               // 2. CEL-SHADED FOREST FLOOR WITH FALLEN LEAF LITTER
@@ -5562,26 +5573,26 @@
               float bigCool = smoothstep(0.34, 0.72, shNoise(wp * 0.017 + vec2(-14.3, 9.8)));
               float bigDry  = smoothstep(0.58, 0.84, shNoise(wp * 0.011 + vec2(27.1, 18.6)));
 
-              vec3 rootCol = mix(vec3(0.018, 0.048, 0.011), vec3(0.014, 0.052, 0.010), isSummerS);
-              vec3 midColA = mix(vec3(0.058, 0.165, 0.022), vec3(0.044, 0.195, 0.020), isSummerS);
-              vec3 midColB = mix(vec3(0.115, 0.245, 0.026), vec3(0.098, 0.295, 0.024), isSummerS);
-              vec3 tipColA = mix(vec3(0.185, 0.340, 0.036), vec3(0.155, 0.420, 0.030), isSummerS);
-              vec3 tipColB = mix(vec3(0.310, 0.440, 0.045), vec3(0.275, 0.540, 0.040), isSummerS);
+              vec3 rootCol = mix(vec3(0.022, 0.056, 0.012), vec3(0.018, 0.062, 0.011), isSummerS);
+              vec3 midColA = mix(vec3(0.068, 0.175, 0.024), vec3(0.056, 0.205, 0.022), isSummerS);
+              vec3 midColB = mix(vec3(0.125, 0.255, 0.028), vec3(0.108, 0.305, 0.026), isSummerS);
+              vec3 tipColA = mix(vec3(0.175, 0.320, 0.034), vec3(0.148, 0.390, 0.028), isSummerS);
+              vec3 tipColB = mix(vec3(0.255, 0.395, 0.040), vec3(0.228, 0.470, 0.036), isSummerS);
 
               vec3 midCol = mix(midColA, midColB, pBand);
               vec3 tipCol = mix(tipColA, tipColB, pBand);
 
-              // Apply large organic color blobs (warm golden meadow -> cool deep emerald -> subtle tawny hillside)
-              vec3 warmMeadow = mix(vec3(0.24, 0.29, 0.035), vec3(0.21, 0.34, 0.030), isSummerS);
-              vec3 coolMeadow = mix(vec3(0.030, 0.135, 0.038), vec3(0.025, 0.155, 0.036), isSummerS);
-              vec3 dryTawny   = mix(vec3(0.19, 0.15, 0.032), vec3(0.16, 0.18, 0.030), isSummerS);
+              // Exact 1:1 match to underlying terrain's large organic color blobs!
+              vec3 warmMeadow = mix(vec3(0.22, 0.27, 0.034), vec3(0.19, 0.32, 0.030), isSummerS);
+              vec3 coolMeadow = mix(vec3(0.034, 0.140, 0.038), vec3(0.028, 0.160, 0.036), isSummerS);
+              vec3 dryTawny   = mix(vec3(0.18, 0.145, 0.030), vec3(0.15, 0.175, 0.028), isSummerS);
 
               midCol = mix(midCol, warmMeadow, bigWarm * 0.42);
-              tipCol = mix(tipCol, warmMeadow * 1.48, bigWarm * 0.40);
+              tipCol = mix(tipCol, warmMeadow * 1.38, bigWarm * 0.38);
               midCol = mix(midCol, coolMeadow, bigCool * 0.44);
-              tipCol = mix(tipCol, coolMeadow * 1.55, bigCool * 0.34);
-              midCol = mix(midCol, dryTawny,   bigDry * 0.38);
-              tipCol = mix(tipCol, dryTawny * 1.35, bigDry * 0.32);
+              tipCol = mix(tipCol, coolMeadow * 1.45, bigCool * 0.34);
+              midCol = mix(midCol, dryTawny,   bigDry * 0.36);
+              tipCol = mix(tipCol, dryTawny * 1.28, bigDry * 0.30);
 
               // Darker, browner earthy pine-duff shade directly under trees & forest canopies!
               float tShade = clamp(vTreeShade, 0.0, 1.0);
@@ -5610,7 +5621,7 @@
             }`
           );
       };
-      shellMat.customProgramCacheKey = () => 'cel_shell_grass_blanket_v7';
+      shellMat.customProgramCacheKey = () => 'cel_shell_grass_blanket_v8';
 
       const shellInst = new THREE.InstancedMesh(geo, shellMat, LAYERS);
       const idMat = new THREE.Matrix4();
