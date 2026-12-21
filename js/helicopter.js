@@ -4803,10 +4803,16 @@
           const root = gltf.scene;
           let foundMain = null;
           let foundTail = null;
+          let fallbackMainProp = null;
+          let fallbackPropGround = null;
+          let fallbackSubProp = null;
 
           root.traverse((obj) => {
             if (obj.name === 'MainRotor') foundMain = obj;
             if (obj.name === 'TailRotor') foundTail = obj;
+            if (obj.name === 'main_prop') fallbackMainProp = obj;
+            if (obj.name === 'prop_ground') fallbackPropGround = obj;
+            if (obj.name === 'sub_prop') fallbackSubProp = obj;
             if (obj.isMesh) {
               const nm = (obj.name || '').toLowerCase();
               if (nm === 'grass') {
@@ -4831,6 +4837,37 @@
               }
             }
           });
+
+          // Handle Raven GLBs exported with original UH-1N rotor names ('prop_ground'/'main_prop' & 'sub_prop')
+          if (!foundMain && (fallbackPropGround || fallbackMainProp)) {
+            root.updateMatrixWorld(true);
+            const rBox = new THREE.Box3();
+            if (fallbackPropGround) rBox.expandByObject(fallbackPropGround);
+            if (fallbackMainProp) rBox.expandByObject(fallbackMainProp);
+            const hubCenter = new THREE.Vector3();
+            rBox.getCenter(hubCenter);
+            const mrPivot = new THREE.Group();
+            mrPivot.name = 'MainRotor';
+            mrPivot.position.copy(hubCenter);
+            root.add(mrPivot);
+            mrPivot.updateMatrixWorld(true);
+            if (fallbackPropGround) mrPivot.attach(fallbackPropGround);
+            if (fallbackMainProp) mrPivot.attach(fallbackMainProp);
+            foundMain = mrPivot;
+          }
+          if (!foundTail && fallbackSubProp) {
+            root.updateMatrixWorld(true);
+            const tBox = new THREE.Box3().setFromObject(fallbackSubProp);
+            const tCenter = new THREE.Vector3();
+            tBox.getCenter(tCenter);
+            const trPivot = new THREE.Group();
+            trPivot.name = 'TailRotor';
+            trPivot.position.copy(tCenter);
+            root.add(trPivot);
+            trPivot.updateMatrixWorld(true);
+            trPivot.attach(fallbackSubProp);
+            foundTail = trPivot;
+          }
 
           const wrap = new THREE.Group();
           wrap.add(root);
