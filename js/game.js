@@ -16197,6 +16197,17 @@
       const src = this.heli && this.heli.models && this.heli.models[ai.modelId];
       if (!src || !src.group) return;
 
+      // Wait until the real GLB variant is loaded before cloning (never clone hidden legacy procedural meshes!)
+      const hasRealGlb = ai.modelId === 'r22'
+        ? Boolean(this.heli._r22Variants && Object.keys(this.heli._r22Variants).length > 0)
+        : Boolean(this.heli._liveryVariants && this.heli._liveryVariants[ai.modelId] && Object.keys(this.heli._liveryVariants[ai.modelId]).length > 0);
+      if (!hasRealGlb) {
+        if (typeof this.heli.setLivery === 'function') {
+          this.heli.setLivery(ai.modelId, (this.heli.activeLiveries && this.heli.activeLiveries[ai.modelId]) || 'stock');
+        }
+        return;
+      }
+
       if (ai.modelClone) {
         ai.root.remove(ai.modelClone);
         ai.modelClone = null;
