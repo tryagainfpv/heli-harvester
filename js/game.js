@@ -35,7 +35,7 @@
       speed: 65,
       load: 60,
       handling: 88,
-      abilityTitle: 'Standard Trainer',
+      abilityTitle: 'Agile Trainer',
       abilityDesc: 'Lightweight piston trainer with forgiving rotor response. Low fuel cost, zero maintenance fees.',
       fuelBurnMult: 1.0,
       fuelCostPerTank: 400,
@@ -52,13 +52,14 @@
       price: 0,
       speed: 68,
       load: 66,
-      handling: 84,
-      abilityTitle: 'Vintage Stabilizer Bar',
-      abilityDesc: 'Classic Bell 47G twin-saddle piston workhorse with steady gyro-stabilized hover precision. Zero maintenance fees.',
+      handling: 86,
+      abilityTitle: 'Rock-Steady Hover',
+      abilityDesc: 'Classic Bell 47G with weighted stabilizer bar — extra low-speed hover damping & auto-level stability. Zero maintenance fees.',
       fuelBurnMult: 0.98,
       fuelCostPerTank: 400,
       operatingCost: 0,
       crashRepairCost: 0,
+      hoverDampMult: 1.55,
       payoutMult: 1.0,
       speedMult: 1.0,
       maxCapacity: 1,
@@ -72,7 +73,7 @@
       load: 55,
       handling: 96,
       abilityTitle: 'Electric Power',
-      abilityDesc: '8-rotor coaxial eVTOL personal aircraft — electric power, no fuel needed, zero fuel & maintenance costs!',
+      abilityDesc: '8-rotor coaxial eVTOL — electric power, never needs the fuel truck, $0 fuel & $0 maintenance costs!',
       fuelBurnMult: 0,
       fuelCostPerTank: 0,
       operatingCost: 0,
@@ -89,10 +90,10 @@
       speed: 82,
       load: 74,
       handling: 86,
-      abilityTitle: 'Low Operating Cost',
-      abilityDesc: 'Increased cruise speed plus a +25% bonus to end-of-shift payouts.',
-      fuelBurnMult: 0.92,
-      fuelCostPerTank: 1200,
+      abilityTitle: 'Money Maker',
+      abilityDesc: 'Ultra-economical turbine workhorse — +25% end-of-shift payouts and 50% cheaper Jet-A fuel.',
+      fuelBurnMult: 0.90,
+      fuelCostPerTank: 600,
       operatingCost: 800,
       crashRepairCost: 2000,
       payoutMult: 1.25,
@@ -107,13 +108,14 @@
       speed: 95,
       load: 78,
       handling: 98,
-      abilityTitle: 'Agile Fenestron Scout',
-      abilityDesc: 'Razor-sharp SA342 Gazelle light turbine scout with 3-blade rotor & Fenestron tail — unmatched agility and +30% shift payout.',
+      abilityTitle: 'Precision Scout',
+      abilityDesc: 'Razor-sharp SA342 Gazelle — unmatched agility plus a +35% cash bonus on every Bullseye trailer drop!',
       fuelBurnMult: 0.84,
       fuelCostPerTank: 1600,
       operatingCost: 1200,
       crashRepairCost: 3000,
-      payoutMult: 1.30,
+      bullseyeBonusMult: 1.35,
+      payoutMult: 1.0,
       speedMult: 1.18,
       maxCapacity: 1,
       handlingMult: 1.14,
@@ -126,13 +128,14 @@
       speed: 92,
       load: 84,
       handling: 94,
-      abilityTitle: 'Upgraded Smart Line · High-Efficiency Workhorse',
-      abilityDesc: 'Upgraded magnetic smart line plus +40% bonus to end-of-shift payouts — the ultimate light utility lifter.',
+      abilityTitle: 'Smart Line · Fast Winch',
+      abilityDesc: 'Magnetic Smart Line with 2× faster cable reel-in/out plus +20% shift payouts.',
       fuelBurnMult: 0.82,
       fuelCostPerTank: 2000,
       operatingCost: 1500,
       crashRepairCost: 4500,
-      payoutMult: 1.40,
+      winchSpeedMult: 2.0,
+      payoutMult: 1.20,
       speedMult: 1.14,
       maxCapacity: 1,
       handlingMult: 1.06
@@ -144,13 +147,13 @@
       speed: 88,
       load: 88,
       handling: 86,
-      abilityTitle: 'Upgraded Smart Line · Twin-Tree Lift',
-      abilityDesc: 'First heavy-lift utility twin with magnetic smart line capable of bundling 2 trees at once (+25% multi-drop bonus).',
+      abilityTitle: 'Smart Line · Twin-Lift',
+      abilityDesc: 'First 2-tree heavy-lift utility twin (+25% bundle bonus) equipped with forgiving magnetic Smart Line.',
       fuelBurnMult: 0.80,
       fuelCostPerTank: 2800,
       operatingCost: 2200,
       crashRepairCost: 7000,
-      payoutMult: 1.05,
+      payoutMult: 1.0,
       speedMult: 1.10,
       maxCapacity: 2,
       handlingMult: 0.96
@@ -162,13 +165,14 @@
       speed: 91,
       load: 92,
       handling: 82,
-      abilityTitle: 'Heavy Lift · Long Line',
-      abilityDesc: 'High-altitude AS350 workhorse with longer cargo line, 2-tree bundling (+25% bonus), and +15% shift payout.',
+      abilityTitle: 'Alpine Logger',
+      abilityDesc: '2-tree bundling (+25% bonus), Long Cargo Line, and +25% wider drop-zone & trailer bullseye forgiveness.',
       fuelBurnMult: 0.78,
       fuelCostPerTank: 3400,
       operatingCost: 3000,
       crashRepairCost: 9500,
-      payoutMult: 1.15,
+      dropZoneForgiveMult: 1.25,
+      payoutMult: 1.05,
       speedMult: 1.12,
       maxCapacity: 2,
       handlingMult: 0.90,
@@ -181,13 +185,14 @@
       speed: 99,
       load: 94,
       handling: 90,
-      abilityTitle: 'High-Speed Maritime Twin',
-      abilityDesc: 'Sleek AS365 Dauphin twin-turbine cruiser with Fenestron tail — fastest airframe in the fleet, carries 2 trees with +22% shift payout.',
+      abilityTitle: 'High-Speed Tanker',
+      abilityDesc: 'Fastest cruiser in the fleet, carries 2 trees, and packs 2× Water Bucket & Crop-Spray tank capacity!',
       fuelBurnMult: 0.76,
       fuelCostPerTank: 4000,
       operatingCost: 3800,
       crashRepairCost: 12000,
-      payoutMult: 1.22,
+      tankCapMult: 2.0,
+      payoutMult: 1.10,
       speedMult: 1.24,
       maxCapacity: 2,
       handlingMult: 1.00,
@@ -199,14 +204,14 @@
       price: 450000,
       speed: 94,
       load: 98,
-      handling: 82,
-      abilityTitle: 'Twin-Turbine Triple-Lift',
-      abilityDesc: 'Modern twin-turbine heavy lifter capable of bundling up to 3 trees at once (+50% 3× bonus) with +15% shift payout.',
+      handling: 84,
+      abilityTitle: 'Agile Triple-Lift',
+      abilityDesc: 'First 3-tree heavy lifter (+50% 3× bonus) with twin-turbine agility and magnetic Smart Line.',
       fuelBurnMult: 0.74,
       fuelCostPerTank: 4800,
       operatingCost: 4800,
       crashRepairCost: 15000,
-      payoutMult: 1.15,
+      payoutMult: 1.05,
       speedMult: 1.14,
       maxCapacity: 3,
       handlingMult: 0.88,
@@ -219,13 +224,14 @@
       speed: 90,
       load: 100,
       handling: 68,
-      abilityTitle: 'Lift Master · Heavy Twin Huey',
-      abilityDesc: 'Legendary heavy-lift UH-1N Twin Huey capable of bundling up to 3 trees at once (+50% 3× bonus) with +22% shift payout.',
+      abilityTitle: 'Armored Workhorse',
+      abilityDesc: 'Heavy UH-1N Twin Huey carrying 3 trees (+50% bonus) with Reinforced Skids that survive hard landings!',
       fuelBurnMult: 0.72,
       fuelCostPerTank: 5600,
       operatingCost: 5500,
       crashRepairCost: 17500,
-      payoutMult: 1.22,
+      armoredSkids: true,
+      payoutMult: 1.10,
       speedMult: 1.10,
       maxCapacity: 3,
       handlingMult: 0.74,
@@ -238,12 +244,13 @@
       speed: 98,
       load: 100,
       handling: 86,
-      abilityTitle: 'Naval Heavy-Lift Flagship',
-      abilityDesc: 'Twin-turbine SH-60B Seahawk flagship capable of bundling up to 4 trees at once (+75% 4× bonus) with superior range and +25% shift payout.',
-      fuelBurnMult: 0.70,
+      abilityTitle: 'Naval Flagship · Quad-Lift',
+      abilityDesc: 'Ultimate SH-60B Seahawk: bundles 4 trees (+75% bonus), Smart Line, long-range fuel, 1.5× water/spray tank & +25% pay.',
+      fuelBurnMult: 0.65,
       fuelCostPerTank: 6400,
       operatingCost: 6500,
       crashRepairCost: 20000,
+      tankCapMult: 1.5,
       payoutMult: 1.25,
       speedMult: 1.18,
       maxCapacity: 4,
@@ -11242,7 +11249,8 @@
           const tStr = `${ft.runTime.toFixed(1)}s`;
 
           // 1. STRICT BULLSEYE — tree MUST physically fall INSIDE the steel open-top trailer bed!
-          const strictlyInsideBed = Math.abs(lx) < WALL_X - 0.04 && Math.abs(lz) < WALL_Z - 0.04;
+          const _dzForgive = (this._getActiveHeliSpec && this._getActiveHeliSpec().dropZoneForgiveMult) || 1.0;
+          const strictlyInsideBed = Math.abs(lx) < WALL_X * _dzForgive - 0.04 && Math.abs(lz) < WALL_Z * _dzForgive - 0.04;
           if (strictlyInsideBed && ft.mesh.position.y <= 2.35 && ft.velocity.y <= 0.6) {
             this.scene.remove(ft.mesh);
             this.world.addDeliveredVisual(ft.type);
@@ -11272,8 +11280,10 @@
             this.audio.playCrewCallout('bullseye', bullseyeVoiceDelay);
             const otMult = this.overtimeActive ? 1.5 : 1.0;
             const otNote = this.overtimeActive ? ' · 1.5× OT' : '';
+            const _bullSpec = this._getActiveHeliSpec ? this._getActiveHeliSpec() : {};
+            const bullMult = _bullSpec.bullseyeBonusMult || 1.0;
             const basePay = Math.round(500 * otMult);
-            const bonusPay = Math.round(1000 * otMult);
+            const bonusPay = Math.round(1000 * otMult * bullMult);
             const bSize = ft.bundleSize || 1;
             const bMult = bSize >= 4 ? 1.75 : bSize === 3 ? 1.5 : bSize === 2 ? 1.25 : 1.0;
             const bundleExtra = Math.round((basePay + bonusPay) * (bMult - 1));
@@ -11354,13 +11364,15 @@
               continue;
             }
 
-            if (distTruck <= DROP_RINGS.outer) {
+            const _outerRing = DROP_RINGS.outer * ((this._getActiveHeliSpec && this._getActiveHeliSpec().dropZoneForgiveMult) || 1.0);
+            const _innerRing = DROP_RINGS.inner * ((this._getActiveHeliSpec && this._getActiveHeliSpec().dropZoneForgiveMult) || 1.0);
+            if (distTruck <= _outerRing) {
               this.world.spawnBurst(ft.mesh.position.clone(), 0x4ade80, 14);
               const otMult = this.overtimeActive ? 1.5 : 1.0;
               const otNote = this.overtimeActive ? ' · 1.5× OT' : '';
               const basePay = Math.round(500 * otMult);
               const proxFrac = THREE.MathUtils.clamp(
-                1 - (distTruck - 3.2) / Math.max(1, DROP_RINGS.outer - 3.2),
+                1 - (distTruck - 3.2) / Math.max(1, _outerRing - 3.2),
                 0,
                 1
               );
@@ -11371,7 +11383,7 @@
               this.shiftBasePay += basePay;
               this.shiftBonusPay += bonusPay + bundleExtra;
               this.score = this.shiftBasePay + this.shiftBonusPay + this.shiftMissPay - this.shiftFuelCost;
-              if (distTruck <= DROP_RINGS.inner) {
+              if (distTruck <= _innerRing) {
                 this.dropStats.close += 1;
               } else {
                 this.dropStats.outer += 1;
@@ -11387,7 +11399,7 @@
                 ((this.audio.chaChingBuffer && this.audio.chaChingBuffer.duration) || 0.8) - 0.15
               );
               this.audio.playCrewCallout('delivered', deliverVoiceDelay);
-              const lbl = distTruck <= DROP_RINGS.inner ? 'CLOSE DROP!' : 'OUTER RING';
+              const lbl = distTruck <= _innerRing ? 'CLOSE DROP!' : 'OUTER RING';
               const bTag = bSize > 1 ? `${bSize}× BUNDLE ` : '';
               const bNote = bundleExtra > 0 ? ` + $${bundleExtra} bundle` : '';
               this._showDropToast(
@@ -11801,6 +11813,16 @@
       const vSidePost = vel.dot(localRight);
       const vUpPost = vel.dot(localUp);
 
+      // Blue Jay Rock-Steady Hover perk: extra low-speed drift & attitude damping when hovering
+      const _hoverSpec = this._getActiveHeliSpec ? this._getActiveHeliSpec() : {};
+      if (!this.heli.onGround && _hoverSpec.hoverDampMult > 1.0 && hSpeed < 7.0) {
+        const hoverFrac = 1.0 - hSpeed / 7.0;
+        const extraDamp = Math.exp(-(_hoverSpec.hoverDampMult - 1.0) * 2.2 * hoverFrac * dt);
+        vel.x *= extraDamp;
+        vel.z *= extraDamp;
+        this.heli.angularVelocity.multiplyScalar(extraDamp);
+      }
+
       // 2. Lift Modifiers (ETL, Ground Effect, VRS)
       const etlFactor = 1.0 + 0.2 * THREE.MathUtils.smoothstep(hSpeed, 3.0, 20.0);
       const igeFactor = 1.0 + 0.22 * (1.0 - THREE.MathUtils.clamp(agl / 9.5, 0, 1));
@@ -11962,10 +11984,14 @@
         this.heli.position.y = minCenterAfter;
 
         // Hard fuselage slam or upside-down ground crash -> 'SPLODE!
+        // Raven Armored Workhorse perk: Reinforced Skids survive much harder vertical/ground touchdowns!
+        const _armored = Boolean(this._getActiveHeliSpec && this._getActiveHeliSpec().armoredSkids);
+        const _maxCrashVy = _armored ? -14.5 : -9.0;
+        const _maxCrashSpd = _armored ? 22.5 : 15.0;
         if (
           !this.heli.exploded &&
-          (impactVy <= -9.0 ||
-            (groundImpactSpeed > 15.0 && impactVy < -4.0) ||
+          (impactVy <= _maxCrashVy ||
+            (groundImpactSpeed > _maxCrashSpd && impactVy < -4.0) ||
             (localUp.y < 0.28 && (groundImpactSpeed > 4.0 || !this.heli.onGround)) ||
             (this.heli.bladesBroken && impactVy <= -7.5))
         ) {
@@ -17558,7 +17584,8 @@
 
       if (canSpray) {
         // ~38 seconds of continuous spraying per full chemical tank -> requires 1-2 quick Fuel Truck refills!
-        this.cropChemLevel = Math.max(0, (this.cropChemLevel || 0) - 2.6 * dt);
+        const _chemCapMult = (this._getActiveHeliSpec && this._getActiveHeliSpec().tankCapMult) || 1.0;
+        this.cropChemLevel = Math.max(0, (this.cropChemLevel || 0) - (2.6 / _chemCapMult) * dt);
         this.heli.updateCropSpray(dt, true, getTerrainHeight);
 
         const gY = getTerrainHeight(this.heli.position.x, this.heli.position.z);
@@ -18344,7 +18371,8 @@
           this._wfDropCountedThisFill = true;
           st.bucketsDropped += 1;
         }
-        const drainRate = 1 / 2.90; // ~2.90s full gradual curtain dump (2x water trail capacity!)
+        const _wfTankMult = (this._getActiveHeliSpec && this._getActiveHeliSpec().tankCapMult) || 1.0;
+        const drainRate = (1 / 2.90) / _wfTankMult; // ~2.90s base curtain dump (2x on Albatross, 1.5x on Paladin!)
         this.wfBucketFill = Math.max(0, this.wfBucketFill - dt * drainRate);
         this.heli.setBambiBucketFill(this.wfBucketFill);
 

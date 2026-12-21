@@ -6681,10 +6681,12 @@
         this.maxCapacity = 1;
         this.ropeMaxLen = 15.5;
         this.smartLineMagnet = false;
+        this.winchSpeedMult = 1.0;
       } else {
-        this.maxCapacity = id === 'paladin' ? 4 : (id === 'uh60' || id === 'gull' || id === 'albatross') ? 3 : (id === 'phoenix' || id === 'panther') ? 2 : 1;
-        this.ropeMaxLen = id === 'md500' || id === 'littlebird' || id === 'phoenix' || id === 'panther' || id === 'gull' || id === 'albatross' || id === 'paladin' ? 21.5 : 15.5;
-        this.smartLineMagnet = id === 'md500' || id === 'littlebird';
+        this.maxCapacity = id === 'paladin' ? 4 : (id === 'uh60' || id === 'gull') ? 3 : (id === 'md500' || id === 'phoenix' || id === 'albatross') ? 2 : 1;
+        this.ropeMaxLen = id === 'md500' || id === 'littlebird' || id === 'phoenix' || id === 'gull' || id === 'albatross' || id === 'paladin' ? 21.5 : 15.5;
+        this.smartLineMagnet = id === 'littlebird' || id === 'md500' || id === 'gull' || id === 'paladin';
+        this.winchSpeedMult = id === 'littlebird' ? 2.0 : 1.0;
       }
     }
 
@@ -7376,7 +7378,7 @@
       const longLen = this.ropeMaxLen || 15.5;
       const targetLen = this.ropeLowered || this.carriedTrees.length > 0 ? longLen : 1.4;
 
-      const maxReelDelta = 12.0 * dt;
+      const maxReelDelta = 12.0 * (this.winchSpeedMult || 1.0) * dt;
       if (Math.abs(targetLen - this.ropeLength) <= maxReelDelta) {
         this.ropeLength = targetLen;
       } else {
