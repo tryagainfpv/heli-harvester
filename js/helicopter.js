@@ -4286,16 +4286,13 @@
             }
           });
 
-          // Reconstruct MainRotor pivot for Peregrine liveries exported with flattened rotor_* nodes
+          // Reconstruct MainRotor pivot for Peregrine liveries exported with flattened rotor_* nodes.
+          // Use the exact baked shaft origin shared by all rotor_* meshes (NOT 5-blade AABB center which is off-center!).
           root.updateMatrixWorld(true);
           if (!foundMain && peregrineRotorParts.length > 0) {
-            const rBox = new THREE.Box3();
-            for (const rp of peregrineRotorParts) rBox.expandByObject(rp);
-            const rc = new THREE.Vector3();
-            rBox.getCenter(rc);
             const mrPivot = new THREE.Group();
             mrPivot.name = 'MainRotor';
-            mrPivot.position.copy(rc);
+            mrPivot.position.copy(peregrineRotorParts[0].position);
             root.add(mrPivot);
             mrPivot.updateMatrixWorld(true);
             for (const rp of peregrineRotorParts) mrPivot.attach(rp);
@@ -5832,6 +5829,19 @@
               }
             }
           });
+
+          // Re-center Panther (SA342 Gazelle) 3-blade MainRotor onto exact 3-blade circumcenter / mast shaft (-0.0231, +0.0472)
+          root.updateMatrixWorld(true);
+          if (foundMain) {
+            const mrPivot = new THREE.Group();
+            mrPivot.name = 'MainRotor';
+            mrPivot.position.set(-0.0231, foundMain.position.y, 0.0472);
+            root.add(mrPivot);
+            mrPivot.updateMatrixWorld(true);
+            foundMain.name = 'MainRotor_Mesh';
+            mrPivot.attach(foundMain);
+            foundMain = mrPivot;
+          }
 
           const wrap = new THREE.Group();
           wrap.add(root);
