@@ -971,7 +971,7 @@
       setProg(100, '');
       this.readyToLaunch = true;
       this._initMenuDroneShow();
-      // Pre-build + pre-compile the indoor hangar shortly after load; gently preload ONLY the active heli's equipped livery (1 file, never floods network!)
+      // Pre-build + pre-compile the indoor hangar shortly after load so opening it is instant
       setTimeout(() => {
         const env = this._ensureHangarEnv();
         if (env) {
@@ -980,9 +980,6 @@
           } catch (_) {}
         }
       }, 900);
-      setTimeout(() => {
-        this._preloadActiveEquippedLivery();
-      }, 2600);
       if (elLoading) elLoading.classList.add('live-drone');
       ['score-wrap', 'mfd-wrap', 'fuel-wrap', 'key-overlay'].forEach((id) => {
         const el = document.getElementById(id);
@@ -10649,31 +10646,10 @@
       return prev;
     }
 
-    _preloadActiveEquippedLivery() {
-      if (!this.heli || typeof this.heli.setLivery !== 'function' || !this.career) return;
-      const hid = this.career.selectedHeli || 'r22';
-      const lid = (this.career.selectedLiveries && this.career.selectedLiveries[hid]) || 'stock';
-      if (lid === 'stock') return;
-      const list = LIVERY_CATALOG[hid] || [];
-      const entry = list.find((l) => l.id === lid);
-      if (entry) {
-        this.heli.setLivery(hid, entry.id, entry.url);
-      }
-    }
-
     _renderHangarPreview() {
       const spec = HELI_CATALOG[this.hangarIdx] || HELI_CATALOG[0];
       const owned = this.career.ownedHelis.includes(spec.id);
       const equipped = this.career.selectedHeli === spec.id;
-
-      // Apply equipped / previewed livery BEFORE showing the model so 'stock' NEVER flashes first!
-      const livList = LIVERY_CATALOG[spec.id] || [];
-      const equippedLivId = (this.career.selectedLiveries && this.career.selectedLiveries[spec.id]) || 'stock';
-      const targetLivId = owned ? (this._hangarPreviewLivery || equippedLivId) : 'stock';
-      const targetLivEntry = livList.find((l) => l.id === targetLivId) || livList[0];
-      if (targetLivEntry && this.heli && typeof this.heli.setLivery === 'function') {
-        this.heli.setLivery(spec.id, targetLivEntry.id, targetLivEntry.url);
-      }
 
       // Switch 3D airframe & apply pure pitch-black unlit silhouette if LOCKED!
       this.heli._hangarStatic = true;

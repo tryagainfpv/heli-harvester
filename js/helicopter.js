@@ -3368,47 +3368,6 @@
      * Switches the active livery for any supported helicopter model (r22, service1a, md500, littlebird, phoenix).
      * Caches loaded GLB variants so subsequent switches in the Hangar are instantaneous!
      */
-    isLiveryLoaded(modelId, liveryId) {
-      const lid = liveryId || 'stock';
-      if (modelId === 'r22') {
-        return Boolean(this._r22Variants && this._r22Variants[lid]);
-      }
-      return Boolean(this._liveryVariants && this._liveryVariants[modelId] && this._liveryVariants[modelId][lid]);
-    }
-
-    preloadLivery(modelId, liveryId, url) {
-      const lid = liveryId || 'stock';
-      if (this.isLiveryLoaded(modelId, lid)) return;
-      if (modelId === 'r22') {
-        const targetUrl = url || (lid === 'stock' ? (window.__R22_GLB_URL || 'assets/r22.glb') : `assets/liveries/r22_${lid}.glb`);
-        this._loadR22Variant(lid, targetUrl);
-        return;
-      }
-      if (modelId === 'service1a') {
-        this._loadKestrelLiveryGLB(lid, url || `assets/liveries/kestrel_${lid}.glb?v=7`);
-      } else if (modelId === 'md500') {
-        this._loadSparrowVariant(lid, url || 'assets/liveries/sparrow_alpine_med.glb?v=7');
-      } else if (modelId === 'littlebird') {
-        this._loadPeregrineVariant(lid, url || 'assets/liveries/peregrine_pacific_charter.glb?v=7');
-      } else if (modelId === 'phoenix') {
-        this._loadPhoenixVariant(lid, url || 'assets/liveries/phoenix_skycrane.glb?v=7');
-      } else if (modelId === 'uh60') {
-        this._loadRavenVariant(lid, url || 'assets/liveries/raven_forestry_huey.glb');
-      } else if (modelId === 'gull') {
-        this._loadGullVariant(lid, url || 'assets/liveries/gull_coastal_utility.glb?v=7');
-      } else if (modelId === 'bluejay') {
-        this._loadBlueJayVariant(lid, url || 'assets/liveries/bluejay_bluejay_classic.glb?v=7');
-      } else if (modelId === 'spark') {
-        this._loadSparkVariant(lid, url || 'assets/liveries/spark_formula_electric.glb?v=2');
-      } else if (modelId === 'panther') {
-        this._loadPantherVariant(lid, url || 'assets/liveries/panther_olive_scout.glb?v=2');
-      } else if (modelId === 'albatross') {
-        this._loadAlbatrossVariant(lid, url || 'assets/liveries/albatross_maritime_rescue.glb');
-      } else if (modelId === 'paladin') {
-        this._loadPaladinVariant(lid, url || 'assets/liveries/paladin_naval_slate.glb?v=7');
-      }
-    }
-
     setLivery(modelId, liveryId, url) {
       const lid = liveryId || 'stock';
       this.activeLiveries = this.activeLiveries || {
@@ -4803,16 +4762,10 @@
           const root = gltf.scene;
           let foundMain = null;
           let foundTail = null;
-          let fallbackMainProp = null;
-          let fallbackPropGround = null;
-          let fallbackSubProp = null;
 
           root.traverse((obj) => {
             if (obj.name === 'MainRotor') foundMain = obj;
             if (obj.name === 'TailRotor') foundTail = obj;
-            if (obj.name === 'main_prop') fallbackMainProp = obj;
-            if (obj.name === 'prop_ground') fallbackPropGround = obj;
-            if (obj.name === 'sub_prop') fallbackSubProp = obj;
             if (obj.isMesh) {
               const nm = (obj.name || '').toLowerCase();
               if (nm === 'grass') {
@@ -4837,37 +4790,6 @@
               }
             }
           });
-
-          // Handle Raven GLBs exported with original UH-1N rotor names ('prop_ground'/'main_prop' & 'sub_prop')
-          if (!foundMain && (fallbackPropGround || fallbackMainProp)) {
-            root.updateMatrixWorld(true);
-            const rBox = new THREE.Box3();
-            if (fallbackPropGround) rBox.expandByObject(fallbackPropGround);
-            if (fallbackMainProp) rBox.expandByObject(fallbackMainProp);
-            const hubCenter = new THREE.Vector3();
-            rBox.getCenter(hubCenter);
-            const mrPivot = new THREE.Group();
-            mrPivot.name = 'MainRotor';
-            mrPivot.position.copy(hubCenter);
-            root.add(mrPivot);
-            mrPivot.updateMatrixWorld(true);
-            if (fallbackPropGround) mrPivot.attach(fallbackPropGround);
-            if (fallbackMainProp) mrPivot.attach(fallbackMainProp);
-            foundMain = mrPivot;
-          }
-          if (!foundTail && fallbackSubProp) {
-            root.updateMatrixWorld(true);
-            const tBox = new THREE.Box3().setFromObject(fallbackSubProp);
-            const tCenter = new THREE.Vector3();
-            tBox.getCenter(tCenter);
-            const trPivot = new THREE.Group();
-            trPivot.name = 'TailRotor';
-            trPivot.position.copy(tCenter);
-            root.add(trPivot);
-            trPivot.updateMatrixWorld(true);
-            trPivot.attach(fallbackSubProp);
-            foundTail = trPivot;
-          }
 
           const wrap = new THREE.Group();
           wrap.add(root);
