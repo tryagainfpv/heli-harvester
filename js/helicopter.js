@@ -5860,12 +5860,12 @@
         bladeAssemblies: [],
         multiRotors: [],
         multiBlurDiscs: [],
-        strobePos: new THREE.Vector3(0, 0.44, -1.78),
-        beaconPos: new THREE.Vector3(0, 0.96, -0.25),
-        searchPos: new THREE.Vector3(0, -0.62, 2.32),
-        portNavPos: new THREE.Vector3(1.22, -0.24, 1.68),
-        stbdNavPos: new THREE.Vector3(-1.22, -0.24, 1.68),
-        aftNavPos: new THREE.Vector3(0, 0.28, -2.35),
+        strobePos: new THREE.Vector3(0, -0.18, -1.12),
+        beaconPos: new THREE.Vector3(0, 0.14, -0.18),
+        searchPos: new THREE.Vector3(0, -0.94, 1.46),
+        portNavPos: new THREE.Vector3(0.76, -0.74, 1.10),
+        stbdNavPos: new THREE.Vector3(-0.76, -0.74, 1.10),
+        aftNavPos: new THREE.Vector3(0, -0.42, -1.44),
         hookMountY: -0.92
       };
 
@@ -5945,6 +5945,28 @@
           const cz = 0.5 * (scaledBox.min.z + scaledBox.max.z);
           wrap.position.set(-cx, -1.22 - scaledBox.min.y, -cz);
           wrap.updateMatrixWorld(true);
+
+          // Snap all nav/strobe/beacon/landing lights flush onto Spark's exact 1:1 scaled frame & front motor pods!
+          const chassisNode = root.getObjectByName('Chassis') || root;
+          const chassisBox = new THREE.Box3().setFromObject(chassisNode);
+          const r1 = root.getObjectByName('Rotor_1');
+          const r5 = root.getObjectByName('Rotor_5');
+          const r2 = root.getObjectByName('Rotor_2');
+          const r6 = root.getObjectByName('Rotor_6');
+          if (r1 && r5 && r2 && r6) {
+            const p1 = new THREE.Vector3(); r1.getWorldPosition(p1);
+            const p5 = new THREE.Vector3(); r5.getWorldPosition(p5);
+            const p2 = new THREE.Vector3(); r2.getWorldPosition(p2);
+            const p6 = new THREE.Vector3(); r6.getWorldPosition(p6);
+            this.models.spark.portNavPos.set(p1.x + 0.04, 0.5 * (p1.y + p5.y), p1.z);
+            this.models.spark.stbdNavPos.set(p2.x - 0.04, 0.5 * (p2.y + p6.y), p2.z);
+          }
+          if (!chassisBox.isEmpty()) {
+            this.models.spark.beaconPos.set(0, chassisBox.max.y + 0.01, -0.18);
+            this.models.spark.strobePos.set(0, chassisBox.max.y - 0.22, chassisBox.min.z + 0.34);
+            this.models.spark.aftNavPos.set(0, 0.5 * (chassisBox.min.y + chassisBox.max.y), chassisBox.min.z + 0.05);
+            this.models.spark.searchPos.set(0, chassisBox.min.y + 0.28, chassisBox.max.z - 0.06);
+          }
 
           wrap.name = `spark_livery_${liveryId}`;
           wrap.visible = false;
