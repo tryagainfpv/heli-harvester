@@ -586,11 +586,11 @@
           : Math.floor(Math.random() * 900000) + 1000;
     const rng = makeRng(seed);
 
-    // Weighted season roll: 45% Autumn, 35% Summer, 20% Winter
+    // Normal Harvest mode: 75% Autumn, 25% Late Summer (Winter is reserved exclusively for Snowstorm mode!)
     let season = opts.season || q.get('season');
     if (season !== 'autumn' && season !== 'summer' && season !== 'winter') {
       const sr = rng();
-      season = sr < 0.45 ? 'autumn' : sr < 0.80 ? 'summer' : 'winter';
+      season = sr < 0.75 ? 'autumn' : 'summer';
     }
 
     // Weighted shape roll: 45% Irregular Organic, 20% Round/Oval, 20% Square/Rect, 15% Split Orchard
@@ -5241,16 +5241,16 @@
                 float bigDry  = smoothstep(0.58, 0.84, terrNoise(wp * 0.011 + vec2(27.1, 18.6)));
                 float pBandT  = smoothstep(0.40, 0.58, terrNoise(wp * 0.042 + vec2(3.1, -2.4)));
 
-                vec3 gMidA = mix(vec3(0.068, 0.175, 0.024), vec3(0.056, 0.205, 0.022), isSummerS);
-                vec3 gMidB = mix(vec3(0.125, 0.255, 0.028), vec3(0.108, 0.305, 0.026), isSummerS);
-                vec3 gTipA = mix(vec3(0.175, 0.320, 0.034), vec3(0.148, 0.390, 0.028), isSummerS);
-                vec3 gTipB = mix(vec3(0.255, 0.395, 0.040), vec3(0.228, 0.470, 0.036), isSummerS);
+                vec3 gMidA = mix(vec3(0.068, 0.102, 0.034), vec3(0.058, 0.125, 0.034), isSummerS);
+                vec3 gMidB = mix(vec3(0.112, 0.145, 0.042), vec3(0.095, 0.172, 0.042), isSummerS);
+                vec3 gTipA = mix(vec3(0.148, 0.185, 0.054), vec3(0.128, 0.222, 0.050), isSummerS);
+                vec3 gTipB = mix(vec3(0.195, 0.222, 0.064), vec3(0.168, 0.260, 0.058), isSummerS);
 
                 vec3 gMid = mix(gMidA, gMidB, pBandT);
                 vec3 gLit = mix(gTipA, gTipB, pBandT);
-                vec3 gWarmTint = mix(vec3(0.22, 0.27, 0.034), vec3(0.19, 0.32, 0.030), isSummerS);
-                vec3 gCoolTint = mix(vec3(0.034, 0.140, 0.038), vec3(0.028, 0.160, 0.036), isSummerS);
-                vec3 gDryTint  = mix(vec3(0.18, 0.145, 0.030), vec3(0.15, 0.175, 0.028), isSummerS);
+                vec3 gWarmTint = mix(vec3(0.175, 0.158, 0.048), vec3(0.155, 0.195, 0.046), isSummerS);
+                vec3 gCoolTint = mix(vec3(0.042, 0.088, 0.046), vec3(0.036, 0.105, 0.046), isSummerS);
+                vec3 gDryTint  = mix(vec3(0.165, 0.118, 0.042), vec3(0.145, 0.138, 0.040), isSummerS);
 
                 gMid = mix(gMid, gWarmTint, bigWarm * 0.42);
                 gLit = mix(gLit, gWarmTint * 1.38, bigWarm * 0.38);
@@ -5573,19 +5573,19 @@
               float bigCool = smoothstep(0.34, 0.72, shNoise(wp * 0.017 + vec2(-14.3, 9.8)));
               float bigDry  = smoothstep(0.58, 0.84, shNoise(wp * 0.011 + vec2(27.1, 18.6)));
 
-              vec3 rootCol = mix(vec3(0.022, 0.056, 0.012), vec3(0.018, 0.062, 0.011), isSummerS);
-              vec3 midColA = mix(vec3(0.068, 0.175, 0.024), vec3(0.056, 0.205, 0.022), isSummerS);
-              vec3 midColB = mix(vec3(0.125, 0.255, 0.028), vec3(0.108, 0.305, 0.026), isSummerS);
-              vec3 tipColA = mix(vec3(0.175, 0.320, 0.034), vec3(0.148, 0.390, 0.028), isSummerS);
-              vec3 tipColB = mix(vec3(0.255, 0.395, 0.040), vec3(0.228, 0.470, 0.036), isSummerS);
+              vec3 rootCol = mix(vec3(0.026, 0.036, 0.016), vec3(0.022, 0.042, 0.016), isSummerS);
+              vec3 midColA = mix(vec3(0.068, 0.102, 0.034), vec3(0.058, 0.125, 0.034), isSummerS);
+              vec3 midColB = mix(vec3(0.112, 0.145, 0.042), vec3(0.095, 0.172, 0.042), isSummerS);
+              vec3 tipColA = mix(vec3(0.148, 0.185, 0.054), vec3(0.128, 0.222, 0.050), isSummerS);
+              vec3 tipColB = mix(vec3(0.195, 0.222, 0.064), vec3(0.168, 0.260, 0.058), isSummerS);
 
               vec3 midCol = mix(midColA, midColB, pBand);
               vec3 tipCol = mix(tipColA, tipColB, pBand);
 
-              // Exact 1:1 match to underlying terrain's large organic color blobs!
-              vec3 warmMeadow = mix(vec3(0.22, 0.27, 0.034), vec3(0.19, 0.32, 0.030), isSummerS);
-              vec3 coolMeadow = mix(vec3(0.034, 0.140, 0.038), vec3(0.028, 0.160, 0.036), isSummerS);
-              vec3 dryTawny   = mix(vec3(0.18, 0.145, 0.030), vec3(0.15, 0.175, 0.028), isSummerS);
+              // Exact 1:1 match to underlying terrain's muted autumn organic color blobs!
+              vec3 warmMeadow = mix(vec3(0.175, 0.158, 0.048), vec3(0.155, 0.195, 0.046), isSummerS);
+              vec3 coolMeadow = mix(vec3(0.042, 0.088, 0.046), vec3(0.036, 0.105, 0.046), isSummerS);
+              vec3 dryTawny   = mix(vec3(0.165, 0.118, 0.042), vec3(0.145, 0.138, 0.040), isSummerS);
 
               midCol = mix(midCol, warmMeadow, bigWarm * 0.42);
               tipCol = mix(tipCol, warmMeadow * 1.38, bigWarm * 0.38);
@@ -5621,7 +5621,7 @@
             }`
           );
       };
-      shellMat.customProgramCacheKey = () => 'cel_shell_grass_blanket_v8';
+      shellMat.customProgramCacheKey = () => 'cel_shell_grass_blanket_v9';
 
       const shellInst = new THREE.InstancedMesh(geo, shellMat, LAYERS);
       const idMat = new THREE.Matrix4();
