@@ -5235,10 +5235,20 @@
                 float b1 = smoothstep(0.37, 0.382, bandVal);
                 float b2 = smoothstep(0.575, 0.588, bandVal);
 
-                // True linear-RGB Firewatch/Ghibli meadow bands so distant terrain blends seamlessly with the 3D shell grass blanket!
+                // True linear-RGB Firewatch/Ghibli meadow bands + large organic 50m-80m color blobs
+                // (Matches the 14-layer 3D grass blanket so distant hillsides never look monotone!)
+                float macroBlob = terrFbm(wp * 0.013 + vec2(11.4, -7.2));
+                float warmBlob  = smoothstep(0.38, 0.68, macroBlob);
+                float coolBlob  = smoothstep(0.62, 0.28, terrFbm(wp * 0.019 + vec2(-14.3, 9.8)));
                 vec3 gDeep = mix(vec3(0.055, 0.155, 0.024), vec3(0.044, 0.175, 0.022), isSummerS);
                 vec3 gMid  = mix(vec3(0.115, 0.255, 0.028), vec3(0.098, 0.295, 0.025), isSummerS);
                 vec3 gLit  = mix(vec3(0.205, 0.355, 0.036), vec3(0.175, 0.420, 0.032), isSummerS);
+                // Large warm sunlit golden-olive meadow swells vs cooler deep emerald hollows
+                vec3 gWarmTint = mix(vec3(0.19, 0.23, 0.035), vec3(0.16, 0.26, 0.030), isSummerS);
+                vec3 gCoolTint = mix(vec3(0.032, 0.135, 0.038), vec3(0.028, 0.150, 0.036), isSummerS);
+                gMid = mix(gMid, gWarmTint, warmBlob * 0.42);
+                gLit = mix(gLit, gWarmTint * 1.45, warmBlob * 0.38);
+                gDeep = mix(gDeep, gCoolTint, coolBlob * 0.38);
                 if (isWinterS > 0.5) {
                   gDeep = vec3(0.42, 0.56, 0.74);
                   gMid  = vec3(0.64, 0.76, 0.88);
@@ -5364,9 +5374,9 @@
       }
 
       // 14-layer GPU Shell-Textured Velvet Grass Blanket (1 single InstancedMesh draw call!)
-      // Massive 520m (260m radius!) coverage with 155m..245m organic noise-feathered blend -> zero visible edge from any altitude!
+      // Massive 520m (260m radius!) coverage, slope-conforming on steep hillsides, big organic color blobs & earthy shade under trees!
       const SIZE = 520;
-      const SEGS = 112;
+      const SEGS = 124;
       const LAYERS = 14;
       const MAX_H = 0.36;
 
@@ -5374,14 +5384,16 @@
       geo.rotateX(-Math.PI / 2);
       const posAttr = geo.attributes.position;
       const maskArr = new Float32Array(posAttr.count);
+      const shadeArr = new Float32Array(posAttr.count);
       const baseXZ = new Float32Array(posAttr.count * 2);
       for (let i = 0; i < posAttr.count; i++) {
         baseXZ[i * 2] = posAttr.getX(i);
         baseXZ[i * 2 + 1] = posAttr.getZ(i);
       }
       geo.setAttribute('aGrassMask', new THREE.BufferAttribute(maskArr, 1));
+      geo.setAttribute('aTreeShade', new THREE.BufferAttribute(shadeArr, 1));
 
-      // Per-instance normalized shell height h in (0.1 .. 1.0)
+      // Per-instance normalized shell height h in (0.07 .. 1.0)
       const shellHeights = new Float32Array(LAYERS);
       for (let l = 0; l < LAYERS; l++) {
         shellHeights[l] = (l + 1) / LAYERS;
@@ -5392,7 +5404,10 @@
       const shellMat = new THREE.MeshToonMaterial({
         color: 0xffffff,
         gradientMap: getCelGradientTex(),
-        side: THREE.DoubleSide
+        side: THREE.DoubleSide,
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+        polygonOffsetUnits: -2
       });
       shellMat.onBeforeCompile = (shader) => {
         shader.uniforms.uWashHeli = uTerr.uWashHeli;
@@ -5404,12 +5419,14 @@
             '#include <common>',
             `#include <common>
             attribute float aGrassMask;
+            attribute float aTreeShade;
             attribute float aShellH;
             uniform vec3 uWashHeli;
             uniform float uWashTime;
             varying vec3 vShellWp;
             varying float vShellH;
             varying float vGrassMask;
+            varying float vTreeShade;
             varying float vShellDist;`
           )
           .replace(
@@ -5417,6 +5434,7 @@
             `#include <begin_vertex>
             vShellH = aShellH;
             vGrassMask = aGrassMask;
+            vTreeShade = aTreeShade;
             vec4 baseWp = modelMatrix * vec4(transformed, 1.0);
             float vDist = length(baseWp.xz - uWashHeli.xy);
             float vEdgeFade = 1.0 - smoothstep(155.0, 248.0, vDist);
@@ -5441,6 +5459,7 @@
             varying vec3 vShellWp;
             varying float vShellH;
             varying float vGrassMask;
+            varying float vTreeShade;
             varying float vShellDist;
 
             float shHash(vec2 p) {
@@ -5532,10 +5551,16 @@
               if (!hit1 && !hit2) discard;
 
               // Rich Firewatch / Ghibli cel-shaded root-to-tip grass palette in TRUE LINEAR RGB
-              // (Three.js MeshToonMaterial + ACESFilmic expects linear RGB; sRGB values bleach out in midday sun!)
+              // + LARGE organic 50m-80m color blobs (warm golden meadow swells, cool emerald hollows, tawny dry patches)
+              // + darker earthy pine-duff brown under trees!
               float isSummerS = step(0.5, uSeasonMode) * (1.0 - step(1.5, uSeasonMode));
               float patchN = shNoise(wp * 0.042 + vec2(3.1, -2.4));
-              float pBand = smoothstep(0.42, 0.56, patchN);
+              float pBand = smoothstep(0.40, 0.58, patchN);
+
+              // Big landscape-scale organic blobs (~55m-90m across) so hillsides never look monotone!
+              float bigWarm = smoothstep(0.32, 0.70, shNoise(wp * 0.013 + vec2(11.4, -7.2)));
+              float bigCool = smoothstep(0.34, 0.72, shNoise(wp * 0.017 + vec2(-14.3, 9.8)));
+              float bigDry  = smoothstep(0.58, 0.84, shNoise(wp * 0.011 + vec2(27.1, 18.6)));
 
               vec3 rootCol = mix(vec3(0.018, 0.048, 0.011), vec3(0.014, 0.052, 0.010), isSummerS);
               vec3 midColA = mix(vec3(0.058, 0.165, 0.022), vec3(0.044, 0.195, 0.020), isSummerS);
@@ -5545,6 +5570,27 @@
 
               vec3 midCol = mix(midColA, midColB, pBand);
               vec3 tipCol = mix(tipColA, tipColB, pBand);
+
+              // Apply large organic color blobs (warm golden meadow -> cool deep emerald -> subtle tawny hillside)
+              vec3 warmMeadow = mix(vec3(0.24, 0.29, 0.035), vec3(0.21, 0.34, 0.030), isSummerS);
+              vec3 coolMeadow = mix(vec3(0.030, 0.135, 0.038), vec3(0.025, 0.155, 0.036), isSummerS);
+              vec3 dryTawny   = mix(vec3(0.19, 0.15, 0.032), vec3(0.16, 0.18, 0.030), isSummerS);
+
+              midCol = mix(midCol, warmMeadow, bigWarm * 0.42);
+              tipCol = mix(tipCol, warmMeadow * 1.48, bigWarm * 0.40);
+              midCol = mix(midCol, coolMeadow, bigCool * 0.44);
+              tipCol = mix(tipCol, coolMeadow * 1.55, bigCool * 0.34);
+              midCol = mix(midCol, dryTawny,   bigDry * 0.38);
+              tipCol = mix(tipCol, dryTawny * 1.35, bigDry * 0.32);
+
+              // Darker, browner earthy pine-duff shade directly under trees & forest canopies!
+              float tShade = clamp(vTreeShade, 0.0, 1.0);
+              vec3 underTreeRoot = vec3(0.028, 0.020, 0.009);
+              vec3 underTreeMid  = vec3(0.068, 0.056, 0.020);
+              vec3 underTreeTip  = vec3(0.095, 0.092, 0.026);
+              rootCol = mix(rootCol, underTreeRoot, tShade * 0.85);
+              midCol  = mix(midCol,  underTreeMid,  tShade * 0.78);
+              tipCol  = mix(tipCol,  underTreeTip,  tShade * 0.72);
 
               // Normalize vertical AO by local mask height so tapered edges & path borders NEVER turn dark!
               float relH = clamp(h / max(0.18, mask), 0.0, 1.0);
@@ -5564,7 +5610,7 @@
             }`
           );
       };
-      shellMat.customProgramCacheKey = () => 'cel_shell_grass_blanket_v6';
+      shellMat.customProgramCacheKey = () => 'cel_shell_grass_blanket_v7';
 
       const shellInst = new THREE.InstancedMesh(geo, shellMat, LAYERS);
       const idMat = new THREE.Matrix4();
@@ -5595,21 +5641,50 @@
       const step = cg.step;
       const cx = Math.round(hx / step) * step;
       const cz = Math.round(hz / step) * step;
-      // Only snap & re-sample terrain heights when helicopter moves >= 2 grid steps (~4m) -> ultra-fast!
-      if (Math.abs(cx - cg.lastCx) < step * 2 && Math.abs(cz - cg.lastCz) < step * 2) return;
+      // Only snap & re-sample terrain heights when helicopter moves >= 2 grid steps (~8m), or once trees finish populating!
+      const trees = this.trees || [];
+      const treesChanged = cg._treeHashLen !== trees.length;
+      if (!treesChanged && Math.abs(cx - cg.lastCx) < step * 2 && Math.abs(cz - cg.lastCz) < step * 2) return;
       cg.lastCx = cx;
       cg.lastCz = cz;
 
       cg.mesh.position.set(cx, 0, cz);
       const posAttr = cg.geo.attributes.position;
       const maskAttr = cg.geo.attributes.aGrassMask;
+      const shadeAttr = cg.geo.attributes.aTreeShade;
       const baseXZ = cg.baseXZ;
+
+      // Build lightweight spatial hash of orchard trees (rebuilt once when trees populate) for instant under-tree shade!
+      if (!cg._treeHash || treesChanged) {
+        const th = new Map();
+        const CELL = 12;
+        for (let t = 0; t < trees.length; t++) {
+          const tr = trees[t];
+          if (!tr || !tr.position) continue;
+          const tx = tr.position.x;
+          const tz = tr.position.z;
+          const k = `${Math.floor(tx / CELL)},${Math.floor(tz / CELL)}`;
+          let arr = th.get(k);
+          if (!arr) { arr = []; th.set(k, arr); }
+          arr.push(tx, tz);
+        }
+        cg._treeHash = th;
+        cg._treeHashLen = trees.length;
+      }
+      const treeHash = cg._treeHash;
+      const TCELL = 12;
+
       for (let i = 0; i < posAttr.count; i++) {
         const lx = baseXZ[i * 2];
         const lz = baseXZ[i * 2 + 1];
         const wx = cx + lx;
         const wz = cz + lz;
-        posAttr.setY(i, getTerrainHeight(wx, wz) + 0.01);
+        const hC = getTerrainHeight(wx, wz);
+        // Slope-adaptive vertical bias so grass NEVER sinks underneath steep convex hillsides!
+        const hX = getTerrainHeight(wx + 2.2, wz);
+        const hZ = getTerrainHeight(wx, wz + 2.2);
+        const slope = Math.hypot(hX - hC, hZ - hC) / 2.2;
+        posAttr.setY(i, hC + 0.05 + Math.min(0.45, slope * 0.24));
 
         const inOrch = isInsideOrchardMask(wx, wz, 2.5);
         const distRoad = Math.abs(wx - getRoadX(wz));
@@ -5622,19 +5697,45 @@
         const onField = !inOrch && Boolean(getFarmFieldAt(wx, wz));
 
         let m = 0.0;
+        let ts = 0.0;
         if (distRoad > 13.0 && distRiver > rw + 9.0 && !nearPond && !onLane && !onDirt && !onFarmRoad && !onField) {
           if (inOrch) {
             m = 1.0;
+            // Check nearby orchard trees for darker, browner under-canopy shade
+            const gxC = Math.floor(wx / TCELL);
+            const gzC = Math.floor(wz / TCELL);
+            let minD2 = 1e9;
+            for (let ox = -1; ox <= 1; ox++) {
+              for (let oz = -1; oz <= 1; oz++) {
+                const bucket = treeHash.get(`${gxC + ox},${gzC + oz}`);
+                if (!bucket) continue;
+                for (let b = 0; b < bucket.length; b += 2) {
+                  const dx = wx - bucket[b];
+                  const dz = wz - bucket[b + 1];
+                  const d2 = dx * dx + dz * dz;
+                  if (d2 < minD2) minD2 = d2;
+                }
+              }
+            }
+            if (minD2 < 26.0) {
+              const d = Math.sqrt(minD2);
+              ts = Math.max(0, Math.min(1, 1.0 - (d - 1.2) / 3.9));
+            }
           } else {
-            // Soft shorter forest grass around woodland edges
-            const wy = posAttr.getY(i);
-            m = wy < 85 ? 0.55 : 0.0;
+            // Full grass coverage across ALL grassy hills & steep slopes right up to mountain rock/snowline (~150m)!
+            const altFade = hC < 125 ? 1.0 : Math.max(0, 1.0 - (hC - 125) / 35.0);
+            m = 0.90 * altFade;
+            // Woodland slopes get richer, darker earthy under-canopy tint
+            const fNoise = 0.5 + 0.5 * Math.sin(wx * 0.045) * Math.cos(wz * 0.045);
+            ts = 0.35 + 0.45 * fNoise;
           }
         }
         maskAttr.setX(i, m);
+        shadeAttr.setX(i, ts);
       }
       posAttr.needsUpdate = true;
       maskAttr.needsUpdate = true;
+      shadeAttr.needsUpdate = true;
     }
 
     _buildRiver() {
