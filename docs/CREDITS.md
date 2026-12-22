@@ -45,6 +45,7 @@
 | **Traffic / Highway Vehicles Pack** | `assets/traffic_pack.glb` | itch.io | **EH98** ("Low Poly City Traffic Pack — 12 Stylized Vehicles") *(strong match — 12 vehicles; confirm)* | *[License TBD]* | Contains 12 vehicles (`FoodVan`, `GarbageTruck`, `HatchBack`, `Jeep`, `Muscle`, `PoliceCar`, `Sedan`, `SUV`, `Tanker`, `Taxi`, `Truck`, `Van`) |
 | **UTV Ranger** (`2018 Polaris RANGER Diesel Crew - Sage Green`) | `assets/utv_ranger.glb` | Sketchfab | **geyges** (`https://sketchfab.com/geyges`) | **SKETCHFAB Standard** (`https://sketchfab.com/licenses`) | `https://sketchfab.com/3d-models/2018-polaris-ranger-diesel-crew-sage-green-5af3bfa335ca4be79f4c80256b42c9b3` |
 | **UTV RZR** (`Polaris RZR XP Turbo S (2018)`) | `assets/utv_rzr.glb` | Sketchfab | **geyges** (`https://sketchfab.com/geyges`) | **SKETCHFAB Standard** (`https://sketchfab.com/licenses`) | `https://sketchfab.com/3d-models/polaris-rzr-xp-turbo-s-2018-16bd24ab0498467bb246e64291b142ca` |
+| **Rigged Ground Crew Workers** (`Ultimate Modular Men & Women — Worker` + `CharacterArmature` Animations) | `assets/crew/worker_male.glb`, `assets/crew/worker_female.glb` | Quaternius / GitHub (`trebeljahr/quaternius-showcase`) | **Quaternius** (`https://quaternius.com/`) | **CC0-1.0** (`http://creativecommons.org/publicdomain/zero/1.0/`) | `https://quaternius.com/` — CC0 rigged low-poly male & female workers with 8 skeletal animations (`Idle`, `Walk`, `Run`, `Wave`, `Cheer`, `Duck`, `Yes`, `Interact`) |
 
 ---
 

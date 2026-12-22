@@ -538,10 +538,10 @@
 
   const WORLD_RADIUS = 1600;
   const HIGHWAY_X = -16;
-  const TRUCK_POS = new THREE.Vector3(-8.8, 0, -22);
-  const TRUCK_DROP_POS = new THREE.Vector3(-8.8, 0, -26.9);
-  const CIV_FUEL_TRUCK_X = -8.2;
-  const MIL_FUEL_TRUCK_X = -0.8; // Parked further east into the flat field so the wide Heavy LZ Pad is well clear of highway traffic!
+  const TRUCK_POS = new THREE.Vector3(-2.6, 0, -22);
+  const TRUCK_DROP_POS = new THREE.Vector3(-2.6, 0, -26.9);
+  const CIV_FUEL_TRUCK_X = -2.2;
+  const MIL_FUEL_TRUCK_X = 2.6; // Parked deep in the flat grassy shoulder so the wide M35A2 Heavy LZ Pad is well clear of highway traffic!
   const FUEL_TRUCK_POS = new THREE.Vector3(CIV_FUEL_TRUCK_X, 0, 16);
   const FUEL_PAD_CENTER = new THREE.Vector3(CIV_FUEL_TRUCK_X, 1.68, 14.2);
   const HELI_START_POS = new THREE.Vector3(CIV_FUEL_TRUCK_X, 2.9, 14.2);
@@ -2869,10 +2869,240 @@
    * chest & lumbar S-curve, organically bent arms with rolled flannel sleeves, curved trouser legs
    * & sculpted boots, jawline head with painted comic face — zero boxy robot joints!).
    */
+  // =========================================================================
+  // Rigged CC0 Animated Ground Crew Character Cache & SkinnedMesh Cloner
+  // (Quaternius Ultimate Modular Men & Women Workers + Skeletal AnimationClips)
+  // =========================================================================
+  const CREW_GLB_CACHE = { male: null, female: null };
+
+  function cloneSkinnedGltf(source) {
+    const sourceLookup = new Map();
+    const cloneLookup = new Map();
+    const clone = source.clone(true);
+    const parallelTraverse = (a, b, cb) => {
+      cb(a, b);
+      for (let i = 0; i < a.children.length; i++) {
+        if (b.children[i]) parallelTraverse(a.children[i], b.children[i], cb);
+      }
+    };
+    parallelTraverse(source, clone, (srcNode, clnNode) => {
+      sourceLookup.set(clnNode, srcNode);
+      cloneLookup.set(srcNode, clnNode);
+    });
+    clone.traverse((node) => {
+      if (!node.isSkinnedMesh) return;
+      const srcMesh = sourceLookup.get(node);
+      if (!srcMesh || !srcMesh.skeleton) return;
+      const srcBones = srcMesh.skeleton.bones;
+      node.skeleton = srcMesh.skeleton.clone();
+      node.bindMatrix.copy(srcMesh.bindMatrix);
+      node.skeleton.bones = srcBones.map((b) => cloneLookup.get(b) || b);
+      node.bind(node.skeleton, node.bindMatrix);
+      node.frustumCulled = false;
+    });
+    return clone;
+  }
+
+  function lerpAngleShort(cur, target, alpha) {
+    let diff = target - cur;
+    while (diff > Math.PI) diff -= Math.PI * 2;
+    while (diff < -Math.PI) diff += Math.PI * 2;
+    return cur + diff * Math.min(1, alpha);
+  }
+
   function createDetailedWorker(options = {}) {
     const isFuelTech = !!options.isFuelTech;
     const preset = NPC_OUTFIT_PRESETS[(options.variant || 0) % NPC_OUTFIT_PRESETS.length];
     const hatColor = options.hatColor !== undefined ? options.hatColor : preset.hatColor;
+
+    // Use loaded CC0 Quaternius Rigged Animated Worker GLB when available!
+    const useFemale =
+      !isFuelTech &&
+      ((options.gender === 'female' && CREW_GLB_CACHE.female) ||
+        (options.gender !== 'male' && (options.variant || 0) % 2 === 1 && CREW_GLB_CACHE.female));
+    const glbEntry = useFemale
+      ? CREW_GLB_CACHE.female
+      : CREW_GLB_CACHE.male || CREW_GLB_CACHE.female;
+
+    if (glbEntry && glbEntry.scene) {
+      const root = new THREE.Group();
+      const model = cloneSkinnedGltf(glbEntry.scene);
+      model.scale.setScalar(1.04);
+      root.add(model);
+
+      const gradTex = getCelGradientTex();
+      const vestPalette = [0x84cc16, 0xf97316, 0xfacc15, 0xa3e635, 0xfb923c, 0x38bdf8];
+      const vestHex = isFuelTech ? 0xb91c1c : vestPalette[(options.variant || 0) % vestPalette.length];
+      const hatHex = isFuelTech ? 0xdc2626 : hatColor;
+      const shirtHex = isFuelTech ? 0x1e3a5f : preset.shirt || 0x334155;
+      const pantsHex = isFuelTech ? 0x2c3a4f : (preset.denim ? preset.denim[0] : 0x2b4570);
+
+      model.traverse((obj) => {
+        if (!obj.isMesh) return;
+        obj.castShadow = true;
+        obj.receiveShadow = true;
+        obj.frustumCulled = false;
+        // Never add static BackSide outline shells to SkinnedMeshes (static outlines would freeze in T-pose!)
+        obj.userData._noCelOutline = true;
+        obj.userData._noCelCrease = true;
+
+        const srcMats = Array.isArray(obj.material) ? obj.material : [obj.material];
+        const toonMats = srcMats.map((m) => {
+          const mName = (m && m.name) || '';
+          let col = m && m.color ? m.color.clone() : new THREE.Color(0x94a3b8);
+          if (mName === 'Worker_Yellow') col.setHex(hatHex);
+          else if (mName === 'Worker_Vest') col.setHex(vestHex);
+          else if (mName === 'Skin') col.setHex(preset.skin);
+          else if (mName === 'White' || mName === 'LightBrown') col.setHex(shirtHex);
+          else if (mName === 'Brown2' || mName === 'DarkBrown') {
+            if (obj.name === 'Worker_Legs') col.setHex(pantsHex);
+          }
+          return new THREE.MeshToonMaterial({
+            color: col,
+            map: m && m.map ? m.map : null,
+            gradientMap: gradTex,
+            side: m && m.side !== undefined ? m.side : THREE.FrontSide
+          });
+        });
+        obj.material = Array.isArray(obj.material) ? toonMats : toonMats[0];
+      });
+
+      // Set up Three.js AnimationMixer with all 8 baked Quaternius skeletal actions!
+      const mixer = new THREE.AnimationMixer(model);
+      const actions = {};
+      for (const clip of glbEntry.animations || []) {
+        const key = clip.name;
+        const act = mixer.clipAction(clip);
+        actions[key] = act;
+      }
+
+      let currentAnim = null;
+      const playAnim = (name, opts = {}) => {
+        const targetName = actions[name] ? name : actions.Idle ? 'Idle' : Object.keys(actions)[0];
+        if (!targetName) return;
+        const nextAct = actions[targetName];
+        const ts = typeof opts.timeScale === 'number' ? opts.timeScale : 1.0;
+        nextAct.timeScale = ts;
+        if (currentAnim === targetName) return;
+        const fade = typeof opts.fade === 'number' ? opts.fade : 0.18;
+        const prevAct = currentAnim ? actions[currentAnim] : null;
+        nextAct.enabled = true;
+        nextAct.setLoop(opts.loop === false ? THREE.LoopOnce : THREE.LoopRepeat, Infinity);
+        nextAct.clampWhenFinished = opts.loop === false;
+        nextAct.reset();
+        if (prevAct) {
+          prevAct.crossFadeTo(nextAct, fade, false);
+        } else {
+          nextAct.fadeIn(0.05);
+        }
+        nextAct.play();
+        currentAnim = targetName;
+      };
+
+      // Start immediately in Idle with randomized phase offset so crew never bob in unison!
+      playAnim('Idle', { fade: 0.01 });
+      mixer.update(Math.random() * 1.4);
+
+      const updateAnim = (dt) => {
+        if (dt > 0) mixer.update(Math.min(0.1, dt));
+      };
+
+      // Locate real skeleton bones for Headlamp, Marshalling Wands & Handheld Tools (note: CharacterArmature scale = 100 -> props use 0.01!)
+      const headBone = model.getObjectByName('Head');
+      const handLBone = model.getObjectByName('Hand.L');
+      const handRBone = model.getObjectByName('Hand.R');
+
+      const rightHandSocket = new THREE.Group();
+      rightHandSocket.scale.setScalar(0.01);
+      if (handRBone) handRBone.add(rightHandSocket);
+      else root.add(rightHandSocket);
+
+      const leftHandSocket = new THREE.Group();
+      leftHandSocket.scale.setScalar(0.01);
+      if (handLBone) handLBone.add(leftHandSocket);
+      else root.add(leftHandSocket);
+
+      // Sleek Hard-Hat Headlamp + Night Optical Flare mounted cleanly to real Head bone!
+      const headAnchor = new THREE.Group();
+      if (headBone) {
+        headAnchor.scale.setScalar(0.01);
+        headAnchor.position.set(0, 0.0022, 0.0017);
+        headBone.add(headAnchor);
+      } else {
+        headAnchor.position.set(0, 1.78, 0.16);
+        root.add(headAnchor);
+      }
+      const hlBox = new THREE.Mesh(
+        new THREE.BoxGeometry(0.058, 0.036, 0.036),
+        new THREE.MeshToonMaterial({ color: 0x18202c, gradientMap: gradTex })
+      );
+      hlBox.userData._noCelOutline = true;
+      const hlLens = new THREE.Mesh(
+        new THREE.CircleGeometry(0.016, 10),
+        new THREE.MeshBasicMaterial({ color: 0xe8f4ff })
+      );
+      hlLens.position.set(0, 0, 0.02);
+      const hlFlare = makeOpticalFlare(0xdbeafe, 0.36, 0.8);
+      hlFlare.position.set(0, 0, 0.035);
+      headAnchor.add(hlBox, hlLens, hlFlare);
+      NIGHT_LIGHTS.workerFlares.push({ flare: hlFlare, lens: hlLens });
+      if (isFuelTech || options.withPointLight) {
+        NIGHT_LIGHTS.workerAnchors.push(headAnchor);
+      }
+
+      // Glowing Orange Aviation Marshalling Wands (toggled on for Foreman & Fuel Tech when guiding aircraft!)
+      const wandHandleMat = new THREE.MeshToonMaterial({ color: 0x111827, gradientMap: gradTex });
+      const wandGlowMat = new THREE.MeshBasicMaterial({ color: 0xff5500 });
+      const makeWand = () => {
+        const wg = new THREE.Group();
+        const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.028, 0.16, 8), wandHandleMat);
+        handle.position.y = 0.08;
+        const cone = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.028, 0.46, 10), wandGlowMat);
+        cone.position.y = 0.38;
+        const tipGlow = makeOpticalFlare(0xff6b00, 0.62, 0.92);
+        tipGlow.position.y = 0.56;
+        handle.userData._noCelOutline = true;
+        cone.userData._noCelOutline = true;
+        wg.add(handle, cone, tipGlow);
+        wg.position.set(0, 0.08, 0.03);
+        wg.visible = false;
+        return wg;
+      };
+      const leftWand = makeWand();
+      const rightWand = makeWand();
+      leftHandSocket.add(leftWand);
+      rightHandSocket.add(rightWand);
+      const setWandsVisible = (vis) => {
+        leftWand.visible = Boolean(vis);
+        rightWand.visible = Boolean(vis);
+      };
+
+      // Backward-compatible dummy limb objects (so legacy snapshots never throw)
+      const leftArm = new THREE.Group();
+      const rightArm = new THREE.Group();
+      const leftLeg = new THREE.Group();
+      const rightLeg = new THREE.Group();
+      const headGroup = headAnchor;
+
+      return {
+        root,
+        model,
+        isSkinned: true,
+        mixer,
+        actions,
+        playAnim,
+        updateAnim,
+        getCurrentAnim: () => currentAnim || 'Idle',
+        setWandsVisible,
+        rightHandSocket,
+        leftHandSocket,
+        leftArm,
+        rightArm,
+        leftLeg,
+        rightLeg,
+        headGroup
+      };
+    }
 
     const root = new THREE.Group();
     const markOrganic = (mesh) => {
@@ -3179,7 +3409,21 @@
     const rightArm = makeArm(-0.295);
     root.add(leftArm, rightArm);
 
-    return { root, leftArm, rightArm, leftLeg, rightLeg, headGroup };
+    return {
+      root,
+      isSkinned: false,
+      playAnim: () => {},
+      updateAnim: () => {},
+      getCurrentAnim: () => 'Idle',
+      setWandsVisible: () => {},
+      rightHandSocket: null,
+      leftHandSocket: null,
+      leftArm,
+      rightArm,
+      leftLeg,
+      rightLeg,
+      headGroup
+    };
   }
 
   // Articulated High-Vis Ground Crew Worker
@@ -3211,11 +3455,33 @@
         isFuelTech: false,
         withPointLight: true
       });
+      this.rig = rig;
       this.root.add(rig.root);
       this.leftArm = rig.leftArm;
       this.rightArm = rig.rightArm;
       this.leftLeg = rig.leftLeg;
       this.rightLeg = rig.rightLeg;
+      this.headGroup = rig.headGroup;
+    }
+
+    playAnim(name, opts) {
+      if (this.rig && this.rig.playAnim) this.rig.playAnim(name, opts);
+    }
+
+    updateAnim(dt) {
+      if (this.rig && this.rig.updateAnim) this.rig.updateAnim(dt);
+    }
+
+    getCurrentAnim() {
+      return this.rig && this.rig.getCurrentAnim ? this.rig.getCurrentAnim() : 'Idle';
+    }
+
+    _faceToward(tx, tz, dt, rate = 9.0) {
+      const dx = tx - this.position.x;
+      const dz = tz - this.position.z;
+      if (dx * dx + dz * dz < 0.002) return;
+      const desired = Math.atan2(dx, dz);
+      this.root.rotation.y = lerpAngleShort(this.root.rotation.y, desired, 1 - Math.exp(-rate * dt));
     }
 
     assignToTree(tree) {
@@ -3250,16 +3516,28 @@
         : 999;
 
       if (this.state === 'waiting') {
-        this.root.lookAt(heli.position.x, this.position.y, heli.position.z);
-        this.rightArm.rotation.x = -Math.PI * 0.85;
-        this.rightArm.rotation.z = -0.35 + Math.sin(timeSec * 8) * 0.35;
-        this.leftArm.rotation.x = -0.15;
-        this.leftArm.rotation.z = 0.15;
-        this.leftLeg.rotation.x = 0;
-        this.rightLeg.rotation.x = 0;
-        if (this.headGroup) {
-          this.headGroup.rotation.x = -0.22 + Math.sin(timeSec * 1.8) * 0.05;
-          this.headGroup.rotation.y = Math.sin(timeSec * 1.2) * 0.14;
+        this._faceToward(heli.position.x, heli.position.z, dt, 7.5);
+        const heliHoriz = Math.hypot(heli.position.x - this.position.x, heli.position.z - this.position.z);
+        const heliAlt = heli.position.y - this.position.y;
+        const underWash = heliHoriz < 10.5 && heliAlt < 13.0 && heliAlt > 1.0;
+
+        if (this.rig && this.rig.isSkinned) {
+          if (underWash) {
+            this.playAnim('Duck', { fade: 0.2, timeScale: 1.0 });
+          } else {
+            this.playAnim('Wave', { fade: 0.22, timeScale: 1.05 });
+          }
+        } else {
+          this.rightArm.rotation.x = -Math.PI * 0.85;
+          this.rightArm.rotation.z = -0.35 + Math.sin(timeSec * 8) * 0.35;
+          this.leftArm.rotation.x = -0.15;
+          this.leftArm.rotation.z = 0.15;
+          this.leftLeg.rotation.x = 0;
+          this.rightLeg.rotation.x = 0;
+          if (this.headGroup) {
+            this.headGroup.rotation.x = -0.22 + Math.sin(timeSec * 1.8) * 0.05;
+            this.headGroup.rotation.y = Math.sin(timeSec * 1.2) * 0.14;
+          }
         }
 
         const maxCap = heli.maxCapacity || 1;
@@ -3275,7 +3553,7 @@
           this.hookProgress = 0;
         }
       } else if (this.state === 'chasing_rope') {
-        // Crew jogs toward the swinging rope hook while it stays inside the target circle!
+        // Crew sprints athletically toward the swinging rope hook while it stays inside the target circle!
         const maxHookGrabY = this.position.y + (heli.carriedTrees.length > 0 ? 11.5 : 8.5);
         if (!selectedTree || !heli.ropeLowered || distHookToTree > 10.0 || hookPos.y > maxHookGrabY + 1.5) {
           this.state = 'waiting';
@@ -3289,18 +3567,27 @@
             this.position.x += (dx / dist) * step;
             this.position.z += (dz / dist) * step;
             this.position.y = getTerrainHeight(this.position.x, this.position.z);
-            this.root.lookAt(hookPos.x, this.position.y, hookPos.z);
-            this.leftLeg.rotation.x = Math.sin(timeSec * 12.5) * 0.58;
-            this.rightLeg.rotation.x = -Math.sin(timeSec * 12.5) * 0.58;
+            this._faceToward(hookPos.x, hookPos.z, dt, 11.0);
+            if (this.rig && this.rig.isSkinned) {
+              this.playAnim('Run', { fade: 0.14, timeScale: 1.28 });
+            } else {
+              this.leftLeg.rotation.x = Math.sin(timeSec * 12.5) * 0.58;
+              this.rightLeg.rotation.x = -Math.sin(timeSec * 12.5) * 0.58;
+            }
           } else {
-            this.leftLeg.rotation.x = 0;
-            this.rightLeg.rotation.x = 0;
+            if (this.rig && this.rig.isSkinned) {
+              this.playAnim('Interact', { fade: 0.14, timeScale: 1.35 });
+            } else {
+              this.leftLeg.rotation.x = 0;
+              this.rightLeg.rotation.x = 0;
+            }
           }
-          // Reach up toward the dangling hook
-          this.leftArm.rotation.x = -Math.PI * 0.65;
-          this.rightArm.rotation.x = -Math.PI * 0.65;
-          this.leftArm.rotation.z = 0.25;
-          this.rightArm.rotation.z = -0.25;
+          if (!this.rig || !this.rig.isSkinned) {
+            this.leftArm.rotation.x = -Math.PI * 0.65;
+            this.rightArm.rotation.x = -Math.PI * 0.65;
+            this.leftArm.rotation.z = 0.25;
+            this.rightArm.rotation.z = -0.25;
+          }
 
           const hookSpd = heli.hookVel ? Math.hypot(heli.hookVel.x, heli.hookVel.z) : 0;
           // Must physically reach the hook while the pilot holds it steady enough to grab!
@@ -3326,21 +3613,31 @@
             this.position.x += (dx / dist) * step;
             this.position.z += (dz / dist) * step;
             this.position.y = getTerrainHeight(this.position.x, this.position.z);
-            this.root.lookAt(targetX, this.position.y, targetZ);
-            this.leftLeg.rotation.x = Math.sin(timeSec * 10.5) * 0.52;
-            this.rightLeg.rotation.x = -Math.sin(timeSec * 10.5) * 0.52;
+            this._faceToward(targetX, targetZ, dt, 10.0);
+            if (this.rig && this.rig.isSkinned) {
+              this.playAnim('Run', { fade: 0.15, timeScale: 1.1 });
+            } else {
+              this.leftLeg.rotation.x = Math.sin(timeSec * 10.5) * 0.52;
+              this.rightLeg.rotation.x = -Math.sin(timeSec * 10.5) * 0.52;
+            }
           } else {
-            this.leftLeg.rotation.x = 0;
-            this.rightLeg.rotation.x = 0;
-            this.root.lookAt(targetX, this.position.y, targetZ);
+            this._faceToward(targetX, targetZ, dt, 10.0);
+            if (this.rig && this.rig.isSkinned) {
+              this.playAnim('Interact', { fade: 0.12, timeScale: 1.75 });
+            } else {
+              this.leftLeg.rotation.x = 0;
+              this.rightLeg.rotation.x = 0;
+            }
             // Quick choker cinch onto tree trunk (~0.40s once at the trunk!)
             this.hookProgress += dt / 0.40;
           }
 
-          this.leftArm.rotation.x = -Math.PI * 0.78;
-          this.rightArm.rotation.x = -Math.PI * 0.78;
-          this.leftArm.rotation.z = 0.2;
-          this.rightArm.rotation.z = -0.2;
+          if (!this.rig || !this.rig.isSkinned) {
+            this.leftArm.rotation.x = -Math.PI * 0.78;
+            this.rightArm.rotation.x = -Math.PI * 0.78;
+            this.leftArm.rotation.z = 0.2;
+            this.rightArm.rotation.z = -0.2;
+          }
 
           const hands = this.getHandsWorldPos();
           heli.hookPos.lerp(hands, Math.min(1, dt * 8.5));
@@ -3355,24 +3652,37 @@
         const dx = this.homePos.x - this.position.x;
         const dz = this.homePos.z - this.position.z;
         const dist = Math.hypot(dx, dz);
-        if (dist > 0.3) {
-          const step = Math.min(dist, 2.0 * dt);
+        if (dist > 0.35) {
+          const step = Math.min(dist, 2.8 * dt);
           this.position.x += (dx / dist) * step;
           this.position.z += (dz / dist) * step;
           this.position.y = getTerrainHeight(this.position.x, this.position.z);
-          this.leftLeg.rotation.x = Math.sin(timeSec * 6.5) * 0.42;
-          this.rightLeg.rotation.x = -Math.sin(timeSec * 6.5) * 0.42;
+          this._faceToward(this.homePos.x, this.homePos.z, dt, 9.0);
+          if (this.rig && this.rig.isSkinned) {
+            this.playAnim('Walk', { fade: 0.16, timeScale: 1.25 });
+          } else {
+            this.leftLeg.rotation.x = Math.sin(timeSec * 6.5) * 0.42;
+            this.rightLeg.rotation.x = -Math.sin(timeSec * 6.5) * 0.42;
+          }
         } else {
-          this.leftLeg.rotation.x = 0;
-          this.rightLeg.rotation.x = 0;
+          this._faceToward(heli.position.x, heli.position.z, dt, 8.0);
+          if (this.rig && this.rig.isSkinned) {
+            this.playAnim('Wave', { fade: 0.18, timeScale: 1.15 });
+          } else {
+            this.leftLeg.rotation.x = 0;
+            this.rightLeg.rotation.x = 0;
+          }
         }
-        this.root.lookAt(heli.position.x, this.position.y, heli.position.z);
-        this.leftArm.rotation.x = -Math.PI * 0.85;
-        this.rightArm.rotation.x = -Math.PI * 0.85;
-        this.leftArm.rotation.z = 0.3 + Math.sin(timeSec * 10) * 0.25;
-        this.rightArm.rotation.z = -0.3 - Math.sin(timeSec * 10) * 0.25;
+        if (!this.rig || !this.rig.isSkinned) {
+          this.root.lookAt(heli.position.x, this.position.y, heli.position.z);
+          this.leftArm.rotation.x = -Math.PI * 0.85;
+          this.rightArm.rotation.x = -Math.PI * 0.85;
+          this.leftArm.rotation.z = 0.3 + Math.sin(timeSec * 10) * 0.25;
+          this.rightArm.rotation.z = -0.3 - Math.sin(timeSec * 10) * 0.25;
+        }
       }
 
+      this.updateAnim(dt);
       this.root.position.copy(this.position);
       return hookedNow;
     }
@@ -3706,19 +4016,24 @@
 
     _seatPickerInUtv() {
       this.pickerInUtv = true;
-      // Place picker cleanly in the UTV driver's seat (local +X = +0.36)
+      // Place picker cleanly in the UTV driver's seat (local +X = +0.34)
       const sinY = Math.sin(this.utvYaw);
       const cosY = Math.cos(this.utvYaw);
       const seatX = this.utvPos.x + cosY * 0.34 - sinY * 0.04;
       const seatZ = this.utvPos.z - sinY * 0.34 - cosY * 0.04;
-      const seatY = this.utvPos.y + 0.12;
+      const seatY = this.utvPos.y + (this.worker.rig && this.worker.rig.isSkinned ? 0.06 : 0.12);
       this.worker.position.set(seatX, seatY, seatZ);
       this.worker.root.position.set(seatX, seatY, seatZ);
       this.worker.root.rotation.set(0, this.utvYaw, 0);
-      this.worker.leftLeg.rotation.x = -1.25;
-      this.worker.rightLeg.rotation.x = -1.25;
-      this.worker.leftArm.rotation.set(-0.95, 0, 0.15);
-      this.worker.rightArm.rotation.set(-0.95, 0, -0.15);
+      if (this.worker.rig && this.worker.rig.isSkinned) {
+        this.worker.root.scale.setScalar(0.84);
+        this.worker.playAnim('Duck', { fade: 0.15, timeScale: 0.55 });
+      } else {
+        this.worker.leftLeg.rotation.x = -1.25;
+        this.worker.rightLeg.rotation.x = -1.25;
+        this.worker.leftArm.rotation.set(-0.95, 0, 0.15);
+        this.worker.rightArm.rotation.set(-0.95, 0, -0.15);
+      }
     }
 
     stageImmediatelyAt(tree) {
@@ -3728,6 +4043,7 @@
       this.utvYaw = Math.PI * 0.35;
       this._alignUtvToTerrain();
       this.pickerInUtv = false;
+      this.worker.root.scale.setScalar(1.0);
       // Pre-fell initial staged trees so they are already cut & lying on their sides ready for pickup
       if (tree && !tree.harvested && !tree.felled && this.world && typeof this.world.fellTree === 'function') {
         this.world.fellTree(tree, true);
@@ -3752,10 +4068,17 @@
       );
       bar.position.set(0, -0.02, 0.46);
       g.add(body, bar);
-      g.position.set(0, -0.42, 0.14);
-      g.rotation.x = Math.PI * 0.45;
-      g.visible = false;
-      this.worker.rightArm.add(g);
+      if (this.worker.rig && this.worker.rig.rightHandSocket) {
+        g.position.set(0, 0.06, 0.14);
+        g.rotation.set(0.15, 0, 0);
+        g.visible = false;
+        this.worker.rig.rightHandSocket.add(g);
+      } else {
+        g.position.set(0, -0.42, 0.14);
+        g.rotation.x = Math.PI * 0.45;
+        g.visible = false;
+        this.worker.rightArm.add(g);
+      }
       this._chainsawMesh = g;
       return g;
     }
@@ -3803,6 +4126,7 @@
           this.utvPos.copy(this.utvParkPos);
           this._alignUtvToTerrain();
           this.pickerInUtv = false;
+          this.worker.root.scale.setScalar(1.0);
           this.worker.assignToTree(this.assignedTree);
           if (this.assignedTree && !this.assignedTree.felled && !this.assignedTree.harvested) {
             this.state = 'cutting';
@@ -3835,6 +4159,7 @@
         this.utvPos.z += Math.cos(this.utvYaw) * this.utvSpeed * dt;
         this._alignUtvToTerrain();
         this._seatPickerInUtv();
+        this.worker.updateAnim(dt);
 
         // Spin knobby off-road wheels proportionally to actual speed
         for (const w of this.utvWheels) {
@@ -3867,6 +4192,7 @@
       if (this.state === 'entering') {
         // Brief pause as picker climbs into the UTV bucket seat before rolling out
         this._seatPickerInUtv();
+        this.worker.updateAnim(dt);
         this.enterTimer -= dt;
         if (this.enterTimer <= 0) {
           const nextTree = pickNextTreeFn(this);
@@ -3894,16 +4220,21 @@
           return false;
         }
 
-        const step = Math.min(dist, 1.95 * dt);
+        const step = Math.min(dist, 2.25 * dt);
         this.worker.position.x += (dx / dist) * step;
         this.worker.position.z += (dz / dist) * step;
         this.worker.position.y = getTerrainHeight(this.worker.position.x, this.worker.position.z);
         this.worker.root.position.copy(this.worker.position);
-        this.worker.root.lookAt(doorX, this.worker.position.y, doorZ);
-        this.worker.leftLeg.rotation.x = Math.sin(timeSec * 6.5) * 0.42;
-        this.worker.rightLeg.rotation.x = -Math.sin(timeSec * 6.5) * 0.42;
-        this.worker.leftArm.rotation.set(-0.15, 0, 0.1);
-        this.worker.rightArm.rotation.set(-0.15, 0, -0.1);
+        this.worker._faceToward(doorX, doorZ, dt, 9.0);
+        if (this.worker.rig && this.worker.rig.isSkinned) {
+          this.worker.playAnim('Walk', { fade: 0.18, timeScale: 1.05 });
+          this.worker.updateAnim(dt);
+        } else {
+          this.worker.leftLeg.rotation.x = Math.sin(timeSec * 6.5) * 0.42;
+          this.worker.rightLeg.rotation.x = -Math.sin(timeSec * 6.5) * 0.42;
+          this.worker.leftArm.rotation.set(-0.15, 0, 0.1);
+          this.worker.rightArm.rotation.set(-0.15, 0, -0.1);
+        }
         return false;
       }
 
@@ -3924,21 +4255,29 @@
         saw.visible = true;
 
         if (dist > 0.35) {
-          const step = Math.min(dist, 2.2 * dt);
+          const step = Math.min(dist, 2.35 * dt);
           this.worker.position.x += (dx / dist) * step;
           this.worker.position.z += (dz / dist) * step;
           this.worker.position.y = getTerrainHeight(this.worker.position.x, this.worker.position.z);
           this.worker.root.position.copy(this.worker.position);
-          this.worker.root.lookAt(treePos.x, this.worker.position.y, treePos.z);
-          this.worker.leftLeg.rotation.x = Math.sin(timeSec * 7.0) * 0.42;
-          this.worker.rightLeg.rotation.x = -Math.sin(timeSec * 7.0) * 0.42;
+          this.worker._faceToward(treePos.x, treePos.z, dt, 9.0);
+          if (this.worker.rig && this.worker.rig.isSkinned) {
+            this.worker.playAnim('Walk', { fade: 0.16, timeScale: 1.05 });
+          } else {
+            this.worker.leftLeg.rotation.x = Math.sin(timeSec * 7.0) * 0.42;
+            this.worker.rightLeg.rotation.x = -Math.sin(timeSec * 7.0) * 0.42;
+          }
         } else {
-          this.worker.root.lookAt(treePos.x, this.worker.position.y, treePos.z);
-          this.worker.leftLeg.rotation.x = 0;
-          this.worker.rightLeg.rotation.x = 0;
-          const buzz = Math.sin(timeSec * 36) * 0.08;
-          this.worker.rightArm.rotation.set(-1.15 + buzz, 0, -0.12);
-          this.worker.leftArm.rotation.set(-1.05 - buzz, 0, 0.25);
+          this.worker._faceToward(treePos.x, treePos.z, dt, 9.0);
+          if (this.worker.rig && this.worker.rig.isSkinned) {
+            this.worker.playAnim('Interact', { fade: 0.14, timeScale: 1.55 });
+          } else {
+            this.worker.leftLeg.rotation.x = 0;
+            this.worker.rightLeg.rotation.x = 0;
+            const buzz = Math.sin(timeSec * 36) * 0.08;
+            this.worker.rightArm.rotation.set(-1.15 + buzz, 0, -0.12);
+            this.worker.leftArm.rotation.set(-1.05 - buzz, 0, 0.25);
+          }
 
           this.cutTimer -= dt;
           this._cutChipTimer = (this._cutChipTimer || 0) - dt;
@@ -3957,6 +4296,7 @@
             this.state = 'waiting';
           }
         }
+        this.worker.updateAnim(dt);
         return false;
       }
 
@@ -3979,12 +4319,23 @@
           return true;
         }
       } else {
-        // Staged on standby at his tree: look toward the helicopter calmly, ready to be next target!
-        this.worker.root.lookAt(heli.position.x, this.worker.position.y, heli.position.z);
-        this.worker.leftLeg.rotation.x = 0;
-        this.worker.rightLeg.rotation.x = 0;
-        this.worker.leftArm.rotation.set(-0.1, 0, 0.12);
-        this.worker.rightArm.rotation.set(-0.1, 0, -0.12);
+        // Staged on standby at his tree: track helicopter naturally, duck under rotor wash, or give occasional nod!
+        this.worker._faceToward(heli.position.x, heli.position.z, dt, 6.0);
+        if (this.worker.rig && this.worker.rig.isSkinned) {
+          const hDist = Math.hypot(heli.position.x - this.worker.position.x, heli.position.z - this.worker.position.z);
+          const hAlt = heli.position.y - this.worker.position.y;
+          if (hDist < 10.0 && hAlt < 12.5 && hAlt > 1.0) {
+            this.worker.playAnim('Duck', { fade: 0.2, timeScale: 1.0 });
+          } else {
+            this.worker.playAnim('Idle', { fade: 0.25, timeScale: 1.0 });
+          }
+          this.worker.updateAnim(dt);
+        } else {
+          this.worker.leftLeg.rotation.x = 0;
+          this.worker.rightLeg.rotation.x = 0;
+          this.worker.leftArm.rotation.set(-0.1, 0, 0.12);
+          this.worker.rightArm.rotation.set(-0.1, 0, -0.12);
+        }
       }
 
       return false;
@@ -4057,6 +4408,7 @@
     }
 
     _getTruckObstacles() {
+      const isMil = Boolean(this.world && this.world.isMilitaryFuelTruck);
       return [
         // 18-Wheeler logging semi tractor + long open-top dump trailer (cab at +Z, rear tailgate at -Z)
         {
@@ -4065,12 +4417,12 @@
           minZ: TRUCK_POS.z - 11.9,
           maxZ: TRUCK_POS.z + 9.8
         },
-        // Mobile helipad refueling semi truck
+        // Mobile helipad refueling truck (Civilian semi OR wider M35A2 Heavy LZ Pad)
         {
-          minX: FUEL_TRUCK_POS.x - 3.3,
-          maxX: FUEL_TRUCK_POS.x + 3.3,
-          minZ: FUEL_TRUCK_POS.z - 6.3,
-          maxZ: FUEL_TRUCK_POS.z + 9.7
+          minX: FUEL_TRUCK_POS.x - (isMil ? 5.65 : 3.3),
+          maxX: FUEL_TRUCK_POS.x + (isMil ? 5.65 : 3.3),
+          minZ: FUEL_TRUCK_POS.z - (isMil ? 11.5 : 6.3),
+          maxZ: FUEL_TRUCK_POS.z + (isMil ? 11.8 : 9.7)
         }
       ];
     }
@@ -4215,9 +4567,14 @@
 
       m.position.y = Math.max(0.05, getTerrainHeight(m.position.x, m.position.z));
       m.root.position.copy(m.position);
-      m.root.lookAt(tx, m.position.y, tz);
-      m.leftLeg.rotation.x = Math.sin(timeSec * 14) * 0.65;
-      m.rightLeg.rotation.x = -Math.sin(timeSec * 14) * 0.65;
+      const desiredYaw = Math.atan2(dx, dz);
+      m.root.rotation.y = lerpAngleShort(m.root.rotation.y, desiredYaw, 1 - Math.exp(-10 * dt));
+      if (m.isSkinned) {
+        m.playAnim(speed >= 5.8 ? 'Run' : 'Walk', { fade: 0.15, timeScale: speed >= 5.8 ? 1.18 : 1.15 });
+      } else {
+        m.leftLeg.rotation.x = Math.sin(timeSec * 14) * 0.65;
+        m.rightLeg.rotation.x = -Math.sin(timeSec * 14) * 0.65;
+      }
       return false;
     }
 
@@ -4311,23 +4668,51 @@
         }
       }
 
-      // Idle / Foreman watching & cheering animation for any member not currently hauling
+      // Idle / Aviation Foreman marshalling, rotor-wash ducking & Bullseye celebration for non-hauling crew!
       const busySet = new Set(this.activeJob ? this.activeJob.carriers : []);
-      for (const m of this.members) {
-        if (busySet.has(m)) continue;
-        m.root.lookAt(heliPos.x, m.position.y, heliPos.z);
-        m.leftLeg.rotation.x = 0;
-        m.rightLeg.rotation.x = 0;
-        if (this.cheerTimer > 0) {
-          m.leftArm.rotation.x = -Math.PI * 0.88;
-          m.rightArm.rotation.x = -Math.PI * 0.88;
-          m.leftArm.rotation.z = 0.25 + Math.sin(timeSec * 12) * 0.25;
-          m.rightArm.rotation.z = -0.25 - Math.sin(timeSec * 12) * 0.25;
+      const distHeliToTruck = Math.hypot(heliPos.x - TRUCK_DROP_POS.x, heliPos.z - TRUCK_DROP_POS.z);
+      for (let mIdx = 0; mIdx < this.members.length; mIdx++) {
+        const m = this.members[mIdx];
+        if (busySet.has(m)) {
+          if (m.setWandsVisible) m.setWandsVisible(false);
+          if (m.updateAnim) m.updateAnim(dt);
+          continue;
+        }
+        const desiredYaw = Math.atan2(heliPos.x - m.position.x, heliPos.z - m.position.z);
+        m.root.rotation.y = lerpAngleShort(m.root.rotation.y, desiredYaw, 1 - Math.exp(-7 * dt));
+        const isForeman = mIdx === 2;
+        const heliDistM = Math.hypot(heliPos.x - m.position.x, heliPos.z - m.position.z);
+        const heliAltM = heliPos.y - m.position.y;
+        const underWash = heliDistM < 10.5 && heliAltM < 13.0 && heliAltM > 1.2;
+        const marshalling = isForeman && this.cheerTimer <= 0 && distHeliToTruck < 52 && distHeliToTruck > 8;
+
+        if (m.setWandsVisible) m.setWandsVisible(marshalling || (isForeman && this.cheerTimer > 0));
+
+        if (m.isSkinned) {
+          if (this.cheerTimer > 0) {
+            m.playAnim('Cheer', { fade: 0.14, timeScale: 1.15 });
+          } else if (underWash) {
+            m.playAnim('Duck', { fade: 0.2, timeScale: 1.0 });
+          } else if (marshalling) {
+            m.playAnim('Wave', { fade: 0.2, timeScale: 1.18 });
+          } else {
+            m.playAnim('Idle', { fade: 0.28, timeScale: 1.0 });
+          }
+          m.updateAnim(dt);
         } else {
-          m.leftArm.rotation.x = -0.1;
-          m.rightArm.rotation.x = -0.1;
-          m.leftArm.rotation.z = 0.08;
-          m.rightArm.rotation.z = -0.08;
+          m.leftLeg.rotation.x = 0;
+          m.rightLeg.rotation.x = 0;
+          if (this.cheerTimer > 0) {
+            m.leftArm.rotation.x = -Math.PI * 0.88;
+            m.rightArm.rotation.x = -Math.PI * 0.88;
+            m.leftArm.rotation.z = 0.25 + Math.sin(timeSec * 12) * 0.25;
+            m.rightArm.rotation.z = -0.25 - Math.sin(timeSec * 12) * 0.25;
+          } else {
+            m.leftArm.rotation.x = -0.1;
+            m.rightArm.rotation.x = -0.1;
+            m.leftArm.rotation.z = 0.08;
+            m.rightArm.rotation.z = -0.08;
+          }
         }
       }
     }
@@ -4462,6 +4847,7 @@
       await Promise.all([
         _withTimeout(this._loadTrafficPack(), 5000),
         _withTimeout(this._loadCrewUtv(), 5000),
+        _withTimeout(this._loadCrewModels(), 5000),
         _withTimeout(this._loadFarmAnimals(), 5000)
       ]);
 
@@ -7021,7 +7407,7 @@
       const fenceMat = new THREE.MeshStandardMaterial({ color: 0x6b4c32, roughness: 0.94 });
       const fPosts = [];
       for (let z = -150; z <= 150; z += 8) {
-        if ((z > -46 && z < 34) || Math.abs(z + 58) < 9 || Math.abs(z - 52) < 9) continue;
+        if ((z > -48 && z < 38) || Math.abs(z + 58) < 9 || Math.abs(z - 52) < 9) continue;
         const tan = getRoadTangent(z);
         const fx = getRoadX(z) + tan.nx * 8.4;
         const fz = z + tan.nz * 8.4;
@@ -7861,9 +8247,9 @@
     _buildHighwayAndTruck() {
       const roadGroup = new THREE.Group();
 
-      // Gravel turnout apron along the east highway shoulder for BOTH the 18-wheeler & mobile helipad refueling rig
+      // Gravel turnout apron tucked deeper into the grassy east shoulder for BOTH the 18-wheeler & mobile helipad refueling rig
       const turnoutTex = createGravelTurnoutTexture();
-      const turnoutGeo = new THREE.PlaneGeometry(12.2, 102);
+      const turnoutGeo = new THREE.PlaneGeometry(16.0, 96);
       turnoutGeo.rotateX(-Math.PI / 2);
       const turnout = new THREE.Mesh(
         turnoutGeo,
@@ -7877,19 +8263,19 @@
           polygonOffsetUnits: -1
         })
       );
-      turnout.position.set(HIGHWAY_X + 8.8, 0.08, -4);
+      turnout.position.set(HIGHWAY_X + 14.2, 0.08, -4);
       turnout.receiveShadow = true;
       roadGroup.add(turnout);
 
-      // High-vis orange safety cones marking the highway truck loading zone
+      // High-vis orange safety cones marking the grassy shoulder turnout boundary (well clear of active highway lanes!)
       const coneMat = new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.4 });
       const coneStripeMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
       [
-        [HIGHWAY_X + 6.4, -38],
-        [HIGHWAY_X + 6.4, -8],
-        [HIGHWAY_X + 6.4, 28],
-        [HIGHWAY_X - 5.6, -38],
-        [HIGHWAY_X - 5.6, 28]
+        [HIGHWAY_X + 7.2, -38],
+        [HIGHWAY_X + 7.2, -8],
+        [HIGHWAY_X + 7.2, 28],
+        [HIGHWAY_X - 6.4, -38],
+        [HIGHWAY_X - 6.4, 28]
       ].forEach(([cx, cz]) => {
         const cone = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.72, 8), coneMat);
         cone.position.set(cx, 0.36, cz);
@@ -7903,9 +8289,9 @@
       const signYellow = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.4 });
       [-54, 42].forEach((sz) => {
         const sp = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 2.6, 6), signPostMat);
-        sp.position.set(HIGHWAY_X + 7.4, 1.3, sz);
+        sp.position.set(HIGHWAY_X + 7.8, 1.3, sz);
         const plate = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.9, 0.05), signYellow);
-        plate.position.set(HIGHWAY_X + 7.4, 2.45, sz);
+        plate.position.set(HIGHWAY_X + 7.8, 2.45, sz);
         plate.rotation.z = Math.PI / 4;
         roadGroup.add(sp, plate);
       });
@@ -8850,20 +9236,20 @@
       });
       fuelTruck.add(pumpBox, meterFace, eStop, extBody, extHead, hoseReel);
 
-      // D. High-Detail Aviation Fueling Technician NPC (Nomex Suit, Hi-Vis Vest, Helmet+Visor+Boom Headset, Gloves!)
+      // D. High-Detail Aviation Fueling Technician NPC (Rigged CC0 Quaternius Worker w/ Marshalling Wands & Live Fuel Nozzle!)
       const fuelTechRig = createDetailedWorker({ isFuelTech: true, variant: 0 });
       const fuelGuy = fuelTechRig.root;
       fuelGuy.position.set(2.35, 1.68, 1.85);
       fuelGuy.rotation.y = -Math.PI * 0.65; // facing toward the helipad deck
 
-      // Pose arms reaching forward holding the gleaming metallic aviation refueling nozzle!
-      fuelTechRig.leftArm.rotation.x = -Math.PI * 0.34;
-      fuelTechRig.leftArm.rotation.z = -0.22;
-      fuelTechRig.rightArm.rotation.x = -Math.PI * 0.34;
-      fuelTechRig.rightArm.rotation.z = 0.22;
+      if (!fuelTechRig.isSkinned) {
+        fuelTechRig.leftArm.rotation.x = -Math.PI * 0.34;
+        fuelTechRig.leftArm.rotation.z = -0.22;
+        fuelTechRig.rightArm.rotation.x = -Math.PI * 0.34;
+        fuelTechRig.rightArm.rotation.z = 0.22;
+      }
 
       const nozzleGroup = new THREE.Group();
-      nozzleGroup.position.set(0.0, 1.12, 0.48);
       const nozzleBody = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.052, 0.26, 10), chromeMat);
       nozzleBody.rotation.x = Math.PI / 2;
       const nozzleSpout = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.032, 0.26, 10), chromeMat);
@@ -8872,7 +9258,13 @@
       const nozzleGuard = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.14, 0.16), ftRed);
       nozzleGuard.position.set(0, -0.08, -0.02);
       nozzleGroup.add(nozzleBody, nozzleSpout, nozzleGuard);
-      fuelGuy.add(nozzleGroup);
+      if (fuelTechRig.rightHandSocket) {
+        nozzleGroup.position.set(0, 0.06, 0.14);
+        fuelTechRig.rightHandSocket.add(nozzleGroup);
+      } else {
+        nozzleGroup.position.set(0.0, 1.12, 0.48);
+        fuelGuy.add(nozzleGroup);
+      }
 
       // Dynamic curved black aviation fuel hose from the hose reel to the technician's nozzle!
       const hoseCurve = new THREE.CatmullRomCurve3([
@@ -8893,6 +9285,8 @@
       this.fuelCrew = {
         truck: fuelCrewAnchor,
         guy: fuelGuy,
+        rig: fuelTechRig,
+        nozzleGroup,
         legs: [fuelTechRig.leftLeg, fuelTechRig.rightLeg],
         hoseMesh: hoseTube,
         hoseMat,
@@ -8906,7 +9300,8 @@
         state: 'idle',
         hoseAttached: false,
         walkPhase: 0,
-        hoseRebuildAccum: 0
+        hoseRebuildAccum: 0,
+        saluteTimer: 0
       };
 
       this.civilianFuelTruck = fuelTruck;
@@ -8914,145 +9309,547 @@
       roadGroup.add(fuelTruck);
 
       // =========================================================================
-      // MILITARY TACTICAL HEAVY FUEL TRUCK + LARGE UNFOLDING HYDRAULIC HELIPAD
-      // (Auto-deployed for large helicopters like the UH-60 Black Hawk!)
+      // US ARMY M35A2 "DEUCE-AND-A-HALF" 6x6 TACTICAL FUEL TRUCK + HEAVY LZ PAD
+      // (Auto-deployed for large helicopters like Raven, Phoenix, Albatross & Paladin!)
       // =========================================================================
       const milTruck = new THREE.Group();
       milTruck.position.set(MIL_FUEL_TRUCK_X, 0, FUEL_TRUCK_POS.z);
       milTruck.visible = false;
 
-      const milOlive = new THREE.MeshStandardMaterial({ color: 0x36402e, roughness: 0.72, metalness: 0.16 });
-      const milDark = new THREE.MeshStandardMaterial({ color: 0x1d221c, roughness: 0.78, metalness: 0.28 });
-      const milDeckMat = new THREE.MeshStandardMaterial({ color: 0x262c28, roughness: 0.84, metalness: 0.24 });
-      const milSteel = new THREE.MeshStandardMaterial({ color: 0x3f4742, roughness: 0.48, metalness: 0.65 });
-      const milYellow = new THREE.MeshStandardMaterial({ color: 0xeab308, roughness: 0.55, metalness: 0.12 });
-      const milGlass = new THREE.MeshPhysicalMaterial({ color: 0x0c1620, roughness: 0.12, metalness: 0.25, clearcoat: 0.9 });
-      const milTireMat = new THREE.MeshStandardMaterial({ color: 0x121416, roughness: 0.92, metalness: 0.05 });
+      const milOlive = new THREE.MeshStandardMaterial({ color: 0x334027, roughness: 0.78, metalness: 0.14 });
+      const milOliveDark = new THREE.MeshStandardMaterial({ color: 0x222c1b, roughness: 0.82, metalness: 0.18 });
+      const milCanvas = new THREE.MeshStandardMaterial({ color: 0x454f36, roughness: 0.92, metalness: 0.04 });
+      const milDark = new THREE.MeshStandardMaterial({ color: 0x1b201b, roughness: 0.78, metalness: 0.30 });
+      const milDeckMat = new THREE.MeshStandardMaterial({ color: 0x252c26, roughness: 0.84, metalness: 0.22 });
+      const milSteel = new THREE.MeshStandardMaterial({ color: 0x475049, roughness: 0.48, metalness: 0.62 });
+      const milYellow = new THREE.MeshStandardMaterial({ color: 0xeab308, roughness: 0.52, metalness: 0.12 });
+      const milRed = new THREE.MeshStandardMaterial({ color: 0xb91c1c, roughness: 0.55, metalness: 0.15 });
+      const milGlass = new THREE.MeshPhysicalMaterial({ color: 0x0d1822, roughness: 0.12, metalness: 0.22, clearcoat: 0.9 });
+      const milTireMat = new THREE.MeshStandardMaterial({ color: 0x121416, roughness: 0.94, metalness: 0.04 });
 
-      // Procedural Tactical NATO Helipad Deck Texture (10m x 12.6m unfolded landing deck)
+      // Helper: draw crisp 5-point US Army Star on any 2D canvas context
+      const drawArmyStar = (ctx, cx, cy, outerR, innerR, color = '#f1f5f9', withRing = false) => {
+        ctx.save();
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        for (let i = 0; i < 10; i++) {
+          const r = i % 2 === 0 ? outerR : innerR;
+          const a = -Math.PI / 2 + (i * Math.PI) / 5;
+          const sx = cx + Math.cos(a) * r;
+          const sy = cy + Math.sin(a) * r;
+          if (i === 0) ctx.moveTo(sx, sy);
+          else ctx.lineTo(sx, sy);
+        }
+        ctx.closePath();
+        ctx.fill();
+        if (withRing) {
+          ctx.strokeStyle = color;
+          ctx.lineWidth = Math.max(3, outerR * 0.13);
+          for (let seg = 0; seg < 5; seg++) {
+            const a0 = -Math.PI / 2 + (seg * Math.PI * 2) / 5 + 0.16;
+            const a1 = a0 + (Math.PI * 2) / 5 - 0.32;
+            ctx.beginPath();
+            ctx.arc(cx, cy, outerR * 1.18, a0, a1);
+            ctx.stroke();
+          }
+        }
+        ctx.restore();
+      };
+
+      // Procedural US Army Door Stencil Texture (White 5-Point Star + U.S. ARMY + Serial)
+      const doorCanvas = document.createElement('canvas');
+      doorCanvas.width = 256;
+      doorCanvas.height = 256;
+      const dCtx = doorCanvas.getContext('2d');
+      dCtx.fillStyle = '#334027';
+      dCtx.fillRect(0, 0, 256, 256);
+      dCtx.strokeStyle = '#262f1f';
+      dCtx.lineWidth = 8;
+      dCtx.strokeRect(8, 8, 240, 240);
+      drawArmyStar(dCtx, 128, 108, 48, 19, '#f1f5f9', true);
+      dCtx.fillStyle = '#f1f5f9';
+      dCtx.font = 'bold 24px Consolas, monospace';
+      dCtx.textAlign = 'center';
+      dCtx.fillText('U.S. ARMY', 128, 196);
+      dCtx.font = 'bold 17px Consolas, monospace';
+      dCtx.fillText('USA 2B-4481', 128, 224);
+      const milDoorTex = new THREE.CanvasTexture(doorCanvas);
+      const milDoorMat = new THREE.MeshStandardMaterial({ map: milDoorTex, roughness: 0.76, metalness: 0.14 });
+
+      // Procedural M35A2 Hood Side Stencil Texture ('U.S. ARMY · 2B-4481 · M35A2')
+      const hoodCanvas = document.createElement('canvas');
+      hoodCanvas.width = 512;
+      hoodCanvas.height = 192;
+      const hCtx = hoodCanvas.getContext('2d');
+      hCtx.fillStyle = '#334027';
+      hCtx.fillRect(0, 0, 512, 192);
+      // Recessed horizontal engine louver vents
+      hCtx.fillStyle = '#1f2619';
+      for (let i = 0; i < 10; i++) {
+        hCtx.fillRect(28 + i * 18, 92, 9, 64);
+      }
+      hCtx.fillStyle = '#f1f5f9';
+      hCtx.font = 'bold 42px Consolas, monospace';
+      hCtx.textAlign = 'left';
+      hCtx.fillText('U.S. ARMY', 228, 86);
+      hCtx.font = 'bold 26px Consolas, monospace';
+      hCtx.fillText('2B-4481  M35A2', 230, 126);
+      hCtx.fillStyle = '#e2e8f0';
+      hCtx.font = 'bold 16px Consolas, monospace';
+      hCtx.fillText('TP 50 · DIESEL 6x6', 230, 158);
+      const milHoodTex = new THREE.CanvasTexture(hoodCanvas);
+      const milHoodSideMat = new THREE.MeshStandardMaterial({ map: milHoodTex, roughness: 0.76, metalness: 0.14 });
+
+      // Procedural Front Bumper Stencil Texture ('4TH AVN · HQ-12')
+      const bumpCanvas = document.createElement('canvas');
+      bumpCanvas.width = 512;
+      bumpCanvas.height = 96;
+      const bCtx = bumpCanvas.getContext('2d');
+      bCtx.fillStyle = '#252c22';
+      bCtx.fillRect(0, 0, 512, 96);
+      // Subtle yellow/black corner hazard stripes
+      bCtx.fillStyle = '#eab308';
+      for (let sx = 0; sx < 70; sx += 18) {
+        bCtx.fillRect(sx, 0, 9, 96);
+        bCtx.fillRect(512 - sx - 9, 0, 9, 96);
+      }
+      bCtx.fillStyle = '#f1f5f9';
+      bCtx.font = 'bold 34px Consolas, monospace';
+      bCtx.textAlign = 'center';
+      bCtx.fillText('4TH AVN          HQ-12', 256, 60);
+      const milBumperTex = new THREE.CanvasTexture(bumpCanvas);
+      const milBumperFrontMat = new THREE.MeshStandardMaterial({ map: milBumperTex, roughness: 0.68, metalness: 0.32 });
+
+      // Procedural JP-8 Tactical Fuel Tank Texture (Olive + Yellow Hazard Band + White Stencils + Star)
+      const jpCanvas = document.createElement('canvas');
+      jpCanvas.width = 512;
+      jpCanvas.height = 256;
+      const jCtx = jpCanvas.getContext('2d');
+      jCtx.fillStyle = '#3b4730';
+      jCtx.fillRect(0, 0, 512, 256);
+      jCtx.fillStyle = '#eab308';
+      jCtx.fillRect(0, 96, 512, 54);
+      jCtx.fillStyle = '#111827';
+      jCtx.font = 'bold 34px Consolas, monospace';
+      jCtx.textAlign = 'center';
+      jCtx.fillText('JP-8 AVIATION FUEL', 256, 134);
+      jCtx.fillStyle = '#f1f5f9';
+      jCtx.font = 'bold 20px Consolas, monospace';
+      jCtx.fillText('FLAMMABLE · NO SMOKING · US ARMY POL', 256, 184);
+      drawArmyStar(jCtx, 68, 52, 24, 10, '#f1f5f9', false);
+      drawArmyStar(jCtx, 444, 52, 24, 10, '#f1f5f9', false);
+      const jpTankTex = new THREE.CanvasTexture(jpCanvas);
+      const jpTankMat = new THREE.MeshStandardMaterial({ map: jpTankTex, roughness: 0.72, metalness: 0.20 });
+
+      // Procedural High-Res Tactical NATO / US Army Helipad Deck Texture (10.6m x 15.6m unfolded landing deck)
       const milPadCanvas = document.createElement('canvas');
-      milPadCanvas.width = 512;
-      milPadCanvas.height = 640;
+      milPadCanvas.width = 1024;
+      milPadCanvas.height = 1280;
       const mCtx = milPadCanvas.getContext('2d');
-      mCtx.fillStyle = '#252b27';
-      mCtx.fillRect(0, 0, 512, 640);
-      // Subtle anti-skid steel plate seam lines (center deck + port/starboard folding wing seams)
-      mCtx.strokeStyle = 'rgba(15, 23, 20, 0.75)';
-      mCtx.lineWidth = 4;
-      mCtx.strokeRect(116, 12, 280, 616);
-      // Outer NATO yellow hazard border
+      mCtx.fillStyle = '#252d25';
+      mCtx.fillRect(0, 0, 1024, 1280);
+      // Anti-skid diamond steel plate grid
+      mCtx.strokeStyle = 'rgba(255, 255, 255, 0.045)';
+      mCtx.lineWidth = 2;
+      for (let y = 16; y < 1280; y += 32) {
+        for (let x = 16; x < 1024; x += 32) {
+          mCtx.beginPath();
+          mCtx.moveTo(x - 7, y);
+          mCtx.lineTo(x + 7, y);
+          mCtx.moveTo(x, y - 7);
+          mCtx.lineTo(x, y + 7);
+          mCtx.stroke();
+        }
+      }
+      // Center deck + port/starboard folding wing panel seams
+      mCtx.strokeStyle = 'rgba(12, 18, 14, 0.85)';
+      mCtx.lineWidth = 8;
+      mCtx.strokeRect(232, 24, 560, 1232);
+      // Yellow/black diagonal hazard corner chevrons
+      mCtx.fillStyle = '#eab308';
+      const drawCornerStripes = (ox, oy) => {
+        mCtx.save();
+        mCtx.beginPath();
+        mCtx.rect(ox, oy, 124, 124);
+        mCtx.clip();
+        mCtx.fillStyle = '#181c18';
+        mCtx.fillRect(ox, oy, 124, 124);
+        mCtx.strokeStyle = '#eab308';
+        mCtx.lineWidth = 18;
+        for (let d = -120; d < 260; d += 38) {
+          mCtx.beginPath();
+          mCtx.moveTo(ox + d, oy);
+          mCtx.lineTo(ox + d + 124, oy + 124);
+          mCtx.stroke();
+        }
+        mCtx.restore();
+      };
+      drawCornerStripes(28, 28);
+      drawCornerStripes(872, 28);
+      drawCornerStripes(28, 1128);
+      drawCornerStripes(872, 1128);
+      // Outer NATO yellow tactical border
       mCtx.strokeStyle = '#eab308';
-      mCtx.lineWidth = 14;
-      mCtx.strokeRect(18, 18, 476, 604);
-      // Large tactical circle + heavy 'H'
+      mCtx.lineWidth = 22;
+      mCtx.strokeRect(32, 32, 960, 1216);
+      // Large tactical aiming circle + heavy 'H'
       mCtx.strokeStyle = '#facc15';
-      mCtx.lineWidth = 18;
+      mCtx.lineWidth = 34;
       mCtx.beginPath();
-      mCtx.arc(256, 320, 175, 0, Math.PI * 2);
+      mCtx.arc(512, 640, 340, 0, Math.PI * 2);
       mCtx.stroke();
       mCtx.fillStyle = '#facc15';
-      mCtx.fillRect(184, 215, 32, 210);
-      mCtx.fillRect(296, 215, 32, 210);
-      mCtx.fillRect(184, 304, 144, 32);
-      // Stencil markings
-      mCtx.fillStyle = 'rgba(250, 204, 21, 0.85)';
-      mCtx.font = 'bold 24px Consolas, monospace';
+      mCtx.fillRect(364, 430, 64, 420);
+      mCtx.fillRect(596, 430, 64, 420);
+      mCtx.fillRect(364, 608, 296, 64);
+      // Stenciled US Army 5-point Stars + Heavy LZ Markings
+      drawArmyStar(mCtx, 232, 178, 52, 21, 'rgba(241, 245, 249, 0.90)', true);
+      drawArmyStar(mCtx, 792, 178, 52, 21, 'rgba(241, 245, 249, 0.90)', true);
+      drawArmyStar(mCtx, 232, 1102, 52, 21, 'rgba(241, 245, 249, 0.90)', true);
+      drawArmyStar(mCtx, 792, 1102, 52, 21, 'rgba(241, 245, 249, 0.90)', true);
+      mCtx.fillStyle = '#f1f5f9';
+      mCtx.font = 'bold 44px Consolas, monospace';
       mCtx.textAlign = 'center';
-      mCtx.fillText('US ARMY · HEAVY LZ PAD', 256, 62);
-      mCtx.fillText('JP-8 · MAX 24,000 LBS', 256, 594);
+      mCtx.fillText('U.S. ARMY · HEAVY LZ', 512, 134);
+      mCtx.fillStyle = '#facc15';
+      mCtx.font = 'bold 34px Consolas, monospace';
+      mCtx.fillText('4TH AVN · M35A2 FARP', 512, 218);
+      mCtx.fillText('JP-8 · MAX 24,000 LBS', 512, 1124);
+      mCtx.fillStyle = '#f1f5f9';
+      mCtx.font = 'bold 30px Consolas, monospace';
+      mCtx.fillText('CAUTION · ROTOR BLAST', 512, 1188);
       const milPadTex = new THREE.CanvasTexture(milPadCanvas);
-      milPadTex.anisotropy = 4;
+      milPadTex.anisotropy = 8;
 
-      // 1. Heavy 8x8 Tactical HEMTT Armored Cab (forward at local z = +7.0 .. +9.9)
+      // Helper: Heavy NDT Military Lugged Wheel (Single Front Steer OR Dual Rear 6x6 Bogie!)
+      const buildMilitaryWheel = (isDual, sideSign) => {
+        const wg = new THREE.Group();
+        const addMilTire = (xOff, showHub) => {
+          const tire = new THREE.Mesh(new THREE.CylinderGeometry(0.58, 0.58, 0.31, 20), milTireMat);
+          tire.rotation.z = Math.PI / 2;
+          tire.position.x = xOff;
+          tire.castShadow = true;
+          wg.add(tire);
+          // Heavy sidewall shoulder rings
+          [-0.13, 0.13].forEach((sw) => {
+            const wall = new THREE.Mesh(new THREE.TorusGeometry(0.50, 0.072, 8, 18), milTireMat);
+            wall.rotation.y = Math.PI / 2;
+            wall.position.x = xOff + sw;
+            wg.add(wall);
+          });
+          // Chunky military NDT chevron tread lugs (10 outer blocks for bold cel silhouette!)
+          for (let k = 0; k < 10; k++) {
+            const ang = (k / 10) * Math.PI * 2;
+            const lug = new THREE.Mesh(new THREE.BoxGeometry(0.29, 0.06, 0.11), milTireMat);
+            lug.position.set(xOff, Math.cos(ang) * 0.585, Math.sin(ang) * 0.585);
+            lug.rotation.x = -ang;
+            lug.userData._noCelOutline = true;
+            wg.add(lug);
+          }
+          if (showHub) {
+            const rimOuter = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.08, 16), milOlive);
+            rimOuter.rotation.z = Math.PI / 2;
+            rimOuter.position.x = xOff + sideSign * 0.125;
+            const rimDish = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.27, 0.09, 14), milOliveDark);
+            rimDish.rotation.z = Math.PI / 2;
+            rimDish.position.x = xOff + sideSign * 0.145;
+            const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.12, 0.15, 12), milDark);
+            hub.rotation.z = Math.PI / 2;
+            hub.position.x = xOff + sideSign * 0.155;
+            wg.add(rimOuter, rimDish, hub);
+            for (let b = 0; b < 6; b++) {
+              const ba = (b / 6) * Math.PI * 2;
+              const bolt = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.05, 6), milSteel);
+              bolt.rotation.z = Math.PI / 2;
+              bolt.position.set(xOff + sideSign * 0.18, Math.cos(ba) * 0.18, Math.sin(ba) * 0.18);
+              bolt.userData._noCelOutline = true;
+              wg.add(bolt);
+            }
+          }
+        };
+        if (isDual) {
+          addMilTire(-sideSign * 0.185, false);
+          addMilTire(sideSign * 0.185, true);
+        } else {
+          addMilTire(0, true);
+        }
+        return wg;
+      };
+
+      // 1. Authentic US Army M35A2 "Deuce-and-a-Half" Cab + Long Sculpted Hood (local z = +6.9 .. +11.45)
       const milCab = new THREE.Group();
       milCab.position.set(0, 0, 8.2);
-      const cabBody = new THREE.Mesh(new THREE.BoxGeometry(2.65, 1.55, 2.45), milOlive);
-      cabBody.position.set(0, 2.05, 0);
-      cabBody.castShadow = true;
-      milCab.add(cabBody);
-      // Sloped armored nose / grille
-      const cabNose = new THREE.Mesh(new THREE.BoxGeometry(2.58, 1.02, 0.72), milOlive);
-      cabNose.position.set(0, 1.72, 1.48);
-      cabNose.castShadow = true;
-      milCab.add(cabNose);
-      const cabGrille = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.62, 0.1), milDark);
-      cabGrille.position.set(0, 1.76, 1.85);
-      milCab.add(cabGrille);
-      // Heavy steel bumper + tow shackles + blackout headlights
-      const milBumper = new THREE.Mesh(new THREE.BoxGeometry(2.85, 0.44, 0.36), milDark);
-      milBumper.position.set(0, 1.05, 1.82);
-      milCab.add(milBumper);
-      [-1.0, 1.0].forEach((hx) => {
-        const hl = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.16, 0.08), amberLightMat);
-        hl.position.set(hx, 1.38, 1.86);
-        milCab.add(hl);
+
+      // 1A. Classic M35A2 Square-Shouldered Military Cab Shell (local z = -0.95 .. +0.75)
+      const cabLower = new THREE.Mesh(new THREE.BoxGeometry(2.26, 0.96, 1.72), milOlive);
+      cabLower.position.set(0, 1.72, -0.05);
+      cabLower.castShadow = true;
+      milCab.add(cabLower);
+
+      // Stenciled Left & Right Cab Doors (White US Army Star + U.S. ARMY + USA 2B-4481!)
+      [-1.145, 1.145].forEach((dx) => {
+        const doorPanel = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.86, 1.06), milDoorMat);
+        doorPanel.position.set(dx, 1.72, -0.02);
+        doorPanel.userData._noCelOutline = true;
+        milCab.add(doorPanel);
+        // Door window frame + recessed dark glass + side window pillar
+        const winBg = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.54, 0.88), milGlass);
+        winBg.position.set(dx * 0.985, 2.46, -0.06);
+        milCab.add(winBg);
+        // Steel door handle & grab rail
+        const handle = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.05, 0.18), milDark);
+        handle.position.set(dx + Math.sign(dx) * 0.03, 1.98, -0.34);
+        handle.userData._noCelOutline = true;
+        milCab.add(handle);
+        // Perforated steel cab entry step + stirrup below door
+        const step = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.07, 0.72), milDark);
+        step.position.set(dx * 0.96, 0.92, -0.02);
+        const stirrup = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.05, 0.42), milDark);
+        stirrup.position.set(dx * 1.02, 0.58, -0.02);
+        milCab.add(step, stirrup);
       });
-      // Dual armored flat windshields + brush guard bars
-      [-0.62, 0.62].forEach((wx) => {
-        const ws = new THREE.Mesh(new THREE.BoxGeometry(1.06, 0.56, 0.06), milGlass);
-        ws.position.set(wx, 2.38, 1.24);
-        ws.rotation.x = -0.18;
+
+      // Cab Upper Greenhouse + Split 2-Piece Flat Military Windshield + Canvas Soft-Top Roof!
+      const cabRear = new THREE.Mesh(new THREE.BoxGeometry(2.24, 0.72, 0.34), milOlive);
+      cabRear.position.set(0, 2.52, -0.74);
+      cabRear.castShadow = true;
+      const cabRoof = new THREE.Mesh(new THREE.BoxGeometry(2.30, 0.16, 1.78), milCanvas);
+      cabRoof.position.set(0, 2.93, -0.04);
+      cabRoof.castShadow = true;
+      // Subtle canvas top bow ribs
+      [-0.55, 0.0, 0.55].forEach((rz) => {
+        const bow = new THREE.Mesh(new THREE.BoxGeometry(2.32, 0.04, 0.06), milOliveDark);
+        bow.position.set(0, 3.01, rz - 0.04);
+        bow.userData._noCelOutline = true;
+        milCab.add(bow);
+      });
+      // Windshield frame, split glass & center steel divider + A-pillars
+      const wsFrame = new THREE.Mesh(new THREE.BoxGeometry(2.22, 0.68, 0.12), milOlive);
+      wsFrame.position.set(0, 2.50, 0.72);
+      wsFrame.rotation.x = -0.14;
+      [-0.52, 0.52].forEach((wx) => {
+        const ws = new THREE.Mesh(new THREE.BoxGeometry(0.88, 0.50, 0.06), milGlass);
+        ws.position.set(wx, 2.50, 0.77);
+        ws.rotation.x = -0.14;
         milCab.add(ws);
+        // Wiper blade
+        const wiper = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.025, 0.025), milDark);
+        wiper.position.set(wx + 0.08, 2.34, 0.82);
+        wiper.rotation.z = 0.28;
+        wiper.userData._noCelOutline = true;
+        milCab.add(wiper);
       });
-      // Roof tactical strobe bar + whip antenna
-      const milStrobe = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.14, 0.22), amberLightMat);
-      milStrobe.position.set(0, 2.9, 0.35);
-      milCab.add(milStrobe);
-      const milAnt = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.025, 2.1, 6), milDark);
-      milAnt.position.set(-1.26, 3.6, -0.8);
-      milCab.add(milAnt);
+      // Roof gun-ring/observation hatch + amber tactical beacon
+      const hatchRing = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.38, 0.09, 14), milOliveDark);
+      hatchRing.position.set(0.45, 3.04, -0.10);
+      const milStrobe = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.13, 0.16, 10), amberLightMat);
+      milStrobe.position.set(-0.55, 3.09, 0.38);
+      milCab.add(cabRear, cabRoof, wsFrame, hatchRing, milStrobe);
+
+      // 1B. Iconic M35A2 Long Sculpted Engine Hood + Vertical-Slat Armored Radiator Grille (local z = +0.78 .. +2.82)
+      const hoodCore = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.88, 2.02), milOlive);
+      hoodCore.position.set(0, 1.78, 1.78);
+      hoodCore.castShadow = true;
+      // Slightly domed center hood top ridge
+      const hoodTop = new THREE.Mesh(new THREE.BoxGeometry(1.28, 0.12, 2.00), milOlive);
+      hoodTop.position.set(0, 2.25, 1.78);
+      hoodTop.castShadow = true;
+      milCab.add(hoodCore, hoodTop);
+
+      // Stenciled Left & Right Hood Side Panels ('U.S. ARMY · 2B-4481 M35A2' + engine louvers!)
+      [-0.725, 0.725].forEach((hx) => {
+        const sidePanel = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.80, 1.94), milHoodSideMat);
+        sidePanel.position.set(hx, 1.78, 1.78);
+        sidePanel.userData._noCelOutline = true;
+        milCab.add(sidePanel);
+      });
+
+      // Iconic M35 Vertical-Slat Armored Radiator Grille + Recessed Dark Core (local z = +2.80)
+      const grilleSurround = new THREE.Mesh(new THREE.BoxGeometry(1.46, 0.90, 0.14), milOlive);
+      grilleSurround.position.set(0, 1.76, 2.80);
+      const radCore = new THREE.Mesh(new THREE.BoxGeometry(1.24, 0.74, 0.08), milDark);
+      radCore.position.set(0, 1.76, 2.84);
+      milCab.add(grilleSurround, radCore);
+      for (let s = -4; s <= 4; s++) {
+        const slat = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.74, 0.08), milOlive);
+        slat.position.set(s * 0.135, 1.76, 2.88);
+        slat.userData._noCelOutline = true;
+        milCab.add(slat);
+      }
+
+      // Flat-Top Military Front Wheel Fenders + Round Headlights w/ Brush Guards + Blackout Cat-Eye Lamps!
+      [-1, 1].forEach((side) => {
+        const fenderTop = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.10, 1.88), milOlive);
+        fenderTop.position.set(side * 1.02, 1.62, 1.78);
+        fenderTop.castShadow = true;
+        const fenderFront = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.50, 0.10), milOlive);
+        fenderFront.position.set(side * 1.02, 1.38, 2.70);
+        const fenderRear = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.56, 0.12), milOliveDark);
+        fenderRear.position.set(side * 1.00, 1.34, 0.86);
+        milCab.add(fenderTop, fenderFront, fenderRear);
+
+        // Recessed Round Military Headlight + Brush Guard Cage on Fender Front
+        const hlBezel = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.15, 0.12, 12), milOliveDark);
+        hlBezel.rotation.x = Math.PI / 2;
+        hlBezel.position.set(side * 0.98, 1.48, 2.75);
+        const hlLens = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.04, 12), headlightMat);
+        hlLens.rotation.x = Math.PI / 2;
+        hlLens.position.set(side * 0.98, 1.48, 2.81);
+        // Tubular steel headlight brush guard bars
+        const guardTop = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.035, 0.16), milDark);
+        guardTop.position.set(side * 0.98, 1.64, 2.80);
+        guardTop.userData._noCelOutline = true;
+        const guardOut = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.34, 0.16), milDark);
+        guardOut.position.set(side * 1.15, 1.48, 2.80);
+        guardOut.userData._noCelOutline = true;
+        // Blackout marker light beside headlight
+        const boLight = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.12, 8), milOliveDark);
+        boLight.rotation.x = Math.PI / 2;
+        boLight.position.set(side * 0.78, 1.56, 2.76);
+        const boGlow = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.025, 0.02), amberLightMat);
+        boGlow.position.set(side * 0.78, 1.56, 2.83);
+        milCab.add(hlBezel, hlLens, guardTop, guardOut, boLight, boGlow);
+
+        // Rectangular Military Side Mirror on Tubular Brackets
+        const mirArm = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.035, 0.035), milDark);
+        mirArm.position.set(side * 1.28, 2.48, 0.52);
+        const mirGlass = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.36, 0.18), milDark);
+        mirGlass.position.set(side * 1.42, 2.42, 0.52);
+        mirArm.userData._noCelOutline = true;
+        mirGlass.userData._noCelOutline = true;
+        milCab.add(mirArm, mirGlass);
+      });
+
+      // Heavy Stenciled C-Channel Steel Front Bumper + Center Drum Winch + Twin D-Ring Tow Shackles!
+      const milBumper = new THREE.Mesh(new THREE.BoxGeometry(2.58, 0.38, 0.32), [
+        milDark, milDark, milDark, milDark, milBumperFrontMat, milDark
+      ]);
+      milBumper.position.set(0, 1.04, 3.04);
+      milBumper.castShadow = true;
+      const winchDrum = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.58, 12), milSteel);
+      winchDrum.rotation.z = Math.PI / 2;
+      winchDrum.position.set(0, 1.06, 3.22);
+      const winchCable = new THREE.Mesh(new THREE.CylinderGeometry(0.125, 0.125, 0.44, 12), milDark);
+      winchCable.rotation.z = Math.PI / 2;
+      winchCable.position.set(0, 1.06, 3.22);
+      milCab.add(milBumper, winchDrum, winchCable);
+      [-0.68, 0.68].forEach((sx) => {
+        const shackle = new THREE.Mesh(new THREE.TorusGeometry(0.085, 0.028, 6, 12), milSteel);
+        shackle.position.set(sx, 1.02, 3.22);
+        shackle.userData._noCelOutline = true;
+        milCab.add(shackle);
+      });
+
+      // Signature M35A2 Passenger-Side Vertical Snorkel Air-Intake Stack w/ Mushroom Cap!
+      const snorkelPipe = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.078, 1.45, 10), milOliveDark);
+      snorkelPipe.position.set(-1.18, 2.38, 0.92);
+      const snorkelElbow = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.072, 0.46, 10), milOliveDark);
+      snorkelElbow.rotation.z = Math.PI / 2;
+      snorkelElbow.position.set(-0.96, 1.72, 0.92);
+      const snorkelCap = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.16, 0.14, 12), milDark);
+      snorkelCap.position.set(-1.18, 3.14, 0.92);
+      milCab.add(snorkelPipe, snorkelElbow, snorkelCap);
+
+      // Driver-Side Vertical Military Exhaust Stack w/ Perforated Heat Shield + Whip Antenna!
+      const exhPipe = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.074, 2.15, 10), milDark);
+      exhPipe.position.set(1.22, 2.18, -0.82);
+      const exhShield = new THREE.Mesh(new THREE.CylinderGeometry(0.105, 0.105, 1.12, 10), heatShieldMat);
+      exhShield.position.set(1.22, 2.04, -0.82);
+      const exhTip = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.068, 0.24, 10), milDark);
+      exhTip.position.set(1.22, 3.30, -0.88);
+      exhTip.rotation.x = -0.35;
+      const milAnt = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.024, 2.4, 6), milDark);
+      milAnt.position.set(-1.18, 3.65, -0.84);
+      milCab.add(exhPipe, exhShield, exhTip, milAnt);
+
+      // Spare Military Wheel + Twin Jerry Cans mounted neatly in rack behind cab (local z = -1.25)
+      const spareTire = new THREE.Mesh(new THREE.CylinderGeometry(0.50, 0.50, 0.26, 16), milTireMat);
+      spareTire.position.set(-0.52, 1.92, -1.12);
+      spareTire.rotation.x = Math.PI / 2;
+      const spareRim = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.26, 0.28, 12), milOlive);
+      spareRim.position.set(-0.52, 1.92, -1.12);
+      spareRim.rotation.x = Math.PI / 2;
+      const jerryCan1 = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.46, 0.34), milOliveDark);
+      jerryCan1.position.set(0.74, 1.72, -1.12);
+      const jerryCan2 = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.46, 0.34), milRed);
+      jerryCan2.position.set(0.96, 1.72, -1.12);
+      milCab.add(spareTire, spareRim, jerryCan1, jerryCan2);
+
       milTruck.add(milCab);
 
-      // 2. Heavy Military Box-Section Chassis Frame & 8x8 Off-Road Tires (4 axles!)
-      const milChassis = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.48, 15.8), milDark);
-      milChassis.position.set(0, 1.02, 1.4);
-      milTruck.add(milChassis);
+      // 2. Authentic M35A2 6x6 C-Channel Chassis Frame, Saddle Fuel Tanks & 10-Wheel Triple-Axle Stance!
+      [-0.58, 0.58].forEach((fx) => {
+        const rail = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.38, 20.6), milDark);
+        rail.position.set(fx, 1.04, 0.6);
+        milTruck.add(rail);
+      });
+      // Underbody diesel fuel tank + tool box on chassis sides
+      const dieselTank = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 1.45, 14), milOliveDark);
+      dieselTank.rotation.x = Math.PI / 2;
+      dieselTank.position.set(-1.02, 0.88, 5.2);
+      const toolBox = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.46, 1.15), milOliveDark);
+      toolBox.position.set(1.02, 0.92, 5.2);
+      milTruck.add(dieselTank, toolBox);
 
-      [8.8, 6.9, -2.8, -4.8].forEach((az) => {
-        [-1.38, 1.38].forEach((ax) => {
-          const tire = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.62, 0.44, 18), milTireMat);
-          tire.rotation.z = Math.PI / 2;
-          tire.position.set(ax, 0.62, az);
-          tire.castShadow = true;
-          const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.31, 0.31, 0.46, 12), milOlive);
-          rim.rotation.z = Math.PI / 2;
-          rim.position.set(ax, 0.62, az);
-          milTruck.add(tire, rim);
+      // Front Steer Axle (single wide lugged military tires at z = +9.95)
+      [-1.08, 1.08].forEach((ax) => {
+        const fw = buildMilitaryWheel(false, Math.sign(ax));
+        fw.position.set(ax, 0.58, 9.95);
+        milTruck.add(fw);
+      });
+      // Rear Tandem Dual Bogie Axles (true 6x6 Deuce-and-a-Half: 8 rear lugged tires at z = +2.4 & +0.55!)
+      [2.4, 0.55].forEach((az) => {
+        const axleTube = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 2.5, 8), milDark);
+        axleTube.rotation.z = Math.PI / 2;
+        axleTube.position.set(0, 0.58, az);
+        milTruck.add(axleTube);
+        [-1.22, 1.22].forEach((ax) => {
+          const rw = buildMilitaryWheel(true, Math.sign(ax));
+          rw.position.set(ax, 0.58, az);
+          milTruck.add(rw);
         });
       });
 
-      // 3. Twin Tactical JP-8 Aviation Fuel Tanks + Pump Module (local z = +4.4 .. +6.7)
+      // 3. Twin Tactical JP-8 Aviation Fuel Tanks (Stenciled!) + Manifold & Pump Module (local z = +4.4 .. +6.7)
       const jpDeck = new THREE.Mesh(new THREE.BoxGeometry(5.2, 0.26, 2.35), milDark);
       jpDeck.position.set(0, 1.48, 5.45);
       milTruck.add(jpDeck);
 
-      [-0.86, 0.86].forEach((tx) => {
-        const jpTank = new THREE.Mesh(new THREE.CylinderGeometry(0.66, 0.66, 1.95, 18), milOlive);
+      [-0.88, 0.88].forEach((tx) => {
+        const jpTank = new THREE.Mesh(new THREE.CylinderGeometry(0.66, 0.66, 1.98, 20), jpTankMat);
         jpTank.rotation.x = Math.PI / 2;
         jpTank.position.set(tx, 2.28, 5.5);
         jpTank.castShadow = true;
         milTruck.add(jpTank);
-        [-0.6, 0.6].forEach((sz) => {
-          const band = new THREE.Mesh(new THREE.TorusGeometry(0.675, 0.03, 8, 18), milDark);
+        // Rounded pressure dome endcaps
+        [-0.99, 0.99].forEach((ez) => {
+          const cap = new THREE.Mesh(new THREE.SphereGeometry(0.66, 16, 10), milOliveDark);
+          cap.scale.set(1, 1, 0.34);
+          cap.position.set(tx, 2.28, 5.5 + ez);
+          milTruck.add(cap);
+        });
+        // Steel tie-down cradle straps
+        [-0.62, 0.62].forEach((sz) => {
+          const band = new THREE.Mesh(new THREE.TorusGeometry(0.675, 0.032, 8, 18), milDark);
           band.position.set(tx, 2.28, 5.5 + sz);
           milTruck.add(band);
         });
-        const stripe = new THREE.Mesh(new THREE.CylinderGeometry(0.668, 0.668, 0.18, 18), milYellow);
-        stripe.rotation.x = Math.PI / 2;
-        stripe.position.set(tx, 2.28, 5.5);
-        milTruck.add(stripe);
       });
 
-      // Tactical JP-8 Pump Cabinet & Hose Reel on starboard side (z = +4.15)
-      const milPump = new THREE.Mesh(new THREE.BoxGeometry(0.86, 1.22, 0.95), milOlive);
+      // Tactical JP-8 Pump Cabinet, Fire Extinguisher & Hose Reel on starboard side (z = +4.15)
+      const milPump = new THREE.Mesh(new THREE.BoxGeometry(0.86, 1.24, 0.98), milOlive);
       milPump.position.set(2.1, 2.2, 4.95);
+      const milGauge = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.42, 0.46), milDark);
+      milGauge.position.set(2.54, 2.42, 4.95);
+      const milExt = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.56, 10), milRed);
+      milExt.position.set(1.88, 2.02, 4.32);
       const milReel = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.44, 16), milDark);
       milReel.rotation.x = Math.PI / 2;
       milReel.position.set(2.45, 2.15, 4.15);
-      milTruck.add(milPump, milReel);
+      milTruck.add(milPump, milGauge, milExt, milReel);
 
       // 4. LARGE UNFOLDING HYDRAULIC HELIPAD DECK (10.6m wide x 15.6m long, top flush at y = 1.68!)
-      //    Sized for true 1:1 scale UH-60 Black Hawk (15.4m fuselage, 9.05m wheelbase)!
+      //    Sized for true 1:1 scale Paladin / Raven / Phoenix / Albatross!
       //    Spans local z = +4.4 down to z = -11.2 (center z = -3.4) so both main & tail wheels sit cleanly inside!
       const padCenterZ = -3.4;
       const padLen = 15.6;
@@ -9087,11 +9884,18 @@
           const lLen = legTop.distanceTo(legBot);
           const lMid = legTop.clone().add(legBot).multiplyScalar(0.5);
           const lDir = legBot.clone().sub(legTop).normalize();
-          const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.075, lLen, 10), milYellow);
+          const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.075, lLen, 10), milOlive);
           leg.position.copy(lMid);
           leg.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), lDir);
           leg.castShadow = true;
           milTruck.add(leg);
+
+          // Yellow hazard band collar on each hydraulic outrigger
+          const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.098, 0.098, 0.22, 10), milYellow);
+          collar.position.copy(lMid);
+          collar.quaternion.copy(leg.quaternion);
+          collar.userData._noCelOutline = true;
+          milTruck.add(collar);
 
           // Hydraulic diagonal ram bracing back to truck chassis
           const ramTop = new THREE.Vector3(Math.sign(wx) * 4.45, 1.44, padCenterZ + oz);
@@ -9105,18 +9909,18 @@
           milTruck.add(ram);
 
           // Heavy steel ground outrigger footpad plate
-          const foot = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.12, 0.72), milDark);
+          const foot = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.12, 0.76), milDark);
           foot.position.set(legBot.x, 0.06, legBot.z);
           milTruck.add(foot);
         });
 
-        // Perimeter fold-out safety net lip rail
+        // Perimeter fold-out safety rail
         const edgeRail = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.16, padLen), milYellow);
         edgeRail.position.set(Math.sign(wx) * 5.26, 1.66, padCenterZ);
         milTruck.add(edgeRail);
       });
 
-      // Top painted tactical "H" helipad surface overlay (flush at y = 1.68)
+      // Top painted tactical "H" & US Army Star helipad surface overlay (flush at y = 1.68)
       const milPadTop = new THREE.Mesh(
         new THREE.PlaneGeometry(10.44, padLen - 0.16),
         new THREE.MeshStandardMaterial({ map: milPadTex, roughness: 0.82, metalness: 0.12 })
@@ -14753,6 +15557,39 @@
       return (this.obstacles || []).concat(this.mapObstacles || []);
     }
 
+    _loadCrewModels() {
+      if (CREW_GLB_CACHE.male && CREW_GLB_CACHE.female) {
+        return Promise.resolve(CREW_GLB_CACHE);
+      }
+      if (typeof THREE.GLTFLoader === 'undefined') {
+        return Promise.resolve(CREW_GLB_CACHE);
+      }
+      const loader = new THREE.GLTFLoader();
+      const loadWorker = (url, key) =>
+        new Promise((resolve) => {
+          loader.load(
+            url,
+            (gltf) => {
+              CREW_GLB_CACHE[key] = {
+                scene: gltf.scene,
+                animations: gltf.animations || []
+              };
+              console.log(`[CrewGLB] Loaded rigged ${key} worker (${(gltf.animations || []).length} clips)`);
+              resolve(CREW_GLB_CACHE[key]);
+            },
+            undefined,
+            (err) => {
+              console.warn(`[CrewGLB] Load error (${key}):`, err);
+              resolve(null);
+            }
+          );
+        });
+      return Promise.all([
+        loadWorker('assets/crew/worker_male.glb', 'male'),
+        loadWorker('assets/crew/worker_female.glb', 'female')
+      ]).then(() => CREW_GLB_CACHE);
+    }
+
     _loadCrewUtv() {
       if (this.crewUtvVariants && this.crewUtvVariants.length > 0) {
         return Promise.resolve(this.crewUtvVariants);
@@ -17044,18 +17881,19 @@
         if (dist > 0.16) {
           fc.state = 'walking_to_heli';
           fc.hoseAttached = false;
-          const step = Math.min(dist, 1.85 * dt);
+          const step = Math.min(dist, 2.05 * dt);
           guy.position.x += (dx / dist) * step;
           guy.position.z += (dz / dist) * step;
           const walkYaw = Math.atan2(dx, dz);
-          guy.rotation.y = walkYaw;
+          guy.rotation.y = lerpAngleShort(guy.rotation.y, walkYaw, 1 - Math.exp(-10 * dt));
           moving = true;
         } else {
           fc.state = 'refueling';
           fc.hoseAttached = true;
+          fc.saluteTimer = 1.6;
           guy.position.x = targetPos.x;
           guy.position.z = targetPos.z;
-          guy.rotation.y = targetRotY;
+          guy.rotation.y = lerpAngleShort(guy.rotation.y, targetRotY, 1 - Math.exp(-10 * dt));
           nozzleTargetLocal = portLocal.clone();
         }
       } else {
@@ -17065,27 +17903,61 @@
         const dist = Math.hypot(dx, dz);
         if (dist > 0.1) {
           fc.state = 'returning';
-          const step = Math.min(dist, 1.75 * dt);
+          const step = Math.min(dist, 1.95 * dt);
           guy.position.x += (dx / dist) * step;
           guy.position.z += (dz / dist) * step;
-          guy.rotation.y = Math.atan2(dx, dz);
+          guy.rotation.y = lerpAngleShort(guy.rotation.y, Math.atan2(dx, dz), 1 - Math.exp(-10 * dt));
           moving = true;
         } else {
           fc.state = 'idle';
           guy.position.copy(fc.homePos);
-          guy.rotation.y = fc.homeRotY;
+          if (fc.saluteTimer > 0) fc.saluteTimer = Math.max(0, fc.saluteTimer - dt);
         }
       }
 
-      // Animate crewman legs while walking
-      if (moving) {
-        fc.walkPhase += dt * 7.5;
-        const swing = Math.sin(fc.walkPhase) * 0.48;
-        fc.legs[0].rotation.x = swing;
-        fc.legs[1].rotation.x = -swing;
+      // Active Aviation Marshalling with Glowing Wands when heli approaches the Fuel Pad airborne!
+      const heliDistPad = Math.hypot(heliPos.x - FUEL_PAD_CENTER.x, heliPos.z - FUEL_PAD_CENTER.z);
+      const heliAirborneApproach = !needsRefuel && fc.state === 'idle' && heliDistPad < 42 && heliPos.y > FUEL_PAD_CENTER.y + 1.6;
+      const underWashPad = !needsRefuel && fc.state === 'idle' && heliDistPad < 8.0 && heliPos.y > FUEL_PAD_CENTER.y + 1.4 && heliPos.y < FUEL_PAD_CENTER.y + 9.5;
+
+      if (fc.state === 'idle') {
+        const lookYaw =
+          heliDistPad < 48
+            ? Math.atan2(heliPos.x - (FUEL_TRUCK_POS.x + guy.position.x), heliPos.z - (FUEL_TRUCK_POS.z + guy.position.z))
+            : fc.homeRotY;
+        guy.rotation.y = lerpAngleShort(guy.rotation.y, lookYaw, 1 - Math.exp(-6.5 * dt));
+      }
+
+      if (fc.rig && fc.rig.isSkinned) {
+        const showWands = heliAirborneApproach && !underWashPad;
+        if (fc.rig.setWandsVisible) fc.rig.setWandsVisible(showWands);
+        if (fc.nozzleGroup) fc.nozzleGroup.visible = !showWands;
+
+        if (moving) {
+          fc.rig.playAnim('Walk', { fade: 0.16, timeScale: 1.15 });
+        } else if (fc.state === 'refueling') {
+          fc.rig.playAnim('Interact', { fade: 0.18, timeScale: 0.95 });
+        } else if (underWashPad) {
+          fc.rig.playAnim('Duck', { fade: 0.2, timeScale: 1.0 });
+        } else if (showWands) {
+          fc.rig.playAnim('Wave', { fade: 0.2, timeScale: 1.15 });
+        } else if (fc.saluteTimer > 0) {
+          fc.rig.playAnim('Yes', { fade: 0.18, timeScale: 1.05 });
+        } else {
+          fc.rig.playAnim('Idle', { fade: 0.25, timeScale: 1.0 });
+        }
+        fc.rig.updateAnim(dt);
       } else {
-        fc.legs[0].rotation.x *= Math.exp(-10 * dt);
-        fc.legs[1].rotation.x *= Math.exp(-10 * dt);
+        // Fallback procedural leg animation
+        if (moving) {
+          fc.walkPhase += dt * 7.5;
+          const swing = Math.sin(fc.walkPhase) * 0.48;
+          fc.legs[0].rotation.x = swing;
+          fc.legs[1].rotation.x = -swing;
+        } else {
+          fc.legs[0].rotation.x *= Math.exp(-10 * dt);
+          fc.legs[1].rotation.x *= Math.exp(-10 * dt);
+        }
       }
 
       // Only rebuild the fuel hose TubeGeometry when the tech is actually walking or attaching/detaching!

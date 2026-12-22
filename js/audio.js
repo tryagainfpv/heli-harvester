@@ -1053,10 +1053,14 @@
           targetRpm = 1.0;
         }
       }
-      const rpmTau = targetRpm > this.rotorRpm ? 0.65 : 1.35;
-      const alpha = 1 - Math.exp(-dt / rpmTau);
-      this.rotorRpm += (targetRpm - this.rotorRpm) * alpha;
-      if (!active && this.rotorRpm < 0.02) this.rotorRpm = 0;
+      if (typeof o.rpmOverride === 'number' && active && !this.muted) {
+        this.rotorRpm = Math.max(0, Math.min(1.1, o.rpmOverride));
+      } else {
+        const rpmTau = targetRpm > this.rotorRpm ? 0.65 : 1.35;
+        const alpha = 1 - Math.exp(-dt / rpmTau);
+        this.rotorRpm += (targetRpm - this.rotorRpm) * alpha;
+        if (!active && this.rotorRpm < 0.02) this.rotorRpm = 0;
+      }
 
       // Collective blade-angle load (modulates air-wash fullness & bass bite without changing governed RPM)
       const collLoad = Math.max(0, Math.min(1, (coll - 0.15) / 0.75));
@@ -1077,7 +1081,8 @@
         this.slapWetGain.gain.setTargetAtTime(0, t, 0.08);
         this.turbineGain.gain.setTargetAtTime(0, t, 0.08);
       } else {
-        const rpmScale = 0.35 + this.rotorRpm * 0.65; // 1.00 in governed flight, ~0.86 at ground idle
+        const rpmScale = (0.35 + this.rotorRpm * 0.65) * (typeof o.replayRate === 'number' ? o.replayRate : 1.0); // 1.00 in governed flight, ~0.86 at ground idle, scaled in slow-mo replay!
+        const distAtten = typeof o.distAtten === 'number' ? Math.max(0.18, Math.min(1.0, o.distAtten)) : 1.0;
 
         // 1. Main Rotor BPF Oscillator (true real-world Hz, rock-steady in flight!)
         this.bpfOsc.frequency.setTargetAtTime(Math.max(3, prof.bpf * rpmScale), t, 0.08);
@@ -1146,17 +1151,18 @@
           Math.min(1.0, this.rotorRpm / 0.78) *
           (1.0 + slap * 0.34) *
           (inCockpit ? 0.52 : 1.0) *
+          distAtten *
           duck;
         this.rotorBusGain.gain.setTargetAtTime(busVol, t, 0.08);
 
         // 5. Very Subtle Dual-Harmonic Turboshaft Compressor Whine (rock-steady governed RPM, 0 on piston Robin!)
         if (prof.whineFreq > 0) {
-          const whineHz = prof.whineFreq * (0.58 + this.rotorRpm * 0.42);
+          const whineHz = prof.whineFreq * (0.58 + this.rotorRpm * 0.42) * (typeof o.replayRate === 'number' ? o.replayRate : 1.0);
           this.turbineOsc.frequency.setTargetAtTime(whineHz, t, 0.09);
           if (this.turbineOsc2) this.turbineOsc2.frequency.setTargetAtTime(whineHz * 0.502, t, 0.09);
           if (this.turbineFilter) this.turbineFilter.frequency.setTargetAtTime(inCockpit ? whineHz * 0.88 : whineHz, t, 0.09);
           this.turbineGain.gain.setTargetAtTime(
-            prof.whineGain * Math.min(1, this.rotorRpm) * (0.88 + collLoad * 0.18) * (inCockpit ? 1.18 : 0.78) * duck,
+            prof.whineGain * Math.min(1, this.rotorRpm) * (0.88 + collLoad * 0.18) * (inCockpit ? 1.18 : 0.78) * distAtten * duck,
             t,
             0.09
           );
@@ -1640,12 +1646,16 @@
         complete: 'assets/radio/10_complete.m4a',
         shift_start: 'assets/radio/11_shift_start.m4a',
         shift_end: 'assets/radio/12_shift_end.m4a',
-        fuel_tech: 'assets/radio/13_fuel_tech.m4a',
+        fuel_tech: 'assets/radio/13_fuel_tech.mp3',
+        fuel_tech_2: 'assets/radio/13_fuel_tech_2.mp3',
+        fuel_tech_3: 'assets/radio/13_fuel_tech_3.mp3',
+        fuel_tech_4: 'assets/radio/13_fuel_tech_4.mp3',
+        fuel_tech_5: 'assets/radio/13_fuel_tech_5.mp3',
         wildfire_alert: 'assets/radio/14_wildfire_alert.m4a',
         wildfire_win: 'assets/radio/15_wildfire_win.m4a',
         wildfire_fail: 'assets/radio/16_wildfire_fail.m4a',
-        cow_intro: 'assets/radio/17_cow_intro.m4a',
-        cow_win: 'assets/radio/18_cow_win.m4a',
+        cow_intro: 'assets/radio/17_cow_intro.mp3',
+        cow_win: 'assets/radio/18_cow_win.mp3',
         supply_intro: 'assets/radio/19_supply_intro.m4a',
         supply_win: 'assets/radio/20_supply_win.m4a',
         cropdust_start: 'assets/radio/21_cropdust_intro.m4a',
@@ -1677,6 +1687,10 @@
         shift_start: 4.2,
         shift_end: 5.8,
         fuel_tech: 4.8,
+        fuel_tech_2: 3.6,
+        fuel_tech_3: 3.8,
+        fuel_tech_4: 2.2,
+        fuel_tech_5: 3.2,
         wildfire_alert: 10.2,
         wildfire_win: 5.2,
         wildfire_fail: 5.0,
@@ -1857,22 +1871,22 @@
       if (this.muted || this.menuSilent) return;
       const POOLS = {
         hooked: [
-          'assets/radio/crew_hooked_1.m4a',
-          'assets/radio/crew_hooked_2.m4a',
-          'assets/radio/crew_hooked_3.m4a',
-          'assets/radio/crew_hooked_4.m4a'
+          'assets/radio/crew_hooked_1.mp3',
+          'assets/radio/crew_hooked_2.mp3',
+          'assets/radio/crew_hooked_3.mp3',
+          'assets/radio/crew_hooked_4.mp3'
         ],
         delivered: [
-          'assets/radio/crew_delivered_1.m4a',
-          'assets/radio/crew_delivered_2.m4a',
-          'assets/radio/crew_delivered_3.m4a',
-          'assets/radio/crew_delivered_4.m4a'
+          'assets/radio/crew_delivered_1.mp3',
+          'assets/radio/crew_delivered_2.mp3',
+          'assets/radio/crew_delivered_3.mp3',
+          'assets/radio/crew_delivered_4.mp3'
         ],
         bullseye: [
-          'assets/radio/crew_bullseye_1.m4a',
-          'assets/radio/crew_bullseye_2.m4a',
-          'assets/radio/crew_bullseye_3.m4a',
-          'assets/radio/crew_bullseye_4.m4a'
+          'assets/radio/crew_bullseye_1.mp3',
+          'assets/radio/crew_bullseye_2.mp3',
+          'assets/radio/crew_bullseye_3.mp3',
+          'assets/radio/crew_bullseye_4.mp3'
         ]
       };
       const pool = POOLS[category];

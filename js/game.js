@@ -9752,6 +9752,19 @@
     }
 
     _scheduleCrashShiftEnd(reason = 'AIRCRAFT CRASH') {
+      // In Tutorial mode, crashing NEVER cancels orientation — respawn cleanly on the helipad and replay the current tutorial message!
+      if (this.tutorialActive && !this.dayComplete) {
+        const elSub = document.getElementById('crash-sub');
+        if (elSub) elSub.textContent = 'RESPAWNING ON HELIPAD — CONTINUING ORIENTATION...';
+        if (this._tutCrashRespawnTimer) clearTimeout(this._tutCrashRespawnTimer);
+        this._tutCrashRespawnTimer = setTimeout(() => {
+          this._tutCrashRespawnTimer = null;
+          if (this.tutorialActive && !this.dayComplete) {
+            this._respawnTutorialAtHelipad();
+          }
+        }, 1500);
+        return;
+      }
       // In Musical Helipads, crashing resets your helicopter cleanly to your dedicated outer starting pad!
       if (this.musicalPadsMode) {
         const elSub = document.getElementById('crash-sub');
@@ -9847,6 +9860,52 @@
           this._beginEndShiftFadeToInvoice();
         }
       }, 2200);
+    }
+
+    _respawnTutorialAtHelipad() {
+      if (!this.heli || !this.tutorialActive) return;
+      // Clean up any carried trees cleanly so respawn never leaves orphaned meshes
+      if (this.heli.carriedTrees && this.heli.carriedTrees.length > 0) {
+        const dropped = this.heli.detachAllCarriedTrees();
+        for (const d of (dropped || [])) {
+          if (d && d.mesh && d.mesh.parent) d.mesh.parent.remove(d.mesh);
+        }
+      }
+      // Reset helicopter cleanly onto the mobile fuel truck helipad
+      const spawnPos = HELI_START_POS.clone();
+      spawnPos.y = FUEL_PAD_CENTER.y + (this.heli.skidOffset || 1.24);
+      this.heli.reset(spawnPos, Math.PI / 2);
+      this.heli.fuel = this.tutorialStep === 'fuel_demo' ? 16 : 100;
+      this.heli.fuelEmpty = false;
+      this.fuelAlarmAck = false;
+      this.fuelAlarmTimer = 0;
+      this.camWorldYaw = Math.PI / 2;
+      this.camYawOffset = 0;
+      this.camPitchOffset = 0;
+      this.kidAirborne = false;
+      this._crashEndScheduled = false;
+      this.shiftCrashed = false;
+      this.runActive = false;
+      if (this.elCrashBanner) this.elCrashBanner.classList.add('hidden');
+      this._syncScoreHud();
+
+      // Determine which tutorial message to resume from:
+      // If they crashed while carrying a tree during swing_drop (before dropping it), resume from pickup_tree with a fresh target!
+      let resumeStep = this.tutorialStep || 'takeoff';
+      if (resumeStep === 'swing_drop' && !this.tutTreeDropped) {
+        resumeStep = 'pickup_tree';
+        if (this.world && this.world.selectNearestHarvestTree) {
+          this._selectNextTargetTree();
+        }
+      }
+
+      // Replay the current/previous tutorial radio message cleanly from the helipad!
+      this._clearTutorialZooms();
+      this._hideRadioCaption();
+      this._setTutorialStep(resumeStep);
+      if (this._showDropToast) {
+        this._showDropToast('RESPAWNED ON HELIPAD — CONTINUING TUTORIAL', 'good');
+      }
     }
 
     _respawnAtMpPad() {
@@ -14344,13 +14403,40 @@
         this._fuelTechGreeted = false;
       } else if (needsRefuel && !this._fuelTechGreeted && !this.shiftEndingRTB && !this.dayComplete) {
         this._fuelTechGreeted = true;
-        this._playRadioTransmission(
-          'fuel_tech',
-          "Pilot, this is your refueling tech. Hold 'er steady, I'll get you filled up in no time.",
-          null,
-          null,
-          'FUEL TECH'
-        );
+        const fuelLines = [
+          {
+            clip: 'fuel_tech',
+            text: "Pilot, this is your refueling tech. Hold 'er steady, I'll get you filled up in no time."
+          },
+          {
+            clip: 'fuel_tech_2',
+            text: 'Thirsty already? Heh, sit tight, topping you off.'
+          },
+          {
+            clip: 'fuel_tech_3',
+            text: "Back so soon? Must be flying with a heavy foot. Fuel's flowing."
+          },
+          {
+            clip: 'fuel_tech_4',
+            text: "Nozzle's in, pilot. Give me ten seconds."
+          },
+          {
+            clip: 'fuel_tech_5',
+            text: 'Running on fumes again, huh? Relax, I gotcha.'
+          }
+        ];
+        // First refuel of a session plays the intro line; subsequent refuels rotate randomly without repeats!
+        let fIdx = 0;
+        if (this._fuelTechLineCount > 0) {
+          fIdx = Math.floor(Math.random() * fuelLines.length);
+          if (fIdx === this._lastFuelTechIdx) {
+            fIdx = (fIdx + 1 + Math.floor(Math.random() * (fuelLines.length - 1))) % fuelLines.length;
+          }
+        }
+        this._fuelTechLineCount = (this._fuelTechLineCount || 0) + 1;
+        this._lastFuelTechIdx = fIdx;
+        const chosen = fuelLines[fIdx];
+        this._playRadioTransmission(chosen.clip, chosen.text, null, null, 'FUEL TECH');
       }
 
       // Animate refueling NPC walking out to attach the hose & pump fuel (supports BOTH local & remote MP helicopters on the Fuel Truck!)
@@ -15986,6 +16072,10 @@
     }
 
     _skipTutorial() {
+      if (this._tutCrashRespawnTimer) {
+        clearTimeout(this._tutCrashRespawnTimer);
+        this._tutCrashRespawnTimer = null;
+      }
       this._clearTutorialZooms();
       this.tutorialPending = false;
       this.tutorialActive = false;
@@ -16021,6 +16111,10 @@
     }
 
     _finishTutorialAndStartShift() {
+      if (this._tutCrashRespawnTimer) {
+        clearTimeout(this._tutCrashRespawnTimer);
+        this._tutCrashRespawnTimer = null;
+      }
       this._hideRadioCaption();
       this.tutorialPending = false;
       this.tutorialActive = false;
@@ -16077,6 +16171,7 @@
           wz: w ? w.root.position.z : 0,
           wRotY: w ? w.root.rotation.y : 0,
           wVis: w ? w.root.visible : false,
+          wAnim: w && w.getCurrentAnim ? w.getCurrentAnim() : 'Idle',
           wLaX: w && w.leftArm ? w.leftArm.rotation.x : 0,
           wRaX: w && w.rightArm ? w.rightArm.rotation.x : 0,
           wLlX: w && w.leftLeg ? w.leftLeg.rotation.x : 0,
@@ -16090,6 +16185,7 @@
             y: m.root.position.y,
             z: m.root.position.z,
             rotY: m.root.rotation.y,
+            anim: m.getCurrentAnim ? m.getCurrentAnim() : 'Idle',
             laX: m.leftArm ? m.leftArm.rotation.x : 0,
             raX: m.rightArm ? m.rightArm.rotation.x : 0,
             llX: m.leftLeg ? m.leftLeg.rotation.x : 0,
@@ -16098,14 +16194,19 @@
         : [];
 
       const fg = this.world.fuelCrew ? this.world.fuelCrew.guy : null;
+      const fgRig = this.world.fuelCrew ? this.world.fuelCrew.rig : null;
       const fuelGuy = fg
-        ? { x: fg.position.x, y: fg.position.y, z: fg.position.z, rotY: fg.rotation.y }
+        ? {
+            x: fg.position.x,
+            y: fg.position.y,
+            z: fg.position.z,
+            rotY: fg.rotation.y,
+            anim: fgRig && fgRig.getCurrentAnim ? fgRig.getCurrentAnim() : 'Idle'
+          }
         : null;
 
-      const carryingKey =
-        this.heli.carriedTrees.length > 0 && this.heli.carriedTrees[0].type
-          ? this.heli.carriedTrees[0].type.key
-          : null;
+      const carriedKeys = this.heli.carriedTrees.map((c) => (c && c.type ? c.type.key : 'spruce'));
+      const carryingKey = carriedKeys.length > 0 ? carriedKeys[0] : null;
 
       // Capture ALL loose trees in the world: airborne falling trees + grounded/crew-hauled trees!
       const falling = [];
@@ -16172,6 +16273,7 @@
         collective: this.heli.collective,
         rotorRpm: this.heli.rotorRpm,
         carryingKey,
+        carriedKeys,
         falling,
         harvestCount: this.world.harvestHistory ? this.world.harvestHistory.length : 0,
         deliveredCount: this.world.deliveredCount || 0,
@@ -16256,31 +16358,71 @@
         }
       }
 
-      // Build lightweight reusable replay tree meshes (slung on rope + falling/grounded/hauled!)
-      if (!this.replaySlungMeshes && createDetailedSpruceMesh && TREE_TYPES) {
-        const makeSlung = (typeDef) => {
-          const m = createDetailedSpruceMesh(typeDef);
-          m.scale.setScalar(0.56);
-          m.position.set(0, -4.2, 0);
-          m.rotation.set(0.05, 0, -0.05);
-          m.visible = false;
-          this.heli.bundleGroup.add(m);
-          return m;
-        };
-        this.replaySlungMeshes = {
-          spruce: makeSlung(TREE_TYPES.spruce),
-          blueSpruce: makeSlung(TREE_TYPES.blueSpruce)
-        };
-      }
-      if (this.replayFallingPool.length === 0 && createDetailedSpruceMesh && TREE_TYPES) {
-        for (let i = 0; i < 6; i++) {
-          const m = createDetailedSpruceMesh(TREE_TYPES.spruce);
-          m.scale.setScalar(0.56);
-          m.visible = false;
-          this.scene.add(m);
-          this.replayFallingPool.push(m);
+      // Build / re-attach reusable replay tree meshes (supports up to 4 multi-slung trees AND 12 falling/hauled trees of BOTH species!)
+      // Always re-verify parent === this.heli.bundleGroup / this.scene so swapping helicopters or regenerating maps NEVER orphans replay trees!
+      if (createDetailedSpruceMesh && TREE_TYPES) {
+        const SLUNG_SLOTS = 4;
+        const SLUNG_OFFSETS = [
+          [0, -4.2, 0, 0.05, 0, -0.05],
+          [0.82, -4.35, 0.45, 0.08, 0.5, -0.10],
+          [-0.82, -4.35, 0.42, -0.06, -0.4, 0.09],
+          [0.05, -4.45, -0.82, -0.08, 1.1, 0.04]
+        ];
+        if (!this.replaySlungPool || this.replaySlungPool.length < SLUNG_SLOTS) {
+          this.replaySlungPool = [];
+          for (let i = 0; i < SLUNG_SLOTS; i++) {
+            const off = SLUNG_OFFSETS[i];
+            const makeSlung = (typeDef) => {
+              const m = createDetailedSpruceMesh(typeDef);
+              m.scale.setScalar(0.56);
+              m.position.set(off[0], off[1], off[2]);
+              m.rotation.set(off[3], off[4], off[5]);
+              m.visible = false;
+              return m;
+            };
+            this.replaySlungPool.push({
+              spruce: makeSlung(TREE_TYPES.spruce),
+              blueSpruce: makeSlung(TREE_TYPES.blueSpruce)
+            });
+          }
+        }
+        for (const slot of this.replaySlungPool) {
+          if (slot.spruce.parent !== this.heli.bundleGroup) this.heli.bundleGroup.add(slot.spruce);
+          if (slot.blueSpruce.parent !== this.heli.bundleGroup) this.heli.bundleGroup.add(slot.blueSpruce);
+          slot.spruce.visible = false;
+          slot.blueSpruce.visible = false;
+        }
+        // Keep legacy alias pointing to slot 0
+        this.replaySlungMeshes = this.replaySlungPool[0];
+
+        const FALL_SLOTS = 12;
+        if (!this.replayFallingTypedPool || this.replayFallingTypedPool.length < FALL_SLOTS) {
+          this.replayFallingTypedPool = [];
+          this.replayFallingPool = [];
+          for (let i = 0; i < FALL_SLOTS; i++) {
+            const sp = createDetailedSpruceMesh(TREE_TYPES.spruce);
+            sp.scale.setScalar(0.56);
+            sp.visible = false;
+            const bs = createDetailedSpruceMesh(TREE_TYPES.blueSpruce);
+            bs.scale.setScalar(0.56);
+            bs.visible = false;
+            this.replayFallingTypedPool.push({ spruce: sp, blueSpruce: bs });
+            this.replayFallingPool.push(sp);
+          }
+        }
+        for (const pair of this.replayFallingTypedPool) {
+          if (pair.spruce.parent !== this.scene) this.scene.add(pair.spruce);
+          if (pair.blueSpruce.parent !== this.scene) this.scene.add(pair.blueSpruce);
+          pair.spruce.visible = false;
+          pair.blueSpruce.visible = false;
         }
       }
+      if (this.heli && this.heli.bundleGroup) this.heli.bundleGroup.visible = true;
+      if (this.world) this.world._replayHarvestCount = -1;
+      this._replayPrevCarrying = -1;
+      this._replayPrevDelivered = -1;
+      this._replayPrevAirborne = -1;
+      this._replayPrevTime = -1;
 
       this.replayActive = true;
       if (this.heli && this.heli.cockpit) this.heli.cockpit.forceRestore();
@@ -16320,7 +16462,9 @@
       this._syncControlsLegendUi();
       this._syncKidModeUi();
 
-      this.audio.updateRotor(false, 0, false, false);
+      // Keep audio context awake for live replay rotor & event SFX!
+      this.audio.menuSilent = false;
+      this.audio.init();
       if (document.pointerLockElement === this.canvas && document.exitPointerLock) {
         document.exitPointerLock();
       }
@@ -16388,6 +16532,7 @@
 
         // Restore standing orchard trees/stumps & delivered stack inside the 18-wheeler
         if (this.world.setReplayHarvestCount) {
+          this.world._replayHarvestCount = -1;
           this.world.setReplayHarvestCount(b.liveHarvestCount);
         }
         if (this.world.deliveredStackGroup) {
@@ -16397,11 +16542,20 @@
         }
 
         // Hide replay tree visuals & restore exact live carried/falling/crew ground tree visibility
-        if (this.replaySlungMeshes) {
-          this.replaySlungMeshes.spruce.visible = false;
-          this.replaySlungMeshes.blueSpruce.visible = false;
+        if (this.replaySlungPool) {
+          for (const slot of this.replaySlungPool) {
+            slot.spruce.visible = false;
+            slot.blueSpruce.visible = false;
+          }
+        }
+        if (this.replayFallingTypedPool) {
+          for (const pair of this.replayFallingTypedPool) {
+            pair.spruce.visible = false;
+            pair.blueSpruce.visible = false;
+          }
         }
         for (const rm of this.replayFallingPool) rm.visible = false;
+        this.audio.updateRotor(false, 0, false, false, { dt: 0.016 });
         this.heli.carriedTrees.forEach((c, idx) => {
           if (b.liveCarriedVis && b.liveCarriedVis[idx] !== undefined) c.mesh.visible = b.liveCarriedVis[idx];
         });
@@ -16606,32 +16760,51 @@
       this.heli.collective = THREE.MathUtils.lerp(f0.collective, f1.collective, a);
       this.heli.rotorRpm = THREE.MathUtils.lerp(f0.rotorRpm, f1.rotorRpm, a);
 
-      // Show the slung Christmas tree swinging on the rope during replay!
-      if (this.replaySlungMeshes) {
-        this.replaySlungMeshes.spruce.visible = f0.carryingKey === 'spruce';
-        this.replaySlungMeshes.blueSpruce.visible = f0.carryingKey === 'blueSpruce';
+      // Show ALL slung Christmas trees swinging on the rope during replay (supports 1..4 multi-tree bundles)!
+      const cKeys = Array.isArray(f0.carriedKeys)
+        ? f0.carriedKeys
+        : f0.carryingKey
+        ? [f0.carryingKey]
+        : [];
+      if (this.replaySlungPool) {
+        for (let i = 0; i < this.replaySlungPool.length; i++) {
+          const slot = this.replaySlungPool[i];
+          const k = cKeys[i] || null;
+          slot.spruce.visible = k === 'spruce';
+          slot.blueSpruce.visible = k === 'blueSpruce';
+        }
       }
 
-      // Show & smoothly interpolate any dropped/falling Christmas trees tumbling into the trailer!
+      // Show & smoothly interpolate ALL dropped/falling/crew-hauled Christmas trees (both Spruce & Blue Spruce)!
       const fall0 = f0.falling || [];
       const fall1 = f1.falling || [];
-      for (let i = 0; i < this.replayFallingPool.length; i++) {
-        const rm = this.replayFallingPool[i];
+      const typedPool = this.replayFallingTypedPool || [];
+      let airborneCount = 0;
+      for (let i = 0; i < typedPool.length; i++) {
+        const pair = typedPool[i];
         const ft0 = fall0[i];
         if (!ft0) {
-          rm.visible = false;
+          pair.spruce.visible = false;
+          pair.blueSpruce.visible = false;
+          this.replayFallingPool[i] = pair.spruce;
           continue;
         }
-        const ft1 = fall1[i] || ft0;
-        rm.visible = true;
-        rm.position.set(
+        if (!ft0.landed) airborneCount++;
+        const isBlue = ft0.typeKey === 'blueSpruce';
+        const activeMesh = isBlue ? pair.blueSpruce : pair.spruce;
+        const otherMesh = isBlue ? pair.spruce : pair.blueSpruce;
+        otherMesh.visible = false;
+        activeMesh.visible = true;
+        this.replayFallingPool[i] = activeMesh;
+        const ft1 = fall1[i] && fall1[i].typeKey === ft0.typeKey ? fall1[i] : ft0;
+        activeMesh.position.set(
           THREE.MathUtils.lerp(ft0.x, ft1.x, a),
           THREE.MathUtils.lerp(ft0.y, ft1.y, a),
           THREE.MathUtils.lerp(ft0.z, ft1.z, a)
         );
         this._rQuatA.set(ft0.qx, ft0.qy, ft0.qz, ft0.qw);
         this._rQuatB.set(ft1.qx, ft1.qy, ft1.qz, ft1.qw);
-        rm.quaternion.copy(this._rQuatA).slerp(this._rQuatB, a);
+        activeMesh.quaternion.copy(this._rQuatA).slerp(this._rQuatB, a);
       }
 
       // Sync standing orchard trees, cut stumps, & stacked trailer trees to exact replay moment!
@@ -16663,10 +16836,15 @@
               THREE.MathUtils.lerp(u0.wz, u1.wz, a)
             );
             tm.worker.root.rotation.y = THREE.MathUtils.lerp(u0.wRotY, u1.wRotY, a);
-            if (tm.worker.leftArm) tm.worker.leftArm.rotation.x = THREE.MathUtils.lerp(u0.wLaX, u1.wLaX, a);
-            if (tm.worker.rightArm) tm.worker.rightArm.rotation.x = THREE.MathUtils.lerp(u0.wRaX, u1.wRaX, a);
-            if (tm.worker.leftLeg) tm.worker.leftLeg.rotation.x = THREE.MathUtils.lerp(u0.wLlX, u1.wLlX, a);
-            if (tm.worker.rightLeg) tm.worker.rightLeg.rotation.x = THREE.MathUtils.lerp(u0.wRlX, u1.wRlX, a);
+            if (tm.worker.rig && tm.worker.rig.isSkinned) {
+              if (u0.wAnim) tm.worker.playAnim(u0.wAnim, { fade: 0.16 });
+              tm.worker.updateAnim(effDt);
+            } else {
+              if (tm.worker.leftArm) tm.worker.leftArm.rotation.x = THREE.MathUtils.lerp(u0.wLaX, u1.wLaX, a);
+              if (tm.worker.rightArm) tm.worker.rightArm.rotation.x = THREE.MathUtils.lerp(u0.wRaX, u1.wRaX, a);
+              if (tm.worker.leftLeg) tm.worker.leftLeg.rotation.x = THREE.MathUtils.lerp(u0.wLlX, u1.wLlX, a);
+              if (tm.worker.rightLeg) tm.worker.rightLeg.rotation.x = THREE.MathUtils.lerp(u0.wRlX, u1.wRlX, a);
+            }
           }
         }
       });
@@ -16683,10 +16861,15 @@
             THREE.MathUtils.lerp(m0.z, m1.z, a)
           );
           m.root.rotation.y = THREE.MathUtils.lerp(m0.rotY, m1.rotY, a);
-          if (m.leftArm) m.leftArm.rotation.x = THREE.MathUtils.lerp(m0.laX, m1.laX, a);
-          if (m.rightArm) m.rightArm.rotation.x = THREE.MathUtils.lerp(m0.raX, m1.raX, a);
-          if (m.leftLeg) m.leftLeg.rotation.x = THREE.MathUtils.lerp(m0.llX, m1.llX, a);
-          if (m.rightLeg) m.rightLeg.rotation.x = THREE.MathUtils.lerp(m0.rlX, m1.rlX, a);
+          if (m.isSkinned) {
+            if (m0.anim && m.playAnim) m.playAnim(m0.anim, { fade: 0.16 });
+            if (m.updateAnim) m.updateAnim(effDt);
+          } else {
+            if (m.leftArm) m.leftArm.rotation.x = THREE.MathUtils.lerp(m0.laX, m1.laX, a);
+            if (m.rightArm) m.rightArm.rotation.x = THREE.MathUtils.lerp(m0.raX, m1.raX, a);
+            if (m.leftLeg) m.leftLeg.rotation.x = THREE.MathUtils.lerp(m0.llX, m1.llX, a);
+            if (m.rightLeg) m.rightLeg.rotation.x = THREE.MathUtils.lerp(m0.rlX, m1.rlX, a);
+          }
         });
       }
 
@@ -16699,6 +16882,11 @@
           THREE.MathUtils.lerp(f0.fuelGuy.z, f1.fuelGuy.z, a)
         );
         g.rotation.y = THREE.MathUtils.lerp(f0.fuelGuy.rotY, f1.fuelGuy.rotY, a);
+        const fRig = this.world.fuelCrew.rig;
+        if (fRig && fRig.isSkinned) {
+          if (f0.fuelGuy.anim && fRig.playAnim) fRig.playAnim(f0.fuelGuy.anim, { fade: 0.16 });
+          if (fRig.updateAnim) fRig.updateAnim(effDt);
+        }
       }
 
       const dayProg = THREE.MathUtils.lerp(f0.dayProgress, f1.dayProgress, a);
@@ -16708,6 +16896,58 @@
       this.world.update(effDt, this.replaySimTime, this.heli.position, dayProg);
       this.heli.updateVisuals(effDt, this.replaySimTime, groundY, hookY, this.world.lowLightFactor);
       this._applyReplayKeysToOverlay(f0.keyBits);
+
+      // Drive live helicopter rotor/engine audio & event SFX during Replay (with slow-mo pitch scaling & distance attenuation!)
+      if (this.audio) {
+        const isForwardStep =
+          !this.replayPaused &&
+          !this.replayScrubbing &&
+          this._replayPrevTime >= 0 &&
+          this.replayTime > this._replayPrevTime &&
+          this.replayTime - this._replayPrevTime < 0.6;
+        if (this.replayPaused || this.replayScrubbing) {
+          this.audio.updateRotor(false, 0, false, false, { dt });
+        } else {
+          const rSpeed = Math.hypot(f1.px - f0.px, f1.py - f0.py, f1.pz - f0.pz) / span;
+          const camDist = this.camera ? this.camera.position.distanceTo(this.heli.position) : 16;
+          const distAtten = THREE.MathUtils.clamp(1.0 / (1.0 + Math.max(0, camDist - 12) * 0.022), 0.24, 1.0);
+          const replayRate = this.replaySlowMo ? 0.56 : 1.0;
+          const grounded = this.heli.position.y - groundY < 2.2;
+          const climbing = this.heli.collective > 0.58;
+          this.audio.updateRotor(
+            this.heli.rotorRpm > 0.08,
+            Math.min(1.0, rSpeed / 26),
+            climbing,
+            false,
+            {
+              dt,
+              grounded,
+              collective: this.heli.collective,
+              loadRatio: cKeys.length > 0 ? Math.min(1, cKeys.length / 4) : 0,
+              inCockpit: false,
+              momentumLoad: Math.min(0.55, rSpeed / 36),
+              replayRate,
+              distAtten,
+              rpmOverride: this.heli.rotorRpm
+            }
+          );
+          if (isForwardStep) {
+            if (this._replayPrevCarrying >= 0 && cKeys.length > this._replayPrevCarrying) {
+              this.audio.playHarvestPop();
+            }
+            if (this._replayPrevDelivered >= 0 && (f0.deliveredCount || 0) > this._replayPrevDelivered) {
+              this.audio.playDeliverChime(1);
+            }
+            if (this._replayPrevAirborne >= 0 && airborneCount < this._replayPrevAirborne) {
+              this.audio.playThud();
+            }
+          }
+        }
+        this._replayPrevCarrying = cKeys.length;
+        this._replayPrevDelivered = f0.deliveredCount || 0;
+        this._replayPrevAirborne = airborneCount;
+        this._replayPrevTime = this.replayTime;
+      }
 
       // Position active Replay Camera!
       let desiredFov = 58;

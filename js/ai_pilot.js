@@ -215,7 +215,7 @@
       if (window.WorldModule && window.WorldModule.TRUCK_DROP_POS) {
         return window.WorldModule.TRUCK_DROP_POS;
       }
-      return new THREE.Vector3(-8.8, 0, -26.9);
+      return new THREE.Vector3(-2.6, 0, -26.9);
     }
 
     _parkIdle(dt, x, y, z, yaw) {
