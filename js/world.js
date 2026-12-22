@@ -662,6 +662,7 @@
       splitWavePh,
       hills,
       ponds: [],
+      settlementPonds: [],
       orchardClusters: [],
       farmFields: [],
       woodlandClearings: [],
@@ -792,6 +793,24 @@
           radius: sp.radius,
           rotY
         });
+        // Register farm & ranch pasture watering ponds for grass exclusion (sculpted 32-seg natural earthen basin & bank!)
+        if (sp.type === 'farm' || sp.type === 'ranch') {
+          const pLocX = sp.type === 'ranch' ? 46.0 : 34.0;
+          const pLocZ = sp.type === 'ranch' ? -26.0 : -18.0;
+          const cR = Math.cos(rotY);
+          const sR = Math.sin(rotY);
+          const pwx = sx + pLocX * cR + pLocZ * sR;
+          const pwz = sz - pLocX * sR + pLocZ * cR;
+          MAP_STATE.settlementPonds.push({
+            x: pwx,
+            z: pwz,
+            rx: sp.type === 'ranch' ? 15.6 : 12.4,
+            rz: sp.type === 'ranch' ? 10.8 : 8.8,
+            rot: rotY,
+            rimY: baseY,
+            waterY: baseY - 0.15
+          });
+        }
         break;
       }
     }
@@ -811,29 +830,52 @@
       dr.maxZ = maxZ + dr.halfW + 10;
     }
 
-    // Occasional scenic farm ponds inside the orchard (~60% of maps get 1-2 ponds; ?pond=1 forces 2, ?pond=0 disables)
+    // Occasional scenic farm ponds inside the orchard (~65% of maps get 1-2 ponds; opts.forcePonds or ?pond=1 forces 2, ?pond=0 disables)
     const pondParam = q.get('pond');
     const wantPonds = opts.forceNoPonds
       ? 0
-      : (pondParam === '0' ? 0 : pondParam === '1' ? 2 : rng() < 0.62 ? (rng() < 0.45 ? 2 : 1) : 0);
+      : (typeof opts.forcePonds === 'number'
+        ? opts.forcePonds
+        : (pondParam === '0' ? 0 : pondParam === '1' ? 2 : rng() < 0.65 ? (rng() < 0.45 ? 2 : 1) : 0));
     for (let pIdx = 0; pIdx < wantPonds; pIdx++) {
-      for (let tries = 0; tries < 40; tries++) {
+      for (let tries = 0; tries < 60; tries++) {
         const px = 215 + rng() * 320;
         const pz = -205 + rng() * 410;
-        if (!isInsideOrchardMask(px, pz, -28)) continue;
-        // Keep ponds separated from each other
+        if (!isInsideOrchardMask(px, pz, -30)) continue;
+        // Keep ponds clear of highway, dirt roads, harvest lanes, and other ponds
+        if (Math.abs(px - getRoadX(pz)) < 68) continue;
+        if (isOnDirtRoad(px, pz, 34)) continue;
         if (MAP_STATE.ponds.some((op) => Math.hypot(op.x - px, op.z - pz) < 130)) continue;
-        // Sample pre-pond terrain elevation so the pond sits naturally in a gentle basin
-        const baseY = getTerrainHeight(px, pz);
-        if (baseY > 11.5) continue;
+        const rx = 21 + rng() * 14;
+        const rz = 14 + rng() * 10;
+        const rot = (rng() - 0.5) * Math.PI;
+        // Sample pre-pond terrain across 8 rim points + center so pond sits on gentle ground with intact 360° banks!
+        const cRot = Math.cos(rot);
+        const sRot = Math.sin(rot);
+        let minRim = getTerrainHeight(px, pz);
+        let maxRim = minRim;
+        let sumRim = minRim;
+        for (let k = 0; k < 8; k++) {
+          const a = (k / 8) * Math.PI * 2;
+          const lx = Math.cos(a) * rx * 1.25;
+          const lz = Math.sin(a) * rz * 1.25;
+          const rh = getTerrainHeight(px + lx * cRot - lz * sRot, pz + lx * sRot + lz * cRot);
+          if (rh < minRim) minRim = rh;
+          if (rh > maxRim) maxRim = rh;
+          sumRim += rh;
+        }
+        const avgRim = sumRim / 9;
+        if (avgRim > 11.5 || maxRim - minRim > (tries < 35 ? 2.6 : 4.2)) continue;
+        const rimY = Math.max(0.85, Math.min(maxRim, Math.max(minRim + 0.35, avgRim)));
         MAP_STATE.ponds.push({
           x: px,
           z: pz,
-          rx: 22 + rng() * 16,
-          rz: 14 + rng() * 11,
-          rot: (rng() - 0.5) * Math.PI,
+          rx,
+          rz,
+          rot,
           wobPh: rng() * Math.PI * 2,
-          waterY: Math.max(0.15, baseY - 0.55)
+          rimY,
+          waterY: Math.max(0.25, rimY - 0.52)
         });
         break;
       }
@@ -1042,6 +1084,26 @@
     return false;
   }
 
+  function getSettlementPondNormDist(x, z, sp) {
+    const dx = x - sp.x;
+    const dz = z - sp.z;
+    const c = Math.cos(-sp.rot);
+    const s = Math.sin(-sp.rot);
+    const lx = dx * c - dz * s;
+    const lz = dx * s + dz * c;
+    return Math.hypot(lx / sp.rx, lz / sp.rz);
+  }
+
+  function isInsideSettlementPond(x, z, margin = 0) {
+    if (!MAP_STATE || !MAP_STATE.settlementPonds || MAP_STATE.settlementPonds.length === 0) return false;
+    for (let i = 0; i < MAP_STATE.settlementPonds.length; i++) {
+      const sp = MAP_STATE.settlementPonds[i];
+      const padScale = margin !== 0 ? 1 + margin / Math.min(sp.rx, sp.rz) : 1;
+      if (getSettlementPondNormDist(x, z, sp) <= padScale) return true;
+    }
+    return false;
+  }
+
   function isOnDirtRoad(x, z, pad = 0) {
     if (!MAP_STATE || !MAP_STATE.dirtRoads || MAP_STATE.dirtRoads.length === 0) return false;
     const roads = MAP_STATE.dirtRoads;
@@ -1222,7 +1284,7 @@
 
     // Guaranteed flat curved highway, truck loading zone, fuel helipad & barn/silo yard!
     const distFromRoad = Math.abs(x - getRoadX(z));
-    const roadBlend = THREE.MathUtils.smoothstep(distFromRoad, 14, 42);
+    const roadBlend = THREE.MathUtils.smoothstep(distFromRoad, 16.5, 46);
     const truckApron =
       THREE.MathUtils.smoothstep(Math.hypot(x - TRUCK_POS.x, z - TRUCK_POS.z), 28, 56) *
       THREE.MathUtils.smoothstep(Math.hypot(x - FUEL_TRUCK_POS.x, z - FUEL_TRUCK_POS.z), 28, 56) *
@@ -1297,29 +1359,45 @@
     }
     // Carve smooth riverbed down to y = -5.5 (water surface sits at y = -1.8)
     h = THREE.MathUtils.lerp(h, -5.5, riverCarve);
-    // Carve smooth shallow basins for any procedural orchard ponds!
+    // Carve smooth shallow basins with intact 360° raised perimeter banks for every procedural orchard pond!
     if (m.ponds && m.ponds.length > 0) {
       for (let i = 0; i < m.ponds.length; i++) {
         const pond = m.ponds[i];
         const nd = getOrchardPondNormDist(x, z, pond);
-        if (nd < 1.55) {
-          const pondCarve = 1.0 - THREE.MathUtils.smoothstep(nd, 0.55, 1.48);
-          h = THREE.MathUtils.lerp(h, pond.waterY - 2.35, pondCarve);
+        if (nd < 1.85) {
+          const rimTarget = pond.rimY !== undefined ? pond.rimY : pond.waterY + 0.52;
+          // 1. Smoothly level a generous intact 360° bank plateau (nd = 0.94..1.85) so water NEVER leaks or clips into hillsides!
+          const bankBlend = 1.0 - THREE.MathUtils.smoothstep(nd, 1.15, 1.85);
+          h = THREE.MathUtils.lerp(h, Math.max(h, rimTarget), bankBlend);
+          const rimSmooth = 1.0 - THREE.MathUtils.smoothstep(nd, 1.02, 1.65);
+          h = THREE.MathUtils.lerp(h, rimTarget, rimSmooth * 0.85);
+          // 2. Carve a natural shallow farm-pond basin (max 1.25m deep — never a giant deep sinkhole!)
+          const pondCarve = 1.0 - THREE.MathUtils.smoothstep(nd, 0.48, 1.02);
+          h = THREE.MathUtils.lerp(h, pond.waterY - 1.25, pondCarve);
         }
       }
     }
-    // Carve a small local ground-level basin below the water-table plane for Wildfire Mode's pond/lake!
+    // Gently dip terrain right inside the center of Farm & Ranch watering ponds so the sculpted 32-seg basin sits cleanly with zero terrain poke-through!
+    if (m.settlementPonds && m.settlementPonds.length > 0) {
+      for (let i = 0; i < m.settlementPonds.length; i++) {
+        const sp = m.settlementPonds[i];
+        const nd = getSettlementPondNormDist(x, z, sp);
+        if (nd < 1.08) {
+          const dip = 1.0 - THREE.MathUtils.smoothstep(nd, 0.55, 1.08);
+          h = THREE.MathUtils.lerp(h, sp.rimY - 1.35, dip);
+        }
+      }
+    }
+    // Carve a clean ground-level shallow-to-moderate basin with intact banks for Wildfire Mode's lake!
     if (m.wildfireLake) {
       const lk = m.wildfireLake;
       const nd = Math.hypot((x - lk.x) / lk.rx, (z - lk.z) / lk.rz);
-      if (nd < 1.55) {
-        const minRim = lk.waterY + 1.4;
-        if (h < minRim) {
-          const rimLift = 1.0 - THREE.MathUtils.smoothstep(nd, 1.02, 1.55);
-          h = THREE.MathUtils.lerp(h, minRim, rimLift);
-        }
-        const basinCarve = 1.0 - THREE.MathUtils.smoothstep(nd, 0.52, 1.18);
-        h = THREE.MathUtils.lerp(h, lk.waterY - 4.2, basinCarve);
+      if (nd < 1.65) {
+        const minRim = lk.waterY + 0.95;
+        const rimLift = 1.0 - THREE.MathUtils.smoothstep(nd, 1.02, 1.65);
+        h = THREE.MathUtils.lerp(h, Math.max(h, minRim), rimLift);
+        const basinCarve = 1.0 - THREE.MathUtils.smoothstep(nd, 0.48, 1.06);
+        h = THREE.MathUtils.lerp(h, lk.waterY - 2.15, basinCarve);
       }
     }
     return h;
@@ -1436,6 +1514,172 @@
     return tex;
   }
 
+  // =========================================================================
+  // SHARED HANDCRAFTED CEL-FRIENDLY ARCHITECTURAL TEXTURES
+  // (Fieldstone masonry, standing-seam metal roofs, board-and-batten barn
+  // siding, clapboard farmhouse siding, corrugated silo staves & barn quilt!)
+  // =========================================================================
+  function ensureArchitecturalTextures() {
+    if (!window._hhRanchStoneTex) {
+      const sc = document.createElement('canvas');
+      sc.width = 256;
+      sc.height = 256;
+      const sctx = sc.getContext('2d');
+      sctx.fillStyle = '#5c4d3c';
+      sctx.fillRect(0, 0, 256, 256);
+      const stoneCols = ['#c8b392', '#b59d7a', '#d7c6a5', '#9e8869', '#bfa684', '#cbb796', '#8f7a5e'];
+      let sr = 1337;
+      const srng = () => { sr = (sr * 16807) % 2147483647; return (sr - 1) / 2147483646; };
+      let ry = 2;
+      while (ry < 254) {
+        const rowH = 16 + Math.floor(srng() * 14);
+        let rx = 2 - Math.floor(srng() * 12);
+        while (rx < 256) {
+          const bw = 20 + Math.floor(srng() * 26);
+          const bh = Math.max(10, rowH - 3 + Math.floor((srng() - 0.5) * 4));
+          sctx.fillStyle = stoneCols[Math.floor(srng() * stoneCols.length)];
+          sctx.fillRect(rx, ry, bw - 3, bh);
+          sctx.fillStyle = 'rgba(255,248,230,0.16)';
+          sctx.fillRect(rx, ry, bw - 3, 2);
+          rx += bw;
+        }
+        ry += rowH;
+      }
+      const stex = new THREE.CanvasTexture(sc);
+      stex.wrapS = THREE.RepeatWrapping;
+      stex.wrapT = THREE.RepeatWrapping;
+      stex.repeat.set(3, 1.5);
+      stex.encoding = THREE.sRGBEncoding;
+      window._hhRanchStoneTex = stex;
+    }
+    if (!window._hhMetalRoofTex) {
+      const mc = document.createElement('canvas');
+      mc.width = 256;
+      mc.height = 256;
+      const mctx = mc.getContext('2d');
+      mctx.fillStyle = '#9aa6b2';
+      mctx.fillRect(0, 0, 256, 256);
+      for (let sx = 0; sx < 256; sx += 16) {
+        mctx.fillStyle = '#64748b';
+        mctx.fillRect(sx, 0, 2, 256);
+        mctx.fillStyle = '#cbd5e1';
+        mctx.fillRect(sx + 2, 0, 2, 256);
+      }
+      const mtex = new THREE.CanvasTexture(mc);
+      mtex.wrapS = THREE.RepeatWrapping;
+      mtex.wrapT = THREE.RepeatWrapping;
+      mtex.repeat.set(3, 2);
+      mtex.encoding = THREE.sRGBEncoding;
+      window._hhMetalRoofTex = mtex;
+    }
+    if (!window._hhBarnWoodTex) {
+      const bc = document.createElement('canvas');
+      bc.width = 256;
+      bc.height = 256;
+      const bctx = bc.getContext('2d');
+      bctx.fillStyle = '#9b2419';
+      bctx.fillRect(0, 0, 256, 256);
+      let br = 4201;
+      const brng = () => { br = (br * 16807) % 2147483647; return (br - 1) / 2147483646; };
+      for (let x = 0; x < 256; x += 16) {
+        const shade = brng() > 0.5 ? 'rgba(255,220,200,0.07)' : 'rgba(40,6,4,0.12)';
+        bctx.fillStyle = shade;
+        bctx.fillRect(x, 0, 14, 256);
+        // Raised vertical batten strip & crisp shadow edge
+        bctx.fillStyle = 'rgba(42,8,6,0.52)';
+        bctx.fillRect(x + 13, 0, 2, 256);
+        bctx.fillStyle = 'rgba(255,190,170,0.14)';
+        bctx.fillRect(x + 15, 0, 1, 256);
+      }
+      const btex = new THREE.CanvasTexture(bc);
+      btex.wrapS = THREE.RepeatWrapping;
+      btex.wrapT = THREE.RepeatWrapping;
+      btex.repeat.set(3, 1.5);
+      btex.encoding = THREE.sRGBEncoding;
+      window._hhBarnWoodTex = btex;
+    }
+    if (!window._hhClapboardTex) {
+      const cc = document.createElement('canvas');
+      cc.width = 256;
+      cc.height = 256;
+      const cctx = cc.getContext('2d');
+      cctx.fillStyle = '#f2ead9';
+      cctx.fillRect(0, 0, 256, 256);
+      for (let y = 0; y < 256; y += 16) {
+        cctx.fillStyle = y % 32 === 0 ? 'rgba(130,115,92,0.10)' : 'rgba(255,255,255,0.12)';
+        cctx.fillRect(0, y, 256, 13);
+        cctx.fillStyle = 'rgba(65,55,44,0.34)';
+        cctx.fillRect(0, y + 13, 256, 3);
+      }
+      const ctex = new THREE.CanvasTexture(cc);
+      ctex.wrapS = THREE.RepeatWrapping;
+      ctex.wrapT = THREE.RepeatWrapping;
+      ctex.repeat.set(2.5, 2.5);
+      ctex.encoding = THREE.sRGBEncoding;
+      window._hhClapboardTex = ctex;
+    }
+    if (!window._hhSiloMetalTex) {
+      const sc = document.createElement('canvas');
+      sc.width = 256;
+      sc.height = 256;
+      const sctx = sc.getContext('2d');
+      sctx.fillStyle = '#b7c2cc';
+      sctx.fillRect(0, 0, 256, 256);
+      for (let y = 0; y < 256; y += 24) {
+        sctx.fillStyle = y % 48 === 0 ? 'rgba(255,255,255,0.18)' : 'rgba(70,82,96,0.12)';
+        sctx.fillRect(0, y, 256, 22);
+        sctx.fillStyle = 'rgba(42,52,64,0.48)';
+        sctx.fillRect(0, y + 22, 256, 2);
+      }
+      for (let x = 0; x < 256; x += 32) {
+        sctx.fillStyle = 'rgba(48,58,70,0.30)';
+        sctx.fillRect(x, 0, 2, 256);
+      }
+      const smtex = new THREE.CanvasTexture(sc);
+      smtex.wrapS = THREE.RepeatWrapping;
+      smtex.wrapT = THREE.RepeatWrapping;
+      smtex.repeat.set(2, 3);
+      smtex.encoding = THREE.sRGBEncoding;
+      window._hhSiloMetalTex = smtex;
+    }
+    if (!window._hhBarnQuiltTex) {
+      const qc = document.createElement('canvas');
+      qc.width = 128;
+      qc.height = 128;
+      const qctx = qc.getContext('2d');
+      qctx.fillStyle = '#1e3a5f';
+      qctx.fillRect(0, 0, 128, 128);
+      qctx.strokeStyle = '#f8fafc';
+      qctx.lineWidth = 8;
+      qctx.strokeRect(4, 4, 120, 120);
+      // 8-point Oregon Star Quilt pattern
+      qctx.fillStyle = '#facc15';
+      qctx.beginPath();
+      for (let i = 0; i < 16; i++) {
+        const a = (i / 16) * Math.PI * 2 - Math.PI / 2;
+        const r = i % 2 === 0 ? 50 : 21;
+        const px = 64 + Math.cos(a) * r;
+        const py = 64 + Math.sin(a) * r;
+        if (i === 0) qctx.moveTo(px, py);
+        else qctx.lineTo(px, py);
+      }
+      qctx.closePath();
+      qctx.fill();
+      qctx.fillStyle = '#dc2626';
+      qctx.beginPath();
+      qctx.moveTo(64, 34); qctx.lineTo(94, 64); qctx.lineTo(64, 94); qctx.lineTo(34, 64);
+      qctx.closePath();
+      qctx.fill();
+      qctx.fillStyle = '#fef3c7';
+      qctx.beginPath();
+      qctx.arc(64, 64, 11, 0, Math.PI * 2);
+      qctx.fill();
+      const qtex = new THREE.CanvasTexture(qc);
+      qtex.encoding = THREE.sRGBEncoding;
+      window._hhBarnQuiltTex = qtex;
+    }
+  }
+
   function createBarkTexture() {
     const c = document.createElement('canvas');
     c.width = 128;
@@ -1548,10 +1792,19 @@
       ctx.fillStyle = 'rgba(66, 58, 48, 0.24)';
       ctx.fillRect(tx - 16, 0, 32, 512);
     });
+    // Soft alpha feather along outer gravel perimeter so the turnout melts organically into the roadside earth!
+    ctx.globalCompositeOperation = 'destination-in';
+    const mask = ctx.createRadialGradient(256, 256, 155, 256, 256, 254);
+    mask.addColorStop(0.0, 'rgba(255,255,255,1.0)');
+    mask.addColorStop(0.76, 'rgba(255,255,255,0.96)');
+    mask.addColorStop(1.0, 'rgba(255,255,255,0.0)');
+    ctx.fillStyle = mask;
+    ctx.fillRect(0, 0, 512, 512);
+    ctx.globalCompositeOperation = 'source-over';
+
     const tex = new THREE.CanvasTexture(c);
-    tex.wrapS = THREE.RepeatWrapping;
-    tex.wrapT = THREE.RepeatWrapping;
-    tex.repeat.set(3, 22);
+    tex.wrapS = THREE.ClampToEdgeWrapping;
+    tex.wrapT = THREE.ClampToEdgeWrapping;
     tex.encoding = THREE.sRGBEncoding;
     tex.anisotropy = 8;
     return tex;
@@ -5183,11 +5436,32 @@
 
     _buildTerrain() {
       const size = 6800;
-      const segs = 260;
+      const halfSize = size * 0.5;
+      const segs = 340;
       const geo = new THREE.PlaneGeometry(size, size, segs, segs);
       geo.rotateX(-Math.PI / 2);
-      geo.translate(260, 0, 0);
       const season = (MAP_STATE && MAP_STATE.season) || 'autumn';
+
+      // Smooth valley-focused grid warp: ~6.0m spacing across the playable valley/ponds/roads while reaching ±3400m to Cascade peaks!
+      const warpCoord = (u) => halfSize * (0.30 * u + 0.70 * u * u * u);
+      const xs = new Float32Array(segs + 1);
+      const zs = new Float32Array(segs + 1);
+      for (let i = 0; i <= segs; i++) {
+        const u = (i / segs) * 2 - 1;
+        xs[i] = 260 + warpCoord(u);
+        zs[i] = warpCoord(u);
+      }
+      const stride = segs + 1;
+      const posInit = geo.attributes.position;
+      for (let iz = 0; iz <= segs; iz++) {
+        const wz = zs[iz];
+        const rowOff = iz * stride;
+        for (let ix = 0; ix <= segs; ix++) {
+          const vi = rowOff + ix;
+          posInit.setX(vi, xs[ix]);
+          posInit.setZ(vi, wz);
+        }
+      }
 
       // Reuse detail texture once created so regenerating maps is instant (< 80ms)
       if (!this._terrainDetailTex) {
@@ -5252,11 +5526,13 @@
       const colSoyB = new THREE.Color(isWinter ? 0xbfd0df : isSummer ? 0x82bc44 : 0xa4aa46);
       const tmpCol = new THREE.Color();
 
+      const ys = new Float32Array(pos.count);
       for (let i = 0; i < pos.count; i++) {
         const x = pos.getX(i);
         const z = pos.getZ(i);
         const y = getTerrainHeight(x, z);
         pos.setY(i, y);
+        ys[i] = y;
 
         const roadXHere = getRoadX(z);
         const distRoad = Math.abs(x - roadXHere);
@@ -5264,7 +5540,7 @@
         const rw = getRiverHalfWidth(x);
         const laneDist = getHarvestLaneDist(x, z);
         const inOrchard = isInsideOrchardMask(x, z, 2.0);
-        const nearPond = inOrchard && isInsideOrchardPond(x, z, 5.5);
+        const nearPond = inOrchard && isInsideOrchardPond(x, z, 3.8);
         const onFarmTrack = x > roadXHere + 6 && inOrchard && !nearPond && laneDist < 0.85;
         const onBackDirt = !inOrchard && distRoad >= 12 && isOnDirtRoad(x, z, 2.5);
 
@@ -5331,8 +5607,8 @@
       geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
       geo.setAttribute('aBiome', new THREE.BufferAttribute(biomes, 2));
       geo.computeVertexNormals();
-      // Save terrain grid arrays so the close-range grass blanket samples the EXACT 1:1 ground color & smooth biome fade!
-      this._terrainGrid = { size, segs, offsetX: 260, colors, biomes };
+      // Save exact warped terrain grid so roads, bridges & shoreline rocks sit 100% flush with zero ground clipping!
+      this._terrainGrid = { size, segs, offsetX: 260, colors, biomes, xs, zs, ys };
 
       // Shared live uniforms for cel-shaded grass bands, forest leaf litter & rotor-wash white wind waves!
       this._terrainUniforms = this._terrainUniforms || {
@@ -5641,6 +5917,40 @@
       this._buildBladeGrass(season);
     }
 
+    // Exact GPU-triangle height query on the built warped terrain mesh (prevents roads/banks from ever clipping or floating!)
+    getTerrainMeshHeight(x, z) {
+      const tg = this._terrainGrid;
+      if (!tg || !tg.xs || !tg.zs || !tg.ys) return getTerrainHeight(x, z);
+      const { segs, xs, zs, ys } = tg;
+      const findIdx = (arr, val) => {
+        if (val <= arr[0]) return 0;
+        if (val >= arr[segs]) return segs - 1;
+        let lo = 0, hi = segs;
+        while (hi - lo > 1) {
+          const mid = (lo + hi) >> 1;
+          if (arr[mid] <= val) lo = mid;
+          else hi = mid;
+        }
+        return lo;
+      };
+      const ix = findIdx(xs, x);
+      const iz = findIdx(zs, z);
+      const x0 = xs[ix], x1 = xs[ix + 1];
+      const z0 = zs[iz], z1 = zs[iz + 1];
+      const fx = THREE.MathUtils.clamp((x - x0) / (x1 - x0 || 1), 0, 1);
+      const fz = THREE.MathUtils.clamp((z - z0) / (z1 - z0 || 1), 0, 1);
+      const stride = segs + 1;
+      const yA = ys[iz * stride + ix];
+      const yB = ys[(iz + 1) * stride + ix];
+      const yC = ys[(iz + 1) * stride + (ix + 1)];
+      const yD = ys[iz * stride + (ix + 1)];
+      // Matches Three.js PlaneGeometry diagonal split (a,b,d) and (b,c,d)!
+      if (fx + fz <= 1.0) {
+        return yA + fx * (yD - yA) + fz * (yB - yA);
+      }
+      return yC + (1.0 - fx) * (yB - yC) + (1.0 - fz) * (yD - yC);
+    }
+
     _buildBladeGrass(season) {
       if (window.ENV && window.ENV.bladeGrass === false) return;
       if (season === 'winter') return;
@@ -5680,7 +5990,7 @@
           const rw = getRiverHalfWidth(wx);
           const riverMask = THREE.MathUtils.smoothstep(distRiver, rw + 4.5, rw + 10.5);
           const inOrch = isInsideOrchardMask(wx, wz, 2.5);
-          const nearPond = inOrch && isInsideOrchardPond(wx, wz, 3.2);
+          const nearPond = (inOrch && isInsideOrchardPond(wx, wz, 2.8)) || isInsideSettlementPond(wx, wz, 2.6);
           const laneMask = inOrch ? THREE.MathUtils.smoothstep(getHarvestLaneDist(wx, wz), 0.75, 2.35) : 1.0;
           const backRoadMask = !inOrch && isOnDirtRoad(wx, wz, 2.2) ? 0.0 : 1.0;
           const onCrop = !inOrch && (Boolean(getFarmFieldAt(wx, wz)) || isOnFarmAccessRoad(wx, wz, 1.0));
@@ -6456,15 +6766,27 @@
     _buildHighwayRoadSurface() {
       const roadGroup = new THREE.Group();
 
+      // Precompute curved river bridge crossing so highway stays dead-level across the steel bridge deck!
+      let bridgeZ = getRiverZ(HIGHWAY_X);
+      for (let it = 0; it < 4; it++) {
+        bridgeZ = getRiverZ(getRoadX(bridgeZ));
+      }
+      const bridgeX = getRoadX(bridgeZ);
+      const bridgeYaw = getRoadTangent(bridgeZ).yaw;
+
       // 1. Curved full-map 2-lane rural asphalt highway ribbon spanning edge-to-edge (z = -1920..+1920)
+      // Uses a 4-vertex cross-section (left shoulder skirt, left asphalt, right asphalt, right shoulder skirt)
+      // conformed directly to getTerrainMeshHeight() so the highway NEVER clips into terrain or floats on curves!
       const zMin = -1920;
       const zMax = 1920;
-      const segs = 384;
+      const segs = 480;
       const halfW = 5.75;
-      const posArr = new Float32Array((segs + 1) * 2 * 3);
-      const normArr = new Float32Array((segs + 1) * 2 * 3);
-      const uvArr = new Float32Array((segs + 1) * 2 * 2);
-      const idxArr = new Uint32Array(segs * 6);
+      const skirtW = 7.4;
+      const rowStride = 4;
+      const posArr = new Float32Array((segs + 1) * rowStride * 3);
+      const normArr = new Float32Array((segs + 1) * rowStride * 3);
+      const uvArr = new Float32Array((segs + 1) * rowStride * 2);
+      const idxArr = new Uint32Array(segs * 3 * 6);
 
       let arcLen = 0;
       let prevX = getRoadX(zMin);
@@ -6478,38 +6800,61 @@
         prevZ = z;
 
         const tan = getRoadTangent(z);
+        const slx = cx - tan.nx * skirtW;
+        const slz = z - tan.nz * skirtW;
         const lx = cx - tan.nx * halfW;
         const lz = z - tan.nz * halfW;
         const rx = cx + tan.nx * halfW;
         const rz = z + tan.nz * halfW;
-        const y = 0.085;
+        const srx = cx + tan.nx * skirtW;
+        const srz = z + tan.nz * skirtW;
 
-        const v0 = i * 2;
-        const v1 = v0 + 1;
-        posArr[v0 * 3] = lx;
-        posArr[v0 * 3 + 1] = y;
-        posArr[v0 * 3 + 2] = lz;
-        posArr[v1 * 3] = rx;
-        posArr[v1 * 3 + 1] = y;
-        posArr[v1 * 3 + 2] = rz;
+        const onBridge = Math.abs(z - bridgeZ) < 29.8;
+        let ySurf = 0.14;
+        if (!onBridge) {
+          const hL = this.getTerrainMeshHeight(lx, lz);
+          const hC = this.getTerrainMeshHeight(cx, z);
+          const hR = this.getTerrainMeshHeight(rx, rz);
+          const hMax = Math.max(hL, hC, hR);
+          // Smoothly blend up above any terrain triangle while staying anchored cleanly to the valley floor
+          ySurf = Math.max(0.14, hMax + 0.085);
+        }
+        const ySkirtL = onBridge ? ySurf - 0.12 : Math.min(ySurf - 0.14, this.getTerrainMeshHeight(slx, slz) - 0.24);
+        const ySkirtR = onBridge ? ySurf - 0.12 : Math.min(ySurf - 0.14, this.getTerrainMeshHeight(srx, srz) - 0.24);
 
-        normArr[v0 * 3 + 1] = 1;
-        normArr[v1 * 3 + 1] = 1;
-
+        const baseV = i * rowStride;
+        const vCoords = [
+          [slx, ySkirtL, slz, 0.0],
+          [lx, ySurf, lz, 0.02],
+          [rx, ySurf, rz, 0.98],
+          [srx, ySkirtR, srz, 1.0]
+        ];
         const vCoord = arcLen / 52;
-        uvArr[v0 * 2] = 0;
-        uvArr[v0 * 2 + 1] = vCoord;
-        uvArr[v1 * 2] = 1;
-        uvArr[v1 * 2 + 1] = vCoord;
+        for (let c = 0; c < rowStride; c++) {
+          const vi = baseV + c;
+          posArr[vi * 3] = vCoords[c][0];
+          posArr[vi * 3 + 1] = vCoords[c][1];
+          posArr[vi * 3 + 2] = vCoords[c][2];
+          normArr[vi * 3 + 1] = 1;
+          uvArr[vi * 2] = vCoords[c][3];
+          uvArr[vi * 2 + 1] = vCoord;
+        }
 
         if (i < segs) {
-          const base = i * 6;
-          idxArr[base] = v0;
-          idxArr[base + 1] = v0 + 2;
-          idxArr[base + 2] = v1;
-          idxArr[base + 3] = v1;
-          idxArr[base + 4] = v0 + 2;
-          idxArr[base + 5] = v1 + 2;
+          const nextV = (i + 1) * rowStride;
+          for (let c = 0; c < rowStride - 1; c++) {
+            const base = (i * (rowStride - 1) + c) * 6;
+            const a = baseV + c;
+            const b = baseV + c + 1;
+            const a2 = nextV + c;
+            const b2 = nextV + c + 1;
+            idxArr[base] = a;
+            idxArr[base + 1] = a2;
+            idxArr[base + 2] = b;
+            idxArr[base + 3] = b;
+            idxArr[base + 4] = a2;
+            idxArr[base + 5] = b2;
+          }
         }
       }
 
@@ -6518,26 +6863,23 @@
       roadGeo.setAttribute('normal', new THREE.BufferAttribute(normArr, 3));
       roadGeo.setAttribute('uv', new THREE.BufferAttribute(uvArr, 2));
       roadGeo.setIndex(new THREE.BufferAttribute(idxArr, 1));
+      roadGeo.computeVertexNormals();
 
       const roadTex = createHighwayTexture();
       roadTex.repeat.set(1, 1);
       const roadMat = new THREE.MeshStandardMaterial({
         map: roadTex,
         roughness: 0.85,
-        metalness: 0.05
+        metalness: 0.05,
+        polygonOffset: true,
+        polygonOffsetFactor: -2,
+        polygonOffsetUnits: -2
       });
       const highway = new THREE.Mesh(roadGeo, roadMat);
       highway.receiveShadow = true;
       roadGroup.add(highway);
 
-      // 2. Oregon River Bridge + Steel Warren Truss Arch aligned to curved highway crossing!
-      let bridgeZ = getRiverZ(HIGHWAY_X);
-      for (let it = 0; it < 4; it++) {
-        bridgeZ = getRiverZ(getRoadX(bridgeZ));
-      }
-      const bridgeX = getRoadX(bridgeZ);
-      const bridgeYaw = getRoadTangent(bridgeZ).yaw;
-
+      // 2. Oregon River Bridge + Steel Warren Truss Arch + Solid Concrete Abutments aligned to curved highway crossing!
       const bridgeG = new THREE.Group();
       bridgeG.position.set(bridgeX, 0, bridgeZ);
       bridgeG.rotation.y = bridgeYaw;
@@ -6547,10 +6889,18 @@
       const trussMat = new THREE.MeshStandardMaterial({ color: 0x3b4a3e, roughness: 0.52, metalness: 0.65 });
 
       const bridgeDeck = new THREE.Mesh(new THREE.BoxGeometry(13.4, 0.95, 58), concreteMat);
-      bridgeDeck.position.set(0, -0.44, 0);
+      bridgeDeck.position.set(0, -0.52, 0);
       bridgeDeck.castShadow = true;
       bridgeDeck.receiveShadow = true;
       bridgeG.add(bridgeDeck);
+
+      // Solid concrete bridge abutments anchoring both ends cleanly into the riverbanks (zero floating deck ends!)
+      [-29.2, 29.2].forEach((az) => {
+        const abut = new THREE.Mesh(new THREE.BoxGeometry(14.8, 5.2, 3.2), concreteMat);
+        abut.position.set(0, -2.55, az);
+        abut.receiveShadow = true;
+        bridgeG.add(abut);
+      });
 
       const trussLen = 48;
       [-6.35, 6.35].forEach((bx) => {
@@ -6710,37 +7060,36 @@
       const roads = (MAP_STATE && MAP_STATE.dirtRoads) || [];
       if (roads.length === 0) return;
 
-      // Packed gravel/dirt road texture with subtle twin wheel ruts
+      // Packed gravel/dirt road texture with subtle twin wheel ruts & soft alpha-feathered grass edges!
       if (!this._dirtRoadTex) {
         const c = document.createElement('canvas');
         c.width = 256;
         c.height = 256;
         const ctx = c.getContext('2d');
-        ctx.fillStyle = '#9a8262';
+        ctx.fillStyle = '#927b5c';
         ctx.fillRect(0, 0, 256, 256);
         // Subtle wheel tracks
-        ctx.fillStyle = 'rgba(92, 70, 44, 0.35)';
-        ctx.fillRect(58, 0, 36, 256);
-        ctx.fillRect(162, 0, 36, 256);
-        // Soft grass-feathered edges
-        const gL = ctx.createLinearGradient(0, 0, 34, 0);
-        gL.addColorStop(0, 'rgba(84, 92, 62, 0.55)');
-        gL.addColorStop(1, 'rgba(84, 92, 62, 0)');
-        ctx.fillStyle = gL;
-        ctx.fillRect(0, 0, 34, 256);
-        const gR = ctx.createLinearGradient(256, 0, 222, 0);
-        gR.addColorStop(0, 'rgba(84, 92, 62, 0.55)');
-        gR.addColorStop(1, 'rgba(84, 92, 62, 0)');
-        ctx.fillStyle = gR;
-        ctx.fillRect(222, 0, 34, 256);
+        ctx.fillStyle = 'rgba(84, 64, 40, 0.32)';
+        ctx.fillRect(62, 0, 34, 256);
+        ctx.fillRect(160, 0, 34, 256);
         // Fine gravel speckle
-        for (let i = 0; i < 2400; i++) {
-          const v = 105 + Math.floor(Math.random() * 65);
+        for (let i = 0; i < 2600; i++) {
+          const v = 102 + Math.floor(Math.random() * 62);
           ctx.fillStyle = `rgba(${v},${Math.round(v * 0.85)},${Math.round(v * 0.66)},0.45)`;
           ctx.fillRect(Math.random() * 256, Math.random() * 256, 2, 2);
         }
+        // Soft alpha fade along left & right outer skirts so dirt roads melt organically into grass/soil (zero harsh cut edges!)
+        ctx.globalCompositeOperation = 'destination-in';
+        const gEdge = ctx.createLinearGradient(0, 0, 256, 0);
+        gEdge.addColorStop(0.0, 'rgba(255,255,255,0.0)');
+        gEdge.addColorStop(0.14, 'rgba(255,255,255,0.96)');
+        gEdge.addColorStop(0.86, 'rgba(255,255,255,0.96)');
+        gEdge.addColorStop(1.0, 'rgba(255,255,255,0.0)');
+        ctx.fillStyle = gEdge;
+        ctx.fillRect(0, 0, 256, 256);
+        ctx.globalCompositeOperation = 'source-over';
         const tex = new THREE.CanvasTexture(c);
-        tex.wrapS = THREE.RepeatWrapping;
+        tex.wrapS = THREE.ClampToEdgeWrapping;
         tex.wrapT = THREE.RepeatWrapping;
         tex.encoding = THREE.sRGBEncoding;
         this._dirtRoadTex = tex;
@@ -6752,6 +7101,8 @@
         color: isWinter ? 0xcfd4d9 : 0xffffff,
         roughness: 0.95,
         metalness: 0.02,
+        transparent: true,
+        depthWrite: false,
         side: THREE.DoubleSide,
         polygonOffset: true,
         polygonOffsetFactor: -4,
@@ -6774,13 +7125,30 @@
       const BRIDGE_DECK_Y = -0.22;
 
       for (const dr of roads) {
-        const pts = dr.pts;
-        if (!pts || pts.length < 2) continue;
+        const rawPts = dr.pts;
+        if (!rawPts || rawPts.length < 2) continue;
+
+        // Densify every dirt road polyline to <= 5.5m station spacing so the ribbon hugs EVERY hill & valley without clipping or floating!
+        const pts = [rawPts[0]];
+        for (let i = 0; i < rawPts.length - 1; i++) {
+          const a = rawPts[i];
+          const b = rawPts[i + 1];
+          const segD = Math.hypot(b.x - a.x, b.z - a.z);
+          const sub = Math.max(1, Math.ceil(segD / 5.5));
+          for (let s = 1; s <= sub; s++) {
+            const t = s / sub;
+            pts.push({ x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t });
+          }
+        }
+
         const n = pts.length;
-        const pos = new Float32Array(n * 2 * 3);
-        const norm = new Float32Array(n * 2 * 3);
-        const uv = new Float32Array(n * 2 * 2);
-        const idx = new Uint32Array((n - 1) * 6);
+        // 5-vertex contoured cross-section: [left skirt, left road edge, center crown, right road edge, right skirt]
+        const rowStride = 5;
+        const skirtExtra = 1.25;
+        const pos = new Float32Array(n * rowStride * 3);
+        const norm = new Float32Array(n * rowStride * 3);
+        const uv = new Float32Array(n * rowStride * 2);
+        const idx = new Uint32Array((n - 1) * (rowStride - 1) * 6);
 
         let arc = 0;
         for (let i = 0; i < n; i++) {
@@ -6794,40 +7162,53 @@
           const nx = -dz / len;
           const nz = dx / len;
 
-          const lx = p.x - nx * dr.halfW;
-          const lz = p.z - nz * dr.halfW;
-          const rx = p.x + nx * dr.halfW;
-          const rz = p.z + nz * dr.halfW;
-          const rawLy = getTerrainHeight(lx, lz) + 0.26;
-          const rawRy = getTerrainHeight(rx, rz) + 0.26;
-          // Keep dirt road ribbon slightly underneath the wooden bridge deck over river spans (zero z-fighting!)
-          const ly = rawLy < -1.05 ? BRIDGE_DECK_Y - 0.16 : rawLy;
-          const ry = rawRy < -1.05 ? BRIDGE_DECK_Y - 0.16 : rawRy;
+          const offsets = [-(dr.halfW + skirtExtra), -dr.halfW, 0, dr.halfW, dr.halfW + skirtExtra];
+          const uVals = [0.0, 0.08, 0.5, 0.92, 1.0];
+          const baseV = i * rowStride;
+          const hCenterRaw = this.getTerrainMeshHeight(p.x, p.z);
+          const inRiverSpan = hCenterRaw < -1.1;
 
-          const v0 = i * 2;
-          const v1 = v0 + 1;
-          pos[v0 * 3] = lx;
-          pos[v0 * 3 + 1] = ly;
-          pos[v0 * 3 + 2] = lz;
-          pos[v1 * 3] = rx;
-          pos[v1 * 3 + 1] = ry;
-          pos[v1 * 3 + 2] = rz;
-          norm[v0 * 3 + 1] = 1;
-          norm[v1 * 3 + 1] = 1;
-          uv[v0 * 2] = 0;
-          uv[v0 * 2 + 1] = arc / 14;
-          uv[v1 * 2] = 1;
-          uv[v1 * 2 + 1] = arc / 14;
+          for (let c = 0; c < rowStride; c++) {
+            const wx = p.x + nx * offsets[c];
+            const wz = p.z + nz * offsets[c];
+            const isSkirt = (c === 0 || c === rowStride - 1);
+            const hMesh = this.getTerrainMeshHeight(wx, wz);
+            let wy;
+            if (inRiverSpan) {
+              // Tuck dirt ribbon cleanly underneath wooden bridge deck over river spans (zero z-fighting!)
+              wy = BRIDGE_DECK_Y - 0.36;
+            } else if (isSkirt) {
+              // Skirt drops gently into the flanking grass/forest earth so road edge NEVER floats on slopes!
+              wy = hMesh - 0.14;
+            } else {
+              // Taper first & last station cleanly into the ground so T-junctions & driveway ends never show hard rectangular steps!
+              const endDrop = (i === 0 || i === n - 1) ? -0.14 : (i === 1 || i === n - 2) ? 0.03 : (c === 2 ? 0.12 : 0.095);
+              wy = hMesh + endDrop;
+            }
+            const vi = baseV + c;
+            pos[vi * 3] = wx;
+            pos[vi * 3 + 1] = wy;
+            pos[vi * 3 + 2] = wz;
+            norm[vi * 3 + 1] = 1;
+            uv[vi * 2] = uVals[c];
+            uv[vi * 2 + 1] = arc / 14;
+          }
 
           if (i < n - 1) {
-            // Upward (+Y) counter-clockwise winding!
-            const b = i * 6;
-            idx[b] = v0;
-            idx[b + 1] = v1;
-            idx[b + 2] = v0 + 2;
-            idx[b + 3] = v1;
-            idx[b + 4] = v1 + 2;
-            idx[b + 5] = v0 + 2;
+            const nextV = (i + 1) * rowStride;
+            for (let c = 0; c < rowStride - 1; c++) {
+              const b = (i * (rowStride - 1) + c) * 6;
+              const v0 = baseV + c;
+              const v1 = baseV + c + 1;
+              const n0 = nextV + c;
+              const n1 = nextV + c + 1;
+              idx[b] = v0;
+              idx[b + 1] = v1;
+              idx[b + 2] = n0;
+              idx[b + 3] = v1;
+              idx[b + 4] = n1;
+              idx[b + 5] = n0;
+            }
           }
         }
 
@@ -6842,10 +7223,10 @@
         mesh.receiveShadow = true;
         grp.add(mesh);
 
-        // Bespoke Wooden Timber Bridges with railings, riverbed pilings & short shallow approach ramps at every water crossing!
+        // Bespoke Wooden Timber Bridges with railings, riverbed pilings & bank-matched approach ramps at every water crossing!
         let spanStart = -1;
         for (let i = 0; i <= n; i++) {
-          const inWater = i < n && getTerrainHeight(pts[i].x, pts[i].z) < -1.05;
+          const inWater = i < n && this.getTerrainMeshHeight(pts[i].x, pts[i].z) < -1.1;
           if (inWater && spanStart === -1) {
             spanStart = Math.max(0, i - 1);
           } else if (!inWater && spanStart !== -1) {
@@ -6859,8 +7240,11 @@
               const segYaw = Math.atan2(sdx, sdz);
               const deckW = dr.halfW * 2 + 0.7;
               const halfDW = deckW * 0.5;
+              const bankAY = this.getTerrainMeshHeight(pA.x, pA.z);
+              const bankBY = this.getTerrainMeshHeight(pB.x, pB.z);
+              const localDeckY = Math.max(BRIDGE_DECK_Y, Math.min(bankAY, bankBY) + 0.14);
               const bGrp = new THREE.Group();
-              bGrp.position.set((pA.x + pB.x) * 0.5, BRIDGE_DECK_Y, (pA.z + pB.z) * 0.5);
+              bGrp.position.set((pA.x + pB.x) * 0.5, localDeckY, (pA.z + pB.z) * 0.5);
               bGrp.rotation.y = segYaw;
 
               // Main timber plank deck + underside dark stringer beams
@@ -6918,11 +7302,11 @@
               }
 
               // Short shallow wooden/gravel approach ramps on BOTH ends connecting cleanly to the dirt banks!
-              const rampLen = 4.6;
+              const rampLen = 4.8;
               [-1, 1].forEach((endSign) => {
                 const endPt = endSign < 0 ? pA : pB;
-                const bankY = getTerrainHeight(endPt.x, endPt.z) + 0.12;
-                const dy = Math.max(-1.4, Math.min(0.6, bankY - BRIDGE_DECK_Y));
+                const bankY = this.getTerrainMeshHeight(endPt.x, endPt.z) + 0.10;
+                const dy = Math.max(-1.4, Math.min(0.75, bankY - localDeckY));
                 const slopeAng = Math.atan2(-dy, rampLen) * endSign;
                 const ramp = new THREE.Mesh(new THREE.BoxGeometry(deckW - 0.1, 0.28, rampLen), timberDeckMat);
                 ramp.position.set(0, -0.14 + dy * 0.5, endSign * (spanLen * 0.5 + rampLen * 0.48));
@@ -7485,12 +7869,15 @@
         turnoutGeo,
         new THREE.MeshStandardMaterial({
           map: turnoutTex,
-          bumpMap: turnoutTex,
-          bumpScale: 0.14,
-          roughness: 0.96
+          roughness: 0.96,
+          transparent: true,
+          depthWrite: false,
+          polygonOffset: true,
+          polygonOffsetFactor: -1,
+          polygonOffsetUnits: -1
         })
       );
-      turnout.position.set(HIGHWAY_X + 8.8, 0.05, -4);
+      turnout.position.set(HIGHWAY_X + 8.8, 0.08, -4);
       turnout.receiveShadow = true;
       roadGroup.add(turnout);
 
@@ -8752,90 +9139,117 @@
       this.militaryFuelTruck = milTruck;
       roadGroup.add(milTruck);
 
-      // Detailed Oregon Timber Barn with stone foundation, white trim, X-braced doors, hay bales & log pile
+      // Handcrafted Oregon Timber Red Barn: fieldstone foundation, red board-and-batten siding, standing-seam metal
+      // gambrel roof w/ hay-hood & pulley beam, iron sliding door rail, gooseneck barn lantern, barn quilt & louvered cupola + weathervane!
+      ensureArchitecturalTextures();
       const barn = new THREE.Group();
       const barnY = getTerrainHeight(12, -55) - 0.6;
       barn.position.set(12, barnY, -55);
-      const barnFoundation = new THREE.Mesh(
-        new THREE.BoxGeometry(10.4, 3.6, 14.4),
-        new THREE.MeshStandardMaterial({ color: 0x57534e, roughness: 0.95 })
-      );
-      barnFoundation.position.y = -1.6;
+      const barnStoneMat = new THREE.MeshStandardMaterial({ map: window._hhRanchStoneTex, color: 0xe6dac5, roughness: 0.94 });
+      const barnFoundation = new THREE.Mesh(new THREE.BoxGeometry(10.5, 3.6, 14.5), barnStoneMat);
+      barnFoundation.position.y = -1.2;
+      barnFoundation.receiveShadow = true;
       barn.add(barnFoundation);
 
-      const barnRedMat = new THREE.MeshStandardMaterial({ color: 0x8c2318, roughness: 0.88 });
-      const barnTrimMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.75 });
+      const barnRedMat = new THREE.MeshStandardMaterial({ map: window._hhBarnWoodTex, color: 0xb8382c, roughness: 0.86 });
+      const barnTrimMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.72 });
+      const barnDarkWood = new THREE.MeshStandardMaterial({ color: 0x4b2e1b, roughness: 0.88 });
+      const barnMetalMat = new THREE.MeshStandardMaterial({ map: window._hhMetalRoofTex, color: 0x64748b, roughness: 0.50, metalness: 0.42 });
+      const barnIronMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.45, metalness: 0.7 });
+      const barnWarmGlass = new THREE.MeshStandardMaterial({ color: 0xfef08a, emissive: 0xf59e0b, emissiveIntensity: 0.36, roughness: 0.35 });
+      const barnQuiltMat = new THREE.MeshStandardMaterial({ map: window._hhBarnQuiltTex, roughness: 0.65 });
+
       const barnWalls = new THREE.Mesh(new THREE.BoxGeometry(10, 5.4, 14), barnRedMat);
       barnWalls.position.y = 2.7;
       barnWalls.castShadow = true;
       barnWalls.receiveShadow = true;
 
-      // Deep stone foundation skirt + white corner trim & sliding barn door facing the highway (-X)
-      const barnStoneMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.92 });
-      const barnMetalMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.52, metalness: 0.45 });
-      const barnGlassMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.35 });
-      const barnFound = new THREE.Mesh(new THREE.BoxGeometry(10.4, 2.2, 14.4), barnStoneMat);
-      barnFound.position.set(0, -0.5, 0);
-      barn.add(barnFound);
-      [-5.02, 5.02].forEach((cx) => {
-        [-7.02, 7.02].forEach((cz) => {
-          const trim = new THREE.Mesh(new THREE.BoxGeometry(0.24, 5.6, 0.24), barnTrimMat);
-          trim.position.set(cx, 2.8, cz);
+      // White corner pilasters & horizontal foundation water-table trim
+      [-5.04, 5.04].forEach((cx) => {
+        [-7.04, 7.04].forEach((cz) => {
+          const trim = new THREE.Mesh(new THREE.BoxGeometry(0.28, 5.5, 0.28), barnTrimMat);
+          trim.position.set(cx, 2.75, cz);
           barn.add(trim);
         });
       });
+      const sillBand = new THREE.Mesh(new THREE.BoxGeometry(10.58, 0.22, 14.58), barnStoneMat);
+      sillBand.position.set(0, 0.58, 0);
+      barn.add(sillBand);
 
-      const doorFrame = new THREE.Mesh(new THREE.BoxGeometry(0.18, 3.6, 4.2), barnTrimMat);
-      doorFrame.position.set(-5.05, 1.85, 0);
-      const doorInner = new THREE.Mesh(new THREE.BoxGeometry(0.22, 3.2, 3.7), barnRedMat);
-      doorInner.position.set(-5.07, 1.85, 0);
-      const xBar1 = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.16, 4.4), barnTrimMat);
-      xBar1.position.set(-5.08, 1.85, 0);
-      xBar1.rotation.x = 0.65;
-      const xBar2 = xBar1.clone();
-      xBar2.rotation.x = -0.65;
-      const loftWin = new THREE.Mesh(new THREE.BoxGeometry(0.2, 1.35, 1.35), barnTrimMat);
-      loftWin.position.set(-5.05, 4.45, 0);
-      const loftPane = new THREE.Mesh(new THREE.BoxGeometry(0.24, 1.05, 1.05), barnGlassMat);
-      loftPane.position.set(-5.06, 4.45, 0);
-
-      // 360° barn side & rear windows (framed with white mullions)
-      [-4.2, 0, 4.2].forEach((wz) => {
-        const rf = new THREE.Mesh(new THREE.BoxGeometry(0.18, 1.3, 1.3), barnTrimMat);
-        rf.position.set(5.04, 3.1, wz);
-        const rp = new THREE.Mesh(new THREE.BoxGeometry(0.22, 1.02, 1.02), barnGlassMat);
-        rp.position.set(5.06, 3.1, wz);
-        barn.add(rf, rp);
+      // Sliding Track Barn Doors (heavy iron overhead track, rollers, double X-braced doors & warm gooseneck barn lantern!)
+      const trackRail = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.14, 7.8), barnIronMat);
+      trackRail.position.set(-5.18, 3.85, 0);
+      barn.add(trackRail);
+      [-1.7, -0.35, 0.35, 1.7].forEach((rz) => {
+        const roller = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.34, 0.16), barnIronMat);
+        roller.position.set(-5.18, 3.74, rz);
+        barn.add(roller);
       });
+      const doorFrame = new THREE.Mesh(new THREE.BoxGeometry(0.20, 3.65, 4.35), barnTrimMat);
+      doorFrame.position.set(-5.05, 1.92, 0);
+      const doorInner = new THREE.Mesh(new THREE.BoxGeometry(0.24, 3.25, 3.85), barnRedMat);
+      doorInner.position.set(-5.08, 1.92, 0);
+      const doorSplit = new THREE.Mesh(new THREE.BoxGeometry(0.28, 3.45, 0.16), barnTrimMat);
+      doorSplit.position.set(-5.09, 1.92, 0);
+      [-0.95, 0.95].forEach((dz) => {
+        const x1 = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.14, 3.3), barnTrimMat);
+        x1.position.set(-5.10, 1.92, dz);
+        x1.rotation.x = 0.98;
+        const x2 = x1.clone();
+        x2.rotation.x = -0.98;
+        barn.add(x1, x2);
+      });
+      // Gooseneck barn lamp glowing softly above the sliding door
+      const lampArm = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.08, 0.08), barnIronMat);
+      lampArm.position.set(-5.32, 4.18, 0);
+      const lampShade = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.22, 10), barnIronMat);
+      lampShade.position.set(-5.60, 4.08, 0);
+      const lampBulb = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 8), new THREE.MeshBasicMaterial({ color: 0xfef08a }));
+      lampBulb.position.set(-5.60, 3.94, 0);
+      barn.add(lampArm, lampShade, lampBulb);
+
+      // Mullioned loft hay-window + 360° framed mullioned barn windows with sills
+      const addBarnWindow = (wx, wy, wz, rotYWin, wW = 1.32, wH = 1.32) => {
+        const wg = new THREE.Group();
+        wg.position.set(wx, wy, wz);
+        wg.rotation.y = rotYWin;
+        const f = new THREE.Mesh(new THREE.BoxGeometry(wW + 0.24, wH + 0.24, 0.16), barnTrimMat);
+        const p = new THREE.Mesh(new THREE.BoxGeometry(wW, wH, 0.20), barnWarmGlass);
+        const mv = new THREE.Mesh(new THREE.BoxGeometry(0.08, wH + 0.04, 0.24), barnTrimMat);
+        const mh = new THREE.Mesh(new THREE.BoxGeometry(wW + 0.04, 0.08, 0.24), barnTrimMat);
+        const sill = new THREE.Mesh(new THREE.BoxGeometry(wW + 0.34, 0.12, 0.24), barnTrimMat);
+        sill.position.y = -(wH * 0.5 + 0.12);
+        wg.add(f, p, mv, mh, sill);
+        barn.add(wg);
+      };
+      addBarnWindow(-5.04, 4.65, 0, -Math.PI / 2, 1.35, 1.35);
+      [-4.2, 4.2].forEach((wz) => addBarnWindow(-5.04, 3.1, wz, -Math.PI / 2));
+      [-4.2, 0, 4.2].forEach((wz) => addBarnWindow(5.04, 3.1, wz, Math.PI / 2));
       [-7.04, 7.04].forEach((sz) => {
-        [-2.4, 2.4].forEach((wx) => {
-          const sf = new THREE.Mesh(new THREE.BoxGeometry(1.3, 1.3, 0.18), barnTrimMat);
-          sf.position.set(wx, 3.1, sz);
-          const sp = new THREE.Mesh(new THREE.BoxGeometry(1.02, 1.02, 0.22), barnGlassMat);
-          sp.position.set(wx, 3.1, sz);
-          barn.add(sf, sp);
-        });
+        [-2.4, 2.4].forEach((wx) => addBarnWindow(wx, 3.1, sz, sz > 0 ? 0 : Math.PI));
       });
 
-      // True Classic Gambrel Barn Roof (steep lower pitches + gentle upper pitches + ridge cap + louvered cupola!)
+      // True Classic Gambrel Standing-Seam Metal Roof + White Fascia + Hay-Hood & Pulley Beam + Barn Quilt Stars + Louvered Cupola & Weathervane!
       const gambrelG = new THREE.Group();
-      const roofLen = 15.2;
+      const roofLen = 15.3;
       [-1, 1].forEach((s) => {
-        const lowerSlope = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.24, roofLen), barnMetalMat);
+        const lowerSlope = new THREE.Mesh(new THREE.BoxGeometry(3.25, 0.24, roofLen), barnMetalMat);
         lowerSlope.position.set(s * 4.4, 6.45, 0);
         lowerSlope.rotation.z = -s * 0.98;
         lowerSlope.castShadow = true;
-        const upperSlope = new THREE.Mesh(new THREE.BoxGeometry(3.9, 0.24, roofLen), barnMetalMat);
+        lowerSlope.receiveShadow = true;
+        const upperSlope = new THREE.Mesh(new THREE.BoxGeometry(3.95, 0.24, roofLen), barnMetalMat);
         upperSlope.position.set(s * 1.75, 8.25, 0);
         upperSlope.rotation.z = -s * 0.36;
         upperSlope.castShadow = true;
-        const eaveTrim = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.28, roofLen + 0.1), barnTrimMat);
-        eaveTrim.position.set(s * 5.25, 5.3, 0);
+        upperSlope.receiveShadow = true;
+        const eaveTrim = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.30, roofLen + 0.16), barnTrimMat);
+        eaveTrim.position.set(s * 5.26, 5.3, 0);
         gambrelG.add(lowerSlope, upperSlope, eaveTrim);
       });
-      const ridgeCap = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.26, roofLen + 0.15), barnTrimMat);
-      ridgeCap.position.set(0, 8.95, 0);
-      // Gable end fill panels (north & south)
+      const ridgeCap = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.28, roofLen + 0.22), barnTrimMat);
+      ridgeCap.position.set(0, 8.96, 0);
+      // Gable end fill panels (north & south) + decorative Oregon Barn Quilt Stars + protruding hay-hood pulley beam!
       const gambrelShape = new THREE.Shape();
       gambrelShape.moveTo(-5.0, 5.4);
       gambrelShape.lineTo(-3.4, 7.6);
@@ -8849,14 +9263,55 @@
       const gableBack = new THREE.Mesh(gableEndGeo, barnRedMat);
       gableBack.rotation.y = Math.PI;
       gableBack.position.set(0, 0, -7.01);
-      // Roof Cupola with louvers & pitched cap
-      const cupolaBase = new THREE.Mesh(new THREE.BoxGeometry(1.75, 1.5, 1.75), barnTrimMat);
-      cupolaBase.position.set(0, 9.55, 0);
-      const cupolaRoof = new THREE.Mesh(new THREE.ConeGeometry(1.55, 1.05, 4), barnMetalMat);
+      // Colorful 8-point Oregon Barn Quilt Stars mounted on both gables
+      [-7.08, 7.08].forEach((qz) => {
+        const quilt = new THREE.Mesh(new THREE.BoxGeometry(2.1, 2.1, 0.08), barnQuiltMat);
+        quilt.position.set(0, 6.85, qz);
+        gambrelG.add(quilt);
+      });
+      // Classic hay-hood ridge beam & pulley block projecting over south gable (+Z)
+      const pulleyBeam = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.24, 1.85), barnDarkWood);
+      pulleyBeam.position.set(0, 8.55, 7.85);
+      const pulleyWheel = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.12, 10), barnIronMat);
+      pulleyWheel.rotation.z = Math.PI / 2;
+      pulleyWheel.position.set(0, 8.22, 8.45);
+      gambrelG.add(pulleyBeam, pulleyWheel);
+
+      // Handcrafted Louvered Cupola with dark vent slats, overhanging roof & 3D Iron Weathervane!
+      const cupolaBase = new THREE.Mesh(new THREE.BoxGeometry(1.82, 1.55, 1.82), barnTrimMat);
+      cupolaBase.position.set(0, 9.58, 0);
+      cupolaBase.castShadow = true;
+      for (const s of [-0.92, 0.92]) {
+        const louverX = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.95, 1.15), barnIronMat);
+        louverX.position.set(s, 9.62, 0);
+        const louverZ = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.95, 0.06), barnIronMat);
+        louverZ.position.set(0, 9.62, s);
+        gambrelG.add(louverX, louverZ);
+      }
+      const cupolaEave = new THREE.Mesh(new THREE.BoxGeometry(2.15, 0.14, 2.15), barnTrimMat);
+      cupolaEave.position.set(0, 10.35, 0);
+      const cupolaRoof = new THREE.Mesh(new THREE.ConeGeometry(1.68, 1.10, 4), barnMetalMat);
       cupolaRoof.rotation.y = Math.PI / 4;
-      cupolaRoof.position.set(0, 10.75, 0);
-      gambrelG.add(ridgeCap, gableFront, gableBack, cupolaBase, cupolaRoof);
-      barn.add(barnWalls, doorFrame, doorInner, xBar1, xBar2, loftWin, loftPane, gambrelG);
+      cupolaRoof.position.set(0, 10.92, 0);
+      cupolaRoof.castShadow = true;
+      // Weathervane mast + arrow + N/S/E/W crossbar
+      const wvMast = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.05, 1.15, 6), barnIronMat);
+      wvMast.position.set(0, 11.75, 0);
+      const wvBarA = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.06, 0.06), barnIronMat);
+      wvBarA.position.set(0, 11.82, 0);
+      const wvBarB = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 0.95), barnIronMat);
+      wvBarB.position.set(0, 11.82, 0);
+      const wvArrow = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.12, 0.05), barnIronMat);
+      wvArrow.position.set(0, 12.22, 0);
+      wvArrow.rotation.y = 0.55;
+      gambrelG.add(ridgeCap, gableFront, gableBack, cupolaBase, cupolaEave, cupolaRoof, wvMast, wvBarA, wvBarB, wvArrow);
+      barn.add(barnWalls, doorFrame, doorInner, doorSplit, gambrelG);
+
+      // Wooden rain barrel & stacked split firewood beside front barn corner
+      const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.38, 1.05, 10), barnDarkWood);
+      barrel.position.set(-5.65, 1.12, 5.4);
+      barrel.castShadow = true;
+      barn.add(barrel);
 
       // Golden hay bales & stacked harvested logs beside the barn (offset +0.6 to compensate for barnY foundation sink!)
       const hayMat = new THREE.MeshStandardMaterial({ color: 0xd4a037, roughness: 0.96 });
@@ -10677,9 +11132,75 @@
       this.snowParticles = pts;
     }
 
+    // Builds a smooth 36-segment sculpted earthen & grassy pond bank + shallow 1.1m basin (100% intact 360° bank, zero terrain triangle clipping!)
+    _createSculptedPondBank(rx, rz, wobPh, waterYLocal, isWinter, isSummer) {
+      const segs = 36;
+      const rings = [
+        { rf: 0.62, dy: -0.98, col: isWinter ? 0x627c94 : 0x1c3127 }, // shallow pond floor
+        { rf: 0.91, dy: -0.22, col: isWinter ? 0xa9bacb : 0x7a684a }, // submerged sandy pebble shelf
+        { rf: 1.07, dy:  0.40, col: isWinter ? 0xc8d8e8 : isSummer ? 0x5c8438 : 0x6b6f38 }, // intact 360° grassy/earthen bank crest
+        { rf: 1.25, dy:  0.14, col: isWinter ? 0xbad0e4 : isSummer ? 0x4d7230 : 0x5d5a34 }, // outer bank slope matching pasture/meadow!
+        { rf: 1.46, dy: -0.58, col: isWinter ? 0xaac0d4 : 0x4e462d }  // deeply tucked outer skirt (zero floating edges!)
+      ];
+      const pos = [0, waterYLocal - 1.10, 0];
+      const col = [];
+      const cCenter = new THREE.Color(isWinter ? 0x506a82 : 0x162920).convertSRGBToLinear();
+      col.push(cCenter.r, cCenter.g, cCenter.b);
+      const idx = [];
+      const tmpC = new THREE.Color();
+
+      for (let r = 0; r < rings.length; r++) {
+        const rg = rings[r];
+        tmpC.setHex(rg.col).convertSRGBToLinear();
+        for (let i = 0; i < segs; i++) {
+          const ang = (i / segs) * Math.PI * 2;
+          const wob = wobPh !== null
+            ? 1.0 + Math.sin(ang * 2 + wobPh) * 0.14 + Math.cos(ang * 3 - wobPh) * 0.08
+            : 1.0 + Math.sin(ang * 2 + 0.7) * 0.06 + Math.cos(ang * 3 - 0.4) * 0.04;
+          const lx = Math.cos(ang) * rx * wob * rg.rf;
+          const lz = Math.sin(ang) * rz * wob * rg.rf;
+          // Subtle organic bank height variation on crest only
+          const crestBump = r === 2 ? (Math.sin(ang * 5 + 1.2) * 0.08) : 0;
+          pos.push(lx, waterYLocal + rg.dy + crestBump, lz);
+          col.push(tmpC.r, tmpC.g, tmpC.b);
+        }
+      }
+
+      // Center fan (CCW upward)
+      for (let i = 0; i < segs; i++) {
+        const next = (i + 1) % segs;
+        idx.push(0, 1 + next, 1 + i);
+      }
+      // Concentric rings
+      for (let r = 0; r < rings.length - 1; r++) {
+        const b0 = 1 + r * segs;
+        const b1 = 1 + (r + 1) * segs;
+        for (let i = 0; i < segs; i++) {
+          const next = (i + 1) % segs;
+          idx.push(b0 + i, b0 + next, b1 + i, b0 + next, b1 + next, b1 + i);
+        }
+      }
+
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+      geo.setIndex(idx);
+      geo.computeVertexNormals();
+      const mat = new THREE.MeshToonMaterial({
+        color: 0xffffff,
+        vertexColors: true,
+        gradientMap: getCelGradientTex()
+      });
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.receiveShadow = true;
+      mesh.userData._noCelOutline = true;
+      return mesh;
+    }
+
     _buildOrchardPonds() {
       if (!MAP_STATE || !MAP_STATE.ponds || MAP_STATE.ponds.length === 0) return;
       const isWinter = MAP_STATE.season === 'winter';
+      const isSummer = MAP_STATE.season === 'summer';
       const pRand = makeRng((MAP_STATE.seed || 4219) + 919);
 
       const waterMat = createStylizedWaterMaterial({
@@ -10708,7 +11229,13 @@
       reedGeo.translate(0, 0.75, 0);
 
       for (const pond of MAP_STATE.ponds) {
-        // Concentric radial-ring XZ mesh matching getOrchardPondNormDist() 1:1 (no mirror flip!)
+        // 1. Sculpted 36-segment shallow basin + intact 360° grassy/sandy earthen bank matching pond shape 1:1!
+        const bankMesh = this._createSculptedPondBank(pond.rx, pond.rz, pond.wobPh, 0, isWinter, isSummer);
+        bankMesh.position.set(pond.x, pond.waterY, pond.z);
+        bankMesh.rotation.y = -pond.rot;
+        this.mapGroup.add(bankMesh);
+
+        // 2. Concentric radial-ring stylized cel water mesh tucked snugly INSIDE the intact bank crest!
         const segs = 36;
         const rings = 6;
         const cRot = Math.cos(pond.rot);
@@ -10718,14 +11245,13 @@
         const dep = [];
         const idx = [];
 
-        // Center vertex (index 0)
-        const centerDepth = THREE.MathUtils.clamp((pond.waterY - getTerrainHeight(pond.x, pond.z)) / 2.2, 0.35, 1.0);
         pos.push(0, 0, 0);
         nrm.push(0, 1, 0);
-        dep.push(centerDepth);
+        dep.push(0.96);
 
         for (let r = 1; r <= rings; r++) {
-          const rf = (r / rings) * 1.06;
+          // Outer ring sits at 1.01 — strictly INSIDE the 1.07 raised bank crest so zero water ever leaks or clips!
+          const rf = (r / rings) * 1.01;
           for (let i = 0; i < segs; i++) {
             const ang = (i / segs) * Math.PI * 2;
             const wob = 1.0 + Math.sin(ang * 2 + pond.wobPh) * 0.14 + Math.cos(ang * 3 - pond.wobPh) * 0.08;
@@ -10733,21 +11259,18 @@
             const lz = Math.sin(ang) * pond.rz * wob * rf;
             const wx = pond.x + lx * cRot - lz * sRot;
             const wz = pond.z + lx * sRot + lz * cRot;
-            const dTerr = THREE.MathUtils.clamp((pond.waterY - getTerrainHeight(wx, wz)) / 2.2, 0.0, 1.0);
             const dRad = THREE.MathUtils.clamp(1.0 - r / rings, 0.0, 1.0);
-            const dVal = r === rings ? 0.0 : THREE.MathUtils.clamp(dTerr * 0.65 + dRad * 0.35, 0.0, 1.0);
+            const dVal = r === rings ? 0.0 : THREE.MathUtils.clamp(Math.pow(dRad, 0.78), 0.0, 1.0);
             pos.push(wx - pond.x, 0, wz - pond.z);
             nrm.push(0, 1, 0);
             dep.push(dVal);
           }
         }
 
-        // Center fan
         for (let i = 0; i < segs; i++) {
           const next = (i + 1) % segs;
           idx.push(0, 1 + next, 1 + i);
         }
-        // Concentric rings
         for (let r = 1; r < rings; r++) {
           const b0 = 1 + (r - 1) * segs;
           const b1 = 1 + r * segs;
@@ -10770,28 +11293,28 @@
         mesh.userData._noCelOutline = true;
         this.mapGroup.add(mesh);
 
-        // Scatter natural shoreline rocks & reeds along the pond edge
+        // 3. Natural shoreline rocks & reeds firmly planted on the sculpted bank crest (waterY + 0.36m)!
         for (let i = 0; i < 24; i++) {
-          const ang = (i / 24) * Math.PI * 2 + (pRand() - 0.5) * 0.2;
+          const ang = (i / 24) * Math.PI * 2 + (pRand() - 0.5) * 0.18;
           const wob = 1.0 + Math.sin(ang * 2 + pond.wobPh) * 0.14 + Math.cos(ang * 3 - pond.wobPh) * 0.08;
-          const lx = Math.cos(ang) * pond.rx * wob * (1.02 + pRand() * 0.12);
-          const lz = Math.sin(ang) * pond.rz * wob * (1.02 + pRand() * 0.12);
+          const lx = Math.cos(ang) * pond.rx * wob * (1.03 + pRand() * 0.08);
+          const lz = Math.sin(ang) * pond.rz * wob * (1.03 + pRand() * 0.08);
           const wx = pond.x + lx * cRot - lz * sRot;
           const wz = pond.z + lx * sRot + lz * cRot;
-          const wy = getTerrainHeight(wx, wz);
+          const wy = pond.waterY + 0.34;
 
           if (i % 2 === 0) {
             const rk = new THREE.Mesh(rockGeo, rockMat);
-            rk.position.set(wx, wy + 0.12, wz);
-            rk.scale.set(0.8 + pRand() * 1.4, 0.45 + pRand() * 0.55, 0.8 + pRand() * 1.3);
+            rk.position.set(wx, wy + 0.05, wz);
+            rk.scale.set(0.75 + pRand() * 1.15, 0.40 + pRand() * 0.45, 0.75 + pRand() * 1.1);
             rk.rotation.set(pRand(), pRand() * 6, pRand());
             this.mapGroup.add(rk);
           } else {
             for (let r = 0; r < 3; r++) {
               const rd = new THREE.Mesh(reedGeo, reedMat);
-              rd.position.set(wx + (pRand() - 0.5) * 1.4, wy - 0.05, wz + (pRand() - 0.5) * 1.4);
-              rd.scale.setScalar(0.75 + pRand() * 0.65);
-              rd.rotation.z = (pRand() - 0.5) * 0.25;
+              rd.position.set(wx + (pRand() - 0.5) * 1.1, wy - 0.12, wz + (pRand() - 0.5) * 1.1);
+              rd.scale.setScalar(0.72 + pRand() * 0.55);
+              rd.rotation.z = (pRand() - 0.5) * 0.22;
               this.mapGroup.add(rd);
             }
           }
@@ -11258,36 +11781,81 @@
     }
 
     _buildCelCabin(x, z, rotY, idx) {
+      ensureArchitecturalTextures();
       const grp = new THREE.Group();
       const y = getTerrainHeight(x, z);
       grp.position.set(x, y, z);
       grp.rotation.y = rotY;
 
-      const matLog = new THREE.MeshToonMaterial({ color: 0x8b5a2b });
-      const matLogDark = new THREE.MeshToonMaterial({ color: 0x6b4226 });
-      const matRoof = new THREE.MeshToonMaterial({ color: 0x334155 });
-      const matStone = new THREE.MeshToonMaterial({ color: 0x64748b });
+      const gradTex = getCelGradientTex();
+      const isWinter = MAP_STATE && MAP_STATE.season === 'winter';
+      const matLog = new THREE.MeshToonMaterial({ color: 0x8b5a2b, gradientMap: gradTex });
+      const matLogDark = new THREE.MeshToonMaterial({ color: 0x5c361a, gradientMap: gradTex });
+      const matRoof = new THREE.MeshToonMaterial({
+        map: window._hhMetalRoofTex,
+        color: isWinter ? 0xdbeafe : 0x4d6b53, // Classic Pacific NW mossy standing-seam metal roof!
+        gradientMap: gradTex
+      });
+      const matRoofTrim = new THREE.MeshToonMaterial({ color: 0x2f3b34, gradientMap: gradTex });
+      const matStone = new THREE.MeshToonMaterial({
+        map: window._hhRanchStoneTex,
+        color: 0xe6dbc8,
+        gradientMap: gradTex
+      });
+      const matCapStone = new THREE.MeshToonMaterial({ color: 0x64748b, gradientMap: gradTex });
       const matWin = new THREE.MeshToonMaterial({
         color: 0xfef08a,
         emissive: 0xf59e0b,
-        emissiveIntensity: 0.45
+        emissiveIntensity: 0.45,
+        gradientMap: gradTex
       });
-      const matTrim = new THREE.MeshToonMaterial({ color: 0xf1f5f9 });
+      const matTrim = new THREE.MeshToonMaterial({ color: 0xf1f5f9, gradientMap: gradTex });
+      const matShutter = new THREE.MeshToonMaterial({ color: 0x264632, gradientMap: gradTex });
+      const matIron = new THREE.MeshToonMaterial({ color: 0x1e293b, gradientMap: gradTex });
 
-      const pad = new THREE.Mesh(
-        new THREE.CylinderGeometry(13.5, 14.2, 0.25, 16),
-        new THREE.MeshToonMaterial({ color: 0x9ca38f })
-      );
-      pad.position.y = 0.05;
-      pad.receiveShadow = true;
-      grp.add(pad);
+      const addCabinWindow = (parent, wx, wy, wz, wW, wH, rotYWin = 0, withFlowerBox = false) => {
+        const wg = new THREE.Group();
+        wg.position.set(wx, wy, wz);
+        wg.rotation.y = rotYWin;
+        const frame = new THREE.Mesh(new THREE.BoxGeometry(wW + 0.24, wH + 0.24, 0.16), matLogDark);
+        const pane = new THREE.Mesh(new THREE.BoxGeometry(wW, wH, 0.20), matWin);
+        const mv = new THREE.Mesh(new THREE.BoxGeometry(0.07, wH + 0.04, 0.24), matTrim);
+        const mh = new THREE.Mesh(new THREE.BoxGeometry(wW + 0.04, 0.07, 0.24), matTrim);
+        const sill = new THREE.Mesh(new THREE.BoxGeometry(wW + 0.36, 0.12, 0.26), matLogDark);
+        sill.position.y = -(wH * 0.5 + 0.12);
+        wg.add(frame, pane, mv, mh, sill);
+        // Dark forest-green louvered shutters flanking each window
+        [-1, 1].forEach((s) => {
+          const sh = new THREE.Mesh(new THREE.BoxGeometry(0.36, wH + 0.12, 0.08), matShutter);
+          sh.position.set(s * (wW * 0.5 + 0.30), 0, 0.06);
+          wg.add(sh);
+        });
+        if (withFlowerBox) {
+          const box = new THREE.Mesh(new THREE.BoxGeometry(wW + 0.15, 0.24, 0.28), matLogDark);
+          box.position.set(0, -(wH * 0.5 + 0.28), 0.16);
+          const blooms = new THREE.Mesh(
+            new THREE.BoxGeometry(wW + 0.04, 0.16, 0.22),
+            new THREE.MeshToonMaterial({ color: idx % 2 === 0 ? 0xd97706 : 0xdc2626, gradientMap: gradTex })
+          );
+          blooms.position.set(0, -(wH * 0.5 + 0.13), 0.16);
+          wg.add(box, blooms);
+        }
+        parent.add(wg);
+      };
 
-      const found = new THREE.Mesh(new THREE.BoxGeometry(10.8, 0.9, 10.6), matStone);
-      found.position.set(0, 0.45, 0.6);
+      // Deep-skirted Fieldstone Masonry Foundation (zero floating or ground-disc clipping on gentle slopes!) + stone steps
+      const found = new THREE.Mesh(new THREE.BoxGeometry(11.0, 2.4, 11.4), matStone);
+      found.position.set(0, -0.30, 0.9);
       found.castShadow = true;
       found.receiveShadow = true;
       grp.add(found);
+      const cStep1 = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.28, 1.15), matStone);
+      cStep1.position.set(0, 0.64, 6.85);
+      const cStep2 = new THREE.Mesh(new THREE.BoxGeometry(3.5, 0.28, 1.05), matStone);
+      cStep2.position.set(0, 0.32, 7.45);
+      grp.add(cStep1, cStep2);
 
+      // Hand-Hewn Saddle-Notched Log Cabin Walls
       const wallCore = new THREE.Mesh(new THREE.BoxGeometry(10.0, 4.4, 7.6), matLog);
       wallCore.position.set(0, 3.0, -0.5);
       wallCore.castShadow = true;
@@ -11295,19 +11863,21 @@
       grp.add(wallCore);
 
       for (let tier = 0; tier < 6; tier++) {
-        const ty = 1.15 + tier * 0.72;
-        const frontLog = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 11.1, 7), tier % 2 ? matLog : matLogDark);
+        const ty = 1.18 + tier * 0.72;
+        const frontLog = new THREE.Mesh(new THREE.CylinderGeometry(0.31, 0.31, 11.4, 8), tier % 2 ? matLog : matLogDark);
         frontLog.rotation.z = Math.PI / 2;
         frontLog.position.set(0, ty, 3.35);
+        frontLog.castShadow = true;
         grp.add(frontLog);
 
         const backLog = frontLog.clone();
         backLog.position.set(0, ty, -4.35);
         grp.add(backLog);
 
-        const sideLogL = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 8.7, 7), tier % 2 ? matLogDark : matLog);
+        const sideLogL = new THREE.Mesh(new THREE.CylinderGeometry(0.31, 0.31, 9.0, 8), tier % 2 ? matLogDark : matLog);
         sideLogL.rotation.x = Math.PI / 2;
         sideLogL.position.set(-5.05, ty, -0.5);
+        sideLogL.castShadow = true;
         grp.add(sideLogL);
 
         const sideLogR = sideLogL.clone();
@@ -11315,60 +11885,171 @@
         grp.add(sideLogR);
       }
 
-      const roofShape = new THREE.Shape();
-      roofShape.moveTo(-6.4, 0);
-      roofShape.lineTo(0, 3.6);
-      roofShape.lineTo(6.4, 0);
-      roofShape.closePath();
-      const roofGeo = new THREE.ExtrudeGeometry(roofShape, { depth: 12.2, bevelEnabled: false });
-      roofGeo.translate(0, 0, -5.2);
-      const roof = new THREE.Mesh(roofGeo, matRoof);
-      roof.position.set(0, 5.1, 0);
-      roof.castShadow = true;
-      roof.receiveShadow = true;
-      grp.add(roof);
+      // True 2-Slope Standing-Seam Metal Gable Roof + Log Gable Ends + Exposed Ridge Beam, Timber Truss & Cozy Front Dormer!
+      const cPeakY = 8.65;
+      const cEaveY = 5.05;
+      [-1, 1].forEach((s) => {
+        const slope = new THREE.Mesh(new THREE.BoxGeometry(7.25, 0.22, 12.6), matRoof);
+        slope.position.set(s * 3.15, (cPeakY + cEaveY) * 0.5, 0.9);
+        slope.rotation.z = -s * 0.52;
+        slope.castShadow = true;
+        slope.receiveShadow = true;
+        grp.add(slope);
+      });
+      const ridgeBeam = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 13.0, 8), matLogDark);
+      ridgeBeam.rotation.x = Math.PI / 2;
+      ridgeBeam.position.set(0, cPeakY - 0.15, 0.9);
+      const ridgeCap = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.22, 12.7), matRoofTrim);
+      ridgeCap.position.set(0, cPeakY + 0.12, 0.9);
+      grp.add(ridgeBeam, ridgeCap);
 
-      const porch = new THREE.Mesh(new THREE.BoxGeometry(10.6, 0.35, 3.1), matLogDark);
-      porch.position.set(0, 0.95, 4.9);
+      // Exact log gable end triangles + decorative front timber king-post truss!
+      const cabGabShape = new THREE.Shape();
+      cabGabShape.moveTo(-5.2, 0);
+      cabGabShape.lineTo(0, 3.45);
+      cabGabShape.lineTo(5.2, 0);
+      cabGabShape.closePath();
+      const cabGabGeo = new THREE.ShapeGeometry(cabGabShape);
+      const cabGabF = new THREE.Mesh(cabGabGeo, matLog);
+      cabGabF.position.set(0, 5.15, 3.36);
+      const cabGabB = new THREE.Mesh(cabGabGeo, matLog);
+      cabGabB.rotation.y = Math.PI;
+      cabGabB.position.set(0, 5.15, -4.36);
+      grp.add(cabGabF, cabGabB);
+      // Exposed front porch gable timber king-post truss
+      const trussTie = new THREE.Mesh(new THREE.BoxGeometry(10.4, 0.22, 0.22), matLogDark);
+      trussTie.position.set(0, 5.15, 6.25);
+      const trussKing = new THREE.Mesh(new THREE.BoxGeometry(0.22, 3.35, 0.22), matLogDark);
+      trussKing.position.set(0, 6.85, 6.25);
+      grp.add(trussTie, trussKing);
+      [-1, 1].forEach((s) => {
+        const strut = new THREE.Mesh(new THREE.BoxGeometry(0.16, 2.2, 0.16), matLogDark);
+        strut.position.set(s * 1.45, 6.15, 6.25);
+        strut.rotation.z = s * 0.72;
+        grp.add(strut);
+      });
+
+      // Cozy Side Roof Dormer Window (west roof slope)
+      const dormG = new THREE.Group();
+      dormG.position.set(-2.35, 6.15, -0.5);
+      const dBox = new THREE.Mesh(new THREE.BoxGeometry(2.4, 1.65, 2.2), matLog);
+      dBox.position.set(0, 0.82, 0);
+      dBox.castShadow = true;
+      dormG.add(dBox);
+      [-1, 1].forEach((s) => {
+        const dRoof = new THREE.Mesh(new THREE.BoxGeometry(2.75, 0.15, 1.5), matRoof);
+        dRoof.position.set(-0.08, 1.92, s * 0.62);
+        dRoof.rotation.x = s * 0.48;
+        dRoof.castShadow = true;
+        dormG.add(dRoof);
+      });
+      addCabinWindow(dormG, -1.22, 0.92, 0, 1.05, 0.95, -Math.PI / 2, false);
+      grp.add(dormG);
+
+      // Covered Timber Front Porch with log posts, diagonal knee braces, split-log railings & warm hanging lantern!
+      const porch = new THREE.Mesh(new THREE.BoxGeometry(10.8, 0.34, 3.2), matLogDark);
+      porch.position.set(0, 0.95, 4.95);
       porch.castShadow = true;
+      porch.receiveShadow = true;
       grp.add(porch);
-      for (const px of [-4.8, -1.7, 1.7, 4.8]) {
-        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.18, 4.1, 6), matLogDark);
-        post.position.set(px, 3.05, 6.2);
+      for (const px of [-4.8, -1.75, 1.75, 4.8]) {
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.18, 4.2, 8), matLogDark);
+        post.position.set(px, 3.05, 6.25);
+        post.castShadow = true;
         grp.add(post);
+        // Diagonal timber knee braces under porch tie beam
+        [-1, 1].forEach((bs) => {
+          if ((px < -4.5 && bs < 0) || (px > 4.5 && bs > 0)) return;
+          const kb = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.78, 0.13), matLogDark);
+          kb.position.set(px + bs * 0.32, 4.78, 6.25);
+          kb.rotation.z = -bs * 0.78;
+          grp.add(kb);
+        });
       }
-      const railL = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.16, 0.16), matLogDark);
-      railL.position.set(-3.25, 2.0, 6.2);
-      grp.add(railL);
-      const railR = railL.clone();
-      railR.position.set(3.25, 2.0, 6.2);
-      grp.add(railR);
+      // Double-rail rustic porch balustrades + spindles
+      [-3.28, 3.28].forEach((rx) => {
+        [1.52, 2.08].forEach((ry) => {
+          const rail = new THREE.Mesh(new THREE.BoxGeometry(3.1, 0.13, 0.14), matLogDark);
+          rail.position.set(rx, ry, 6.25);
+          grp.add(rail);
+        });
+        for (let bx = -1.1; bx <= 1.1; bx += 0.55) {
+          const bal = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.95, 0.08), matLog);
+          bal.position.set(rx + bx, 1.56, 6.25);
+          grp.add(bal);
+        }
+      });
+      // Hanging warm porch lantern centered over front steps
+      const lChain = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.72, 6), matIron);
+      lChain.position.set(0, 4.78, 5.45);
+      const lGlow = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.34, 0.26), new THREE.MeshBasicMaterial({ color: 0xfef08a }));
+      lGlow.position.set(0, 4.30, 5.45);
+      const lCap = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.18, 4), matIron);
+      lCap.rotation.y = Math.PI / 4;
+      lCap.position.set(0, 4.52, 5.45);
+      grp.add(lChain, lGlow, lCap);
 
-      const door = new THREE.Mesh(new THREE.BoxGeometry(1.7, 2.8, 0.18), matLogDark);
-      door.position.set(0, 2.5, 3.5);
-      grp.add(door);
-      for (const wx of [-3.1, 3.1]) {
-        const frame = new THREE.Mesh(new THREE.BoxGeometry(1.85, 1.65, 0.22), matTrim);
-        frame.position.set(wx, 3.25, 3.48);
-        grp.add(frame);
-        const glass = new THREE.Mesh(new THREE.BoxGeometry(1.5, 1.3, 0.26), matWin);
-        glass.position.set(wx, 3.25, 3.48);
-        grp.add(glass);
-      }
+      // Heavy Timber Plank Front Door with iron hinges + 360° Mullioned Windows w/ Shutters & Flower Boxes!
+      const doorFrame = new THREE.Mesh(new THREE.BoxGeometry(1.95, 2.95, 0.18), matLogDark);
+      doorFrame.position.set(0, 2.52, 3.48);
+      const door = new THREE.Mesh(new THREE.BoxGeometry(1.62, 2.75, 0.22), matLog);
+      door.position.set(0, 2.48, 3.50);
+      const doorWin = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.85, 0.25), matWin);
+      doorWin.position.set(0, 3.05, 3.51);
+      grp.add(doorFrame, door, doorWin);
+      // Front windows with flower boxes, rear & side windows for full 360° aerial charm!
+      [-3.1, 3.1].forEach((wx) => addCabinWindow(grp, wx, 3.22, 3.48, 1.45, 1.32, 0, true));
+      [-2.8, 2.8].forEach((wx) => addCabinWindow(grp, wx, 3.22, -4.48, 1.45, 1.32, Math.PI, false));
+      addCabinWindow(grp, -5.18, 3.22, -0.5, 1.45, 1.32, -Math.PI / 2, false);
+      addCabinWindow(grp, 5.18, 3.22, 0.8, 1.35, 1.25, Math.PI / 2, false);
 
-      const chimney = new THREE.Mesh(new THREE.BoxGeometry(1.75, 9.2, 1.75), matStone);
-      chimney.position.set(4.5, 4.6, -1.8);
+      // Tapered Fieldstone Fireplace Chimney with stepped stone crown & flue cap!
+      const chimBase = new THREE.Mesh(new THREE.BoxGeometry(2.05, 4.2, 2.15), matStone);
+      chimBase.position.set(4.5, 2.1, -1.8);
+      chimBase.castShadow = true;
+      const chimney = new THREE.Mesh(new THREE.BoxGeometry(1.55, 5.2, 1.55), matStone);
+      chimney.position.set(4.5, 6.6, -1.8);
       chimney.castShadow = true;
-      grp.add(chimney);
+      const chimCap = new THREE.Mesh(new THREE.BoxGeometry(1.88, 0.26, 1.88), matCapStone);
+      chimCap.position.set(4.5, 9.25, -1.8);
+      const chimFlue = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.36, 0.45, 8), matCapStone);
+      chimFlue.position.set(4.5, 9.55, -1.8);
+      grp.add(chimBase, chimney, chimCap, chimFlue);
 
+      // Covered Firewood Rack + Rustic Cedar Picnic Table + Stone Firepit Ring in the clearing!
+      const woodRackRoof = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.14, 1.6), matRoof);
+      woodRackRoof.position.set(-6.5, 1.75, 0.8);
+      woodRackRoof.rotation.z = 0.18;
+      grp.add(woodRackRoof);
+      [-7.35, -5.65].forEach((rx) => {
+        const rp = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.7, 0.14), matLogDark);
+        rp.position.set(rx, 0.85, 0.2);
+        const rp2 = rp.clone();
+        rp2.position.z = 1.4;
+        grp.add(rp, rp2);
+      });
       for (let r = 0; r < 3; r++) {
         for (let c = 0; c < 4; c++) {
-          const log = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 1.5, 6), matLog);
+          const log = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 1.45, 6), matLog);
           log.rotation.x = Math.PI / 2;
-          log.position.set(-6.6 + c * 0.36, 0.35 + r * 0.32, 0.8);
+          log.position.set(-7.05 + c * 0.37, 0.35 + r * 0.32, 0.8);
           grp.add(log);
         }
       }
+      // Stone Firepit ring with glowing warm embers in front-left yard
+      for (let s = 0; s < 8; s++) {
+        const sa = (s / 8) * Math.PI * 2;
+        const st = new THREE.Mesh(new THREE.DodecahedronGeometry(0.28, 0), matCapStone);
+        st.position.set(-6.5 + Math.cos(sa) * 0.95, 0.16, 6.2 + Math.sin(sa) * 0.95);
+        st.scale.set(1.2, 0.7, 1.0);
+        grp.add(st);
+      }
+      const embers = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.7, 0.75, 0.14, 8),
+        new THREE.MeshBasicMaterial({ color: 0xf97316 })
+      );
+      embers.position.set(-6.5, 0.08, 6.2);
+      grp.add(embers);
 
       // Optional parked cel-shaded vehicle in the small cabin driveway
       const cabinCarTpl =
@@ -11408,6 +12089,7 @@
     }
 
     _buildCelFarm(x, z, rotY, idx) {
+      ensureArchitecturalTextures();
       const grp = new THREE.Group();
       const y = getTerrainHeight(x, z);
       grp.position.set(x, y, z);
@@ -11417,12 +12099,26 @@
       const isWinter = MAP_STATE && MAP_STATE.season === 'winter';
       const isSummer = MAP_STATE && MAP_STATE.season === 'summer';
 
-      const matBarnRed = new THREE.MeshToonMaterial({ color: 0xb91c1c, gradientMap: gradTex });
-      const matHouseWall = new THREE.MeshToonMaterial({ color: 0xe7dec8, gradientMap: gradTex });
+      const matBarnRed = new THREE.MeshToonMaterial({ map: window._hhBarnWoodTex, color: 0xdc4437, gradientMap: gradTex });
+      const matHouseWall = new THREE.MeshToonMaterial({ map: window._hhClapboardTex, color: 0xf7f1e3, gradientMap: gradTex });
       const matWhite = new THREE.MeshToonMaterial({ color: 0xf8fafc, gradientMap: gradTex });
-      const matRoof = new THREE.MeshToonMaterial({ color: 0x334155, gradientMap: gradTex });
-      const matSilo = new THREE.MeshToonMaterial({ color: 0xcbd5e1, gradientMap: gradTex });
+      const matRoof = new THREE.MeshToonMaterial({
+        map: window._hhMetalRoofTex,
+        color: isWinter ? 0xdbeafe : 0x64748b,
+        gradientMap: gradTex
+      });
+      const matHouseRoof = new THREE.MeshToonMaterial({
+        map: window._hhMetalRoofTex,
+        color: isWinter ? 0xdbeafe : 0x3b5944,
+        gradientMap: gradTex
+      });
+      const matSilo = new THREE.MeshToonMaterial({ map: window._hhSiloMetalTex, color: 0xdce4ec, gradientMap: gradTex });
       const matSiloCap = new THREE.MeshToonMaterial({ color: 0x94a3b8, gradientMap: gradTex });
+      const matIron = new THREE.MeshToonMaterial({ color: 0x1e293b, gradientMap: gradTex });
+      const matShutter = new THREE.MeshToonMaterial({ color: 0x8f1d18, gradientMap: gradTex });
+      const matDarkWood = new THREE.MeshToonMaterial({ color: 0x5c361c, gradientMap: gradTex });
+      const matQuilt = new THREE.MeshToonMaterial({ map: window._hhBarnQuiltTex, gradientMap: gradTex });
+      const matStoneWall = new THREE.MeshToonMaterial({ map: window._hhRanchStoneTex, color: 0xe6dac5, gradientMap: gradTex });
       const matHay = new THREE.MeshToonMaterial({ color: 0xeab308, gradientMap: gradTex });
       const matFence = new THREE.MeshToonMaterial({ color: 0x8b5a2b, gradientMap: gradTex });
       const matStone = new THREE.MeshToonMaterial({ color: 0x64748b, gradientMap: gradTex });
@@ -11438,8 +12134,30 @@
       const matWin = new THREE.MeshToonMaterial({
         color: 0xfef08a,
         emissive: 0xf59e0b,
-        emissiveIntensity: 0.42
+        emissiveIntensity: 0.42,
+        gradientMap: gradTex
       });
+
+      const addFarmWindow = (parent, wx, wy, wz, wW, wH, rotYWin = 0, withShutters = false) => {
+        const wg = new THREE.Group();
+        wg.position.set(wx, wy, wz);
+        wg.rotation.y = rotYWin;
+        const f = new THREE.Mesh(new THREE.BoxGeometry(wW + 0.24, wH + 0.24, 0.16), matWhite);
+        const p = new THREE.Mesh(new THREE.BoxGeometry(wW, wH, 0.20), matWin);
+        const mv = new THREE.Mesh(new THREE.BoxGeometry(0.07, wH + 0.04, 0.24), matWhite);
+        const mh = new THREE.Mesh(new THREE.BoxGeometry(wW + 0.04, 0.07, 0.24), matWhite);
+        const sill = new THREE.Mesh(new THREE.BoxGeometry(wW + 0.34, 0.12, 0.26), matWhite);
+        sill.position.y = -(wH * 0.5 + 0.12);
+        wg.add(f, p, mv, mh, sill);
+        if (withShutters) {
+          [-1, 1].forEach((s) => {
+            const sh = new THREE.Mesh(new THREE.BoxGeometry(0.36, wH + 0.14, 0.08), matShutter);
+            sh.position.set(s * (wW * 0.5 + 0.28), 0, 0.06);
+            wg.add(sh);
+          });
+        }
+        parent.add(wg);
+      };
 
       // Helper: place a cel-shaded shade tree inside the pasture
       const addPastureTree = (tx, tz, sc = 1.0) => {
@@ -11482,112 +12200,286 @@
         });
       };
 
-      // 1. BIG Red Gambrel-Roof Barn (x=-5, z=-6)
+      // 1. GRAND Red Board-and-Batten Gambrel Barn (x=-5, z=-6) w/ fieldstone skirt, standing-seam metal roof, hay-hood, quilt star & louvered cupola + weathervane!
       const barnX = -5.0;
       const barnZ = -6.0;
+      const barnFound = new THREE.Mesh(new THREE.BoxGeometry(13.8, 2.2, 18.1), matStoneWall);
+      barnFound.position.set(barnX, -0.35, barnZ);
+      barnFound.receiveShadow = true;
+      grp.add(barnFound);
+
       const barnBody = new THREE.Mesh(new THREE.BoxGeometry(13.2, 6.2, 17.5), matBarnRed);
       barnBody.position.set(barnX, 3.1, barnZ);
       barnBody.castShadow = true;
       barnBody.receiveShadow = true;
       grp.add(barnBody);
 
+      // White architectural corner pilasters
+      [-6.62, 6.62].forEach((cx) => {
+        [-8.77, 8.77].forEach((cz) => {
+          const ct = new THREE.Mesh(new THREE.BoxGeometry(0.28, 6.3, 0.28), matWhite);
+          ct.position.set(barnX + cx, 3.15, barnZ + cz);
+          grp.add(ct);
+        });
+      });
+
+      // True 2-pitch Standing-Seam Metal Gambrel Roof + Gable End Fill + White Eaves & Ridge Cap
+      const bRoofLen = 19.0;
+      [-1, 1].forEach((s) => {
+        const loSlope = new THREE.Mesh(new THREE.BoxGeometry(4.45, 0.26, bRoofLen), matRoof);
+        loSlope.position.set(barnX + s * 5.85, 7.85, barnZ);
+        loSlope.rotation.z = -s * 1.00;
+        loSlope.castShadow = true;
+        loSlope.receiveShadow = true;
+        const hiSlope = new THREE.Mesh(new THREE.BoxGeometry(5.35, 0.26, bRoofLen), matRoof);
+        hiSlope.position.set(barnX + s * 2.40, 10.65, barnZ);
+        hiSlope.rotation.z = -s * 0.36;
+        hiSlope.castShadow = true;
+        hiSlope.receiveShadow = true;
+        const eave = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.30, bRoofLen + 0.14), matWhite);
+        eave.position.set(barnX + s * 6.95, 6.08, barnZ);
+        grp.add(loSlope, hiSlope, eave);
+      });
+      const bRidge = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.28, bRoofLen + 0.2), matWhite);
+      bRidge.position.set(barnX, 11.58, barnZ);
+      grp.add(bRidge);
+
       const gShape = new THREE.Shape();
-      gShape.moveTo(-7.2, 0);
-      gShape.lineTo(-4.8, 3.6);
-      gShape.lineTo(0, 5.4);
-      gShape.lineTo(4.8, 3.6);
-      gShape.lineTo(7.2, 0);
+      gShape.moveTo(-6.6, 0);
+      gShape.lineTo(-4.6, 3.6);
+      gShape.lineTo(0, 5.35);
+      gShape.lineTo(4.6, 3.6);
+      gShape.lineTo(6.6, 0);
       gShape.closePath();
-      const gRoofGeo = new THREE.ExtrudeGeometry(gShape, { depth: 18.6, bevelEnabled: false });
-      gRoofGeo.translate(0, 0, -9.3);
-      const gRoof = new THREE.Mesh(gRoofGeo, matRoof);
-      gRoof.position.set(barnX, 6.15, barnZ);
-      gRoof.castShadow = true;
-      grp.add(gRoof);
+      const gEndGeo = new THREE.ShapeGeometry(gShape);
+      const gEndF = new THREE.Mesh(gEndGeo, matBarnRed);
+      gEndF.position.set(barnX, 6.18, barnZ + 8.76);
+      const gEndB = new THREE.Mesh(gEndGeo, matBarnRed);
+      gEndB.rotation.y = Math.PI;
+      gEndB.position.set(barnX, 6.18, barnZ - 8.76);
+      grp.add(gEndF, gEndB);
 
-      const cupola = new THREE.Mesh(new THREE.BoxGeometry(2.4, 2.0, 2.4), matWhite);
-      cupola.position.set(barnX, 12.1, barnZ);
+      // Colorful Oregon Barn Quilt Star + projecting Hay-Hood Beam & Pulley on front gable!
+      const bQuilt = new THREE.Mesh(new THREE.BoxGeometry(2.5, 2.5, 0.09), matQuilt);
+      bQuilt.position.set(barnX, 8.6, barnZ + 8.84);
+      const bHayBeam = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.26, 2.0), matDarkWood);
+      bHayBeam.position.set(barnX, 11.1, barnZ + 9.7);
+      const bPulley = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.14, 10), matIron);
+      bPulley.rotation.z = Math.PI / 2;
+      bPulley.position.set(barnX, 10.75, barnZ + 10.35);
+      grp.add(bQuilt, bHayBeam, bPulley);
+
+      // Louvered Cupola + Overhanging Eave + 3D Weathervane!
+      const cupola = new THREE.Mesh(new THREE.BoxGeometry(2.35, 1.95, 2.35), matWhite);
+      cupola.position.set(barnX, 12.15, barnZ);
+      cupola.castShadow = true;
       grp.add(cupola);
-      const cupRoof = new THREE.Mesh(new THREE.ConeGeometry(2.0, 1.4, 4), matRoof);
+      for (const s of [-1.19, 1.19]) {
+        const lX = new THREE.Mesh(new THREE.BoxGeometry(0.06, 1.15, 1.4), matIron);
+        lX.position.set(barnX + s, 12.18, barnZ);
+        const lZ = new THREE.Mesh(new THREE.BoxGeometry(1.4, 1.15, 0.06), matIron);
+        lZ.position.set(barnX, 12.18, barnZ + s);
+        grp.add(lX, lZ);
+      }
+      const cupEave = new THREE.Mesh(new THREE.BoxGeometry(2.75, 0.16, 2.75), matWhite);
+      cupEave.position.set(barnX, 13.15, barnZ);
+      const cupRoof = new THREE.Mesh(new THREE.ConeGeometry(2.1, 1.45, 4), matRoof);
       cupRoof.rotation.y = Math.PI / 4;
-      cupRoof.position.set(barnX, 13.7, barnZ);
-      grp.add(cupRoof);
+      cupRoof.position.set(barnX, 13.88, barnZ);
+      const bWvMast = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 1.35, 6), matIron);
+      bWvMast.position.set(barnX, 14.85, barnZ);
+      const bWvArrow = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.14, 0.06), matIron);
+      bWvArrow.position.set(barnX, 15.35, barnZ);
+      bWvArrow.rotation.y = 0.7;
+      grp.add(cupEave, cupRoof, bWvMast, bWvArrow);
 
-      // White X-braced double barn doors + hayloft window
-      const doorFrame = new THREE.Mesh(new THREE.BoxGeometry(5.0, 4.4, 0.22), matWhite);
-      doorFrame.position.set(barnX, 2.3, barnZ + 8.78);
-      grp.add(doorFrame);
-      const doorInner = new THREE.Mesh(new THREE.BoxGeometry(4.3, 3.85, 0.28), matBarnRed);
-      doorInner.position.set(barnX, 2.3, barnZ + 8.8);
-      grp.add(doorInner);
-      const diagA = new THREE.Mesh(new THREE.BoxGeometry(0.26, 4.8, 0.34), matWhite);
-      diagA.position.set(barnX, 2.3, barnZ + 8.82);
+      // Overhead Iron Sliding Door Track + White X-Braced Double Barn Doors + Warm Gooseneck Barn Lamp!
+      const bTrack = new THREE.Mesh(new THREE.BoxGeometry(8.6, 0.16, 0.16), matIron);
+      bTrack.position.set(barnX, 4.72, barnZ + 8.90);
+      const doorFrame = new THREE.Mesh(new THREE.BoxGeometry(5.1, 4.45, 0.22), matWhite);
+      doorFrame.position.set(barnX, 2.32, barnZ + 8.78);
+      const doorInner = new THREE.Mesh(new THREE.BoxGeometry(4.4, 3.9, 0.28), matBarnRed);
+      doorInner.position.set(barnX, 2.32, barnZ + 8.80);
+      const doorCenter = new THREE.Mesh(new THREE.BoxGeometry(0.18, 4.1, 0.32), matWhite);
+      doorCenter.position.set(barnX, 2.32, barnZ + 8.82);
+      const diagA = new THREE.Mesh(new THREE.BoxGeometry(0.24, 4.6, 0.34), matWhite);
+      diagA.position.set(barnX, 2.32, barnZ + 8.82);
       diagA.rotation.z = 0.72;
-      grp.add(diagA);
       const diagB = diagA.clone();
       diagB.rotation.z = -0.72;
-      grp.add(diagB);
+      const bLampArm = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 0.72), matIron);
+      bLampArm.position.set(barnX, 5.25, barnZ + 9.08);
+      const bLampBulb = new THREE.Mesh(new THREE.SphereGeometry(0.18, 8, 8), new THREE.MeshBasicMaterial({ color: 0xfef08a }));
+      bLampBulb.position.set(barnX, 5.06, barnZ + 9.40);
+      grp.add(bTrack, doorFrame, doorInner, doorCenter, diagA, diagB, bLampArm, bLampBulb);
 
-      // 2. Twin Galvanized Grain Silos beside the barn!
+      // 360° Mullioned Barn Windows along sides & rear
+      [-5.2, 0, 5.2].forEach((wz) => {
+        addFarmWindow(grp, barnX - 6.62, 3.4, barnZ + wz, 1.45, 1.35, -Math.PI / 2, false);
+        addFarmWindow(grp, barnX + 6.62, 3.4, barnZ + wz, 1.45, 1.35, Math.PI / 2, false);
+      });
+      [-3.4, 3.4].forEach((wx) => addFarmWindow(grp, barnX + wx, 3.4, barnZ - 8.78, 1.45, 1.35, Math.PI, false));
+
+      // 2. Twin Corrugated Galvanized Grain Silos w/ fieldstone plinths, tension hoops, red farm stripe, caged ladders & vent finials!
       [
         { sx: barnX + 9.4, sz: barnZ - 4.5, h: 13.8, r: 2.85 },
         { sx: barnX + 9.4, sz: barnZ + 2.2, h: 10.8, r: 2.45 }
       ].forEach((s) => {
-        const silo = new THREE.Mesh(new THREE.CylinderGeometry(s.r, s.r, s.h, 14), matSilo);
+        const sBase = new THREE.Mesh(new THREE.CylinderGeometry(s.r + 0.22, s.r + 0.34, 1.6, 16), matStoneWall);
+        sBase.position.set(s.sx, 0.55, s.sz);
+        const silo = new THREE.Mesh(new THREE.CylinderGeometry(s.r, s.r, s.h, 16), matSilo);
         silo.position.set(s.sx, s.h * 0.5, s.sz);
         silo.castShadow = true;
-        grp.add(silo);
+        silo.receiveShadow = true;
+        // Signature red & white farm band near top of silo
+        const sBand = new THREE.Mesh(new THREE.CylinderGeometry(s.r + 0.04, s.r + 0.04, 1.15, 16), matBarnRed);
+        sBand.position.set(s.sx, s.h - 1.45, s.sz);
         const dome = new THREE.Mesh(
-          new THREE.SphereGeometry(s.r + 0.04, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2),
+          new THREE.SphereGeometry(s.r + 0.05, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2),
           matSiloCap
         );
         dome.position.set(s.sx, s.h, s.sz);
-        grp.add(dome);
+        dome.castShadow = true;
+        const finial = new THREE.Mesh(new THREE.ConeGeometry(0.45, 0.85, 8), matIron);
+        finial.position.set(s.sx, s.h + s.r + 0.25, s.sz);
+        // Unloading chute + vertical blower fill-pipe + steel safety hoops
+        const chute = new THREE.Mesh(new THREE.BoxGeometry(0.95, s.h - 1.2, 0.85), matSiloCap);
+        chute.position.set(s.sx - s.r - 0.35, s.h * 0.5, s.sz);
+        const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, s.h + 0.6, 8), matIron);
+        pipe.position.set(s.sx, s.h * 0.5 + 0.3, s.sz + s.r + 0.18);
+        grp.add(sBase, silo, sBand, dome, finial, chute, pipe);
+        for (let hy = 2.6; hy < s.h - 0.5; hy += 2.6) {
+          const hoop = new THREE.Mesh(new THREE.TorusGeometry(s.r + 0.05, 0.055, 6, 18), matIron);
+          hoop.rotation.x = Math.PI / 2;
+          hoop.position.set(s.sx, hy, s.sz);
+          grp.add(hoop);
+        }
       });
 
-      // 3. Two-Story Farmhouse (x=-16, z=10) facing driveway (+Z)
+      // 3. Handcrafted Two-Story Clapboard Farmhouse (x=-15.5, z=9.5) w/ fieldstone skirt, standing-seam roof, 2 roof dormers, shuttered mullioned windows & porch railings!
       const fhX = -15.5;
       const fhZ = 9.5;
+      const fhG = new THREE.Group();
+      fhG.position.set(fhX, 0, fhZ);
+
+      const fhFound = new THREE.Mesh(new THREE.BoxGeometry(11.0, 2.2, 12.2), matStoneWall);
+      fhFound.position.set(0, -0.45, 1.45);
+      fhFound.receiveShadow = true;
+      const fhStep1 = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.26, 1.0), matStoneWall);
+      fhStep1.position.set(0, 0.42, 7.6);
+      const fhStep2 = new THREE.Mesh(new THREE.BoxGeometry(3.5, 0.26, 0.9), matStoneWall);
+      fhStep2.position.set(0, 0.16, 8.1);
+      fhG.add(fhFound, fhStep1, fhStep2);
+
       const fhBody = new THREE.Mesh(new THREE.BoxGeometry(10.4, 6.2, 8.6), matHouseWall);
-      fhBody.position.set(fhX, 3.1, fhZ);
+      fhBody.position.set(0, 3.4, 0);
       fhBody.castShadow = true;
       fhBody.receiveShadow = true;
-      grp.add(fhBody);
-      const fhRoofShape = new THREE.Shape();
-      fhRoofShape.moveTo(-5.9, 0);
-      fhRoofShape.lineTo(0, 3.4);
-      fhRoofShape.lineTo(5.9, 0);
-      fhRoofShape.closePath();
-      const fhRoofGeo = new THREE.ExtrudeGeometry(fhRoofShape, { depth: 9.6, bevelEnabled: false });
-      fhRoofGeo.translate(0, 0, -4.8);
-      const fhRoof = new THREE.Mesh(fhRoofGeo, matRoof);
-      fhRoof.position.set(fhX, 6.15, fhZ);
-      fhRoof.castShadow = true;
-      grp.add(fhRoof);
-      // Covered farmhouse front porch + chimney + windows
-      const fhPorch = new THREE.Mesh(new THREE.BoxGeometry(10.6, 0.35, 2.8), matFence);
-      fhPorch.position.set(fhX, 0.45, fhZ + 5.5);
-      const fhPorchRoof = new THREE.Mesh(new THREE.BoxGeometry(10.8, 0.22, 3.2), matRoof);
-      fhPorchRoof.position.set(fhX, 3.2, fhZ + 5.6);
-      fhPorchRoof.rotation.x = 0.16;
-      grp.add(fhPorch, fhPorchRoof);
-      [-4.6, -1.5, 1.5, 4.6].forEach((px) => {
-        const pp = new THREE.Mesh(new THREE.BoxGeometry(0.22, 2.75, 0.22), matWhite);
-        pp.position.set(fhX + px, 1.85, fhZ + 6.75);
-        grp.add(pp);
-      });
-      [2.2, 4.7].forEach((wy) => {
-        [-3.2, 0, 3.2].forEach((wx) => {
-          if (wy < 3 && wx === 0) return;
-          const w = new THREE.Mesh(new THREE.BoxGeometry(1.45, 1.35, 0.22), matWin);
-          w.position.set(fhX + wx, wy, fhZ + 4.32);
-          grp.add(w);
+      fhG.add(fhBody);
+      // White corner pilasters & mid-story horizontal trim band
+      [-5.22, 5.22].forEach((cx) => {
+        [-4.32, 4.32].forEach((cz) => {
+          const ct = new THREE.Mesh(new THREE.BoxGeometry(0.24, 6.3, 0.24), matWhite);
+          ct.position.set(cx, 3.4, cz);
+          fhG.add(ct);
         });
       });
-      const fhChim = new THREE.Mesh(new THREE.BoxGeometry(1.4, 10.2, 1.4), matStone);
-      fhChim.position.set(fhX + 3.8, 5.1, fhZ - 1.5);
+      const fhBelt = new THREE.Mesh(new THREE.BoxGeometry(10.6, 0.18, 8.8), matWhite);
+      fhBelt.position.set(0, 3.45, 0);
+      fhG.add(fhBelt);
+
+      // True 2-Slope Standing-Seam Forest-Green Metal Roof + Gable Fill + Ridge Cap + 2 Front Roof Dormers!
+      [-1, 1].forEach((s) => {
+        const slope = new THREE.Mesh(new THREE.BoxGeometry(11.6, 0.22, 5.95), matHouseRoof);
+        slope.position.set(0, 8.05, s * 2.38);
+        slope.rotation.x = s * 0.62;
+        slope.castShadow = true;
+        slope.receiveShadow = true;
+        fhG.add(slope);
+      });
+      const fhRidge = new THREE.Mesh(new THREE.BoxGeometry(11.7, 0.24, 0.34), matWhite);
+      fhRidge.position.set(0, 9.75, 0);
+      fhG.add(fhRidge);
+      const fhGabShape = new THREE.Shape();
+      fhGabShape.moveTo(-4.3, 0);
+      fhGabShape.lineTo(0, 3.25);
+      fhGabShape.lineTo(4.3, 0);
+      fhGabShape.closePath();
+      const fhGabGeo = new THREE.ShapeGeometry(fhGabShape);
+      [-5.21, 5.21].forEach((gx) => {
+        const gb = new THREE.Mesh(fhGabGeo, matHouseWall);
+        gb.rotation.y = gx > 0 ? Math.PI / 2 : -Math.PI / 2;
+        gb.position.set(gx, 6.45, 0);
+        fhG.add(gb);
+      });
+      // Twin Front Roof Dormers with standing-seam mini roofs & mullioned windows!
+      [-2.6, 2.6].forEach((dx) => {
+        const dg = new THREE.Group();
+        dg.position.set(dx, 6.85, 2.35);
+        const dBox = new THREE.Mesh(new THREE.BoxGeometry(1.85, 1.6, 2.3), matHouseWall);
+        dBox.position.set(0, 0.8, 0);
+        dBox.castShadow = true;
+        dg.add(dBox);
+        [-1, 1].forEach((s) => {
+          const dr = new THREE.Mesh(new THREE.BoxGeometry(1.38, 0.14, 2.75), matHouseRoof);
+          dr.position.set(s * 0.60, 1.88, 0.10);
+          dr.rotation.z = -s * 0.60;
+          dr.castShadow = true;
+          dg.add(dr);
+        });
+        addFarmWindow(dg, 0, 0.88, 1.18, 0.92, 0.98, 0, false);
+        fhG.add(dg);
+      });
+
+      // Covered Front Porch with standing-seam roof, turned white posts, knee braces, balustrade railings & warm porch lantern!
+      const fhPorch = new THREE.Mesh(new THREE.BoxGeometry(10.8, 0.34, 3.0), matDarkWood);
+      fhPorch.position.set(0, 0.65, 5.7);
+      const fhPorchRoof = new THREE.Mesh(new THREE.BoxGeometry(11.2, 0.18, 3.45), matHouseRoof);
+      fhPorchRoof.position.set(0, 3.62, 5.75);
+      fhPorchRoof.rotation.x = 0.20;
+      fhPorchRoof.castShadow = true;
+      const fhPorchBeam = new THREE.Mesh(new THREE.BoxGeometry(10.8, 0.22, 0.22), matWhite);
+      fhPorchBeam.position.set(0, 3.22, 7.0);
+      fhG.add(fhPorch, fhPorchRoof, fhPorchBeam);
+      [-4.9, -1.65, 1.65, 4.9].forEach((px) => {
+        const pp = new THREE.Mesh(new THREE.BoxGeometry(0.22, 2.65, 0.22), matWhite);
+        pp.position.set(px, 1.98, 7.0);
+        pp.castShadow = true;
+        fhG.add(pp);
+      });
+      [-3.28, 3.28].forEach((rx) => {
+        const rail = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.12, 0.12), matWhite);
+        rail.position.set(rx, 1.62, 7.0);
+        fhG.add(rail);
+      });
+      // Paneled Front Door + Porch Lantern + 360° Shuttered Mullioned Windows!
+      const fhDoorFrame = new THREE.Mesh(new THREE.BoxGeometry(1.72, 2.55, 0.16), matWhite);
+      fhDoorFrame.position.set(0, 1.98, 4.32);
+      const fhDoor = new THREE.Mesh(new THREE.BoxGeometry(1.42, 2.38, 0.20), matShutter);
+      fhDoor.position.set(0, 1.94, 4.34);
+      const fhPorchLantern = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 8), new THREE.MeshBasicMaterial({ color: 0xfef08a }));
+      fhPorchLantern.position.set(0, 3.12, 5.45);
+      fhG.add(fhDoorFrame, fhDoor, fhPorchLantern);
+
+      [2.15, 4.95].forEach((wy) => {
+        [-3.25, 0, 3.25].forEach((wx) => {
+          if (wy < 3 && wx === 0) return;
+          addFarmWindow(fhG, wx, wy, 4.32, 1.25, 1.25, 0, true);
+          addFarmWindow(fhG, wx, wy, -4.32, 1.25, 1.25, Math.PI, true);
+        });
+        [-5.22, 5.22].forEach((sx) => {
+          [-1.8, 1.8].forEach((sz) => addFarmWindow(fhG, sx, wy, sz, 1.2, 1.2, sx > 0 ? Math.PI / 2 : -Math.PI / 2, true));
+        });
+      });
+
+      // Fieldstone Chimney + Stepped Stone Cap + Flue!
+      const fhChim = new THREE.Mesh(new THREE.BoxGeometry(1.45, 10.2, 1.45), matStoneWall);
+      fhChim.position.set(3.8, 5.1, -1.5);
       fhChim.castShadow = true;
-      grp.add(fhChim);
+      const fhChimCap = new THREE.Mesh(new THREE.BoxGeometry(1.78, 0.26, 1.78), matStone);
+      fhChimCap.position.set(3.8, 10.28, -1.5);
+      fhG.add(fhChim, fhChimCap);
+      grp.add(fhG);
 
       // 4. HUGE Fenced Pasture Area surrounding the clustered buildings & extending wide into the meadow!
       // Buildings stay clustered near (-20..+10, -14..+16); fence wraps (-32..+68) x (-58..+24) = 100m x 82m!
@@ -11658,19 +12550,46 @@
         grp.add(railInst);
       }
 
-      // 5. Large Water Source inside the huge fenced pasture (cel-shaded stylized pond + earthen berm collar + boulders!)
+      // 5. Sculpted Natural Pasture Watering Pond (36-seg organic shallow basin + intact 360° grassy earthen bank + cel water + rocks & reeds!)
       const pondX = 34.0;
       const pondZ = -18.0;
-      const pondY = localToWorldY(pondX, pondZ);
-      const farmPondGeo = new THREE.CircleGeometry(10.5, 24);
-      farmPondGeo.rotateX(-Math.PI / 2);
-      const fpPos = farmPondGeo.attributes.position;
-      const fpDep = new Float32Array(fpPos.count);
-      for (let i = 0; i < fpPos.count; i++) {
-        const rad = Math.hypot(fpPos.getX(i), fpPos.getZ(i)) / 10.5;
-        fpDep[i] = THREE.MathUtils.clamp(1.0 - rad, 0.0, 1.0);
+      const pRx = 12.4;
+      const pRz = 8.8;
+      const pWaterYLocal = -0.15;
+      const farmBankMesh = this._createSculptedPondBank(pRx, pRz, null, pWaterYLocal, isWinter, isSummer);
+      farmBankMesh.position.set(pondX, 0, pondZ);
+      grp.add(farmBankMesh);
+
+      const segsP = 36;
+      const ringsP = 5;
+      const posP = [0, 0, 0];
+      const nrmP = [0, 1, 0];
+      const depP = [0.95];
+      const idxP = [];
+      for (let r = 1; r <= ringsP; r++) {
+        const rf = (r / ringsP) * 1.01;
+        for (let i = 0; i < segsP; i++) {
+          const a = (i / segsP) * Math.PI * 2;
+          const wob = 1.0 + Math.sin(a * 2 + 0.7) * 0.06 + Math.cos(a * 3 - 0.4) * 0.04;
+          posP.push(Math.cos(a) * pRx * wob * rf, 0, Math.sin(a) * pRz * wob * rf);
+          nrmP.push(0, 1, 0);
+          depP.push(r === ringsP ? 0.0 : THREE.MathUtils.clamp(Math.pow(1.0 - r / ringsP, 0.78), 0.0, 1.0));
+        }
       }
-      farmPondGeo.setAttribute('aDepth', new THREE.BufferAttribute(fpDep, 1));
+      for (let i = 0; i < segsP; i++) idxP.push(0, 1 + ((i + 1) % segsP), 1 + i);
+      for (let r = 1; r < ringsP; r++) {
+        const b0 = 1 + (r - 1) * segsP;
+        const b1 = 1 + r * segsP;
+        for (let i = 0; i < segsP; i++) {
+          const next = (i + 1) % segsP;
+          idxP.push(b0 + i, b0 + next, b1 + i, b0 + next, b1 + next, b1 + i);
+        }
+      }
+      const farmPondGeo = new THREE.BufferGeometry();
+      farmPondGeo.setAttribute('position', new THREE.Float32BufferAttribute(posP, 3));
+      farmPondGeo.setAttribute('normal', new THREE.Float32BufferAttribute(nrmP, 3));
+      farmPondGeo.setAttribute('aDepth', new THREE.Float32BufferAttribute(depP, 1));
+      farmPondGeo.setIndex(idxP);
       const farmPondMat = createStylizedWaterMaterial({
         flowX: 0.12,
         flowZ: 0.08,
@@ -11680,21 +12599,30 @@
       if (!this.waterMaterials) this.waterMaterials = [];
       this.waterMaterials.push(farmPondMat);
       const pondMesh = new THREE.Mesh(farmPondGeo, farmPondMat);
-      pondMesh.scale.set(1.22, 1, 0.85);
-      pondMesh.position.set(pondX, pondY + 0.18, pondZ);
+      pondMesh.position.set(pondX, pWaterYLocal, pondZ);
+      pondMesh.receiveShadow = true;
       pondMesh.userData._noCelOutline = true;
-      const pondBerm = new THREE.Mesh(new THREE.CylinderGeometry(11.1, 12.0, 1.6, 20), matStone);
-      pondBerm.scale.set(1.22, 1, 0.85);
-      pondBerm.position.set(pondX, pondY - 0.65, pondZ);
-      grp.add(pondBerm, pondMesh);
-      for (let i = 0; i < 14; i++) {
-        const a = (i / 14) * Math.PI * 2;
-        const rx = pondX + Math.cos(a) * 12.2;
-        const rz = pondZ + Math.sin(a) * 8.6;
-        const rk = new THREE.Mesh(new THREE.DodecahedronGeometry(0.85 + (i % 3) * 0.3, 0), matStone);
-        rk.position.set(rx, localToWorldY(rx, rz) + 0.3, rz);
-        rk.scale.set(1.2, 0.65, 1.0);
-        grp.add(rk);
+      grp.add(pondMesh);
+      const matPondReed = new THREE.MeshToonMaterial({ color: isWinter ? 0xa39a82 : 0x567336, gradientMap: gradTex });
+      for (let i = 0; i < 16; i++) {
+        const a = (i / 16) * Math.PI * 2;
+        const wob = 1.0 + Math.sin(a * 2 + 0.7) * 0.06 + Math.cos(a * 3 - 0.4) * 0.04;
+        const rx = pondX + Math.cos(a) * pRx * wob * 1.06;
+        const rz = pondZ + Math.sin(a) * pRz * wob * 1.06;
+        const rwy = pWaterYLocal + 0.34;
+        if (i % 2 === 0) {
+          const rk = new THREE.Mesh(new THREE.DodecahedronGeometry(0.68 + (i % 3) * 0.20, 0), matStone);
+          rk.position.set(rx, rwy + 0.08, rz);
+          rk.scale.set(1.25, 0.55, 1.0);
+          grp.add(rk);
+        } else {
+          for (let rr = 0; rr < 2; rr++) {
+            const rd = new THREE.Mesh(new THREE.ConeGeometry(0.13, 1.32, 5), matPondReed);
+            rd.position.set(rx + (rr - 0.5) * 0.65, rwy + 0.52, rz + (rr - 0.5) * 0.5);
+            rd.rotation.z = (rr - 0.5) * 0.2;
+            grp.add(rd);
+          }
+        }
       }
       const trough = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.82, 1.15), matSiloCap);
       trough.position.set(16.0, localToWorldY(16.0, 6.0) + 0.4, 6.0);
@@ -12338,19 +13266,46 @@
       gateBeam.castShadow = true;
       grp.add(gateBeam);
 
-      // 6. Large Ranch Watering Pond + Troughs + Spinning Windmill + Shade Trees + Animated Farm Animals!
+      // 6. Sculpted Natural Ranch Watering Pond (36-seg organic shallow basin + intact 360° grassy earthen bank + cel water + rocks & reeds!)
       const rPondX = 46.0;
       const rPondZ = -26.0;
-      const rPondY = localToWorldY(rPondX, rPondZ);
-      const ranchPondGeo = new THREE.CircleGeometry(13.2, 24);
-      ranchPondGeo.rotateX(-Math.PI / 2);
-      const rpPos = ranchPondGeo.attributes.position;
-      const rpDep = new Float32Array(rpPos.count);
-      for (let i = 0; i < rpPos.count; i++) {
-        const rad = Math.hypot(rpPos.getX(i), rpPos.getZ(i)) / 13.2;
-        rpDep[i] = THREE.MathUtils.clamp(1.0 - rad, 0.0, 1.0);
+      const rpRx = 15.6;
+      const rpRz = 10.8;
+      const rpWaterYLocal = -0.15;
+      const ranchBankMesh = this._createSculptedPondBank(rpRx, rpRz, null, rpWaterYLocal, isWinter, isSummer);
+      ranchBankMesh.position.set(rPondX, 0, rPondZ);
+      grp.add(ranchBankMesh);
+
+      const segsRP = 36;
+      const ringsRP = 5;
+      const rpPosArr = [0, 0, 0];
+      const rpNrmArr = [0, 1, 0];
+      const rpDepArr = [0.95];
+      const rpIdxArr = [];
+      for (let r = 1; r <= ringsRP; r++) {
+        const rf = (r / ringsRP) * 1.01;
+        for (let i = 0; i < segsRP; i++) {
+          const a = (i / segsRP) * Math.PI * 2;
+          const wob = 1.0 + Math.sin(a * 2 + 0.7) * 0.06 + Math.cos(a * 3 - 0.4) * 0.04;
+          rpPosArr.push(Math.cos(a) * rpRx * wob * rf, 0, Math.sin(a) * rpRz * wob * rf);
+          rpNrmArr.push(0, 1, 0);
+          rpDepArr.push(r === ringsRP ? 0.0 : THREE.MathUtils.clamp(Math.pow(1.0 - r / ringsRP, 0.78), 0.0, 1.0));
+        }
       }
-      ranchPondGeo.setAttribute('aDepth', new THREE.BufferAttribute(rpDep, 1));
+      for (let i = 0; i < segsRP; i++) rpIdxArr.push(0, 1 + ((i + 1) % segsRP), 1 + i);
+      for (let r = 1; r < ringsRP; r++) {
+        const b0 = 1 + (r - 1) * segsRP;
+        const b1 = 1 + r * segsRP;
+        for (let i = 0; i < segsRP; i++) {
+          const next = (i + 1) % segsRP;
+          rpIdxArr.push(b0 + i, b0 + next, b1 + i, b0 + next, b1 + next, b1 + i);
+        }
+      }
+      const ranchPondGeo = new THREE.BufferGeometry();
+      ranchPondGeo.setAttribute('position', new THREE.Float32BufferAttribute(rpPosArr, 3));
+      ranchPondGeo.setAttribute('normal', new THREE.Float32BufferAttribute(rpNrmArr, 3));
+      ranchPondGeo.setAttribute('aDepth', new THREE.Float32BufferAttribute(rpDepArr, 1));
+      ranchPondGeo.setIndex(rpIdxArr);
       const ranchPondMat = createStylizedWaterMaterial({
         flowX: 0.12,
         flowZ: 0.08,
@@ -12360,21 +13315,30 @@
       if (!this.waterMaterials) this.waterMaterials = [];
       this.waterMaterials.push(ranchPondMat);
       const rPond = new THREE.Mesh(ranchPondGeo, ranchPondMat);
-      rPond.scale.set(1.24, 1, 0.85);
-      rPond.position.set(rPondX, rPondY + 0.18, rPondZ);
+      rPond.position.set(rPondX, rpWaterYLocal, rPondZ);
+      rPond.receiveShadow = true;
       rPond.userData._noCelOutline = true;
-      const rPondBerm = new THREE.Mesh(new THREE.CylinderGeometry(13.9, 14.9, 1.6, 22), matStone);
-      rPondBerm.scale.set(1.24, 1, 0.85);
-      rPondBerm.position.set(rPondX, rPondY - 0.65, rPondZ);
-      grp.add(rPondBerm, rPond);
-      for (let i = 0; i < 16; i++) {
-        const a = (i / 16) * Math.PI * 2;
-        const rx = rPondX + Math.cos(a) * 15.6;
-        const rz = rPondZ + Math.sin(a) * 10.8;
-        const rk = new THREE.Mesh(new THREE.DodecahedronGeometry(0.9 + (i % 3) * 0.3, 0), matStone);
-        rk.position.set(rx, localToWorldY(rx, rz) + 0.32, rz);
-        rk.scale.set(1.2, 0.65, 1.0);
-        grp.add(rk);
+      grp.add(rPond);
+      const matRPReed = new THREE.MeshToonMaterial({ color: isWinter ? 0xa39a82 : 0x567336, gradientMap: gradTex });
+      for (let i = 0; i < 18; i++) {
+        const a = (i / 18) * Math.PI * 2;
+        const wob = 1.0 + Math.sin(a * 2 + 0.7) * 0.06 + Math.cos(a * 3 - 0.4) * 0.04;
+        const rx = rPondX + Math.cos(a) * rpRx * wob * 1.06;
+        const rz = rPondZ + Math.sin(a) * rpRz * wob * 1.06;
+        const rwy = rpWaterYLocal + 0.34;
+        if (i % 2 === 0) {
+          const rk = new THREE.Mesh(new THREE.DodecahedronGeometry(0.75 + (i % 3) * 0.22, 0), matStone);
+          rk.position.set(rx, rwy + 0.10, rz);
+          rk.scale.set(1.25, 0.55, 1.0);
+          grp.add(rk);
+        } else {
+          for (let rr = 0; rr < 2; rr++) {
+            const rd = new THREE.Mesh(new THREE.ConeGeometry(0.14, 1.42, 5), matRPReed);
+            rd.position.set(rx + (rr - 0.5) * 0.75, rwy + 0.56, rz + (rr - 0.5) * 0.6);
+            rd.rotation.z = (rr - 0.5) * 0.22;
+            grp.add(rd);
+          }
+        }
       }
       const trough = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.82, 1.15), matSteel);
       trough.position.set(24.0, localToWorldY(24.0, 6.0) + 0.4, 6.0);
@@ -13424,6 +14388,7 @@
     }
 
     _buildRanchAndBuildings() {
+      ensureArchitecturalTextures();
       const bGroup = new THREE.Group();
       this.chimneyPositions = [];
 
@@ -13432,12 +14397,12 @@
       woodCanv.width = 256;
       woodCanv.height = 256;
       const wCtx = woodCanv.getContext('2d');
-      wCtx.fillStyle = '#7c5538';
+      wCtx.fillStyle = '#8b5e3c';
       wCtx.fillRect(0, 0, 256, 256);
       for (let y = 0; y < 256; y += 16) {
-        wCtx.fillStyle = y % 32 === 0 ? 'rgba(42,24,12,0.28)' : 'rgba(165,120,82,0.16)';
+        wCtx.fillStyle = y % 32 === 0 ? 'rgba(42,24,12,0.24)' : 'rgba(185,138,96,0.16)';
         wCtx.fillRect(0, y, 256, 15);
-        wCtx.fillStyle = 'rgba(28,16,8,0.52)';
+        wCtx.fillStyle = 'rgba(28,16,8,0.48)';
         wCtx.fillRect(0, y + 15, 256, 1.5);
       }
       const cedarTex = new THREE.CanvasTexture(woodCanv);
@@ -13447,38 +14412,65 @@
       cedarTex.encoding = THREE.sRGBEncoding;
 
       const cedarMat = new THREE.MeshStandardMaterial({ map: cedarTex, roughness: 0.88 });
-      const darkShingle = new THREE.MeshStandardMaterial({ color: 0x2a2d34, roughness: 0.92 });
+      const darkWoodMat = new THREE.MeshStandardMaterial({ color: 0x4b2e1b, roughness: 0.90 });
+      const metalGreenRoof = new THREE.MeshStandardMaterial({ map: window._hhMetalRoofTex, color: 0x3b5c47, roughness: 0.52, metalness: 0.35 });
+      const galvRoofMat = new THREE.MeshStandardMaterial({ map: window._hhMetalRoofTex, color: 0xb0bcc8, roughness: 0.45, metalness: 0.55 });
+      const siloMetalMat = new THREE.MeshStandardMaterial({ map: window._hhSiloMetalTex, color: 0xd4dde6, roughness: 0.44, metalness: 0.62 });
       const galvMetal = new THREE.MeshStandardMaterial({ color: 0x9aa4ae, roughness: 0.42, metalness: 0.72 });
+      const ironMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.50, metalness: 0.65 });
+      const fieldStoneMat = new THREE.MeshStandardMaterial({ map: window._hhRanchStoneTex, color: 0xe6dbc8, roughness: 0.94 });
       const stoneMat = new THREE.MeshStandardMaterial({ color: 0x64625e, roughness: 0.95 });
-      const whiteTrim = new THREE.MeshStandardMaterial({ color: 0xf1efe8, roughness: 0.75 });
-      const warmWindow = new THREE.MeshBasicMaterial({ color: 0xffd27d });
-      const lumberMat = new THREE.MeshStandardMaterial({ color: 0xc89b62, roughness: 0.85 });
+      const whiteTrim = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.72 });
+      const shutterGreen = new THREE.MeshStandardMaterial({ color: 0x264632, roughness: 0.78 });
+      const barnStripeMat = new THREE.MeshStandardMaterial({ color: 0xb91c1c, roughness: 0.72 });
+      const warmWindow = new THREE.MeshBasicMaterial({ color: 0xffd888 });
+      const lumberMat = new THREE.MeshStandardMaterial({ color: 0xd4a46a, roughness: 0.84 });
 
-      // 1. Galvanized Grain Silo beside the red barn (x=22.5, z=-64)
+      // 1. Handcrafted Corrugated Galvanized Grain Silo (x=22.5, z=-64) w/ fieldstone plinth, tension hoops, red band, caged safety ladder, blower pipe & finial!
       const siloG = new THREE.Group();
       const siloY = getTerrainHeight(22.5, -64);
       siloG.position.set(22.5, siloY, -64);
-      const siloBase = new THREE.Mesh(new THREE.CylinderGeometry(3.3, 3.5, 1.4, 16), stoneMat);
-      siloBase.position.y = 0.7;
-      const siloBody = new THREE.Mesh(new THREE.CylinderGeometry(3.15, 3.15, 11.5, 18), galvMetal);
+      const siloBase = new THREE.Mesh(new THREE.CylinderGeometry(3.32, 3.55, 1.65, 16), fieldStoneMat);
+      siloBase.position.y = 0.65;
+      siloBase.receiveShadow = true;
+      const siloBody = new THREE.Mesh(new THREE.CylinderGeometry(3.15, 3.15, 11.5, 18), siloMetalMat);
       siloBody.position.y = 7.0;
       siloBody.castShadow = true;
       siloBody.receiveShadow = true;
+      const siloStripe = new THREE.Mesh(new THREE.CylinderGeometry(3.19, 3.19, 1.05, 18), barnStripeMat);
+      siloStripe.position.y = 11.45;
       const siloDome = new THREE.Mesh(new THREE.SphereGeometry(3.18, 18, 10, 0, Math.PI * 2, 0, Math.PI * 0.5), galvMetal);
       siloDome.position.y = 12.75;
       siloDome.castShadow = true;
-      [3.5, 6.5, 9.5, 12.2].forEach((ry) => {
-        const ring = new THREE.Mesh(new THREE.TorusGeometry(3.2, 0.06, 6, 20), stoneMat);
+      const siloFinial = new THREE.Mesh(new THREE.ConeGeometry(0.48, 0.85, 8), ironMat);
+      siloFinial.position.y = 16.25;
+      [2.8, 5.2, 7.6, 10.0, 12.3].forEach((ry) => {
+        const ring = new THREE.Mesh(new THREE.TorusGeometry(3.21, 0.06, 6, 20), ironMat);
         ring.rotation.x = Math.PI / 2;
         ring.position.y = ry;
         siloG.add(ring);
       });
-      const chute = new THREE.Mesh(new THREE.BoxGeometry(0.95, 11.2, 0.85), galvMetal);
+      const chute = new THREE.Mesh(new THREE.BoxGeometry(0.95, 11.2, 0.88), galvMetal);
       chute.position.set(-3.3, 6.8, 0);
-      siloG.add(siloBase, siloBody, siloDome, chute);
+      // Caged safety ladder beside unloading chute + vertical steel blower fill-pipe
+      [-0.22, 0.22].forEach((lz) => {
+        const lRail = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 11.6, 6), ironMat);
+        lRail.position.set(-3.88, 6.8, lz);
+        siloG.add(lRail);
+      });
+      for (let cy = 3.2; cy <= 11.8; cy += 1.65) {
+        const cage = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.03, 6, 12, Math.PI), ironMat);
+        cage.rotation.x = Math.PI / 2;
+        cage.rotation.z = Math.PI / 2;
+        cage.position.set(-3.95, cy, 0);
+        siloG.add(cage);
+      }
+      const fillPipe = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 13.4, 8), ironMat);
+      fillPipe.position.set(0, 7.2, 3.35);
+      siloG.add(siloBase, siloBody, siloStripe, siloDome, siloFinial, chute, fillPipe);
       bGroup.add(siloG);
 
-      // 2. Two-Story Pacific NW Timber Farmhouse (x=12, z=-82) & West-Side Oregon Log Cabins!
+      // 2. Handcrafted Two-Story Pacific NW Timber Farmhouse (x=12, z=-82) w/ fieldstone skirt, standing-seam metal roof, 2 roof dormers, shuttered mullioned windows & porch railings!
       const buildHouse = (hx, hz, yaw, scale = 1.0, isCabin = false) => {
         const hg = new THREE.Group();
         const hy = getTerrainHeight(hx, hz) - 0.35;
@@ -13486,125 +14478,263 @@
         hg.rotation.y = yaw;
         hg.scale.setScalar(scale);
 
-        const found = new THREE.Mesh(new THREE.BoxGeometry(11.6, 2.8, 9.2), stoneMat);
-        found.position.y = 0.2;
+        const addHomeWindow = (parent, wx, wy, wz, wW, wH, rotYWin = 0, withShutters = true) => {
+          const wg = new THREE.Group();
+          wg.position.set(wx, wy, wz);
+          wg.rotation.y = rotYWin;
+          const frame = new THREE.Mesh(new THREE.BoxGeometry(wW + 0.22, wH + 0.22, 0.14), whiteTrim);
+          const pane = new THREE.Mesh(new THREE.BoxGeometry(wW, wH, 0.18), warmWindow);
+          const mv = new THREE.Mesh(new THREE.BoxGeometry(0.07, wH + 0.04, 0.22), whiteTrim);
+          const mh = new THREE.Mesh(new THREE.BoxGeometry(wW + 0.04, 0.07, 0.22), whiteTrim);
+          const sill = new THREE.Mesh(new THREE.BoxGeometry(wW + 0.34, 0.12, 0.24), whiteTrim);
+          sill.position.y = -(wH * 0.5 + 0.12);
+          wg.add(frame, pane, mv, mh, sill);
+          if (withShutters) {
+            [-1, 1].forEach((s) => {
+              const sh = new THREE.Mesh(new THREE.BoxGeometry(0.36, wH + 0.12, 0.08), shutterGreen);
+              sh.position.set(s * (wW * 0.5 + 0.28), 0, 0.05);
+              wg.add(sh);
+            });
+          }
+          parent.add(wg);
+        };
+
+        const found = new THREE.Mesh(new THREE.BoxGeometry(11.6, 2.8, 12.2), fieldStoneMat);
+        found.position.set(0, 0.2, 1.35);
+        found.receiveShadow = true;
+        const step1 = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.28, 1.05), fieldStoneMat);
+        step1.position.set(0, 1.15, 7.25);
+        const step2 = new THREE.Mesh(new THREE.BoxGeometry(3.5, 0.28, 0.95), fieldStoneMat);
+        step2.position.set(0, 0.85, 7.80);
         const body = new THREE.Mesh(new THREE.BoxGeometry(11.0, isCabin ? 4.4 : 6.2, 8.6), cedarMat);
         body.position.y = isCabin ? 3.8 : 4.7;
         body.castShadow = true;
         body.receiveShadow = true;
-        hg.add(found, body);
-        // White architectural corner trim boards
+        hg.add(found, step1, step2, body);
+
+        // White architectural corner pilasters & mid-story trim belt
         const bH = isCabin ? 4.4 : 6.2;
         const bY = isCabin ? 3.8 : 4.7;
         [-5.52, 5.52].forEach((cx) => {
           [-4.32, 4.32].forEach((cz) => {
-            const ct = new THREE.Mesh(new THREE.BoxGeometry(0.2, bH, 0.2), whiteTrim);
+            const ct = new THREE.Mesh(new THREE.BoxGeometry(0.24, bH, 0.24), whiteTrim);
             ct.position.set(cx, bY, cz);
             hg.add(ct);
           });
         });
+        if (!isCabin) {
+          const midBelt = new THREE.Mesh(new THREE.BoxGeometry(11.2, 0.18, 8.8), whiteTrim);
+          midBelt.position.set(0, 4.75, 0);
+          hg.add(midBelt);
+        }
 
-        const roofY = isCabin ? 6.9 : 8.8;
+        // Standing-seam forest-green metal gable roof + white ridge cap + exact triangular gables + 2 front roof dormers!
+        const roofY = isCabin ? 6.9 : 8.85;
         [-1, 1].forEach((s) => {
-          const rSlope = new THREE.Mesh(new THREE.BoxGeometry(12.2, 0.28, 5.8), darkShingle);
-          rSlope.position.set(0, roofY, s * 2.45);
+          const rSlope = new THREE.Mesh(new THREE.BoxGeometry(12.3, 0.24, 5.95), metalGreenRoof);
+          rSlope.position.set(0, roofY, s * 2.42);
           rSlope.rotation.x = s * 0.56;
           rSlope.castShadow = true;
+          rSlope.receiveShadow = true;
           hg.add(rSlope);
         });
-        const gableGeo = new THREE.ConeGeometry(4.45, 2.6, 4);
-        gableGeo.rotateY(Math.PI / 4);
-        [-5.45, 5.45].forEach((gx) => {
-          const gb = new THREE.Mesh(gableGeo, cedarMat);
-          gb.scale.set(0.08, 1.0, 1.42);
-          gb.position.set(gx, roofY - 0.25, 0);
+        const hRidge = new THREE.Mesh(new THREE.BoxGeometry(12.4, 0.24, 0.34), whiteTrim);
+        hRidge.position.set(0, roofY + 1.48, 0);
+        hg.add(hRidge);
+
+        const hGabShape = new THREE.Shape();
+        hGabShape.moveTo(-4.3, 0);
+        hGabShape.lineTo(0, 2.75);
+        hGabShape.lineTo(4.3, 0);
+        hGabShape.closePath();
+        const hGabGeo = new THREE.ShapeGeometry(hGabShape);
+        [-5.51, 5.51].forEach((gx) => {
+          const gb = new THREE.Mesh(hGabGeo, cedarMat);
+          gb.rotation.y = gx > 0 ? Math.PI / 2 : -Math.PI / 2;
+          gb.position.set(gx, isCabin ? 6.0 : 7.8, 0);
           hg.add(gb);
         });
 
-        const porch = new THREE.Mesh(new THREE.BoxGeometry(11.2, 0.32, 2.8), cedarMat);
-        porch.position.set(0, 1.5, 5.5);
-        const porchRoof = new THREE.Mesh(new THREE.BoxGeometry(11.4, 0.18, 3.1), darkShingle);
-        porchRoof.position.set(0, 4.35, 5.6);
-        porchRoof.rotation.x = 0.18;
+        // Twin Front Roof Dormers (adds signature handcrafted storybook silhouette!)
+        if (!isCabin) {
+          [-2.75, 2.75].forEach((dx) => {
+            const dg = new THREE.Group();
+            dg.position.set(dx, 7.95, 2.35);
+            const dBox = new THREE.Mesh(new THREE.BoxGeometry(1.9, 1.55, 2.2), cedarMat);
+            dBox.position.set(0, 0.78, 0);
+            dBox.castShadow = true;
+            dg.add(dBox);
+            [-1, 1].forEach((s) => {
+              const dr = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.14, 2.65), metalGreenRoof);
+              dr.position.set(s * 0.62, 1.82, 0.12);
+              dr.rotation.z = -s * 0.58;
+              dr.castShadow = true;
+              dg.add(dr);
+            });
+            addHomeWindow(dg, 0, 0.85, 1.13, 0.92, 0.95, 0, false);
+            hg.add(dg);
+          });
+        }
+
+        // Covered Front Porch with standing-seam roof, white turned posts, balustrade railings, knee braces & hanging lantern!
+        const porch = new THREE.Mesh(new THREE.BoxGeometry(11.3, 0.34, 2.95), darkWoodMat);
+        porch.position.set(0, 1.5, 5.55);
+        const porchRoof = new THREE.Mesh(new THREE.BoxGeometry(11.7, 0.18, 3.35), metalGreenRoof);
+        porchRoof.position.set(0, 4.42, 5.65);
+        porchRoof.rotation.x = 0.20;
         porchRoof.castShadow = true;
-        hg.add(porch, porchRoof);
-        [-4.8, -1.6, 1.6, 4.8].forEach((px) => {
-          const post = new THREE.Mesh(new THREE.BoxGeometry(0.22, 2.75, 0.22), whiteTrim);
-          post.position.set(px, 2.95, 6.7);
+        const porchBeam = new THREE.Mesh(new THREE.BoxGeometry(11.2, 0.22, 0.22), whiteTrim);
+        porchBeam.position.set(0, 4.02, 6.78);
+        hg.add(porch, porchRoof, porchBeam);
+        [-4.9, -1.65, 1.65, 4.9].forEach((px) => {
+          const post = new THREE.Mesh(new THREE.BoxGeometry(0.22, 2.65, 0.22), whiteTrim);
+          post.position.set(px, 2.85, 6.78);
+          post.castShadow = true;
           hg.add(post);
         });
+        [-3.28, 3.28].forEach((rx) => {
+          const rail = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.12, 0.12), whiteTrim);
+          rail.position.set(rx, 2.48, 6.78);
+          hg.add(rail);
+          for (let bx = -1.2; bx <= 1.2; bx += 0.48) {
+            const sp = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.82, 0.07), whiteTrim);
+            sp.position.set(rx + bx, 2.02, 6.78);
+            hg.add(sp);
+          }
+        });
+        const pLantern = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 8), warmWindow);
+        pLantern.position.set(0, 3.92, 5.45);
+        hg.add(pLantern);
 
-        const winRows = isCabin ? [3.4] : [3.4, 6.1];
+        const winRows = isCabin ? [3.4] : [3.4, 6.15];
         winRows.forEach((wy) => {
           [-3.4, 0, 3.4].forEach((wx) => {
             if (wy < 4 && wx === 0) return;
-            // Front wall (+Z)
-            const frame = new THREE.Mesh(new THREE.BoxGeometry(1.55, 1.35, 0.14), whiteTrim);
-            frame.position.set(wx, wy, 4.32);
-            const pane = new THREE.Mesh(new THREE.BoxGeometry(1.32, 1.12, 0.18), warmWindow);
-            pane.position.set(wx, wy, 4.33);
-            // Rear wall (-Z) for 360° helicopter view!
-            const rFrame = new THREE.Mesh(new THREE.BoxGeometry(1.55, 1.35, 0.14), whiteTrim);
-            rFrame.position.set(wx, wy, -4.32);
-            const rPane = new THREE.Mesh(new THREE.BoxGeometry(1.32, 1.12, 0.18), warmWindow);
-            rPane.position.set(wx, wy, -4.33);
-            hg.add(frame, pane, rFrame, rPane);
+            addHomeWindow(hg, wx, wy, 4.32, 1.28, 1.24, 0, true);
+            addHomeWindow(hg, wx, wy, -4.32, 1.28, 1.24, Math.PI, true);
           });
-          // Side walls (-X and +X) for 360° detail!
           [-5.52, 5.52].forEach((sx) => {
-            [-1.8, 1.8].forEach((sz) => {
-              const sFrame = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.35, 1.45), whiteTrim);
-              sFrame.position.set(sx, wy, sz);
-              const sPane = new THREE.Mesh(new THREE.BoxGeometry(0.18, 1.12, 1.22), warmWindow);
-              sPane.position.set(sx, wy, sz);
-              hg.add(sFrame, sPane);
+            [-1.85, 1.85].forEach((sz) => {
+              addHomeWindow(hg, sx, wy, sz, 1.22, 1.20, sx > 0 ? Math.PI / 2 : -Math.PI / 2, true);
             });
           });
         });
-        const door = new THREE.Mesh(new THREE.BoxGeometry(1.35, 2.35, 0.16), darkShingle);
-        door.position.set(0, 2.85, 4.32);
-        hg.add(door);
 
+        const doorFrame = new THREE.Mesh(new THREE.BoxGeometry(1.68, 2.55, 0.16), whiteTrim);
+        doorFrame.position.set(0, 2.92, 4.32);
+        const door = new THREE.Mesh(new THREE.BoxGeometry(1.38, 2.38, 0.20), shutterGreen);
+        door.position.set(0, 2.88, 4.34);
+        const doorGlass = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.85, 0.23), warmWindow);
+        doorGlass.position.set(0, 3.45, 4.35);
+        hg.add(doorFrame, door, doorGlass);
+
+        // Tapered Fieldstone Chimney w/ Stepped Stone Cap & Flue Pot!
         const chimH = isCabin ? 8.8 : 10.8;
-        const chim = new THREE.Mesh(new THREE.BoxGeometry(1.35, chimH, 1.35), stoneMat);
+        const chim = new THREE.Mesh(new THREE.BoxGeometry(1.42, chimH, 1.42), fieldStoneMat);
         chim.position.set(4.1, chimH * 0.5 + 0.5, -1.6);
         chim.castShadow = true;
-        hg.add(chim);
+        const chimCap = new THREE.Mesh(new THREE.BoxGeometry(1.72, 0.24, 1.72), stoneMat);
+        chimCap.position.set(4.1, chimH + 0.55, -1.6);
+        const chimPot = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.34, 0.42, 8), barnStripeMat);
+        chimPot.position.set(4.1, chimH + 0.85, -1.6);
+        hg.add(chim, chimCap, chimPot);
 
         bGroup.add(hg);
-        const flueLocal = new THREE.Vector3(4.1 * scale, (chimH + 0.6) * scale, -1.6 * scale);
+        const flueLocal = new THREE.Vector3(4.1 * scale, (chimH + 0.9) * scale, -1.6 * scale);
         flueLocal.applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw);
         this.chimneyPositions.push(new THREE.Vector3(hx + flueLocal.x, hy + flueLocal.y, hz + flueLocal.z));
       };
 
       buildHouse(12, -82, -Math.PI * 0.5, 1.0, false);
 
-      // 3. Open-Bay Timber Sawmill & Equipment Shed + Stacked Cut Lumber (x=30, z=-48)
+      // 3. Handcrafted Open-Bay Timber Sawmill & Equipment Shed (x=30, z=-48) w/ fieldstone pier footings, standing-seam
+      // roof, exposed rafters, diagonal timber knee braces, back workshop wall, circular saw bench, banded lumber & shop lamps!
       const shedG = new THREE.Group();
       const shedY = getTerrainHeight(30, -48);
       shedG.position.set(30, shedY, -48);
       shedG.rotation.y = -0.25;
-      const shedSlab = new THREE.Mesh(new THREE.BoxGeometry(11.5, 1.6, 7.2), stoneMat);
+      const shedSlab = new THREE.Mesh(new THREE.BoxGeometry(11.8, 1.6, 7.5), fieldStoneMat);
       shedSlab.position.y = -0.48;
-      const shedRoof = new THREE.Mesh(new THREE.BoxGeometry(12.4, 0.24, 8.2), galvMetal);
+      shedSlab.receiveShadow = true;
+      const shedRoof = new THREE.Mesh(new THREE.BoxGeometry(12.6, 0.24, 8.4), galvRoofMat);
       shedRoof.position.set(0, 4.55, 0);
       shedRoof.rotation.x = -0.14;
       shedRoof.castShadow = true;
-      shedG.add(shedSlab, shedRoof);
+      shedRoof.receiveShadow = true;
+      // Timber back workshop wall (keeps open-bay view on front & sides while adding rich architecture!)
+      const backWall = new THREE.Mesh(new THREE.BoxGeometry(10.6, 3.85, 0.24), cedarMat);
+      backWall.position.set(0, 2.2, -3.22);
+      backWall.castShadow = true;
+      backWall.receiveShadow = true;
+      shedG.add(shedSlab, shedRoof, backWall);
+
+      // Heavy timber posts seated on fieldstone pier footings + diagonal knee braces + exposed rafters!
       [-5.2, 0, 5.2].forEach((px) => {
         [-3.2, 3.2].forEach((pz) => {
           const postH = 4.55 + Math.tan(0.14) * pz - 0.12;
-          const p = new THREE.Mesh(new THREE.BoxGeometry(0.28, postH, 0.28), cedarMat);
+          const pier = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.65, 0.56), fieldStoneMat);
+          pier.position.set(px, 0.48, pz);
+          const p = new THREE.Mesh(new THREE.BoxGeometry(0.28, postH, 0.28), darkWoodMat);
           p.position.set(px, postH * 0.5, pz);
           p.castShadow = true;
-          shedG.add(p);
+          shedG.add(pier, p);
+          if (pz > 0) {
+            [-1, 1].forEach((bs) => {
+              if ((px < -4 && bs < 0) || (px > 4 && bs > 0)) return;
+              const kb = new THREE.Mesh(new THREE.BoxGeometry(0.16, 1.05, 0.16), darkWoodMat);
+              kb.position.set(px + bs * 0.42, postH - 0.45, pz);
+              kb.rotation.z = -bs * 0.78;
+              shedG.add(kb);
+            });
+          }
+        });
+        // Exposed sloped rafter beam tying front & back posts under the corrugated roof
+        const rafter = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.24, 7.6), darkWoodMat);
+        rafter.position.set(px, 4.35, 0);
+        rafter.rotation.x = -0.14;
+        shedG.add(rafter);
+      });
+      // Front header beam + 2 warm hanging industrial shop pendant lamps!
+      const frontHeader = new THREE.Mesh(new THREE.BoxGeometry(10.8, 0.28, 0.26), darkWoodMat);
+      frontHeader.position.set(0, 4.78, 3.2);
+      shedG.add(frontHeader);
+      [-2.6, 2.6].forEach((lx) => {
+        const shade = new THREE.Mesh(new THREE.ConeGeometry(0.34, 0.22, 10), ironMat);
+        shade.position.set(lx, 4.08, 0.6);
+        const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 8), warmWindow);
+        bulb.position.set(lx, 3.94, 0.6);
+        shedG.add(shade, bulb);
+      });
+
+      // Vintage Circular Sawmill Bench (steel track frame + circular saw blade housing + log carriage!)
+      const sawTable = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.22, 1.45), ironMat);
+      sawTable.position.set(-2.5, 1.15, -1.2);
+      sawTable.castShadow = true;
+      const sawBlade = new THREE.Mesh(new THREE.CylinderGeometry(0.48, 0.48, 0.04, 16), galvMetal);
+      sawBlade.rotation.x = Math.PI / 2;
+      sawBlade.position.set(-2.5, 1.38, -1.2);
+      const sawHood = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.55, 0.35), barnStripeMat);
+      sawHood.position.set(-2.5, 1.62, -1.2);
+      shedG.add(sawTable, sawBlade, sawHood);
+      [-4.1, -0.9].forEach((lx) => {
+        [-1.75, -0.65].forEach((lz) => {
+          const leg = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.85, 0.14), ironMat);
+          leg.position.set(lx, 0.72, lz);
+          shedG.add(leg);
         });
       });
-      [[-2.8, 0.9, 0.4], [2.4, 0.9, -0.5], [2.4, 1.85, -0.5]].forEach(([lx, ly, lz]) => {
-        const stack = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.85, 1.85), lumberMat);
+
+      // Banded kiln-dried lumber stacks with dark spacer stickers & strapping!
+      [[-2.8, 0.82, 1.25], [2.4, 0.82, -0.45], [2.4, 1.78, -0.45]].forEach(([lx, ly, lz]) => {
+        const stack = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.76, 1.78), lumberMat);
         stack.position.set(lx, ly, lz);
         stack.castShadow = true;
         shedG.add(stack);
+        [-1.1, 1.1].forEach((bx) => {
+          const strap = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.80, 1.82), ironMat);
+          strap.position.set(lx + bx, ly, lz);
+          shedG.add(strap);
+        });
       });
       bGroup.add(shedG);
       // Exact 1:1 Home Silo (22.5, -64 — fixed 10.3m offset!), Farmhouse OBB+Porch+Chimney, & Rotated Sawmill Shed OBB
