@@ -673,35 +673,142 @@
     return map[code] || code;
   }
 
+  function isPlayStationGamepad(pad) {
+    if (!pad || !pad.id) return false;
+    return /054c|dualshock|dualsense|wireless controller|playstation|ps4|ps5|05c4|09cc|0ce6|0df2|0ba0/i.test(pad.id);
+  }
+
+  // Normalizes PS4 DualShock 4 & PS5 DualSense raw Windows DirectInput/Bluetooth layouts into Standard Gamepad axes & buttons!
+  function normalizeGamepadState(pad) {
+    if (!pad) return { axes: [], btns: [], isPS: false, remapped: false };
+    const isPS = isPlayStationGamepad(pad);
+    const rawAxes = pad.axes ? Array.from(pad.axes) : [];
+    const rawBtns = pad.buttons ? Array.from(pad.buttons) : [];
+
+    // Already standard-mapped (USB/modern Chromium/DS4Windows/Steam Input): pass straight through!
+    if (pad.mapping === 'standard' || !isPS) {
+      return { axes: rawAxes, btns: rawBtns, isPS, remapped: false };
+    }
+
+    // Raw Sony DirectInput/HID (common on Windows Bluetooth for PS4 DualShock 4 & PS5 DualSense!)
+    const mkBtn = (pressed, value) => ({ pressed: Boolean(pressed), value: typeof value === 'number' ? value : (pressed ? 1 : 0) });
+    const rb = (idx) => {
+      const b = rawBtns[idx];
+      if (!b) return mkBtn(false, 0);
+      const v = typeof b.value === 'number' ? b.value : (b.pressed ? 1 : 0);
+      return mkBtn(Boolean(b.pressed || v > 0.5), v);
+    };
+
+    // Axes: LX=0, LY=1, RX=2, RY=5 (axes 3 & 4 are L2/R2 analog -1..+1 on Windows DualShock 4 / DualSense HID!)
+    const lx = rawAxes[0] || 0;
+    const ly = rawAxes[1] || 0;
+    const rx = rawAxes[2] || 0;
+    const ry = rawAxes.length >= 6 ? (rawAxes[5] || 0) : (rawAxes[3] || 0);
+    const stdAxes = [lx, ly, rx, ry];
+
+    // Analog L2/R2 triggers (-1.0 released -> +1.0 full press), combined with digital fallback buttons 6/7
+    const l2Dig = rb(6);
+    const r2Dig = rb(7);
+    let l2Val = l2Dig.value;
+    let r2Val = r2Dig.value;
+    if (rawAxes.length >= 5) {
+      const aL2 = THREE.MathUtils.clamp(((rawAxes[3] !== undefined ? rawAxes[3] : -1) + 1) * 0.5, 0, 1);
+      const aR2 = THREE.MathUtils.clamp(((rawAxes[4] !== undefined ? rawAxes[4] : -1) + 1) * 0.5, 0, 1);
+      // Only adopt analog trigger axis if it isn't stuck neutral at exactly 0.5 when untouched
+      if (Math.abs(rawAxes[3]) > 0.02 || l2Dig.pressed) l2Val = Math.max(l2Dig.pressed ? 1 : 0, aL2);
+      if (Math.abs(rawAxes[4]) > 0.02 || r2Dig.pressed) r2Val = Math.max(r2Dig.pressed ? 1 : 0, aR2);
+    }
+
+    // D-pad Hat Switch on rawAxes[9] (Windows DirectInput POV hat: -1=Up, -0.43=Right, +0.14=Down, +0.71=Left, >1.1=Neutral)
+    let dUp = false, dDown = false, dLeft = false, dRight = false;
+    if (rawAxes.length >= 10 && Math.abs(rawAxes[9]) <= 1.05) {
+      const h = rawAxes[9];
+      if (h < -0.85 || h > 0.85) dUp = true;
+      if (h > -0.85 && h < -0.02) dRight = true;
+      if (h > -0.25 && h < 0.55) dDown = true;
+      if (h > 0.30 && h <= 1.05) dLeft = true;
+    } else if (rawBtns.length >= 16) {
+      dUp = rb(12).pressed;
+      dDown = rb(13).pressed;
+      dLeft = rb(14).pressed;
+      dRight = rb(15).pressed;
+    }
+
+    // Standard Gamepad button order:
+    // 0:Cross(A), 1:Circle(B), 2:Square(X), 3:Triangle(Y), 4:L1, 5:R1, 6:L2, 7:R2,
+    // 8:Share/Create, 9:Options, 10:L3, 11:R3, 12:Up, 13:Down, 14:Left, 15:Right, 16:PS, 17:Touchpad
+    const stdBtns = [
+      rb(1),
+      rb(2),
+      rb(0),
+      rb(3),
+      rb(4),
+      rb(5),
+      mkBtn(l2Val > 0.25 || l2Dig.pressed, l2Val),
+      mkBtn(r2Val > 0.25 || r2Dig.pressed, r2Val),
+      rb(8),
+      rb(9),
+      rb(10),
+      rb(11),
+      mkBtn(dUp, dUp ? 1 : 0),
+      mkBtn(dDown, dDown ? 1 : 0),
+      mkBtn(dLeft, dLeft ? 1 : 0),
+      mkBtn(dRight, dRight ? 1 : 0),
+      rb(12),
+      rb(13)
+    ];
+    return { axes: stdAxes, btns: stdBtns, isPS: true, remapped: true };
+  }
+
   function renderXboxIconHtml(bind) {
     if (!bind) return '';
+    const isPS = window.__hhGpStyle === 'playstation';
     if (bind.type === 'axis') {
       const map = {
-        0: '<span class="xb-icon xb-stick">LS &harr;</span>',
-        1: '<span class="xb-icon xb-stick">LS &#8597;</span>',
-        2: '<span class="xb-icon xb-stick">RS &harr;</span>',
-        3: '<span class="xb-icon xb-stick">RS &#8597;</span>'
+        0: `<span class="xb-icon xb-stick">${isPS ? 'L3' : 'LS'} &harr;</span>`,
+        1: `<span class="xb-icon xb-stick">${isPS ? 'L3' : 'LS'} &#8597;</span>`,
+        2: `<span class="xb-icon xb-stick">${isPS ? 'R3' : 'RS'} &harr;</span>`,
+        3: `<span class="xb-icon xb-stick">${isPS ? 'R3' : 'RS'} &#8597;</span>`
       };
       return map[bind.index] || `<span class="xb-icon xb-stick">AX${bind.index}</span>`;
     }
-    const btnMap = {
-      0: '<span class="xb-icon xb-a">A</span>',
-      1: '<span class="xb-icon xb-b">B</span>',
-      2: '<span class="xb-icon xb-x">X</span>',
-      3: '<span class="xb-icon xb-y">Y</span>',
-      4: '<span class="xb-icon xb-bumper">LB</span>',
-      5: '<span class="xb-icon xb-bumper">RB</span>',
-      6: '<span class="xb-icon xb-trigger">LT</span>',
-      7: '<span class="xb-icon xb-trigger">RT</span>',
-      8: '<span class="xb-icon xb-menu">&#10697;</span>',
-      9: '<span class="xb-icon xb-menu">&#9776;</span>',
-      10: '<span class="xb-icon xb-stick">L3</span>',
-      11: '<span class="xb-icon xb-stick">R3</span>',
-      12: '<span class="xb-icon xb-dpad">D-&uarr;</span>',
-      13: '<span class="xb-icon xb-dpad">D-&darr;</span>',
-      14: '<span class="xb-icon xb-dpad">D-&larr;</span>',
-      15: '<span class="xb-icon xb-dpad">D-&rarr;</span>'
-    };
+    const btnMap = isPS
+      ? {
+          0: '<span class="xb-icon xb-x">&#10005;</span>',
+          1: '<span class="xb-icon xb-b">&#9711;</span>',
+          2: '<span class="xb-icon xb-a">&#9633;</span>',
+          3: '<span class="xb-icon xb-y">&#9651;</span>',
+          4: '<span class="xb-icon xb-bumper">L1</span>',
+          5: '<span class="xb-icon xb-bumper">R1</span>',
+          6: '<span class="xb-icon xb-trigger">L2</span>',
+          7: '<span class="xb-icon xb-trigger">R2</span>',
+          8: '<span class="xb-icon xb-menu">SH</span>',
+          9: '<span class="xb-icon xb-menu">OPT</span>',
+          10: '<span class="xb-icon xb-stick">L3</span>',
+          11: '<span class="xb-icon xb-stick">R3</span>',
+          12: '<span class="xb-icon xb-dpad">D-&uarr;</span>',
+          13: '<span class="xb-icon xb-dpad">D-&darr;</span>',
+          14: '<span class="xb-icon xb-dpad">D-&larr;</span>',
+          15: '<span class="xb-icon xb-dpad">D-&rarr;</span>'
+        }
+      : {
+          0: '<span class="xb-icon xb-a">A</span>',
+          1: '<span class="xb-icon xb-b">B</span>',
+          2: '<span class="xb-icon xb-x">X</span>',
+          3: '<span class="xb-icon xb-y">Y</span>',
+          4: '<span class="xb-icon xb-bumper">LB</span>',
+          5: '<span class="xb-icon xb-bumper">RB</span>',
+          6: '<span class="xb-icon xb-trigger">LT</span>',
+          7: '<span class="xb-icon xb-trigger">RT</span>',
+          8: '<span class="xb-icon xb-menu">&#10697;</span>',
+          9: '<span class="xb-icon xb-menu">&#9776;</span>',
+          10: '<span class="xb-icon xb-stick">L3</span>',
+          11: '<span class="xb-icon xb-stick">R3</span>',
+          12: '<span class="xb-icon xb-dpad">D-&uarr;</span>',
+          13: '<span class="xb-icon xb-dpad">D-&darr;</span>',
+          14: '<span class="xb-icon xb-dpad">D-&larr;</span>',
+          15: '<span class="xb-icon xb-dpad">D-&rarr;</span>'
+        };
     return btnMap[bind.index] || `<span class="xb-icon xb-bumper">B${bind.index}</span>`;
   }
 
@@ -2421,8 +2528,24 @@
           this._renderGamepadBindList();
         });
       }
-      window.addEventListener('gamepadconnected', () => this._syncControlsLegendUi());
-      window.addEventListener('gamepaddisconnected', () => this._syncControlsLegendUi());
+      window.addEventListener('gamepadconnected', (e) => {
+        if (e && e.gamepad && typeof e.gamepad.index === 'number') {
+          // Immediately latch onto newly connected Xbox/PS4/PS5 controllers!
+          if (e.gamepad.mapping === 'standard' || isPlayStationGamepad(e.gamepad) || this.activePadIndex === undefined) {
+            this.activePadIndex = e.gamepad.index;
+          }
+          window.__hhGpStyle = isPlayStationGamepad(e.gamepad) ? 'playstation' : 'xbox';
+        }
+        this._syncControlsLegendUi();
+        if (this.gpModalOpen) this._renderGamepadBindList();
+      });
+      window.addEventListener('gamepaddisconnected', (e) => {
+        if (e && e.gamepad && this.activePadIndex === e.gamepad.index) {
+          this.activePadIndex = undefined;
+        }
+        this._syncControlsLegendUi();
+        if (this.gpModalOpen) this._renderGamepadBindList();
+      });
       this._syncControlsLegendUi();
       this._syncKidModeUi();
       this.elKeyOverlay = document.getElementById('key-overlay');
@@ -8751,11 +8874,16 @@
             this.gpListening = null;
           } else {
             const pads = navigator.getGamepads ? navigator.getGamepads() : [];
-            let activePad = null;
-            for (let i = 0; i < pads.length; i++) {
-              if (pads[i] && pads[i].connected) { activePad = pads[i]; break; }
+            let activePad = (this.activePadIndex !== undefined && pads[this.activePadIndex] && pads[this.activePadIndex].connected)
+              ? pads[this.activePadIndex]
+              : null;
+            if (!activePad) {
+              for (let i = 0; i < pads.length; i++) {
+                if (pads[i] && pads[i].connected) { activePad = pads[i]; break; }
+              }
             }
-            const baseAxes = activePad && activePad.axes ? Array.from(activePad.axes) : [];
+            const norm = normalizeGamepadState(activePad);
+            const baseAxes = norm.axes ? Array.from(norm.axes) : [];
             this.gpListening = { mode: this.gpModalTab, action: actionKey, armDelay: 0.2, baselineAxes: baseAxes };
           }
           this._renderGamepadBindList();
@@ -9091,7 +9219,9 @@
     }
 
     _pollGamepad(dt) {
-      if (!this.gamepadEnabled) {
+      // ALWAYS poll controllers while the Controller Config or Input Setup modal is open (even if Keyboard scheme is currently selected!)
+      const allowDetectOnly = Boolean(this.gpModalOpen || this._waitingForOnboardingPad);
+      if (!this.gamepadEnabled && !allowDetectOnly) {
         if (this.gpConnected) {
           this.gpConnected = false;
           this._clearGpMenuFocus();
@@ -9105,15 +9235,31 @@
         return;
       }
       const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+      if (!this._gpSlotPrevAxes) this._gpSlotPrevAxes = {};
       let pad = null;
-      // Prefer the gamepad that is actively sending input (prevents phantom virtual controllers at slot 0 from shadowing the real Xbox pad!)
+      const connectedPads = [];
+      for (let i = 0; i < pads.length; i++) {
+        if (pads[i] && pads[i].connected) connectedPads.push(pads[i]);
+      }
+
+      // Prefer whichever controller is ACTIVELY moved/pressed (delta-based on axes so resting -1.0 triggers on PS4/vJoy NEVER hijack slot 0!)
       for (let i = 0; i < pads.length; i++) {
         const cand = pads[i];
         if (!cand || !cand.connected) continue;
-        const hasInput =
-          (cand.buttons && cand.buttons.some((b) => b && (b.pressed || b.value > 0.25))) ||
-          (cand.axes && cand.axes.some((a) => Math.abs(a) > 0.22));
-        if (hasInput) {
+        const normC = normalizeGamepadState(cand);
+        const prevAx = this._gpSlotPrevAxes[i] || normC.axes.slice();
+        let axisMoved = false;
+        for (let a = 0; a < normC.axes.length; a++) {
+          const curA = normC.axes[a] || 0;
+          const prvA = typeof prevAx[a] === 'number' ? prevAx[a] : curA;
+          if (Math.abs(curA - prvA) > 0.22) {
+            axisMoved = true;
+            break;
+          }
+        }
+        this._gpSlotPrevAxes[i] = normC.axes.slice();
+        const btnPressed = normC.btns.some((b) => b && (b.pressed || b.value > 0.35));
+        if (btnPressed || axisMoved) {
           this.activePadIndex = i;
           pad = cand;
           break;
@@ -9122,9 +9268,11 @@
       if (!pad && this.activePadIndex !== undefined && pads[this.activePadIndex] && pads[this.activePadIndex].connected) {
         pad = pads[this.activePadIndex];
       }
+      // Prioritize Standard & PlayStation (PS4 DualShock 4 / PS5 DualSense) controllers over generic virtual HID devices!
       if (!pad) {
         for (let i = 0; i < pads.length; i++) {
-          if (pads[i] && pads[i].connected && pads[i].mapping === 'standard') {
+          if (pads[i] && pads[i].connected && (pads[i].mapping === 'standard' || isPlayStationGamepad(pads[i]))) {
+            this.activePadIndex = i;
             pad = pads[i];
             break;
           }
@@ -9133,11 +9281,19 @@
       if (!pad) {
         for (let i = 0; i < pads.length; i++) {
           if (pads[i] && pads[i].connected) {
+            this.activePadIndex = i;
             pad = pads[i];
             break;
           }
         }
       }
+
+      const normState = normalizeGamepadState(pad);
+      const prevStyle = window.__hhGpStyle;
+      if (pad) {
+        window.__hhGpStyle = normState.isPS ? 'playstation' : 'xbox';
+      }
+      const styleChanged = prevStyle !== window.__hhGpStyle;
 
       const wasConn = this.gpConnected;
       this.gpConnected = Boolean(pad);
@@ -9146,16 +9302,47 @@
       if (this.elGpModalDot) this.elGpModalDot.classList.toggle('connected', this.gpConnected);
       if (this.elGpModalName) {
         if (this.gpConnected) {
-          const axStr = (pad.axes || [])
-            .slice(0, 6)
+          const axStr = (normState.axes || [])
+            .slice(0, 4)
             .map((v, idx) => `${idx}:${v.toFixed(1)}`)
             .join(' ');
-          this.elGpModalName.textContent = `${this.gpName.slice(0, 32)} · ${axStr}`;
+          const tag = normState.isPS ? (normState.remapped ? ' [PS4/PS5 HID]' : ' [PS4/PS5]') : '';
+          const multiTag = connectedPads.length > 1 ? ` (${connectedPads.length} pads)` : '';
+          this.elGpModalName.textContent = `${this.gpName.slice(0, 28)}${tag}${multiTag} · ${axStr}`;
         } else {
-          this.elGpModalName.textContent = 'No controller detected — press any button';
+          this.elGpModalName.textContent = 'No controller detected — press any button (PS4/PS5: try USB or press PS/X)';
         }
       }
-      if (wasConn !== this.gpConnected) {
+      // Populate multi-controller switcher inside Controller Bindings modal if 2+ devices exist
+      const selPad = document.getElementById('sel-gp-device');
+      if (selPad && this.gpModalOpen) {
+        const wantShow = connectedPads.length > 1;
+        selPad.classList.toggle('hidden', !wantShow);
+        if (wantShow) {
+          const sig = connectedPads.map((p) => `${p.index}:${p.id}`).join('|');
+          if (selPad.dataset.sig !== sig) {
+            selPad.dataset.sig = sig;
+            selPad.innerHTML = '';
+            connectedPads.forEach((p) => {
+              const opt = document.createElement('option');
+              opt.value = String(p.index);
+              opt.textContent = `[Slot ${p.index}] ${p.id.slice(0, 38)}`;
+              selPad.appendChild(opt);
+            });
+            if (!selPad.dataset.wired) {
+              selPad.dataset.wired = '1';
+              selPad.addEventListener('change', () => {
+                this.activePadIndex = Number(selPad.value);
+                this._renderGamepadBindList();
+              });
+            }
+          }
+          if (pad && selPad.value !== String(pad.index)) {
+            selPad.value = String(pad.index);
+          }
+        }
+      }
+      if (wasConn !== this.gpConnected || styleChanged) {
         if (this.gpConnected) {
           this.wasPointerLocked = false;
           if (this.elCamHint) this.elCamHint.classList.add('hidden');
@@ -9166,9 +9353,10 @@
         this._syncControlsLegendUi();
         this._syncKidModeUi();
         this._refreshRadioCaptionDisplay();
+        if (this.gpModalOpen && styleChanged) this._renderGamepadBindList();
       }
 
-      // Fresh-account Xbox onboarding: as soon as controller is recognized, jump straight to Bindings modal!
+      // Fresh-account onboarding: as soon as controller is recognized, jump straight to Bindings modal!
       if (pad && this._waitingForOnboardingPad) {
         this._waitingForOnboardingPad = false;
         this._closeInputSetupModal();
@@ -9189,8 +9377,8 @@
       g.dropHeld = false;
       if (!pad) return;
 
-      const btns = pad.buttons || [];
-      const axes = pad.axes || [];
+      const btns = normState.btns;
+      const axes = normState.axes;
       const dz = (v, d = 0.12) => {
         if (Math.abs(v) < d) return 0;
         const s = (Math.abs(v) - d) / (1 - d);
@@ -9252,6 +9440,12 @@
             this._assignGpCapture(captured);
           }
         }
+        this.gpPrevBtns = btns.map((b) => (typeof b.value === 'number' ? b.value > 0.5 : b.pressed));
+        return;
+      }
+
+      // If Keyboard mode is selected and user only opened Controller Bindings to inspect/test, stop after updating the Live Monitor!
+      if (!this.gamepadEnabled) {
         this.gpPrevBtns = btns.map((b) => (typeof b.value === 'number' ? b.value > 0.5 : b.pressed));
         return;
       }

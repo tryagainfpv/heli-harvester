@@ -3,11 +3,12 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 
-// Gaming & WebGL2 performance switches
+// Gaming & WebGL2 performance switches + full USB/Bluetooth HID controller support (PS4 DualShock 4, PS5 DualSense, Xbox)
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 app.commandLine.appendSwitch('enable-gpu-rasterization');
 app.commandLine.appendSwitch('ignore-gpu-blocklist');
 app.commandLine.appendSwitch('disable-background-timer-throttling');
+app.commandLine.appendSwitch('enable-features', 'WebHID');
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -117,8 +118,9 @@ if (!gotLock) {
   app.whenReady().then(async () => {
     Menu.setApplicationMenu(null);
 
-    // Allow pointer lock, fullscreen, audio, gamepad permissions seamlessly
+    // Allow pointer lock, fullscreen, audio, gamepad & HID permissions seamlessly
     session.defaultSession.setPermissionRequestHandler((_wc, _perm, cb) => cb(true));
+    session.defaultSession.setPermissionCheckHandler(() => true);
 
     const gameRoot = resolveGameRoot();
     const started = await startLocalGameServer(gameRoot);
