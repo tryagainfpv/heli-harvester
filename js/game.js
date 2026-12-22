@@ -4520,6 +4520,9 @@
             const rmBtnHtml = (isHost && p.isAi && !snap.inShift)
               ? `<button class="mp-remove-ai-btn" data-ai-id="${p.id}" type="button" title="Remove AI Pilot" style="margin-left:6px;padding:2px 6px;border-radius:4px;border:1px solid #991b1b;background:#fef2f2;color:#991b1b;font-size:11px;font-weight:900;cursor:pointer;">✕</button>`
               : '';
+            const kickBtnHtml = (isHost && !p.isHost && !p.isAi && p.id !== snap.localId)
+              ? `<button class="mp-kick-btn" data-kick-id="${p.id}" type="button" title="Kick Player (3 min rejoin cooldown)" style="margin-left:6px;padding:2px 8px;border-radius:4px;border:1px solid #991b1b;background:#dc2626;color:#fff;font-size:11px;font-weight:800;letter-spacing:0.04em;cursor:pointer;text-transform:uppercase;">Kick</button>`
+              : '';
             row.innerHTML =
               `<div class="mp-player-left">` +
               `<span class="livery-chip" style="background:${chipBg}"></span>` +
@@ -4528,12 +4531,18 @@
               `<span class="mp-player-loadout">${p.heliName || p.heliId} &middot; ${livLabel}</span>` +
               `</div></div>` +
               `<div style="display:flex;align-items:center;">` +
-              `<span class="${badgeClass}" style="${badgeStyle}">${badgeText}</span>${rmBtnHtml}` +
+              `<span class="${badgeClass}" style="${badgeStyle}">${badgeText}</span>${rmBtnHtml}${kickBtnHtml}` +
               `</div>`;
             const rmBtn = row.querySelector('.mp-remove-ai-btn');
             if (rmBtn) {
               rmBtn.addEventListener('click', () => {
                 if (this.mp) this.mp.removeAiPilot(p.id);
+              });
+            }
+            const kickBtn = row.querySelector('.mp-kick-btn');
+            if (kickBtn) {
+              kickBtn.addEventListener('click', () => {
+                if (this.mp) this.mp.kickPlayer(p.id);
               });
             }
             playerList.appendChild(row);
@@ -4577,6 +4586,49 @@
         this.mp.leaveRoom();
         if (wasInShift) {
           this._showDropToast('HOST DISCONNECTED — RETURNING TO MENU', 'warn');
+          setTimeout(() => this._returnToMainMenu(), 900);
+        }
+      };
+
+      this.mp.onKicked = (roomCode, untilMs) => {
+        if (this._mpKickTimer) {
+          clearInterval(this._mpKickTimer);
+          this._mpKickTimer = null;
+        }
+        const entryView = document.getElementById('mp-entry-view');
+        const browseView = document.getElementById('mp-browse-view');
+        const lobbyView = document.getElementById('mp-lobby-view');
+        if (lobbyView) lobbyView.classList.add('hidden');
+        if (browseView) browseView.classList.add('hidden');
+        if (entryView) entryView.classList.remove('hidden');
+        if (this.mp && this.mp.stopShowroom) this.mp.stopShowroom();
+
+        const updateKickBanner = () => {
+          const remain = untilMs - Date.now();
+          if (remain <= 0) {
+            if (this._mpKickTimer) {
+              clearInterval(this._mpKickTimer);
+              this._mpKickTimer = null;
+            }
+            if (lobbyMsg) {
+              lobbyMsg.textContent = `Rejoin cooldown for WO #${roomCode} has expired.`;
+              lobbyMsg.classList.remove('error');
+            }
+            return;
+          }
+          const sec = Math.ceil(remain / 1000);
+          const mm = Math.floor(sec / 60);
+          const ss = String(sec % 60).padStart(2, '0');
+          const txt = `You were kicked from WO #${roomCode}. You can rejoin in ${mm}:${ss}.`;
+          if (lobbyMsg) {
+            lobbyMsg.textContent = txt;
+            lobbyMsg.classList.add('error');
+          }
+        };
+        updateKickBanner();
+        this._mpKickTimer = setInterval(updateKickBanner, 1000);
+        if (this.started && !this.hangarActive) {
+          this._showDropToast(`KICKED FROM WO #${roomCode} (3:00 COOLDOWN)`, 'warn');
           setTimeout(() => this._returnToMainMenu(), 900);
         }
       };

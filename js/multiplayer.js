@@ -620,6 +620,19 @@
       this.transportMode = 'none'; // 'peerjs' | 'local'
 
       this.players = new Map(); // id -> { id, name, heliId, heliName, liveryId, liveryUrl, ready, isHost, slotIdx, score, trees }
+      this.kickedPlayers = new Map(); // id / clientToken / name -> expireTimestampMs (3-min cooldown)
+      this.clientToken = (() => {
+        try {
+          let tok = localStorage.getItem('hh_mp_client_token');
+          if (!tok) {
+            tok = 'ct_' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
+            localStorage.setItem('hh_mp_client_token', tok);
+          }
+          return tok;
+        } catch (_) {
+          return 'ct_' + Math.random().toString(36).slice(2, 10);
+        }
+      })();
       this.remoteVisuals = new Map(); // id -> RemoteHeliVisual
       this.claimedTargets = new Map(); // playerId -> treeId (ensures every pilot gets a distinct target tree!)
       this.coopPads = []; // Dedicated ground helipads for ALL multiplayer players (Slots 0..3), keeping the Fuel Truck clear for refueling!
@@ -823,6 +836,7 @@
       this.active = true;
       this.inShift = false;
       this.gameMode = 'normal';
+      if (this.kickedPlayers) this.kickedPlayers.clear();
       this.isPublicRoom = Boolean(isPublic);
 
       const me = Object.assign({
@@ -886,10 +900,88 @@
       return code;
     }
 
+    _formatKickCountdown(ms) {
+      const totalSec = Math.max(1, Math.ceil(ms / 1000));
+      const m = Math.floor(totalSec / 60);
+      const s = totalSec % 60;
+      return `${m}:${String(s).padStart(2, '0')}`;
+    }
+
+    _getLocalKickUntil(code) {
+      if (!code) return 0;
+      try {
+        const raw = localStorage.getItem('hh_mp_kick_timers');
+        if (!raw) return 0;
+        const map = JSON.parse(raw);
+        const until = Number(map && map[code]) || 0;
+        if (until > Date.now()) return until;
+        if (map && map[code]) {
+          delete map[code];
+          localStorage.setItem('hh_mp_kick_timers', JSON.stringify(map));
+        }
+      } catch (_) {}
+      return 0;
+    }
+
+    _setLocalKickUntil(code, until) {
+      if (!code || !until) return;
+      try {
+        const raw = localStorage.getItem('hh_mp_kick_timers');
+        const map = raw ? JSON.parse(raw) : {};
+        map[code] = until;
+        localStorage.setItem('hh_mp_kick_timers', JSON.stringify(map));
+      } catch (_) {}
+    }
+
+    kickPlayer(pid) {
+      if (this.role !== 'host' || !pid || pid === this.localId) return false;
+      const p = this.players.get(pid);
+      if (!p || p.isHost) return false;
+      if (p.isAi) {
+        this.removeAiPilot(pid);
+        return true;
+      }
+      const KICK_MS = 3 * 60 * 1000; // 3-minute rejoin cooldown
+      const until = Date.now() + KICK_MS;
+      if (!this.kickedPlayers) this.kickedPlayers = new Map();
+      this.kickedPlayers.set(pid, until);
+      if (p.clientToken) this.kickedPlayers.set(p.clientToken, until);
+      if (p.name) this.kickedPlayers.set('name:' + String(p.name).trim().toLowerCase(), until);
+
+      const kickMsg = {
+        type: 'kicked',
+        from: this.localId,
+        targetId: pid,
+        roomCode: this.roomCode,
+        until,
+        durationSec: 180
+      };
+      const conn = this.clientConns.get(pid);
+      if (conn && conn.open) {
+        try { conn.send(kickMsg); } catch (_) {}
+        setTimeout(() => { try { conn.close(); } catch (_) {} }, 120);
+      }
+      if (this.bc) {
+        try { this.bc.postMessage(kickMsg); } catch (_) {}
+      }
+      this.clientConns.delete(pid);
+      this._removePlayer(pid);
+      this._emitStatus(`Kicked ${p.name} (3:00 rejoin timer started).`);
+      return true;
+    }
+
     joinRoom(rawCode, localPlayer) {
       const code = this.sanitizeRoomCode(rawCode);
       if (!code) {
         this._emitStatus('Please enter a room name or code.', true);
+        return false;
+      }
+      const kickedUntil = this._getLocalKickUntil(code);
+      if (kickedUntil > Date.now()) {
+        const mmss = this._formatKickCountdown(kickedUntil - Date.now());
+        const msg = `Kicked from WO #${code} — rejoin available in ${mmss}.`;
+        this._emitStatus(msg, true);
+        if (this.onKicked) this.onKicked(code, kickedUntil);
         return false;
       }
       this.leaveRoom();
@@ -900,6 +992,7 @@
 
       const me = Object.assign({
         id: this.localId,
+        clientToken: this.clientToken,
         name: 'Pilot 2',
         heliId: 'r22',
         heliName: 'Robin',
@@ -1045,14 +1138,65 @@
         }
       }
 
+      if (msg.type === 'kicked' && this.role === 'client') {
+        if (msg.targetId && msg.targetId !== this.localId) return;
+        const code = msg.roomCode || this.roomCode || '';
+        const until = Number(msg.until) || (Date.now() + 180000);
+        this._setLocalKickUntil(code, until);
+        this.leaveRoom();
+        const mmss = this._formatKickCountdown(until - Date.now());
+        this._emitStatus(`You were kicked from WO #${code}. Rejoin available in ${mmss}.`, true);
+        if (this.onKicked) this.onKicked(code, until);
+        return;
+      }
+
       if (msg.type === 'join_rejected' && this.role === 'client') {
         const reason = msg.reason || 'Unable to join room.';
+        const kickedUntil = Number(msg.kickedUntil) || 0;
+        const code = msg.roomCode || this.roomCode || '';
+        if (kickedUntil > Date.now() && code) {
+          this._setLocalKickUntil(code, kickedUntil);
+        }
         this.leaveRoom();
         this._emitStatus(reason, true);
+        if (kickedUntil > Date.now() && this.onKicked) {
+          this.onKicked(code, kickedUntil);
+        }
         return;
       }
 
       if (msg.type === 'join_req' && this.role === 'host') {
+        // Enforce 3-minute rejoin cooldown for kicked players (checked by peer id, persistent clientToken, or callsign)
+        const now = Date.now();
+        let banUntil = 0;
+        if (this.kickedPlayers && this.kickedPlayers.size > 0) {
+          const keys = [msg.from];
+          if (msg.player && msg.player.clientToken) keys.push(msg.player.clientToken);
+          if (msg.player && msg.player.name) keys.push('name:' + String(msg.player.name).trim().toLowerCase());
+          for (const k of keys) {
+            const u = this.kickedPlayers.get(k) || 0;
+            if (u > now) { banUntil = Math.max(banUntil, u); }
+            else if (u > 0) { this.kickedPlayers.delete(k); }
+          }
+        }
+        if (banUntil > now) {
+          const mmss = this._formatKickCountdown(banUntil - now);
+          const conn = this.clientConns.get(msg.from);
+          const rej = {
+            type: 'join_rejected',
+            from: this.localId,
+            roomCode: this.roomCode,
+            kickedUntil: banUntil,
+            reason: `Kicked from WO #${this.roomCode} — rejoin available in ${mmss}.`
+          };
+          if (conn && conn.open) {
+            try { conn.send(rej); } catch (_) {}
+            setTimeout(() => { try { conn.close(); } catch (_) {} }, 120);
+          } else if (this.bc) {
+            try { this.bc.postMessage(rej); } catch (_) {}
+          }
+          return;
+        }
         if (this.players.size >= 4 && !this.players.has(msg.from)) {
           const conn = this.clientConns.get(msg.from);
           const rej = { type: 'join_rejected', from: this.localId, reason: 'Room is full (4/4 pilots).' };
