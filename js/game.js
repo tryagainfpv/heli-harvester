@@ -12407,22 +12407,134 @@
         };
       }
 
-      // 6a. Orchard Spruce Tree Collisions (rotor blades clip outer canopy; fuselage slams trunk!)
+      // Exact 1:1 helicopter collider dimensions (real measured rotor radius, rotor hub Y offset, and fuselage hull radius!)
+      const HELI_COLLIDER_SPECS = {
+        r22:        { rotorR: 3.84, rotorY: 1.48, hullR: 1.15 },
+        bluejay:    { rotorR: 5.66, rotorY: 1.65, hullR: 1.25 },
+        service1a:  { rotorR: 4.85, rotorY: 1.75, hullR: 1.35 },
+        panther:    { rotorR: 4.43, rotorY: 1.38, hullR: 1.25 },
+        littlebird: { rotorR: 5.15, rotorY: 1.65, hullR: 1.25 },
+        md500:      { rotorR: 5.35, rotorY: 1.80, hullR: 1.35 },
+        phoenix:    { rotorR: 5.35, rotorY: 1.80, hullR: 1.35 },
+        albatross:  { rotorR: 5.97, rotorY: 2.13, hullR: 1.55 },
+        gull:       { rotorR: 6.60, rotorY: 2.45, hullR: 1.75 },
+        uh60:       { rotorR: 7.32, rotorY: 2.40, hullR: 1.80 },
+        paladin:    { rotorR: 8.18, rotorY: 2.74, hullR: 1.95 },
+        spark:      { rotorR: 1.65, rotorY: 0.15, hullR: 1.10 }
+      };
+      const heliCol = HELI_COLLIDER_SPECS[this.heliModel] || { rotorR: 4.2, rotorY: 1.5, hullR: 1.25 };
+      const rotorRadius = heliCol.rotorR;
+      const hullRadius = heliCol.hullR;
+      const rotorY = this.heli.position.y + heliCol.rotorY;
+
+      // Exact Circle-vs-OBB / Circle-vs-Cylinder helper used across buildings & structures (1:1 visual match!)
+      const testCircleBuildingObs = (px, pz, r, obs, pushPad = 0.25) => {
+        const dx = px - obs.x;
+        const dz = pz - obs.z;
+        const broadR = (obs.radius || 0) + r;
+        if (dx * dx + dz * dz >= broadR * broadR) return null;
+        if (obs.shape === 'box') {
+          const cos = Math.cos(obs.rotY || 0);
+          const sin = Math.sin(obs.rotY || 0);
+          // Transform world delta into OBB local frame (inverse of Three.js Y rotation)
+          const lx = dx * cos - dz * sin;
+          const lz = dx * sin + dz * cos;
+          const hw = obs.halfW;
+          const hd = obs.halfD;
+          const cx = Math.max(-hw, Math.min(hw, lx));
+          const cz = Math.max(-hd, Math.min(hd, lz));
+          const ex = lx - cx;
+          const ez = lz - cz;
+          const d2 = ex * ex + ez * ez;
+          if (d2 >= r * r) return null;
+          let lnx, lnz, plx, plz;
+          if (d2 > 1e-8) {
+            const dist = Math.sqrt(d2);
+            lnx = ex / dist;
+            lnz = ez / dist;
+            plx = cx + lnx * (r + pushPad);
+            plz = cz + lnz * (r + pushPad);
+          } else {
+            // Center inside box -> push cleanly out nearest face
+            const penX = hw - Math.abs(lx);
+            const penZ = hd - Math.abs(lz);
+            if (penX < penZ) {
+              lnx = lx >= 0 ? 1 : -1;
+              lnz = 0;
+              plx = lnx * (hw + r + pushPad);
+              plz = lz;
+            } else {
+              lnx = 0;
+              lnz = lz >= 0 ? 1 : -1;
+              plx = lx;
+              plz = lnz * (hd + r + pushPad);
+            }
+          }
+          const nx = lnx * cos + lnz * sin;
+          const nz = -lnx * sin + lnz * cos;
+          return {
+            nx,
+            nz,
+            outX: obs.x + plx * cos + plz * sin,
+            outZ: obs.z - plx * sin + plz * cos
+          };
+        }
+        // Cylinder obstacle
+        const d = Math.hypot(dx, dz);
+        const hitR = obs.radius + r;
+        if (d >= hitR) return null;
+        const nx = dx / (d || 1);
+        const nz = dz / (d || 1);
+        return {
+          nx,
+          nz,
+          outX: obs.x + nx * (hitR + pushPad),
+          outZ: obs.z + nz * (hitR + pushPad)
+        };
+      };
+
+      // 6a. Orchard Spruce Tree Collisions (EXACT conical taper profile + skip felled trees — zero ghost hitboxes!)
       for (const tree of this.world.trees) {
-        if (tree.harvested) continue;
+        if (tree.harvested || tree.felled) continue;
         const dx = this.heli.position.x - tree.position.x;
         const dz = this.heli.position.z - tree.position.z;
+        const treeBaseR = tree.baseRadius || 2.15;
+        const maxBroad = treeBaseR + rotorRadius;
+        if (Math.abs(dx) > maxBroad || Math.abs(dz) > maxBroad) continue;
+        const treeTopY = tree.position.y + tree.height;
+        if (this.heli.position.y > treeTopY + 0.35 && rotorY > treeTopY + 0.25) continue;
+
         const d = Math.hypot(dx, dz);
-        if (d < 3.4 && this.heli.position.y < tree.position.y + tree.height + 0.5) {
+        const crownStartY = tree.position.y + 0.65 * (tree.scale || 1.0);
+        const trunkR = tree.trunkRadius || 0.28;
+        const coneRadiusAt = (yVal) => {
+          if (yVal > treeTopY || yVal < tree.position.y - 0.5) return -1;
+          if (yVal < crownStartY) return trunkR;
+          const frac = Math.max(0, Math.min(1, (yVal - crownStartY) / Math.max(0.5, treeTopY - crownStartY)));
+          return Math.max(trunkR, treeBaseR * (1.0 - frac));
+        };
+
+        const rHullTree = coneRadiusAt(this.heli.position.y);
+        const rRotorTree = coneRadiusAt(rotorY);
+        const hullHit = rHullTree >= 0 && d < rHullTree + hullRadius;
+        const rotorHit =
+          !hullHit &&
+          !this.heli.onGround &&
+          !this.heli.bladesBroken &&
+          rRotorTree >= 0 &&
+          d < rRotorTree + rotorRadius * 0.90;
+
+        if (hullHit || rotorHit) {
           const nx = dx / (d || 1);
           const nz = dz / (d || 1);
           const impactSpd = Math.hypot(vel.x, vel.z, vel.y);
-          const hardTrunkHit = d < 1.35 && impactSpd > 13.0;
+          const hardTrunkHit = hullHit && d < trunkR + hullRadius + 0.35 && impactSpd > 12.0;
+          const pushDist = hullHit ? rHullTree + hullRadius + 0.28 : rRotorTree + rotorRadius * 0.90 + 0.25;
           applyObstacleCollision(
             nx,
             nz,
-            tree.position.x + nx * (hardTrunkHit ? 1.8 : 3.55),
-            tree.position.z + nz * (hardTrunkHit ? 1.8 : 3.55),
+            tree.position.x + nx * pushDist,
+            tree.position.z + nz * pushDist,
             hardTrunkHit ? 'TREE IMPACT' : 'TREE ROTOR STRIKE',
             hardTrunkHit,
             0x4ade80
@@ -12431,25 +12543,8 @@
         }
       }
 
-      // Active rotor-disc radius & blade height for realistic rotor-tip strike checks!
-      const rotorRadius =
-        this.heliModel === 'uh60'
-          ? 7.2
-          : this.heliModel === 'phoenix'
-            ? 6.9
-            : this.heliModel === 'gull'
-              ? 6.6
-              : this.heliModel === 'bluejay'
-                ? 5.66
-                : this.heliModel === 'md500' || this.heliModel === 'littlebird'
-                  ? 5.1
-                  : this.heliModel === 'service1a'
-                    ? 4.9
-                    : 3.9;
-      const rotorY = this.heli.position.y + 1.25;
-
-      // 6b. Vehicle Collisions: 18-Wheeler Semi/Trailer (only when harvest props visible) & Fuel Truck Cab/Tanks
-      // (Landing pad collisions removed for now, and Fuel Truck cab disables rotor-tip box so takeoff/landing on the pad never false-triggers!)
+      // 6b. Vehicle Collisions: Exact 1:1 AABBs for 18-Wheeler Logging Semi & Civilian/Military Fuel Trucks!
+      // (Fuel Truck cab & tank deck disable rotor-tip box so takeoff/landing on the adjacent helipad never false-triggers!)
       const isMilPad = Boolean(this.world && this.world.isMilitaryFuelTruck);
       const harvestPropsActive = !(
         this.wildfireMode ||
@@ -12463,52 +12558,90 @@
       if (harvestPropsActive) {
         vehicleBoxes.push(
           {
-            // 18-Wheeler Logging Semi Tractor Cab & Exhaust Stacks
-            minX: TRUCK_POS.x - 1.75,
-            maxX: TRUCK_POS.x + 1.75,
-            minZ: TRUCK_POS.z + 2.2,
-            maxZ: TRUCK_POS.z + 9.6,
-            maxY: 4.35,
+            // 18-Wheeler Logging Semi Tractor Cab & Exhaust Stacks (exact Peterbilt bounds!)
+            minX: TRUCK_POS.x - 1.38,
+            maxX: TRUCK_POS.x + 1.38,
+            minZ: TRUCK_POS.z + 2.0,
+            maxZ: TRUCK_POS.z + 9.45,
+            maxY: 4.18,
             allowRotorHit: true,
             label: 'SEMI CAB IMPACT',
             rotorLabel: 'SEMI CAB ROTOR STRIKE'
           },
           {
-            // 18-Wheeler Open-Top Dump Trailer Walls
-            minX: TRUCK_POS.x - 1.75,
-            maxX: TRUCK_POS.x + 1.75,
-            minZ: TRUCK_POS.z - 11.7,
-            maxZ: TRUCK_POS.z + 2.2,
-            maxY: 3.85,
+            // 18-Wheeler Open-Top Dump Trailer Walls (exact 3.24m wide x 13.5m long x 3.74m tall!)
+            minX: TRUCK_POS.x - 1.62,
+            maxX: TRUCK_POS.x + 1.62,
+            minZ: TRUCK_POS.z - 11.65,
+            maxZ: TRUCK_POS.z + 1.85,
+            maxY: 3.74,
             allowRotorHit: true,
             label: 'TRAILER IMPACT',
             rotorLabel: 'TRAILER ROTOR STRIKE'
           }
         );
       }
-      vehicleBoxes.push({
-        // Refueling semi tractor cab & Avgas/JP-8 fuel tanks (hull impact only — safe to take off/land on helipad!)
-        minX: FUEL_TRUCK_POS.x - 2.35,
-        maxX: FUEL_TRUCK_POS.x + 2.35,
-        minZ: FUEL_TRUCK_POS.z + (isMilPad ? 4.8 : 3.1),
-        maxZ: FUEL_TRUCK_POS.z + (isMilPad ? 11.4 : 9.4),
-        maxY: 4.15,
-        allowRotorHit: false,
-        label: 'FUEL TRUCK IMPACT',
-        rotorLabel: 'FUEL TRUCK ROTOR STRIKE'
-      });
+      if (isMilPad) {
+        // Military 8x8 Tactical HEMTT Armored Cab (z = +6.9..+10.06, top 2.97m) & JP-8 Fuel Tank Module (z = +4.25..+6.65, top 3.0m)
+        vehicleBoxes.push(
+          {
+            minX: FUEL_TRUCK_POS.x - 1.44,
+            maxX: FUEL_TRUCK_POS.x + 1.44,
+            minZ: FUEL_TRUCK_POS.z + 6.9,
+            maxZ: FUEL_TRUCK_POS.z + 10.06,
+            maxY: 2.98,
+            allowRotorHit: false,
+            label: 'FUEL TRUCK IMPACT',
+            rotorLabel: 'FUEL TRUCK ROTOR STRIKE'
+          },
+          {
+            minX: FUEL_TRUCK_POS.x - 2.6,
+            maxX: FUEL_TRUCK_POS.x + 2.6,
+            minZ: FUEL_TRUCK_POS.z + 4.25,
+            maxZ: FUEL_TRUCK_POS.z + 6.65,
+            maxY: 3.0,
+            allowRotorHit: false,
+            label: 'FUEL TRUCK IMPACT',
+            rotorLabel: 'FUEL TRUCK ROTOR STRIKE'
+          }
+        );
+      } else {
+        // Civilian Aviation Refueling Semi Cab (exact width ±1.38m, z = +4.9..+9.35, top 3.38m) & Twin AVGAS Tank Deck
+        vehicleBoxes.push(
+          {
+            minX: FUEL_TRUCK_POS.x - 1.38,
+            maxX: FUEL_TRUCK_POS.x + 1.38,
+            minZ: FUEL_TRUCK_POS.z + 4.9,
+            maxZ: FUEL_TRUCK_POS.z + 9.35,
+            maxY: 3.38,
+            allowRotorHit: false,
+            label: 'FUEL TRUCK IMPACT',
+            rotorLabel: 'FUEL TRUCK ROTOR STRIKE'
+          },
+          {
+            minX: FUEL_TRUCK_POS.x - 2.55,
+            maxX: FUEL_TRUCK_POS.x + 2.55,
+            minZ: FUEL_TRUCK_POS.z + 2.25,
+            maxZ: FUEL_TRUCK_POS.z + 4.75,
+            maxY: 3.15,
+            allowRotorHit: false,
+            label: 'FUEL TRUCK IMPACT',
+            rotorLabel: 'FUEL TRUCK ROTOR STRIKE'
+          }
+        );
+      }
       for (const vb of vehicleBoxes) {
         const hullHit =
           this.heli.position.y < vb.maxY &&
-          this.heli.position.x > vb.minX - 1.15 &&
-          this.heli.position.x < vb.maxX + 1.15 &&
-          this.heli.position.z > vb.minZ - 1.15 &&
-          this.heli.position.z < vb.maxZ + 1.15;
+          this.heli.position.x > vb.minX - hullRadius &&
+          this.heli.position.x < vb.maxX + hullRadius &&
+          this.heli.position.z > vb.minZ - hullRadius &&
+          this.heli.position.z < vb.maxZ + hullRadius;
         const rotorHit =
           vb.allowRotorHit &&
           !hullHit &&
           !this.heli.onGround &&
-          rotorY < vb.maxY + 0.25 &&
+          rotorY < vb.maxY + 0.2 &&
           this.heli.position.y > 0.4 &&
           this.heli.position.x > vb.minX - rotorRadius * 0.88 &&
           this.heli.position.x < vb.maxX + rotorRadius * 0.88 &&
@@ -12524,8 +12657,8 @@
           applyObstacleCollision(
             dx / d,
             dz / d,
-            this.heli.position.x + (dx / d) * (hullHit ? 1.4 : 0.8),
-            this.heli.position.z + (dz / d) * (hullHit ? 1.4 : 0.8),
+            this.heli.position.x + (dx / d) * (hullHit ? 1.2 : 0.75),
+            this.heli.position.z + (dz / d) * (hullHit ? 1.2 : 0.75),
             hullHit ? vb.label : vb.rotorLabel,
             hullHit && impactSpd >= 11.0,
             0xfbbf24
@@ -12533,33 +12666,63 @@
         }
       }
 
-      // 6e. Dense Surrounding Forest Trees (O(1) spatial hash grid: rotor canopy strikes & trunk impacts!)
+      // 6e. Dense Surrounding Forest & Wildfire Trees (O(1) spatial hash grid, ±2 cells, altitude-accurate conifer cone & broadleaf canopy!)
       if (this.world.forestGrid && this.world.forestGrid.size > 0) {
         const gcx = Math.floor(this.heli.position.x / 18);
         const gcz = Math.floor(this.heli.position.z / 18);
         let hitForest = false;
-        for (let gx = gcx - 1; gx <= gcx + 1 && !hitForest; gx++) {
-          for (let gz = gcz - 1; gz <= gcz + 1 && !hitForest; gz++) {
+        for (let gx = gcx - 2; gx <= gcx + 2 && !hitForest; gx++) {
+          for (let gz = gcz - 2; gz <= gcz + 2 && !hitForest; gz++) {
             const cell = this.world.forestGrid.get(`${gx},${gz}`);
             if (!cell) continue;
             for (let i = 0; i < cell.length; i++) {
               const ft = cell[i];
               if (ft._disabled) continue;
-              if (this.heli.position.y > ft.y + ft.height) continue;
+              const topY = ft.y + ft.height;
+              if (this.heli.position.y > topY + 0.3 && rotorY > topY + 0.2) continue;
               const dx = this.heli.position.x - ft.x;
               const dz = this.heli.position.z - ft.z;
+              const maxR = ft.radius + rotorRadius;
+              if (Math.abs(dx) > maxR || Math.abs(dz) > maxR) continue;
               const d = Math.hypot(dx, dz);
-              const canopyHitR = ft.radius + rotorRadius * 0.72;
-              if (d < canopyHitR) {
+              if (d >= maxR) continue;
+
+              const isConifer = ft.shape === 'conifer';
+              const forestRadAt = (yVal) => {
+                if (yVal > topY || yVal < ft.y - 0.5) return -1;
+                const rel = Math.max(0, Math.min(1, (yVal - ft.y) / Math.max(1.0, ft.height)));
+                if (isConifer) {
+                  if (rel < 0.14) return ft.trunkR;
+                  const f = (rel - 0.14) / 0.86;
+                  return Math.max(ft.trunkR, ft.radius * (1.0 - f * 0.90));
+                }
+                // Broadleaf: slender bare trunk below 36% height, full rounded canopy dome from 36%..100%!
+                if (rel < 0.36) return ft.trunkR;
+                const f = (rel - 0.36) / 0.64;
+                return Math.max(ft.trunkR, ft.radius * Math.sin(Math.min(1, Math.max(0.05, f)) * Math.PI));
+              };
+
+              const rHullF = forestRadAt(this.heli.position.y);
+              const rRotorF = forestRadAt(rotorY);
+              const hullHit = rHullF >= 0 && d < rHullF + hullRadius;
+              const rotorHit =
+                !hullHit &&
+                !this.heli.onGround &&
+                !this.heli.bladesBroken &&
+                rRotorF >= 0 &&
+                d < rRotorF + rotorRadius * 0.88;
+
+              if (hullHit || rotorHit) {
                 const nx = dx / (d || 1);
                 const nz = dz / (d || 1);
                 const impactSpd = Math.hypot(vel.x, vel.z, vel.y);
-                const hardTrunkHit = d < ft.trunkR + 1.35 && impactSpd > 11.5;
+                const hardTrunkHit = hullHit && d < ft.trunkR + hullRadius + 0.4 && impactSpd > 11.5;
+                const pushD = hullHit ? rHullF + hullRadius + 0.3 : rRotorF + rotorRadius * 0.88 + 0.25;
                 applyObstacleCollision(
                   nx,
                   nz,
-                  ft.x + nx * (hardTrunkHit ? ft.trunkR + 1.8 : canopyHitR + 0.25),
-                  ft.z + nz * (hardTrunkHit ? ft.trunkR + 1.8 : canopyHitR + 0.25),
+                  ft.x + nx * pushD,
+                  ft.z + nz * pushD,
                   hardTrunkHit ? 'FOREST TREE IMPACT' : 'FOREST ROTOR STRIKE',
                   hardTrunkHit,
                   0xd97706
@@ -12572,20 +12735,31 @@
         }
       }
 
-      // 6f. Moving Highway Traffic Cars & Trucks
+      // 6f. Moving Highway Traffic Cars & Trucks (yaw-oriented OBB matching curved highway!)
       if (this.world.trafficVehicles && this.world.trafficVehicles.length > 0 && this.heli.position.y < 4.5) {
         for (let i = 0; i < this.world.trafficVehicles.length; i++) {
           const tv = this.world.trafficVehicles[i];
           const dx = this.heli.position.x - tv.mesh.position.x;
           const dz = this.heli.position.z - tv.mesh.position.z;
-          const halfLen = tv.halfLen || 2.8;
-          const hullHit = Math.abs(dx) < 2.15 && Math.abs(dz) < halfLen + 0.85 && this.heli.position.y < 3.1;
+          const halfLen = tv.halfLen || 2.6;
+          if (Math.abs(dx) > halfLen + rotorRadius + 2 || Math.abs(dz) > halfLen + rotorRadius + 2) continue;
+          const yaw = tv.mesh.rotation.y || 0;
+          const cY = Math.cos(yaw);
+          const sY = Math.sin(yaw);
+          const lx = dx * cY - dz * sY;
+          const lz = dx * sY + dz * cY;
+          const halfW = tv.halfW || 1.15;
+          const vTopY = tv.height || 2.4;
+          const hullHit =
+            this.heli.position.y < vTopY + 0.35 &&
+            Math.abs(lx) < halfW + hullRadius &&
+            Math.abs(lz) < halfLen + hullRadius;
           const rotorHit =
             !hullHit &&
             !this.heli.onGround &&
-            rotorY < 3.35 &&
-            Math.abs(dx) < 1.35 + rotorRadius * 0.85 &&
-            Math.abs(dz) < halfLen + rotorRadius * 0.85;
+            rotorY < vTopY + 0.3 &&
+            Math.abs(lx) < halfW + rotorRadius * 0.85 &&
+            Math.abs(lz) < halfLen + rotorRadius * 0.85;
           if (hullHit || rotorHit) {
             const d = Math.hypot(dx, dz) || 1;
             const nx = dx / d;
@@ -12594,8 +12768,8 @@
             applyObstacleCollision(
               nx,
               nz,
-              this.heli.position.x + nx * (hullHit ? 1.6 : 0.9),
-              this.heli.position.z + nz * (hullHit ? 1.6 : 0.9),
+              this.heli.position.x + nx * (hullHit ? 1.4 : 0.85),
+              this.heli.position.z + nz * (hullHit ? 1.4 : 0.85),
               hullHit ? 'HIGHWAY VEHICLE IMPACT' : 'TRAFFIC ROTOR STRIKE',
               hullHit && relSpd >= 9.5,
               0xf97316
@@ -12611,15 +12785,15 @@
           const dx = this.heli.position.x - team.utvPos.x;
           const dz = this.heli.position.z - team.utvPos.z;
           const d = Math.hypot(dx, dz);
-          if (d < 2.2 && this.heli.position.y < team.utvPos.y + 2.5) {
+          if (d < 1.35 + hullRadius && this.heli.position.y < team.utvPos.y + 2.2) {
             const nx = dx / (d || 1);
             const nz = dz / (d || 1);
             const impactSpd = Math.hypot(vel.x, vel.z, vel.y);
             applyObstacleCollision(
               nx,
               nz,
-              team.utvPos.x + nx * 2.35,
-              team.utvPos.z + nz * 2.35,
+              team.utvPos.x + nx * (1.55 + hullRadius),
+              team.utvPos.z + nz * (1.55 + hullRadius),
               'UTV IMPACT',
               impactSpd >= 11.0
             );
@@ -12627,45 +12801,46 @@
         }
       }
 
-      // 6d. All World Buildings (Home Barn, Farmhouse, Silo, Sawmill Shed + Woodland Cabins, Farms & Ranches)
+      // 6d. All World Buildings (Exact 1:1 OBBs & Cylinders: Home Barn/Silo/Farmhouse/Sawmill + Woodland Cabins, Farms & Ranches!)
       const buildingObs = this.world.getAllBuildingObstacles
         ? this.world.getAllBuildingObstacles()
         : (this.world.obstacles || []);
       for (const obs of buildingObs) {
-        const dx = this.heli.position.x - obs.x;
-        const dz = this.heli.position.z - obs.z;
-        const d = Math.hypot(dx, dz);
         const obsGround = getTerrainHeight(obs.x, obs.z);
         const topY = obsGround + obs.height;
-        if (d < obs.radius + 1.5 && this.heli.position.y < topY + 1.0) {
-          const nx = dx / (d || 1);
-          const nz = dz / (d || 1);
+        if (this.heli.position.y > topY + 0.6 && rotorY > topY + 0.35) continue;
+
+        const hullRes =
+          this.heli.position.y < topY + 0.45
+            ? testCircleBuildingObs(this.heli.position.x, this.heli.position.z, hullRadius, obs, 0.25)
+            : null;
+        if (hullRes) {
           const impactSpd = Math.hypot(vel.x, vel.z, vel.y);
           applyObstacleCollision(
-            nx,
-            nz,
-            obs.x + nx * (obs.radius + 1.7),
-            obs.z + nz * (obs.radius + 1.7),
+            hullRes.nx,
+            hullRes.nz,
+            hullRes.outX,
+            hullRes.outZ,
             'BUILDING IMPACT',
             impactSpd >= 11.0
           );
         } else if (
           !this.heli.bladesBroken &&
           !this.heli.crashed &&
-          d < obs.radius + rotorRadius &&
-          rotorY < topY + 0.55 &&
+          rotorY < topY + 0.35 &&
           rotorY > obsGround + 0.4
         ) {
-          const nx = dx / (d || 1);
-          const nz = dz / (d || 1);
-          applyObstacleCollision(
-            nx,
-            nz,
-            obs.x + nx * (obs.radius + rotorRadius + 0.3),
-            obs.z + nz * (obs.radius + rotorRadius + 0.3),
-            'BUILDING ROTOR STRIKE',
-            false
-          );
+          const rotorRes = testCircleBuildingObs(this.heli.position.x, this.heli.position.z, rotorRadius, obs, 0.30);
+          if (rotorRes) {
+            applyObstacleCollision(
+              rotorRes.nx,
+              rotorRes.nz,
+              rotorRes.outX,
+              rotorRes.outZ,
+              'BUILDING ROTOR STRIKE',
+              false
+            );
+          }
         }
       }
 
@@ -18405,11 +18580,69 @@
         const obs = obsList[i];
         const dx = pos.x - obs.x;
         const dz = pos.z - obs.z;
-        const d = Math.hypot(dx, dz);
-        const hitR = obs.radius + itemRadius;
-        if (d >= hitR) continue;
+        const broadR = (obs.radius || 0) + itemRadius;
+        if (dx * dx + dz * dz >= broadR * broadR) continue;
         const roofY = getTerrainHeight(obs.x, obs.z) + obs.height;
         if (pos.y > roofY + itemRadius) continue;
+
+        let hit = false;
+        let nx = 1;
+        let nz = 0;
+        let outX = pos.x;
+        let outZ = pos.z;
+
+        if (obs.shape === 'box') {
+          const cos = Math.cos(obs.rotY || 0);
+          const sin = Math.sin(obs.rotY || 0);
+          const lx = dx * cos - dz * sin;
+          const lz = dx * sin + dz * cos;
+          const cx = Math.max(-obs.halfW, Math.min(obs.halfW, lx));
+          const cz = Math.max(-obs.halfD, Math.min(obs.halfD, lz));
+          const ex = lx - cx;
+          const ez = lz - cz;
+          const d2 = ex * ex + ez * ez;
+          if (d2 < itemRadius * itemRadius) {
+            hit = true;
+            let lnx, lnz, plx, plz;
+            if (d2 > 1e-8) {
+              const dist = Math.sqrt(d2);
+              lnx = ex / dist;
+              lnz = ez / dist;
+              plx = cx + lnx * (itemRadius + 0.08);
+              plz = cz + lnz * (itemRadius + 0.08);
+            } else {
+              const penX = obs.halfW - Math.abs(lx);
+              const penZ = obs.halfD - Math.abs(lz);
+              if (penX < penZ) {
+                lnx = lx >= 0 ? 1 : -1;
+                lnz = 0;
+                plx = lnx * (obs.halfW + itemRadius + 0.08);
+                plz = lz;
+              } else {
+                lnx = 0;
+                lnz = lz >= 0 ? 1 : -1;
+                plx = lx;
+                plz = lnz * (obs.halfD + itemRadius + 0.08);
+              }
+            }
+            nx = lnx * cos + lnz * sin;
+            nz = -lnx * sin + lnz * cos;
+            outX = obs.x + plx * cos + plz * sin;
+            outZ = obs.z - plx * sin + plz * cos;
+          }
+        } else {
+          const d = Math.hypot(dx, dz);
+          const hitR = obs.radius + itemRadius;
+          if (d < hitR) {
+            hit = true;
+            nx = dx / (d || 1);
+            nz = dz / (d || 1);
+            outX = obs.x + nx * (hitR + 0.08);
+            outZ = obs.z + nz * (hitR + 0.08);
+          }
+        }
+
+        if (!hit) continue;
         if (pos.y >= roofY - 1.5 && vel.y <= 0) {
           pos.y = roofY + itemRadius + 0.04;
           vel.y = Math.min(4.8, Math.max(1.8, Math.abs(vel.y) * 0.34));
@@ -18417,10 +18650,8 @@
           vel.z *= 0.72;
           return true;
         }
-        const nx = dx / (d || 1);
-        const nz = dz / (d || 1);
-        pos.x = obs.x + nx * (hitR + 0.08);
-        pos.z = obs.z + nz * (hitR + 0.08);
+        pos.x = outX;
+        pos.z = outZ;
         const vn = vel.x * nx + vel.z * nz;
         if (vn < 0) {
           vel.x -= 1.42 * vn * nx;

@@ -111,7 +111,6 @@
       depthWrite: mat.depthWrite !== undefined ? mat.depthWrite : true,
       side: mat.side !== undefined ? mat.side : THREE.FrontSide,
       vertexColors: Boolean(mat.vertexColors),
-      flatShading: Boolean(mat.flatShading),
       fog: mat.fog !== undefined ? mat.fog : true
     });
     toon.name = mat.name || '';
@@ -1574,17 +1573,20 @@
       THREE.UniformsLib.fog,
       {
         uTime: { value: 0 },
+        uDet: { value: getPainterlyDetailTex() },
+        uCelWater: { value: window.ENV && window.ENV.celWater === false ? 0.0 : 1.0 },
         uFlowDir: { value: new THREE.Vector2(opts.flowX !== undefined ? opts.flowX : -1.0, opts.flowZ !== undefined ? opts.flowZ : 0.0) },
         uFlowSpeed: { value: opts.flowSpeed !== undefined ? opts.flowSpeed : 1.5 },
-        uShallowColor: { value: new THREE.Color(opts.shallowColor !== undefined ? opts.shallowColor : 0x38bdf8) },
-        uMidColor: { value: new THREE.Color(opts.midColor !== undefined ? opts.midColor : 0x0284c7) },
-        uDeepColor: { value: new THREE.Color(opts.deepColor !== undefined ? opts.deepColor : 0x0c4a6e) },
-        uFoamColor: { value: new THREE.Color(opts.foamColor !== undefined ? opts.foamColor : 0xf0f9ff) },
+        uShallowColor: { value: new THREE.Color(opts.shallowColor !== undefined ? opts.shallowColor : 0x3fa796) },
+        uMidColor: { value: new THREE.Color(opts.midColor !== undefined ? opts.midColor : 0x166e7d) },
+        uDeepColor: { value: new THREE.Color(opts.deepColor !== undefined ? opts.deepColor : 0x0d3d52) },
+        uFoamColor: { value: new THREE.Color(opts.foamColor !== undefined ? opts.foamColor : 0xf1f8f5) },
         uSunDir: { value: new THREE.Vector3(0.45, 0.72, -0.52).normalize() },
         uSunColor: { value: new THREE.Color(0xfff7ed) },
-        uHorizonColor: { value: new THREE.Color(0xbae6fd) },
+        uHorizonColor: { value: new THREE.Color(0xd4e7f4) },
+        uSkyTopColor: { value: new THREE.Color(0x4b87c4) },
         uIsWinter: { value: opts.isWinter ? 1.0 : 0.0 },
-        uOpacity: { value: opts.opacity !== undefined ? opts.opacity : 0.93 }
+        uOpacity: { value: opts.opacity !== undefined ? opts.opacity : 0.94 }
       }
     ]);
 
@@ -1599,7 +1601,7 @@
         vDepth = aDepth;
         vec4 wp = modelMatrix * vec4(position, 1.0);
         float waveMask = smoothstep(0.05, 0.28, aDepth) * (1.0 - uIsWinter);
-        float bob = (sin(wp.x * 0.32 + uTime * 2.1) * cos(wp.z * 0.28 + uTime * 1.65)) * 0.065 * waveMask;
+        float bob = (sin(wp.x * 0.28 + uTime * 1.9) * cos(wp.z * 0.24 + uTime * 1.55)) * 0.055 * waveMask;
         wp.y += bob;
         vWorldPos = wp.xyz;
         vec4 mvPosition = viewMatrix * wp;
@@ -1610,6 +1612,8 @@
 
     const fragmentShader = `
       uniform float uTime;
+      uniform sampler2D uDet;
+      uniform float uCelWater;
       uniform vec2 uFlowDir;
       uniform float uFlowSpeed;
       uniform vec3 uShallowColor;
@@ -1619,88 +1623,87 @@
       uniform vec3 uSunDir;
       uniform vec3 uSunColor;
       uniform vec3 uHorizonColor;
+      uniform vec3 uSkyTopColor;
       uniform float uIsWinter;
       uniform float uOpacity;
       varying vec3 vWorldPos;
       varying float vDepth;
       #include <fog_pars_fragment>
 
-      float hash21(vec2 p) {
-        p = fract(p * vec2(123.34, 456.21));
-        p += dot(p, p + 45.32);
-        return fract(p.x * p.y);
-      }
-
-      float vnoise(vec2 p) {
-        vec2 i = floor(p);
-        vec2 f = fract(p);
-        vec2 u = f * f * (3.0 - 2.0 * f);
-        float a = hash21(i);
-        float b = hash21(i + vec2(1.0, 0.0));
-        float c = hash21(i + vec2(0.0, 1.0));
-        float d = hash21(i + vec2(1.0, 1.0));
-        return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
-      }
-
       void main() {
         vec2 p = vWorldPos.xz;
+        vec3 sunD = normalize(uSunDir);
         if (uIsWinter > 0.5) {
           // Stylized cel-shaded frozen winter ice with crisp glacier bands & crack lines
-          float n1 = vnoise(p * 0.12);
-          float n2 = vnoise(p * 0.35 + vec2(4.2, -2.7));
+          float n1 = texture2D(uDet, p / 24.0).a;
+          float n2 = texture2D(uDet, p / 9.5 + vec2(0.31, -0.17)).b;
           float band = vDepth + (n1 - 0.5) * 0.22;
           vec3 iceCol = mix(vec3(0.84, 0.94, 0.99), vec3(0.66, 0.84, 0.95), smoothstep(0.25, 0.32, band));
           iceCol = mix(iceCol, vec3(0.52, 0.74, 0.89), smoothstep(0.62, 0.70, band));
           float crack = abs(n1 - 0.5) * 2.0;
-          float crackLine = 1.0 - smoothstep(0.0, 0.045, crack);
+          float crackLine = 1.0 - smoothstep(0.0, 0.04, crack);
           float sheen = smoothstep(0.72, 0.78, fract((p.x * 0.045 + p.y * 0.025) + n2 * 0.15));
-          iceCol = mix(iceCol, vec3(0.96, 0.99, 1.0), crackLine * 0.55 + sheen * 0.22);
-          float shoreFrost = 1.0 - smoothstep(0.05, 0.22, vDepth);
-          iceCol = mix(iceCol, vec3(0.95, 0.98, 1.0), shoreFrost * 0.7);
+          iceCol = mix(iceCol, vec3(0.96, 0.99, 1.0), crackLine * 0.52 + sheen * 0.22);
+          float shoreFrost = 1.0 - smoothstep(0.04, 0.18, vDepth);
+          iceCol = mix(iceCol, vec3(0.95, 0.98, 1.0), shoreFrost * 0.65);
           gl_FragColor = vec4(iceCol, 0.96);
           #include <fog_fragment>
           return;
         }
 
-        // Dual-scrolled stylized ripples & caustic interference in world XZ
-        vec2 flow = uFlowDir * (uTime * uFlowSpeed);
-        float nA = vnoise(p * 0.18 + flow * 0.55);
-        float nB = vnoise(p * 0.34 - flow.yx * 0.35 + vec2(7.1, 3.4) + flow * 0.28);
-        float ripple = nA * 0.6 + nB * 0.4;
+        // Dual-scrolled painterly wave ripples from shared 512x512 uDet.a (zero aliasing, silky flow!)
+        vec2 flow = uFlowDir * (uTime * uFlowSpeed * 0.045);
+        float a = texture2D(uDet, p / 19.0 + flow + uTime * vec2(0.007, 0.004)).a;
+        float b = texture2D(uDet, p.yx / 11.5 - flow * 0.55 - uTime * vec2(0.005, 0.010)).a;
+        float w = a + b; // 0.0 .. 2.0 centered around 1.0
+        vec3 N = normalize(vec3((a - 0.5) * 1.15, 3.1, (b - 0.5) * 1.15));
 
-        // 3-band cel depth tinting with organic noise-perturbed contours
-        float dVal = clamp(vDepth + (nA - 0.5) * 0.14, 0.0, 1.0);
-        vec3 col = mix(uShallowColor, uMidColor, smoothstep(0.24, 0.30, dVal));
-        col = mix(col, uDeepColor, smoothstep(0.58, 0.65, dVal));
+        // Quantized cel depth bands (shallow turquoise -> mid emerald-teal -> deep mountain slate)
+        float qDepth = floor(clamp(vDepth, 0.0, 1.0) * 3.2 + (w - 1.0) * 0.42) / 3.2;
+        vec3 col = mix(uShallowColor, uMidColor, smoothstep(0.10, 0.44, qDepth));
+        col = mix(col, uDeepColor, smoothstep(0.46, 0.84, qDepth));
 
-        // Crisp stylized toon ripple highlights & caustic streaks
-        float crest = smoothstep(0.64, 0.70, ripple);
-        float trough = smoothstep(0.32, 0.26, ripple);
-        col = mix(col, mix(uShallowColor, uFoamColor, 0.42), crest * 0.38);
-        col *= (1.0 - trough * 0.12);
-
-        // Animated cel shoreline foam bands hugging banks & shallow edges
-        float shoreZone = 1.0 - smoothstep(0.02, 0.26, vDepth);
-        float foamWave = sin(vDepth * 30.0 - uTime * 3.1 + nA * 4.0) * 0.5 + 0.5;
-        float foamEdge = smoothstep(0.38, 0.46, shoreZone * (0.65 + 0.55 * nB) + shoreZone * foamWave * 0.38);
-        float innerShore = 1.0 - smoothstep(0.0, 0.08, vDepth);
-        float foamMask = clamp(max(foamEdge, innerShore * 0.92), 0.0, 1.0);
-        col = mix(col, uFoamColor, foamMask * 0.92);
-
-        // Perturbed normal for crisp cel-stepped sun sparkle + subtle Fresnel horizon tint
-        float dx = (vnoise((p + vec2(0.35, 0.0)) * 0.28 + flow * 0.5) - nA) * 1.4;
-        float dz = (vnoise((p + vec2(0.0, 0.35)) * 0.28 + flow * 0.5) - nA) * 1.4;
-        vec3 N = normalize(vec3(dx, 1.0, dz));
+        // Subtle sunlit cel water wave glints + crisp crest steps
         vec3 V = normalize(cameraPosition - vWorldPos);
-        vec3 H = normalize(normalize(uSunDir) + V);
-        float spec = pow(max(dot(N, H), 0.0), 42.0);
-        float sparkle = smoothstep(0.45, 0.55, spec) * (1.0 - foamMask * 0.7);
-        float fresnel = pow(1.0 - max(dot(N, V), 0.0), 3.0);
-        col = mix(col, uHorizonColor, fresnel * 0.26);
-        col += uSunColor * sparkle * 0.55;
+        float fresnel = pow(1.0 - max(dot(N, V), 0.0), 3.6);
+        vec3 skyRefl = mix(uHorizonColor, uSkyTopColor, 0.36);
+        col = mix(col, skyRefl, clamp(fresnel * 0.78, 0.0, 0.72));
 
-        gl_FragColor = vec4(col, uOpacity);
-        #include <fog_fragment>
+        // Ambient + directional sun brightness modulation (follows dawn -> noon -> golden hour -> dusk!)
+        float sunElev = clamp(sunD.y * 2.2 + 0.35, 0.28, 1.12);
+        col *= (0.48 + uSunColor * 0.48 * sunElev);
+        // Subtle painterly cel ripple highlights on wave crests
+        col += vec3(0.055, 0.075, 0.07) * step(1.16, w) * sunElev;
+
+        // Crisp cel-stepped solar sparkle reflection on water ripples
+        vec3 reflDir = reflect(-V, N);
+        float sunSpec = max(dot(reflDir, sunD), 0.0);
+        float sparkle = step(0.984, sunSpec) * 0.62 + smoothstep(0.96, 0.984, sunSpec) * 0.14;
+        col += uSunColor * sparkle * smoothstep(-0.02, 0.14, sunD.y);
+
+        // Dual animated shoreline foam: crisp waterline edge + detached oscillating lap ribbon!
+        float d = vDepth;
+        float waveOsc = sin(uTime * 1.45 + w * 5.2);
+        float foamOuter = smoothstep(0.135, 0.085, d + waveOsc * 0.026) * smoothstep(0.0, 0.025, d + 0.015);
+        float foamLap = (1.0 - smoothstep(0.014, 0.026, abs(d - 0.22 - 0.045 * sin(uTime * 1.15 + w * 4.1)))) * 0.58;
+        float foamMask = clamp(foamOuter + foamLap, 0.0, 1.0) * smoothstep(0.42, 0.78, w + foamOuter * 0.45);
+        col = mix(col, uFoamColor * (0.65 + 0.35 * sunElev), foamMask * 0.78);
+
+        // Soft shallow shoreline alpha feather so water meets riverbank cleanly without hard polygon seams
+        float alpha = smoothstep(0.0, 0.07, d + 0.01) * mix(0.68, uOpacity, smoothstep(0.04, 0.48, d));
+        alpha = max(alpha, foamMask * 0.85);
+        gl_FragColor = vec4(col, alpha);
+        #ifdef USE_FOG
+          #ifdef FOG_EXP2
+            float fogFactor = 1.0 - exp( - fogDensity * fogDensity * vFogDepth * vFogDepth );
+          #else
+            float fogFactor = smoothstep( fogNear, fogFar, vFogDepth );
+          #endif
+          vec3 vDirW = normalize(vWorldPos - cameraPosition);
+          float sGlow = pow(max(dot(vDirW, sunD), 0.0), 6.0);
+          vec3 hazeC = mix(fogColor, uSunColor, sGlow * 0.30);
+          gl_FragColor.rgb = mix( gl_FragColor.rgb, hazeC, fogFactor );
+        #endif
       }
     `;
 
@@ -1710,7 +1713,7 @@
       fragmentShader,
       transparent: true,
       fog: true,
-      depthWrite: true
+      depthWrite: false
     });
   }
 
@@ -1741,26 +1744,96 @@
     return Math.min(dFarN, dNorth, dSouth, dFarS, d1, d2, d3, d4);
   }
 
-  // Build ONE merged multi-whorl sheared Christmas-tree crown geometry (lean 4-tier 6-sided low-poly cel-shaded silhouette!)
+  // Build ONE merged multi-whorl stylized Christmas-tree crown geometry:
+  // 5 alternating jagged bough tiers with drooping tips, tucked notches & baked underside AO vertex colors!
+  // Preserves exact height (7.10m) & baseRadius (2.15m) so winter snow caps & 1:1 hitboxes align seamlessly.
   function buildMergedSpruceCrownGeo() {
-    const parts = [];
+    if (window.ENV && window.ENV.stylizedTrees === false) {
+      const parts = [];
+      const tiers = [
+        { y: 1.95, r: 2.15, h: 2.45, rot: 0.0 },
+        { y: 3.45, r: 1.72, h: 2.25, rot: 0.52 },
+        { y: 4.88, r: 1.24, h: 2.00, rot: 1.05 },
+        { y: 6.22, r: 0.72, h: 1.75, rot: 1.57 }
+      ];
+      tiers.forEach((t) => {
+        const cone = new THREE.ConeGeometry(t.r, t.h, 6, 1, false);
+        cone.rotateY(t.rot);
+        cone.translate(0, t.y, 0);
+        parts.push(cone);
+      });
+      const merged = mergeGeometries(parts);
+      const count = merged.attributes.position.count;
+      const white = new Float32Array(count * 3);
+      white.fill(1.0);
+      merged.setAttribute('color', new THREE.BufferAttribute(white, 3));
+      merged.computeVertexNormals();
+      return merged;
+    }
+
+    const pos = [];
+    const col = [];
+    const uvs = [];
+    const idx = [];
+
+    // 5 lush overlapping jagged bough whorls from y=0.72 up to apex y=7.10 (base radius = 2.15m)
     const tiers = [
-      { y: 1.95, r: 2.15, h: 2.45, rot: 0.0 },
-      { y: 3.45, r: 1.72, h: 2.25, rot: 0.52 },
-      { y: 4.88, r: 1.24, h: 2.00, rot: 1.05 },
-      { y: 6.22, r: 0.72, h: 1.75, rot: 1.57 }
+      { y0: 0.90, y1: 3.25, r: 2.02, segs: 10, rot: 0.00, shade: 0.84, droop: 0.24 },
+      { y0: 2.05, y1: 4.35, r: 1.66, segs: 10, rot: 0.62, shade: 0.92, droop: 0.21 },
+      { y0: 3.22, y1: 5.38, r: 1.30, segs: 10, rot: 1.25, shade: 1.00, droop: 0.18 },
+      { y0: 4.42, y1: 6.32, r: 0.90, segs: 8,  rot: 1.88, shade: 1.07, droop: 0.14 },
+      { y0: 5.52, y1: 7.10, r: 0.52, segs: 8,  rot: 2.50, shade: 1.14, droop: 0.10 }
     ];
 
-    tiers.forEach((t) => {
-      const cone = new THREE.ConeGeometry(t.r, t.h, 6, 1, false);
-      cone.rotateY(t.rot);
-      cone.translate(0, t.y, 0);
-      parts.push(cone);
-    });
+    let vBase = 0;
+    for (let ti = 0; ti < tiers.length; ti++) {
+      const t = tiers[ti];
+      const n = t.segs;
+      // Vertex 0: upper apex
+      const topIdx = vBase++;
+      pos.push(0, t.y1, 0);
+      const topBri = Math.min(1.18, t.shade * 1.08);
+      col.push(topBri * 0.96, topBri * 1.04, topBri * 0.94);
+      uvs.push(0.5, 1.0);
 
-    const merged = mergeGeometries(parts);
-    merged.computeVertexNormals();
-    return merged;
+      // Vertices 1..n: alternating outer drooping bough tips (1.07*r) & tucked inner notches (0.76*r)
+      const rimStart = vBase;
+      for (let i = 0; i < n; i++) {
+        const ang = (i / n) * Math.PI * 2 + t.rot;
+        const isTip = (i % 2 === 0);
+        const rad = t.r * (isTip ? 1.065 : 0.755);
+        const ry = t.y0 + (isTip ? -t.droop : t.droop * 0.42);
+        pos.push(Math.cos(ang) * rad, ry, Math.sin(ang) * rad);
+        const bBri = t.shade * (isTip ? 1.02 : 0.74);
+        col.push(bBri * (isTip ? 1.0 : 0.88), bBri, bBri * (isTip ? 0.96 : 1.06));
+        uvs.push(i / n, 0.0);
+        vBase++;
+      }
+
+      // Vertex n+1: recessed shaded underside center (creates lush dark bough shadow underneath each tier!)
+      const botIdx = vBase++;
+      pos.push(0, t.y0 + 0.34, 0);
+      const underBri = t.shade * 0.44;
+      col.push(underBri * 0.85, underBri * 0.96, underBri * 1.12);
+      uvs.push(0.5, 0.0);
+
+      for (let i = 0; i < n; i++) {
+        const a = rimStart + i;
+        const b = rimStart + ((i + 1) % n);
+        // Outward-facing upper bough slope (CCW viewed from outside)
+        idx.push(b, a, topIdx);
+        // Shaded underside bough skirt
+        idx.push(a, b, botIdx);
+      }
+    }
+
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+    geo.setIndex(idx);
+    geo.computeVertexNormals();
+    return geo;
   }
 
   // Build crisp cel-shaded snow caps hugging the outer sloping edge of EVERY spruce bough layer (for Winter maps!)
@@ -1797,6 +1870,121 @@
   let SHARED_BLUE_SPRUCE_MAT = null;
   let SHARED_BARK_MAT = null;
   let SHARED_SNOW_CAP_MAT = null;
+  // Global Environment Overhaul feature toggles (so any visual upgrade can be toggled cleanly!)
+  window.ENV = Object.assign({
+    atmosphere: true,
+    painterlyTerrain: true,
+    celWater: true,
+    stylizedTrees: true,
+    boulders: true
+  }, window.ENV || {});
+
+  // 512x512 Procedural 4-Channel Painterly Detail Texture (adapted from cel-open-world gfx.js)
+  // R = 9,000 painted grass-fibre brushstrokes | G = 2-scale Voronoi gravel/pebbles
+  // B = fractured Voronoi rock cliff facets    | A = 3-octave tileable soft painterly noise
+  let SHARED_PAINTERLY_DET_TEX = null;
+  function getPainterlyDetailTex() {
+    if (SHARED_PAINTERLY_DET_TEX) return SHARED_PAINTERLY_DET_TEX;
+    const S = 512;
+    const D = new Uint8Array(S * S * 4);
+    const rng = makeRng(5051);
+    const tileNoise = (seed, freq) => {
+      const r = makeRng(seed);
+      const g = new Float32Array(freq * freq);
+      for (let i = 0; i < g.length; i++) g[i] = r();
+      return (u, v) => {
+        const X = ((u % freq) + freq) % freq;
+        const Y = ((v % freq) + freq) % freq;
+        const x0 = Math.floor(X), y0 = Math.floor(Y);
+        const fx = X - x0, fy = Y - y0;
+        const sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy);
+        const x1 = (x0 + 1) % freq, y1 = (y0 + 1) % freq;
+        const a0 = g[y0 * freq + x0] + (g[y0 * freq + x1] - g[y0 * freq + x0]) * sx;
+        const a1 = g[y1 * freq + x0] + (g[y1 * freq + x1] - g[y1 * freq + x0]) * sx;
+        return a0 + (a1 - a0) * sy;
+      };
+    };
+    const nA = tileNoise(11, 8);
+    const nB = tileNoise(12, 32);
+    const nC = tileNoise(13, 128);
+    const makeCells = (n) => {
+      const pts = [];
+      for (let i = 0; i < n * n; i++) pts.push([rng(), rng(), rng()]);
+      return (u, v) => {
+        const X = u * n, Y = v * n;
+        const xi = Math.floor(X), yi = Math.floor(Y);
+        let d1 = 9, d2 = 9, id = 0;
+        for (let j = -1; j <= 1; j++) {
+          const gy = ((yi + j) % n + n) % n;
+          for (let i = -1; i <= 1; i++) {
+            const gx = ((xi + i) % n + n) % n;
+            const q = pts[gy * n + gx];
+            const d = Math.hypot(xi + i + q[0] - X, yi + j + q[1] - Y);
+            if (d < d1) { d2 = d1; d1 = d; id = q[2]; }
+            else if (d < d2) d2 = d;
+          }
+        }
+        return [d1, d2, id];
+      };
+    };
+    const g1 = makeCells(46);
+    const g2 = makeCells(18);
+    const rk = makeCells(9);
+    const sstep = (e0, e1, x) => {
+      const t = Math.max(0, Math.min(1, (x - e0) / (e1 - e0)));
+      return t * t * (3 - 2 * t);
+    };
+    for (let y = 0; y < S; y++) {
+      const v = y / S;
+      for (let x = 0; x < S; x++) {
+        const u = x / S;
+        const k = (y * S + x) * 4;
+        const a1 = nA(u * 8, v * 8);
+        const a2 = nB(u * 32, v * 32);
+        const a3 = nC(u * 128, v * 128);
+        D[k + 3] = Math.round((a1 * 0.50 + a2 * 0.35 + a3 * 0.15) * 255);
+        const s = g1(u, v), q = g2(u, v);
+        let gr = 0.42 + a3 * 0.12;
+        if (s[2] > 0.45) {
+          gr = gr + (0.50 + s[2] * 0.45 - gr) * sstep(0.42, 0.30, s[0]) - (s[0] > 0.34 && s[0] < 0.48 ? 0.16 : 0);
+        }
+        if (q[2] > 0.80) {
+          gr = gr + (0.62 + q[2] * 0.30 - gr) * sstep(0.30, 0.22, q[0]);
+        }
+        D[k + 1] = Math.round(Math.max(0, Math.min(1, gr)) * 255);
+        const f = rk(u + a2 * 0.05, v + a2 * 0.05);
+        const rockVal = 0.35 + f[2] * 0.42 + a2 * 0.18 - (f[1] - f[0] < 0.07 ? 0.32 : 0);
+        D[k + 2] = Math.round(Math.max(0, Math.min(1, rockVal)) * 255);
+        D[k] = 110;
+      }
+    }
+    // Paint 9,000 crisp directional grass-fibre brushstrokes into R channel
+    for (let q = 0; q < 9000; q++) {
+      let x = rng() * S, y = rng() * S;
+      const ang = -1.57 + (rng() - 0.5) * 1.5;
+      const len = 8 + rng() * 16;
+      const tone = 60 + rng() * 180;
+      for (let i = 0; i < len; i++) {
+        const ix = ((x | 0) % S + S) % S;
+        const iy = ((y | 0) % S + S) % S;
+        const k = (iy * S + ix) * 4;
+        D[k] = Math.round(D[k] + (tone - D[k]) * 0.8);
+        x += Math.cos(ang);
+        y += Math.sin(ang);
+      }
+    }
+    const tex = new THREE.DataTexture(D, S, S, THREE.RGBAFormat, THREE.UnsignedByteType);
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.magFilter = THREE.LinearFilter;
+    tex.minFilter = THREE.LinearMipmapLinearFilter;
+    tex.generateMipmaps = true;
+    tex.anisotropy = 4;
+    tex.needsUpdate = true;
+    SHARED_PAINTERLY_DET_TEX = tex;
+    return tex;
+  }
+
   let SHARED_SPRUCE_CROWN_GEO = null;
   let SHARED_SPRUCE_TRUNK_GEO = null;
   let SHARED_SPRUCE_SNOW_GEO = null;
@@ -1804,24 +1992,22 @@
   function ensureSharedTreeAssets() {
     if (SHARED_SPRUCE_MAT) return;
     SHARED_SPRUCE_MAT = new THREE.MeshToonMaterial({
-      color: 0x1b642f,
-      gradientMap: getCelGradientTex(),
-      flatShading: true
+      color: 0x1b5c2a,
+      vertexColors: true,
+      gradientMap: getCelGradientTex()
     });
     SHARED_BLUE_SPRUCE_MAT = new THREE.MeshToonMaterial({
-      color: 0x1e605e,
-      gradientMap: getCelGradientTex(),
-      flatShading: true
+      color: 0x1c5960,
+      vertexColors: true,
+      gradientMap: getCelGradientTex()
     });
     SHARED_BARK_MAT = new THREE.MeshToonMaterial({
       color: 0x6b4226,
-      gradientMap: getCelGradientTex(),
-      flatShading: true
+      gradientMap: getCelGradientTex()
     });
     SHARED_SNOW_CAP_MAT = new THREE.MeshToonMaterial({
       color: 0xf4f9ff,
-      gradientMap: getCelGradientTex(),
-      flatShading: true
+      gradientMap: getCelGradientTex()
     });
     SHARED_SPRUCE_CROWN_GEO = buildMergedSpruceCrownGeo();
     SHARED_SPRUCE_TRUNK_GEO = new THREE.CylinderGeometry(0.08, 0.24, 3.2, 6);
@@ -3963,6 +4149,7 @@
       this._buildRiver();
       this._buildHighwayAndTruck();
       this._populateOrchardTrees();
+      this._buildMossyBoulders();
       this._buildDenseAutumnForest();
       this._buildWinterSnow();
       this._buildTargetMarkers();
@@ -4024,6 +4211,7 @@
 
       await report(62, 'Planting organic Christmas tree farm blocks...');
       this._populateOrchardTrees();
+      this._buildMossyBoulders();
 
       await report(74, 'Loading low-poly forest pack assets...');
       await this._loadForestPack();
@@ -4393,95 +4581,96 @@
       this.lowLightFactor = THREE.MathUtils.clamp(dawnFactor + duskFactor, 0, 1);
 
       // Keyframe atmospheric palettes across the 14-hour Pacific Northwest workday
+      // Rule from cel-open-world: Shade is tinted cool blue/violet, NEVER muddy grey; fog matches horizon!
       const keys = [
         {
-          t: 0.0, // 05:45 AM Early Dawn (sun barely over horizon, indigo sky, glowing peach rim)
-          zenith: 0x09132b,
-          mid: 0x223056,
-          horizon: 0xd97352,
-          fog: 0x4b4257,
-          sunCol: 0xff8a4c,
-          sunInt: 0.48,
-          hemiSky: 0x5c6f9c,
-          hemiGnd: 0x1d1c24,
-          hemiInt: 0.46,
-          fillCol: 0x4f6ca8,
-          fillInt: 0.26,
+          t: 0.0, // 05:45 AM Early Dawn (indigo zenith, glowing peach-gold rim, cool violet shade)
+          zenith: 0x0b1634,
+          mid: 0x283868,
+          horizon: 0xe6845e,
+          fog: 0x5c4f6d,
+          sunCol: 0xff9254,
+          sunInt: 0.58,
+          hemiSky: 0x6a80b8,
+          hemiGnd: 0x23243b,
+          hemiInt: 0.50,
+          fillCol: 0x5d7ac4,
+          fillInt: 0.30,
           stars: 0.78
         },
         {
-          t: 0.12, // 07:25 AM Sunrise Golden Hour
-          zenith: 0x163158,
-          mid: 0x4d6b8e,
-          horizon: 0xf6b376,
-          fog: 0xc99672,
-          sunCol: 0xffb366,
-          sunInt: 1.38,
-          hemiSky: 0xfde68a,
-          hemiGnd: 0x55422e,
-          hemiInt: 0.72,
-          fillCol: 0x93c5fd,
-          fillInt: 0.34,
-          stars: 0.12
-        },
-        {
-          t: 0.3, // 10:00 AM Crisp Autumn Morning
-          zenith: 0x1b4f8a,
-          mid: 0x5b9bd5,
-          horizon: 0xc7def0,
-          fog: 0xb6cadc,
-          sunCol: 0xfff3d6,
-          sunInt: 1.72,
-          hemiSky: 0xbae6fd,
-          hemiGnd: 0x6b5a42,
-          hemiInt: 0.88,
-          fillCol: 0xbfdbfe,
+          t: 0.12, // 07:25 AM Crisp Morning Golden Hour (warm gold sun, cool blue-slate shadows)
+          zenith: 0x1d4a7c,
+          mid: 0x5886b4,
+          horizon: 0xf4cfa2,
+          fog: 0xd4ccb8,
+          sunCol: 0xffd599,
+          sunInt: 1.58,
+          hemiSky: 0xd8ecff,
+          hemiGnd: 0x435472,
+          hemiInt: 0.76,
+          fillCol: 0x8bb6f2,
           fillInt: 0.42,
+          stars: 0.08
+        },
+        {
+          t: 0.3, // 10:00 AM Crisp Autumn Morning (vivid sky blue, warm sun, cool azure shadows)
+          zenith: 0x1d5b9e,
+          mid: 0x5fa2df,
+          horizon: 0xd4e7f4,
+          fog: 0xc2d8e8,
+          sunCol: 0xfff3d4,
+          sunInt: 1.88,
+          hemiSky: 0xc4e6ff,
+          hemiGnd: 0x455a78,
+          hemiInt: 0.84,
+          fillCol: 0x9bc6fc,
+          fillInt: 0.48,
           stars: 0.0
         },
         {
-          t: 0.52, // 01:00 PM Clear Bright Midday
-          zenith: 0x164b8a,
-          mid: 0x4f92d4,
-          horizon: 0xd0e4f5,
-          fog: 0xbfd2e3,
-          sunCol: 0xfffaf0,
-          sunInt: 1.85,
-          hemiSky: 0xe0f2fe,
-          hemiGnd: 0x716048,
-          hemiInt: 0.94,
-          fillCol: 0xdbeafe,
-          fillInt: 0.45,
+          t: 0.52, // 01:00 PM Clear Bright Midday (high crisp sunlight, cool blue-slate shadow bounce)
+          zenith: 0x19569c,
+          mid: 0x5498db,
+          horizon: 0xd2e8f7,
+          fog: 0xc3dbed,
+          sunCol: 0xfff9ea,
+          sunInt: 1.98,
+          hemiSky: 0xd8f0ff,
+          hemiGnd: 0x485e7c,
+          hemiInt: 0.88,
+          fillCol: 0xa5d0ff,
+          fillInt: 0.50,
           stars: 0.0
         },
         {
-          t: 0.78, // 04:45 PM Afternoon Golden Hour
-          zenith: 0x173154,
-          mid: 0x5e7491,
-          horizon: 0xf5b878,
-          fog: 0xd49d72,
-          sunCol: 0xffb463,
-          sunInt: 1.55,
-          hemiSky: 0xfde68a,
-          hemiGnd: 0x5c462e,
-          hemiInt: 0.78,
-          fillCol: 0x93c5fd,
-          fillInt: 0.36,
+          t: 0.78, // 04:45 PM Afternoon Golden Hour (rich amber sun, lush violet-indigo shadows!)
+          zenith: 0x1e3668,
+          mid: 0x5c6d9c,
+          horizon: 0xf7b676,
+          fog: 0xdfa67e,
+          sunCol: 0xffb35c,
+          sunInt: 1.72,
+          hemiSky: 0xffe0ad,
+          hemiGnd: 0x433d62,
+          hemiInt: 0.76,
+          fillCol: 0x8492d6,
+          fillInt: 0.44,
           stars: 0.04
         },
         {
-          t: 0.92, // 06:40 PM Deep Fiery Sunset
-          zenith: 0x101c3d,
-          mid: 0x3b355c,
-          horizon: 0xe86c43,
-          fog: 0x7c5056,
-          sunCol: 0xff6f3c,
-          sunInt: 0.72,
-          hemiSky: 0xd98a73,
-          hemiGnd: 0x2b2226,
-          hemiInt: 0.52,
-          fillCol: 0x6872a8,
-          fillInt: 0.28,
+          t: 0.92, // 06:40 PM Deep Fiery Sunset (tangerine horizon, deep royal-violet shade)
+          zenith: 0x132048,
+          mid: 0x44396b,
+          horizon: 0xf0754a,
+          fog: 0x8f5b64,
+          sunCol: 0xff743f,
+          sunInt: 0.82,
+          hemiSky: 0xe39278,
+          hemiGnd: 0x2c2445,
+          hemiInt: 0.54,
+          fillCol: 0x6f7cc2,
+          fillInt: 0.34,
           stars: 0.48
         },
         {
@@ -4491,12 +4680,12 @@
           horizon: 0x7e424c,
           fog: 0x2a273c,
           sunCol: 0xc25444,
-          sunInt: 0.22,
+          sunInt: 0.24,
           hemiSky: 0x425382,
-          hemiGnd: 0x14151e,
-          hemiInt: 0.38,
+          hemiGnd: 0x16182c,
+          hemiInt: 0.40,
           fillCol: 0x3c528c,
-          fillInt: 0.22,
+          fillInt: 0.24,
           stars: 0.92
         }
       ];
@@ -4605,7 +4794,9 @@
         }
         if (this.scene.fog) {
           lerpCol(k0.fog, k1.fog, this.scene.fog.color);
-          this.scene.fog.density = 0.00026 + this.lowLightFactor * 0.00016;
+          this.scene.fog.density = window.ENV.atmosphere
+            ? (0.00037 + this.lowLightFactor * 0.00020)
+            : (0.00026 + this.lowLightFactor * 0.00016);
         }
         if (this.hemiLight) {
           lerpCol(k0.hemiSky, k1.hemiSky, this.hemiLight.color);
@@ -4634,7 +4825,8 @@
       // Sync stylized cel-shaded water shader uniforms with Time of Day & sun arc
       if (this.waterMaterials && this.waterMaterials.length > 0) {
         const sunC = this.sunLight ? this.sunLight.color : new THREE.Color(0xfff7ed);
-        const horC = this.skyUniforms ? this.skyUniforms.uHorizonColor.value : new THREE.Color(0xbae6fd);
+        const horC = this.skyUniforms ? this.skyUniforms.uHorizonColor.value : new THREE.Color(0xd4e7f4);
+        const topC = this.skyUniforms ? this.skyUniforms.uMidSkyColor.value : new THREE.Color(0x4b87c4);
         for (let wi = 0; wi < this.waterMaterials.length; wi++) {
           const wm = this.waterMaterials[wi];
           if (!wm || !wm.uniforms) continue;
@@ -4642,6 +4834,7 @@
           wm.uniforms.uSunDir.value.copy(sunDir);
           wm.uniforms.uSunColor.value.copy(sunC);
           wm.uniforms.uHorizonColor.value.copy(horC);
+          if (wm.uniforms.uSkyTopColor) wm.uniforms.uSkyTopColor.value.copy(topC);
         }
       }
 
@@ -4842,27 +5035,13 @@
         const mat = new THREE.MeshToonMaterial({
           vertexColors: true,
           map: mtnSkinTex,
-          gradientMap: getCelGradientTex(),
-          flatShading: true
+          gradientMap: getCelGradientTex()
         });
         const mesh = new THREE.Mesh(geo, mat);
         mesh.position.set(centerX, 0, centerZ);
         mesh.userData._celOutlined = true;
-
-        // Crisp cel-shaded comic silhouette hull + alpine ridge/facet ink lines!
-        const mtHull = new THREE.Mesh(geo, getCelHullMat(1.0, 0.0026, 4.5));
-        mtHull.userData._isCelOutline = true;
-        mesh.add(mtHull);
-
-        const mtRidgeMat = new THREE.LineBasicMaterial({
-          color: 0x0f1722,
-          transparent: true,
-          opacity: 0.72,
-          fog: true
-        });
-        const ridgeLines = new THREE.LineSegments(new THREE.EdgesGeometry(geo, 14), mtRidgeMat);
-        ridgeLines.userData._isCelOutline = true;
-        mesh.add(ridgeLines);
+        mesh.userData._noCelOutline = true;
+        // Per cel-open-world look.md: ink fades out past 420m so distant mountains read as painterly layered alpine silhouettes, NOT black wireframes!
         return mesh;
       };
 
@@ -4930,28 +5109,14 @@
           new THREE.MeshToonMaterial({
             vertexColors: true,
             map: mtnSkinTex,
-            gradientMap: getCelGradientTex(),
-            flatShading: true
+            gradientMap: getCelGradientTex()
           })
         );
         m.position.set(px, py, pz);
         m.userData._celOutlined = true;
+        m.userData._noCelOutline = true;
 
-        // Sleek distant mountain comic silhouette + alpine ridge crease ink lines!
-        const peakHull = new THREE.Mesh(g, getCelHullMat(0.9, 0.0028, 4.0));
-        peakHull.userData._isCelOutline = true;
-        m.add(peakHull);
-
-        const peakRidgeMat = new THREE.LineBasicMaterial({
-          color: 0x0f1722,
-          transparent: true,
-          opacity: 0.75,
-          fog: true
-        });
-        const peakLines = new THREE.LineSegments(new THREE.EdgesGeometry(g, 14), peakRidgeMat);
-        peakLines.userData._isCelOutline = true;
-        m.add(peakLines);
-
+        // Clean painterly glaciated peak silhouettes (no wireframe EdgesGeometry spiderwebs on distant peaks!)
         mtGroup.add(m);
       };
 
@@ -5163,10 +5328,23 @@
         vertexColors: true
       });
       const uTerr = this._terrainUniforms;
+      uTerr.uDet = uTerr.uDet || { value: getPainterlyDetailTex() };
+      uTerr.uDet.value = getPainterlyDetailTex();
+      uTerr.uPainterly = { value: window.ENV.painterlyTerrain ? 1.0 : 0.0 };
+      const skyU = this.skyUniforms;
       mat.onBeforeCompile = (shader) => {
         shader.uniforms.uWashHeli = uTerr.uWashHeli;
         shader.uniforms.uWashTime = uTerr.uWashTime;
         shader.uniforms.uSeasonMode = uTerr.uSeasonMode;
+        shader.uniforms.uDet = uTerr.uDet;
+        shader.uniforms.uPainterly = uTerr.uPainterly;
+        if (skyU) {
+          shader.uniforms.uSunDirT = skyU.uSunDir;
+          shader.uniforms.uSunColT = skyU.uSunColor;
+        } else {
+          shader.uniforms.uSunDirT = { value: new THREE.Vector3(0.7, 0.5, -0.4).normalize() };
+          shader.uniforms.uSunColT = { value: new THREE.Color(0xfff0d0) };
+        }
 
         shader.vertexShader = shader.vertexShader
           .replace(
@@ -5175,14 +5353,16 @@
             attribute vec2 aBiome;
             varying vec3 vTerrWorldPos;
             varying vec2 vTerrBiome;
-            varying float vTerrViewDist;`
+            varying float vTerrViewDist;
+            varying float vTerrNormY;`
           )
           .replace(
             '#include <begin_vertex>',
             `#include <begin_vertex>
             vec4 terrWp = modelMatrix * vec4(position, 1.0);
             vTerrWorldPos = terrWp.xyz;
-            vTerrBiome = aBiome;`
+            vTerrBiome = aBiome;
+            vTerrNormY = normalize(mat3(modelMatrix) * normal).y;`
           )
           .replace(
             '#include <project_vertex>',
@@ -5197,10 +5377,18 @@
             uniform vec3 uWashHeli;
             uniform float uWashTime;
             uniform float uSeasonMode;
+            uniform sampler2D uDet;
+            uniform float uPainterly;
+            uniform vec3 uSunDirT;
+            uniform vec3 uSunColT;
             varying vec3 vTerrWorldPos;
             varying vec2 vTerrBiome;
             varying float vTerrViewDist;
+            varying float vTerrNormY;
 
+            float pz(float x) {
+              return floor(x * 4.0 + 0.5) * 0.25;
+            }
             float terrHash(vec2 p) {
               return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
             }
@@ -5228,42 +5416,53 @@
               float isWinterS = step(1.5, uSeasonMode);
               float isSummerS = step(0.5, uSeasonMode) * (1.0 - isWinterS);
               float nearFade = 1.0 - smoothstep(42.0, 115.0, vTerrViewDist);
+              float nearDet = 1.0 - smoothstep(28.0, 95.0, vTerrViewDist);
               float medFade = 1.0 - smoothstep(140.0, 380.0, vTerrViewDist);
 
-              // 1. ROUGH PAINTERLY CEL-SHADED MEADOW GRASS (crisp multi-scale blade grain + stepped color bands!)
+              // 3-scale painterly 4-channel detail texture (R=grass strokes, G=Voronoi gravel, B=cracked rock, A=macro noise)
+              vec4 d1 = texture2D(uDet, wp / 3.4);
+              vec4 d2 = texture2D(uDet, wp.yx / 23.0 + vec2(0.37, 0.19));
+              vec4 d3 = texture2D(uDet, wp / 97.0);
+              float macroP = d3.a * 0.60 + d2.a * 0.40;
+
+              // 0. TACTILE BRUSHED DIRT, HARVEST LANES & ROAD SHOULDERS (replaces blurry smooth beige!)
+              if (uPainterly > 0.5 && isWinterS < 0.5) {
+                float dirtBrush = 0.76 + 0.42 * pz(mix(0.5, d1.g, nearDet * 0.85 + 0.15)) + 0.20 * (pz(d2.a) - 0.5);
+                diffuseColor.rgb *= mix(1.0, dirtBrush, 1.0 - grassMask * 0.85);
+              }
+
+              // 1. PAINTERLY 3-SCALE BRUSHED CEL MEADOW GRASS (zero aerial tiling, crisp 4-step brushwork!)
               if (grassMask > 0.05) {
-                // Fine rough grass-blade grain so the ground never looks like flat plastic paint
                 float fineGrain = terrNoise(wp * vec2(5.2, 7.8)) * 0.65 + terrNoise(wp * 13.5) * 0.35;
-                float tuftEdge = (terrNoise(wp * vec2(1.4, 2.6)) - 0.5) * 0.22 + (fineGrain - 0.5) * 0.14;
-                float bandVal = terrFbm(wp * 0.042 + vec2(4.2, -1.9)) + tuftEdge * medFade;
+                float tuftEdge = (d1.a - 0.5) * 0.24 + (d2.a - 0.5) * 0.14;
+                float bandVal = macroP + tuftEdge * medFade;
 
-                // 3 crisp stepped grass tone bands (deep cool moss -> rich meadow -> bright sunlit lime)
-                float b1 = smoothstep(0.37, 0.382, bandVal);
-                float b2 = smoothstep(0.575, 0.588, bandVal);
+                float b1 = smoothstep(0.37, 0.39, bandVal);
+                float b2 = smoothstep(0.58, 0.60, bandVal);
 
-                // Exact 1:1 shared linear-RGB meadow palette + large organic blobs (matches 3D grass blanket pixel-for-pixel!)
-                float bigWarm = smoothstep(0.32, 0.70, terrNoise(wp * 0.013 + vec2(11.4, -7.2)));
+                // Large landscape-scale organic blobs (~60m-110m) so meadows never look monotone
+                float bigWarm = smoothstep(0.32, 0.70, d3.a * 0.7 + terrNoise(wp * 0.013 + vec2(11.4, -7.2)) * 0.3);
                 float bigCool = smoothstep(0.34, 0.72, terrNoise(wp * 0.017 + vec2(-14.3, 9.8)));
                 float bigDry  = smoothstep(0.58, 0.84, terrNoise(wp * 0.011 + vec2(27.1, 18.6)));
-                float pBandT  = smoothstep(0.40, 0.58, terrNoise(wp * 0.042 + vec2(3.1, -2.4)));
+                float pBandT  = smoothstep(0.40, 0.58, d2.a);
 
-                vec3 gMidA = mix(vec3(0.068, 0.102, 0.034), vec3(0.058, 0.125, 0.034), isSummerS);
-                vec3 gMidB = mix(vec3(0.112, 0.145, 0.042), vec3(0.095, 0.172, 0.042), isSummerS);
-                vec3 gTipA = mix(vec3(0.148, 0.185, 0.054), vec3(0.128, 0.222, 0.050), isSummerS);
-                vec3 gTipB = mix(vec3(0.195, 0.222, 0.064), vec3(0.168, 0.260, 0.058), isSummerS);
+                vec3 gMidA = mix(vec3(0.068, 0.104, 0.034), vec3(0.058, 0.128, 0.034), isSummerS);
+                vec3 gMidB = mix(vec3(0.114, 0.148, 0.042), vec3(0.096, 0.176, 0.042), isSummerS);
+                vec3 gTipA = mix(vec3(0.152, 0.188, 0.054), vec3(0.130, 0.226, 0.050), isSummerS);
+                vec3 gTipB = mix(vec3(0.198, 0.226, 0.064), vec3(0.170, 0.264, 0.058), isSummerS);
 
                 vec3 gMid = mix(gMidA, gMidB, pBandT);
                 vec3 gLit = mix(gTipA, gTipB, pBandT);
-                vec3 gWarmTint = mix(vec3(0.175, 0.158, 0.048), vec3(0.155, 0.195, 0.046), isSummerS);
-                vec3 gCoolTint = mix(vec3(0.042, 0.088, 0.046), vec3(0.036, 0.105, 0.046), isSummerS);
-                vec3 gDryTint  = mix(vec3(0.165, 0.118, 0.042), vec3(0.145, 0.138, 0.040), isSummerS);
+                vec3 gWarmTint = mix(vec3(0.182, 0.162, 0.048), vec3(0.160, 0.200, 0.046), isSummerS);
+                vec3 gCoolTint = mix(vec3(0.040, 0.090, 0.046), vec3(0.034, 0.108, 0.046), isSummerS);
+                vec3 gDryTint  = mix(vec3(0.172, 0.122, 0.042), vec3(0.148, 0.140, 0.040), isSummerS);
 
-                gMid = mix(gMid, gWarmTint, bigWarm * 0.42);
-                gLit = mix(gLit, gWarmTint * 1.38, bigWarm * 0.38);
+                gMid = mix(gMid, gWarmTint, bigWarm * 0.44);
+                gLit = mix(gLit, gWarmTint * 1.38, bigWarm * 0.40);
                 gMid = mix(gMid, gCoolTint, bigCool * 0.44);
                 gLit = mix(gLit, gCoolTint * 1.45, bigCool * 0.34);
-                gMid = mix(gMid, gDryTint,  bigDry * 0.36);
-                gLit = mix(gLit, gDryTint * 1.28, bigDry * 0.30);
+                gMid = mix(gMid, gDryTint,  bigDry * 0.38);
+                gLit = mix(gLit, gDryTint * 1.28, bigDry * 0.32);
 
                 vec3 gDeep = gMid * 0.78;
                 if (isWinterS > 0.5) {
@@ -5272,10 +5471,12 @@
                   gLit  = vec3(0.84, 0.90, 0.96);
                 }
                 vec3 celGrass = mix(mix(gDeep, gMid, b1), gLit, b2 * 0.65);
-                // Soft subtle grass-grain stipple up close only (fades out above 24m so aerial view stays silky smooth!)
-                float grainFade = 1.0 - smoothstep(10.0, 26.0, vTerrViewDist);
-                float roughStep = step(0.56, fineGrain) - step(fineGrain, 0.28);
-                celGrass *= (1.0 + roughStep * 0.042 * grainFade);
+
+                // Painterly 4-step grass-fibre brushstrokes + macro mottling (cel-open-world gfx.js signature look!)
+                if (uPainterly > 0.5 && isWinterS < 0.5) {
+                  float brush = 0.78 + 0.38 * pz(mix(0.5, d1.r, nearDet * 0.85 + 0.15)) + 0.26 * (pz(macroP) - 0.5);
+                  celGrass *= brush;
+                }
 
                 // Subtle occasional Ghibli wildflowers (lavender / buttercup / cream)
                 if (nearFade > 0.02 && isWinterS < 0.5) {
@@ -5292,26 +5493,31 @@
                     celGrass = mix(celGrass, flCol, petal * 0.90);
                   }
                 }
-                diffuseColor.rgb = mix(diffuseColor.rgb, celGrass, grassMask * 0.96);
+                // Crisp organic grass-to-dirt verge edge modulated by painterly noise
+                float vergeMask = clamp(grassMask + (d1.a - 0.5) * 0.22 * grassMask * (1.0 - grassMask) * 4.0, 0.0, 1.0);
+                diffuseColor.rgb = mix(diffuseColor.rgb, celGrass, vergeMask * 0.96);
               }
 
-              // 2. CEL-SHADED FOREST FLOOR WITH FALLEN LEAF LITTER
+              // 2. CEL-SHADED FOREST FLOOR WITH BRUSHED PINE DUFF & FALLEN LEAF LITTER
               if (forestMask > 0.05) {
-                float fEdge = (terrNoise(wp * 0.95) - 0.5) * 0.16;
-                float fVal = terrFbm(wp * 0.048 + vec2(-9.1, 6.4)) + fEdge * medFade;
+                float fVal = macroP + (d1.a - 0.5) * 0.18 * medFade;
                 float fb1 = smoothstep(0.36, 0.39, fVal);
                 float fb2 = smoothstep(0.60, 0.63, fVal);
 
-                // True linear-RGB cel-shaded forest floor (rich umber earth, dark pine duff & mossy patches)
-                vec3 fDark = mix(vec3(0.038, 0.028, 0.014), vec3(0.022, 0.052, 0.018), isSummerS);
-                vec3 fMid  = mix(vec3(0.088, 0.062, 0.026), vec3(0.044, 0.105, 0.028), isSummerS);
-                vec3 fMoss = mix(vec3(0.068, 0.125, 0.036), vec3(0.072, 0.165, 0.038), isSummerS);
+                vec3 fDark = mix(vec3(0.036, 0.026, 0.014), vec3(0.020, 0.050, 0.018), isSummerS);
+                vec3 fMid  = mix(vec3(0.084, 0.060, 0.026), vec3(0.042, 0.102, 0.028), isSummerS);
+                vec3 fMoss = mix(vec3(0.064, 0.120, 0.036), vec3(0.068, 0.160, 0.038), isSummerS);
                 if (isWinterS > 0.5) {
                   fDark = vec3(0.28, 0.42, 0.58);
                   fMid  = vec3(0.46, 0.60, 0.76);
                   fMoss = vec3(0.66, 0.78, 0.89);
                 }
                 vec3 celForest = mix(mix(fDark, fMid, fb1), fMoss, fb2);
+                if (uPainterly > 0.5 && isWinterS < 0.5) {
+                  celForest *= (0.76 + 0.46 * pz(mix(0.5, d1.g, nearDet * 0.8 + 0.2)));
+                  // Ground forest canopy darkening at aerial distance (prevents gaps showing from above!)
+                  celForest *= (1.0 - 0.28 * forestMask * smoothstep(65.0, 420.0, vTerrViewDist));
+                }
 
                 // Crisp fallen autumn leaf litter & pine duff specks with subtle cel ink borders
                 if (nearFade > 0.02 && isWinterS < 0.5) {
@@ -5324,13 +5530,12 @@
                     float ang = lr * 6.2831;
                     float ca = cos(ang), sa = sin(ang);
                     vec2 rq = vec2(ca * q.x - sa * q.y, sa * q.x + ca * q.y);
-                    // Crisp stylized oval leaf silhouette + tiny dark ink outline
                     float dLeaf = length(rq * vec2(1.0, 1.85));
                     float leafFill = (1.0 - smoothstep(0.048, 0.062, dLeaf)) * nearFade;
                     float leafEdge = (smoothstep(0.052, 0.064, dLeaf) * (1.0 - smoothstep(0.064, 0.078, dLeaf))) * nearFade;
                     vec3 leafCol = lr > 0.84
-                      ? vec3(0.58, 0.11, 0.02)   // burnt autumn orange (linear)
-                      : (lr > 0.68 ? vec3(0.64, 0.34, 0.03) : vec3(0.26, 0.06, 0.02)); // golden ochre / russet
+                      ? vec3(0.58, 0.11, 0.02)
+                      : (lr > 0.68 ? vec3(0.64, 0.34, 0.03) : vec3(0.26, 0.06, 0.02));
                     if (isSummerS > 0.5) {
                       leafCol = lr > 0.75 ? vec3(0.24, 0.15, 0.04) : vec3(0.11, 0.20, 0.03);
                     }
@@ -5338,10 +5543,27 @@
                     celForest = mix(celForest, leafCol, leafFill * 0.90);
                   }
                 }
-                diffuseColor.rgb = mix(diffuseColor.rgb, celForest, forestMask * 0.78);
+                diffuseColor.rgb = mix(diffuseColor.rgb, celForest, forestMask * 0.82);
               }
 
-              // 3. RAZOR-THIN ROTOR-WASH GRASS WAVES (ultra-fine white wind filaments + subtle grass-bend highlight!)
+              // 2.5 STEEP-SLOPE FRACTURED ROCK CLIFFS & SCREE (linear-RGB cel rock from uDet.b!)
+              if (uPainterly > 0.5) {
+                float ny = clamp(vTerrNormY, 0.0, 1.0);
+                float rockMask = smoothstep(0.84, 0.74, ny + (d1.a - 0.5) * 0.14);
+                rockMask = max(rockMask, smoothstep(125.0, 178.0, vTerrWorldPos.y + (d2.a - 0.5) * 42.0) * 0.85);
+                if (rockMask > 0.02) {
+                  vec3 rockBase = mix(vec3(0.19, 0.18, 0.17), vec3(0.28, 0.24, 0.18), pz(d2.a));
+                  float rockCrack = texture2D(uDet, vec2(wp.x + wp.y, vTerrWorldPos.y * 1.6) / 11.0).b;
+                  rockBase *= (0.62 + 0.60 * pz(mix(rockCrack, d1.b, 0.4)));
+                  if (isWinterS > 0.5) rockBase = mix(rockBase, vec3(0.55, 0.64, 0.76), 0.55);
+                  vec3 screeSoil = vec3(0.12, 0.075, 0.035) * (0.76 + 0.48 * pz(d1.g));
+                  float screeMask = smoothstep(0.89, 0.82, ny + (d1.a - 0.5) * 0.10) * (1.0 - rockMask);
+                  if (isWinterS < 0.5) diffuseColor.rgb = mix(diffuseColor.rgb, screeSoil, screeMask * 0.55);
+                  diffuseColor.rgb = mix(diffuseColor.rgb, rockBase, rockMask);
+                }
+              }
+
+              // 3. ULTRA-SKINNY HAIRLINE ROTOR-WASH GRASS WAVES
               float washStr = uWashHeli.z;
               float washSurface = clamp(grassMask + forestMask * 0.45, 0.0, 1.0);
               if (washStr > 0.01 && washSurface > 0.08) {
@@ -5350,18 +5572,15 @@
                 if (dist > 1.8 && dist < 13.5) {
                   float ang = atan(rel.y, rel.x);
                   float radialEnv = smoothstep(2.0, 4.2, dist) * (1.0 - smoothstep(8.5, 13.2, dist));
-                  // Organic wobble so wind waves look like rippling grass, never geometric circles
                   float wobble = (terrNoise(vec2(ang * 3.0, dist * 0.45 - uWashTime * 1.8)) - 0.5) * 0.28;
                   float ring1 = fract(dist * 0.48 - uWashTime * 2.8 + wobble);
                   float ring2 = fract(dist * 0.39 - uWashTime * 2.3 + 0.51 - wobble * 0.8);
 
-                  // Ultra-skinny hairline crests (~1.5-2.5cm wide!) broken into wispy grass-wave filaments
                   float thin1 = smoothstep(0.952, 0.964, ring1) * (1.0 - smoothstep(0.968, 0.978, ring1));
                   float seg1 = smoothstep(0.28, 0.74, sin(ang * 9.0 + uWashTime * 1.9 + floor(dist * 0.48 - uWashTime * 2.8) * 2.7));
                   float thin2 = smoothstep(0.955, 0.966, ring2) * (1.0 - smoothstep(0.970, 0.980, ring2));
                   float seg2 = smoothstep(0.32, 0.78, sin(ang * 7.0 - uWashTime * 1.5 + floor(dist * 0.39 - uWashTime * 2.3) * 4.1));
 
-                  // Subtle slender grass-wave ripple behind each hairline white crest
                   float grassRipple = (smoothstep(0.86, 0.955, ring1) * seg1 + smoothstep(0.88, 0.958, ring2) * seg2) * radialEnv * washStr * washSurface;
                   diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.15 + vec3(0.03, 0.04, 0.01), clamp(grassRipple, 0.0, 1.0) * 0.28);
 
@@ -5370,9 +5589,23 @@
                 }
               }
             }`
+          )
+          .replace(
+            '#include <fog_fragment>',
+            `#ifdef USE_FOG
+              #ifdef FOG_EXP2
+                float fogFactor = 1.0 - exp( - fogDensity * fogDensity * vFogDepth * vFogDepth );
+              #else
+                float fogFactor = smoothstep( fogNear, fogFar, vFogDepth );
+              #endif
+              vec3 vDirTerr = normalize(vTerrWorldPos - cameraPosition);
+              float sunGlow = pow(max(dot(vDirTerr, normalize(uSunDirT)), 0.0), 6.0);
+              vec3 sunHazeCol = mix(fogColor, uSunColT, sunGlow * 0.32);
+              gl_FragColor.rgb = mix( gl_FragColor.rgb, sunHazeCol, fogFactor );
+            #endif`
           );
       };
-      mat.customProgramCacheKey = () => 'terrain_cel_grass_v2';
+      mat.customProgramCacheKey = () => 'terrain_cel_painterly_v3';
       const terrain = new THREE.Mesh(geo, mat);
       terrain.receiveShadow = true;
       terrain.userData._noCelOutline = true;
@@ -5799,9 +6032,9 @@
         flowX: -1.0,
         flowZ: 0.0,
         flowSpeed: 1.85,
-        shallowColor: 0x38bdf8,
-        midColor: 0x0e7490,
-        deepColor: 0x0c4a6e,
+        shallowColor: 0x3ea896,
+        midColor: 0x166d7a,
+        deepColor: 0x0c3e52,
         isWinter: Boolean(MAP_STATE && MAP_STATE.season === 'winter')
       });
       this.riverWaterMat = riverMat;
@@ -8308,7 +8541,11 @@
       }
 
       roadGroup.add(barn);
-      this.obstacles.push({ x: 12, z: -55, radius: 8.0, height: 8.8 });
+      // Exact 1:1 OBB for Home Red Barn walls/gambrel roof (10.4w x 14.8d, ridge 8.4m above ground) + cupola cylinder
+      this.obstacles.push(
+        { shape: 'box', name: 'Home Red Barn', x: 12, z: -55, halfW: 5.2, halfD: 7.4, rotY: 0, height: 8.4, radius: 9.05 },
+        { shape: 'cyl', name: 'Home Barn Cupola', x: 12, z: -55, radius: 1.15, height: 10.7 }
+      );
 
       this.deliveredStackGroup.position.set(TRUCK_DROP_POS.x, 1.85, TRUCK_DROP_POS.z);
       roadGroup.add(this.deliveredStackGroup);
@@ -8578,14 +8815,17 @@
         crownInst.setMatrixAt(crownIdx, dummy.matrix);
         crownInst.setColorAt(crownIdx, spec.tint);
 
-        // Register mature trees as harvestable targets & physical rotor-strike colliders
+        // Register mature trees as harvestable targets & exact 1:1 conical rotor-strike colliders
         if (spec.harvestable) {
           this.trees.push({
             id: `t_${tIdx}`,
             type: spec.type,
             position: new THREE.Vector3(spec.x, spec.y, spec.z),
             harvested: false,
-            height: 7.4 * spec.scale,
+            scale: spec.scale,
+            height: 7.10 * spec.scale,
+            baseRadius: 2.15 * spec.scale * spec.widthVar,
+            trunkRadius: 0.24 * spec.scale * spec.widthVar,
             nearLane: spec.nearLane,
             trunkIdx: tIdx,
             crownInst,
@@ -8665,6 +8905,7 @@
         });
         felledInst.castShadow = true;
         felledInst.receiveShadow = true;
+        felledInst.userData._noCelOutline = true;
         this.mapGroup.add(felledInst);
         this._clearableInstances.push({ inst: felledInst, items: felledSpecs.map((fs, idx) => ({ x: fs.x, z: fs.z, idx })) });
       }
@@ -8689,6 +8930,207 @@
         baleInst.receiveShadow = true;
         this.mapGroup.add(baleInst);
         this._clearableInstances.push({ inst: baleInst, items: baleSpecs.map((bs, idx) => ({ x: bs.x, z: bs.z, idx })) });
+      }
+    }
+
+    _buildMossyBoulders() {
+      if (window.ENV && window.ENV.boulders === false) return;
+      const season = (MAP_STATE && MAP_STATE.season) || 'autumn';
+      const isWinter = season === 'winter';
+      const isSummer = season === 'summer';
+      const bRand = makeRng(((MAP_STATE && MAP_STATE.seed) || 4219) + 6131);
+
+      // Sculpted welded low-poly boulder geometry (clean continuous normals for crisp cel shading & outlines)
+      const bGeo = new THREE.IcosahedronGeometry(1.0, 1);
+      const pos = bGeo.attributes.position;
+      const hash3 = (a, b, c) => {
+        const q = Math.sin(a * 12.9898 + b * 78.233 + c * 37.719) * 43758.5453;
+        return q - Math.floor(q);
+      };
+      for (let i = 0; i < pos.count; i++) {
+        const vx = pos.getX(i);
+        const vy = pos.getY(i);
+        const vz = pos.getZ(i);
+        const n = hash3(Math.round(vx * 50), Math.round(vy * 50), Math.round(vz * 50));
+        const r = 0.78 + 0.36 * n;
+        const squashY = vy < 0 ? 0.56 : 0.76;
+        pos.setXYZ(i, vx * r, vy * r * squashY, vz * r);
+      }
+      bGeo.computeVertexNormals();
+
+      const detTex = getPainterlyDetailTex();
+      const bMat = new THREE.MeshToonMaterial({
+        color: 0xffffff,
+        gradientMap: getCelGradientTex()
+      });
+      bMat.onBeforeCompile = (shader) => {
+        shader.uniforms.uDet = { value: detTex };
+        shader.uniforms.uIsWinter = { value: isWinter ? 1.0 : 0.0 };
+        shader.uniforms.uIsSummer = { value: isSummer ? 1.0 : 0.0 };
+        shader.vertexShader = shader.vertexShader
+          .replace(
+            '#include <common>',
+            `#include <common>
+            varying vec3 vBldWorldPos;
+            varying vec3 vBldWorldNorm;`
+          )
+          .replace(
+            '#include <begin_vertex>',
+            `#include <begin_vertex>
+            vec4 bLocal = vec4(transformed, 1.0);
+            vec3 bNorm = objectNormal;
+            #ifdef USE_INSTANCING
+              bLocal = instanceMatrix * bLocal;
+              bNorm = mat3(instanceMatrix) * bNorm;
+            #endif
+            vec4 bWorld = modelMatrix * bLocal;
+            vBldWorldPos = bWorld.xyz;
+            vBldWorldNorm = normalize(mat3(modelMatrix) * bNorm);`
+          );
+        shader.fragmentShader = shader.fragmentShader
+          .replace(
+            '#include <common>',
+            `#include <common>
+            uniform sampler2D uDet;
+            uniform float uIsWinter;
+            uniform float uIsSummer;
+            varying vec3 vBldWorldPos;
+            varying vec3 vBldWorldNorm;`
+          )
+          .replace(
+            '#include <color_fragment>',
+            `#include <color_fragment>
+            {
+              vec3 wn = normalize(vBldWorldNorm);
+              vec2 ruv = (vBldWorldPos.xy + vec2(vBldWorldPos.z * 0.73, -vBldWorldPos.z * 0.41)) / 3.4;
+              float crack = floor(texture2D(uDet, ruv).b * 4.0 + 0.5) * 0.25;
+              // Base stone modulated by quantized Voronoi rock fractures (cel-open-world gfx.js boulder look!)
+              diffuseColor.rgb *= (0.72 + 0.50 * crack);
+              // Lush cel-shaded moss cap on upward-facing boulder tops (snow-dusted in Winter!)
+              float mossMask = smoothstep(0.56, 0.78, wn.y + (crack - 0.5) * 0.24);
+              vec3 mossCol = uIsWinter > 0.5
+                ? vec3(0.76, 0.85, 0.94)
+                : (uIsSummer > 0.5 ? vec3(0.11, 0.21, 0.05) : vec3(0.14, 0.19, 0.06));
+              diffuseColor.rgb = mix(diffuseColor.rgb, mossCol, mossMask * 0.78);
+            }`
+          );
+      };
+      bMat.customProgramCacheKey = () => 'cel_mossy_boulder_v1';
+
+      const specs = [];
+      const isClearForBoulder = (x, z, checkTrees = true) => {
+        if (Math.abs(x - getRoadX(z)) < 16) return false;
+        if (Math.hypot(x - TRUCK_POS.x, z - TRUCK_POS.z) < 34) return false;
+        if (Math.hypot(x - FUEL_TRUCK_POS.x, z - FUEL_TRUCK_POS.z) < 34) return false;
+        if (x > -56 && x < 42 && z > -95 && z < 56) return false;
+        if (isOnDirtRoad(x, z, 4.5)) return false;
+        if (isInsideGameplayExclusion(x, z, 6)) return false;
+        if (isInsideFarmlandZone(x, z, 4.0)) return false;
+        if (isInsideOrchardMask(x, z, 0) && getHarvestLaneDist(x, z) < 4.2) return false;
+        const clearings = (MAP_STATE && MAP_STATE.woodlandClearings) || [];
+        for (let i = 0; i < clearings.length; i++) {
+          const cl = clearings[i];
+          if (Math.hypot(x - cl.x, z - cl.z) < cl.radius + 8) return false;
+        }
+        if (checkTrees && this.trees && this.trees.length > 0) {
+          for (let i = 0; i < this.trees.length; i++) {
+            const tp = this.trees[i].position;
+            const dx = x - tp.x;
+            const dz = z - tp.z;
+            if (dx * dx + dz * dz < 25.0) return false; // stay >= 5m clear of harvestable trees!
+          }
+        }
+        return true;
+      };
+
+      // 1. Orchard hillside low mossy outcrops (2-3 boulder clusters tucked into grassy swells, strictly off lanes & trees!)
+      for (let attempt = 0; attempt < 260 && specs.length < 75; attempt++) {
+        const x = 45 + bRand() * 580;
+        const z = -290 + bRand() * 580;
+        if (!isInsideOrchardMask(x, z, -4)) continue;
+        if (isInsideOrchardPond(x, z, 2.5)) continue;
+        if (!isClearForBoulder(x, z, true)) continue;
+        const y = getTerrainHeight(x, z);
+        if (y < 0.2) continue;
+        const baseS = 0.72 + bRand() * 0.78;
+        specs.push({ x, y, z, s: baseS, ry: bRand() * 6.28, sx: 1.0 + bRand() * 0.45, sy: 0.65 + bRand() * 0.35, sz: 0.9 + bRand() * 0.4, tone: bRand() });
+        // Occasional companion smaller stone right beside it for organic cluster silhouette
+        if (bRand() < 0.65 && specs.length < 75) {
+          const ang = bRand() * 6.28;
+          const dist = baseS * 1.15 + 0.4;
+          const cx = x + Math.cos(ang) * dist;
+          const cz = z + Math.sin(ang) * dist;
+          if (isClearForBoulder(cx, cz, true)) {
+            const cy = getTerrainHeight(cx, cz);
+            const cs = baseS * (0.48 + bRand() * 0.34);
+            specs.push({ x: cx, y: cy, z: cz, s: cs, ry: bRand() * 6.28, sx: 1.0 + bRand() * 0.35, sy: 0.6 + bRand() * 0.3, sz: 0.9 + bRand() * 0.35, tone: bRand() });
+          }
+        }
+      }
+
+      // 2. Orchard pond rim accent mossy rocks
+      const ponds = (MAP_STATE && MAP_STATE.ponds) || [];
+      for (const pond of ponds) {
+        const cRot = Math.cos(pond.rot);
+        const sRot = Math.sin(pond.rot);
+        for (let i = 0; i < 8; i++) {
+          const ang = (i / 8) * Math.PI * 2 + bRand() * 0.5;
+          const wob = 1.0 + Math.sin(ang * 2 + pond.wobPh) * 0.14 + Math.cos(ang * 3 - pond.wobPh) * 0.08;
+          const lx = Math.cos(ang) * pond.rx * wob * (1.06 + bRand() * 0.18);
+          const lz = Math.sin(ang) * pond.rz * wob * (1.06 + bRand() * 0.18);
+          const wx = pond.x + lx * cRot - lz * sRot;
+          const wz = pond.z + lx * sRot + lz * cRot;
+          const wy = getTerrainHeight(wx, wz);
+          const sc = 0.85 + bRand() * 0.95;
+          specs.push({ x: wx, y: wy, z: wz, s: sc, ry: bRand() * 6.28, sx: 1.15, sy: 0.65, sz: 1.0, tone: bRand() });
+        }
+      }
+
+      // 3. Forest perimeter, valley ridges & foothill dramatic mossy boulders
+      for (let attempt = 0; attempt < 520 && specs.length < 270; attempt++) {
+        const ang = bRand() * Math.PI * 2;
+        const rad = 240 + bRand() * 980;
+        const x = 260 + Math.cos(ang) * rad;
+        const z = Math.sin(ang) * rad;
+        if (isInsideOrchardMask(x, z, 2)) continue;
+        if (Math.abs(z - getRiverZ(x)) < getRiverHalfWidth(x) + 2.5) continue;
+        if (!isClearForBoulder(x, z, false)) continue;
+        const y = getTerrainHeight(x, z);
+        if (y < -0.5) continue;
+        // Prefer slightly sloped or foothill terrain for natural rocky outcrops
+        const hX = getTerrainHeight(x + 4, z);
+        const hZ = getTerrainHeight(x, z + 4);
+        const slope = Math.hypot(hX - y, hZ - y) / 4.0;
+        if (slope < 0.06 && bRand() < 0.55) continue;
+        const sc = 1.35 + bRand() * 2.25;
+        specs.push({ x, y, z, s: sc, ry: bRand() * 6.28, sx: 1.05 + bRand() * 0.45, sy: 0.68 + bRand() * 0.42, sz: 0.95 + bRand() * 0.4, tone: bRand() });
+      }
+
+      if (specs.length === 0) return;
+      const inst = new THREE.InstancedMesh(bGeo, bMat, specs.length);
+      const dummy = new THREE.Object3D();
+      const tmpC = new THREE.Color();
+      const colWarm = new THREE.Color(isWinter ? 0x9aa8b6 : 0x7c7468);
+      const colCool = new THREE.Color(isWinter ? 0x7c8ea0 : 0x5c6066);
+
+      for (let i = 0; i < specs.length; i++) {
+        const sp = specs[i];
+        dummy.position.set(sp.x, sp.y + sp.s * sp.sy * 0.24, sp.z);
+        dummy.rotation.set((bRand() - 0.5) * 0.22, sp.ry, (bRand() - 0.5) * 0.22);
+        dummy.scale.set(sp.s * sp.sx, sp.s * sp.sy, sp.s * sp.sz);
+        dummy.updateMatrix();
+        inst.setMatrixAt(i, dummy.matrix);
+        tmpC.copy(colWarm).lerp(colCool, sp.tone);
+        inst.setColorAt(i, tmpC);
+      }
+      inst.instanceMatrix.needsUpdate = true;
+      if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
+      inst.castShadow = true;
+      inst.receiveShadow = true;
+      inst.userData._isDistantFoliage = true;
+      this.mapGroup.add(inst);
+      if (this._clearableInstances) {
+        this._clearableInstances.push({ inst, items: specs.map((sp, idx) => ({ x: sp.x, z: sp.z, idx })) });
       }
     }
 
@@ -8802,7 +9244,7 @@
                 isAutumnBaked: false,
                 scaleMul: 1.0,
                 colliderRadFactor: 0.22,
-                colliderHeightFactor: 0.86,
+                colliderHeightFactor: 0.98,
                 trunkRadFactor: 0.055,
                 trunkGeo: null,
                 canopyGeo: null,
@@ -8843,7 +9285,7 @@
             isAutumnBaked: false,
             scaleMul: 1.0,
             colliderRadFactor: 0.22,
-            colliderHeightFactor: 0.86,
+            colliderHeightFactor: 0.98,
             trunkRadFactor: 0.055,
             geometry: geo,
             material: toonMat,
@@ -8956,7 +9398,7 @@
             isSnow: false,
             scaleMul,
             colliderRadFactor,
-            colliderHeightFactor: 0.86,
+            colliderHeightFactor: 0.98,
             trunkRadFactor: 0.055,
             geometry: geo,
             material: sharedMat,
@@ -9034,7 +9476,7 @@
             isSnow: false,
             scaleMul,
             colliderRadFactor,
-            colliderHeightFactor: 0.86,
+            colliderHeightFactor: 0.98,
             trunkRadFactor: 0.055,
             geometry: geo,
             material: sharedMat,
@@ -9519,16 +9961,16 @@
           if (bIdx !== undefined) buckets[bIdx].push(p);
         }
 
-        // Build O(1) 18m spatial hash grid using each tree's EXACT rendered hScale & wScale (no invisible tall hitboxes!)
+        // Build O(1) 18m spatial hash grid using each tree's EXACT rendered hScale, wScale, visual Y & canopy shape!
         this.forestGrid = new Map();
-        const registerForestCollider = (x, y, z, radius, height, trunkR) => {
+        const registerForestCollider = (x, y, z, radius, height, trunkR, shape = 'broadleaf') => {
           const key = `${Math.floor(x / 18)},${Math.floor(z / 18)}`;
           let cell = this.forestGrid.get(key);
           if (!cell) {
             cell = [];
             this.forestGrid.set(key, cell);
           }
-          cell.push({ x, y, z, radius, height, trunkR });
+          cell.push({ x, y: y - 0.15, z, radius, height, trunkR, shape });
         };
 
         for (let v = 0; v < pack.length; v++) {
@@ -9537,8 +9979,9 @@
           const proto = pack[v];
           const protoScaleMul = proto.scaleMul || 1.0;
           const radFac = proto.colliderRadFactor || 0.22;
-          const hFac = proto.colliderHeightFactor || 0.86;
+          const hFac = proto.colliderHeightFactor || 0.98;
           const trFac = proto.trunkRadFactor || 0.055;
+          const treeShape = proto.species === 'conifer' ? 'conifer' : 'broadleaf';
 
           if (proto.trunkGeo || proto.canopyGeo) {
             // Exact split BlendTree: 100% pure dark bark brown trunks/branches + seasonal cel-shaded canopies!
@@ -9567,7 +10010,7 @@
                 const cIdx = (p.paletteIdx + (j % 2)) % blendFoliagePalette.length;
                 canopyInst.setColorAt(j, blendFoliagePalette[cIdx]);
               }
-              registerForestCollider(p.x, p.y, p.z, wScale * radFac, hScale * hFac, wScale * trFac);
+              registerForestCollider(p.x, p.y, p.z, wScale * radFac, hScale * hFac, wScale * trFac, p.kind === 'con' ? 'conifer' : treeShape);
             }
             if (trunkInst) {
               trunkInst.instanceMatrix.needsUpdate = true;
@@ -9603,7 +10046,7 @@
               dummy.scale.set(wScale, hScale, wScale);
               dummy.updateMatrix();
               inst.setMatrixAt(j, dummy.matrix);
-              registerForestCollider(p.x, p.y, p.z, wScale * radFac, hScale * hFac, wScale * trFac);
+              registerForestCollider(p.x, p.y, p.z, wScale * radFac, hScale * hFac, wScale * trFac, treeShape);
 
               // Season-accurate per-instance tinting!
               let tint = whiteCol;
@@ -9893,9 +10336,9 @@
         flowX: 0.18,
         flowZ: 0.12,
         flowSpeed: 0.45,
-        shallowColor: 0x38bdf8,
-        midColor: 0x0284c7,
-        deepColor: 0x0c4a6e,
+        shallowColor: 0x45b09c,
+        midColor: 0x1a7580,
+        deepColor: 0x0d4154,
         isWinter
       });
       if (!this.waterMaterials) this.waterMaterials = [];
@@ -9903,13 +10346,11 @@
 
       const rockMat = new THREE.MeshToonMaterial({
         color: isWinter ? 0x9fb0bf : 0x6b6760,
-        gradientMap: getCelGradientTex(),
-        flatShading: true
+        gradientMap: getCelGradientTex()
       });
       const reedMat = new THREE.MeshToonMaterial({
         color: isWinter ? 0xa39a82 : 0x567336,
-        gradientMap: getCelGradientTex(),
-        flatShading: true
+        gradientMap: getCelGradientTex()
       });
 
       const rockGeo = new THREE.DodecahedronGeometry(0.65, 0);
@@ -10077,6 +10518,7 @@
       this._buildWoodlandSettlements();
       this._buildFarmlandAndTractors();
       this._populateOrchardTrees();
+      this._buildMossyBoulders();
       this._buildDenseAutumnForest();
       this._buildWinterSnow();
       this._snapCrewsToTerrain();
@@ -10395,9 +10837,9 @@
         flowX: 0.22,
         flowZ: 0.14,
         flowSpeed: 0.5,
-        shallowColor: 0x38bdf8,
-        midColor: 0x0284c7,
-        deepColor: 0x075985,
+        shallowColor: 0x42ab97,
+        midColor: 0x186f7c,
+        deepColor: 0x0b3c50,
         isWinter: false
       });
       if (!this.waterMaterials) this.waterMaterials = [];
@@ -10592,7 +11034,15 @@
 
       this.mapGroup.add(grp);
       if (!this.mapObstacles) this.mapObstacles = [];
-      this.mapObstacles.push({ x, z, radius: 6.4, height: 7.8 });
+      const cCos = Math.cos(rotY);
+      const cSin = Math.sin(rotY);
+      const cabWorld = (lx, lz) => ({ x: x + lx * cCos + lz * cSin, z: z - lx * cSin + lz * cCos });
+      const cabMain = cabWorld(0, 0.9);
+      const cabChim = cabWorld(4.5, -1.8);
+      this.mapObstacles.push(
+        { shape: 'box', name: `Cabin ${idx}`, x: cabMain.x, z: cabMain.z, halfW: 6.1, halfD: 5.9, rotY, height: 8.75, radius: 8.5 },
+        { shape: 'cyl', name: `Cabin ${idx} Chimney`, x: cabChim.x, z: cabChim.z, radius: 1.0, height: 9.25 }
+      );
       this.wildfireStructures.push({
         id: `cabin_${idx}`,
         type: 'cabin',
@@ -10955,17 +11405,37 @@
       if (!this.mapObstacles) this.mapObstacles = [];
       const fCos = Math.cos(rotY);
       const fSin = Math.sin(rotY);
-      const addFarmObs = (lx, lz, radius, height) => {
+      const addFarmBox = (name, lx, lz, halfW, halfD, height) => {
         this.mapObstacles.push({
+          shape: 'box',
+          name,
+          x: x + lx * fCos + lz * fSin,
+          z: z - lx * fSin + lz * fCos,
+          halfW,
+          halfD,
+          rotY,
+          height,
+          radius: Math.hypot(halfW, halfD)
+        });
+      };
+      const addFarmCyl = (name, lx, lz, radius, height) => {
+        this.mapObstacles.push({
+          shape: 'cyl',
+          name,
           x: x + lx * fCos + lz * fSin,
           z: z - lx * fSin + lz * fCos,
           radius,
           height
         });
       };
-      addFarmObs(-2.0, -13.0, 8.2, 10.5);   // Farm Barn
-      addFarmObs(10.5, -15.0, 3.2, 13.5);   // Farm Silo
-      addFarmObs(-15.5, 9.5, 6.8, 8.8);     // Farm House
+      // Exact 1:1 visual coordinates matching barnX=-5, barnZ=-6, twin silos at (+4.4,-10.5) & (+4.4,-3.8), house at (-15.5, 9.5)
+      addFarmBox(`Farm ${idx} Barn`, -5.0, -6.0, 7.1, 9.2, 11.6);
+      addFarmCyl(`Farm ${idx} Barn Cupola`, -5.0, -6.0, 1.4, 14.45);
+      addFarmCyl(`Farm ${idx} Silo 1`, 4.4, -10.5, 2.9, 16.7);
+      addFarmCyl(`Farm ${idx} Silo 2`, 4.4, -3.8, 2.5, 13.3);
+      addFarmBox(`Farm ${idx} House`, -15.5, 9.5, 5.7, 4.8, 9.6);
+      addFarmBox(`Farm ${idx} House Porch`, -15.5, 15.1, 5.4, 1.6, 3.6);
+      addFarmCyl(`Farm ${idx} House Chimney`, -11.7, 8.0, 0.85, 10.25);
       this.wildfireStructures.push({
         id: `farm_${idx}`,
         type: 'farm',
@@ -11629,19 +12099,41 @@
       if (!this.mapObstacles) this.mapObstacles = [];
       const rCosO = Math.cos(rotY);
       const rSinO = Math.sin(rotY);
-      const addRanchObs = (lx, lz, radius, height) => {
+      const addRanchBox = (name, lx, lz, halfW, halfD, height) => {
         this.mapObstacles.push({
+          shape: 'box',
+          name,
+          x: x + lx * rCosO + lz * rSinO,
+          z: z - lx * rSinO + lz * rCosO,
+          halfW,
+          halfD,
+          rotY,
+          height,
+          radius: Math.hypot(halfW, halfD)
+        });
+      };
+      const addRanchCyl = (name, lx, lz, radius, height) => {
+        this.mapObstacles.push({
+          shape: 'cyl',
+          name,
           x: x + lx * rCosO + lz * rSinO,
           z: z - lx * rSinO + lz * rCosO,
           radius,
           height
         });
       };
-      addRanchObs(-14.5, -11.5, 10.2, 9.6); // Main Stone Ranch House
-      addRanchObs(-19.5, 11.5, 6.2, 6.5);   // Bunkhouse
-      addRanchObs(11.5, -13.0, 9.6, 7.6);   // Horse Stable
-      addRanchObs(-4.0, -21.5, 6.0, 4.8);   // Equipment Shed
-      addRanchObs(22.5, -4.5, 3.4, 4.4);    // Tool Shed
+      addRanchBox(`Ranch ${idx} Main House`, -14.5, -11.5, 8.3, 4.8, 9.6);
+      addRanchBox(`Ranch ${idx} Main Porch`, -14.5, -10.9, 10.5, 6.8, 4.65);
+      addRanchBox(`Ranch ${idx} East Wing`, -5.1, -11.9, 2.5, 3.6, 6.3);
+      addRanchBox(`Ranch ${idx} Bunkhouse`, -19.5, 11.5, 5.6, 3.9, 6.4);
+      addRanchBox(`Ranch ${idx} Bunk Porch`, -19.5, 16.05, 5.3, 1.4, 3.9);
+      addRanchBox(`Ranch ${idx} Horse Stable`, 11.5, -13.0, 9.8, 4.8, 7.7);
+      addRanchBox(`Ranch ${idx} Stable Overhang`, 11.5, -7.4, 9.5, 1.65, 3.9);
+      addRanchBox(`Ranch ${idx} Equipment Shed`, -4.0, -21.5, 5.75, 3.4, 4.85);
+      addRanchBox(`Ranch ${idx} Tool Shed`, 22.5, -4.5, 2.8, 2.55, 4.35);
+      addRanchCyl(`Ranch ${idx} Windmill`, 22.5, -19.5, 1.85, 14.6);
+      addRanchCyl(`Ranch ${idx} Gate Post L`, -6.8, 26.0, 0.55, 6.45);
+      addRanchCyl(`Ranch ${idx} Gate Post R`, 6.8, 26.0, 0.55, 6.45);
       this.wildfireStructures.push({
         id: `ranch_${idx}`,
         type: 'ranch',
@@ -11720,7 +12212,8 @@
             cCell = [];
             this.forestGrid.set(fKey, cCell);
           }
-          cCell.push({ x, y, z, radius: scale * 1.65, height: scale * 6.2, trunkR: scale * 0.38 });
+          // Wildfire trees use scale * 1.18 XZ and scale * 1.48 Y on SHARED_SPRUCE_CROWN_GEO (r=2.15, h=7.10)
+          cCell.push({ x, y, z, radius: scale * 2.54, height: scale * 10.51, trunkR: scale * 0.28, shape: 'conifer' });
         }
       }
 
@@ -11729,7 +12222,7 @@
       if (count === 0) return;
 
       const trunkInst = new THREE.InstancedMesh(SHARED_SPRUCE_TRUNK_GEO, SHARED_BARK_MAT, count);
-      const crownMat = new THREE.MeshToonMaterial({ color: 0xffffff });
+      const crownMat = new THREE.MeshToonMaterial({ color: 0xffffff, vertexColors: true, gradientMap: getCelGradientTex() });
       const crownInst = new THREE.InstancedMesh(SHARED_SPRUCE_CROWN_GEO, crownMat, count);
       const col = new THREE.Color();
 
@@ -12764,10 +13257,13 @@
         shedG.add(stack);
       });
       bGroup.add(shedG);
+      // Exact 1:1 Home Silo (22.5, -64 — fixed 10.3m offset!), Farmhouse OBB+Porch+Chimney, & Rotated Sawmill Shed OBB
       this.obstacles.push(
-        { x: 16, z: -72, radius: 3.6, height: 13.5 },
-        { x: 12, z: -82, radius: 7.2, height: 10.5 },
-        { x: 30, z: -48, radius: 6.2, height: 5.0 }
+        { shape: 'cyl', name: 'Home Grain Silo', x: 22.5, z: -64, radius: 3.3, height: 15.95 },
+        { shape: 'box', name: 'Home Farmhouse', x: 12, z: -82, halfW: 5.7, halfD: 4.5, rotY: -Math.PI * 0.5, height: 9.9, radius: 7.26 },
+        { shape: 'box', name: 'Home Farmhouse Porch', x: 6.4, z: -82, halfW: 5.7, halfD: 1.55, rotY: -Math.PI * 0.5, height: 4.5, radius: 5.9 },
+        { shape: 'cyl', name: 'Home Farmhouse Chimney', x: 13.6, z: -77.9, radius: 0.85, height: 11.0 },
+        { shape: 'box', name: 'Home Sawmill Shed', x: 30, z: -48, halfW: 6.2, halfD: 4.1, rotY: -0.25, height: 5.25, radius: 7.43 }
       );
 
       this.scene.add(bGroup);
