@@ -21,6 +21,22 @@
     paladin: 15.20
   };
 
+  // Fallback overall lengths (meters) so NO remote/AI heli can EVER spawn at raw unscaled 1.0x!
+  const HELI_TARGET_LEN = {
+    r22: 8.76,
+    service1a: 9.8,
+    bluejay: 11.32,
+    md500: 9.4,
+    littlebird: 9.8,
+    panther: 11.97,
+    uh60: 15.6,
+    gull: 15.87,
+    albatross: 13.73,
+    phoenix: 13.73,
+    paladin: 19.76,
+    spark: 3.35
+  };
+
   function makeNametagSprite(label, accentHex) {
     const canvas = document.createElement('canvas');
     canvas.width = 512;
@@ -79,6 +95,7 @@
 
       this.mainRotor = null;
       this.tailRotor = null;
+      this.extraRotors = [];
       this.rotorRPM = 1.0;
 
       // Target interpolation + velocity dead-reckoning state
@@ -182,6 +199,13 @@
           const root = gltf.scene;
           let foundMain = null;
           let foundTail = null;
+          let r22MainHub = null;
+          let r22MainBlades = null;
+          let r22TailMesh = null;
+          const peregrineRotorParts = [];
+          const sparrowMainParts = [];
+          const sparrowTailParts = [];
+          const sparkRotors = [];
           const glassMat = new THREE.MeshToonMaterial({
             color: 0x475569,
             transparent: false,
@@ -191,9 +215,33 @@
           });
 
           root.traverse((obj) => {
-            const nm = (obj.name || '').toLowerCase();
-            if (obj.name === 'MainRotor' || nm.includes('main_rotor')) foundMain = obj;
-            if (obj.name === 'TailRotor' || nm.includes('tail_rotor')) foundTail = obj;
+            const rawNm = obj.name || '';
+            const nm = rawNm.toLowerCase();
+            if (rawNm === 'MainRotor' || nm.includes('main_rotor')) foundMain = obj;
+            if (rawNm === 'TailRotor' || nm.includes('tail_rotor')) foundTail = obj;
+            // R22 liveries exported without parent empties
+            if (heliId === 'r22') {
+              if (rawNm === 'Cylinder.001' || rawNm === 'Cylinder001') r22MainHub = obj;
+              if (rawNm === 'Plane.001' || rawNm === 'Plane001') r22MainBlades = obj;
+              if (rawNm === 'Circle.007' || rawNm === 'Circle007') r22TailMesh = obj;
+            }
+            // Peregrine (littlebird) liveries exported with flattened rotor_* nodes
+            if (heliId === 'littlebird' && rawNm.startsWith('rotor_')) {
+              peregrineRotorParts.push(obj);
+            }
+            // Sparrow (md500) liveries exported with flattened Object_* rotor parts
+            if (heliId === 'md500') {
+              if (rawNm === 'Object_10' || rawNm === 'Object_11' || rawNm === 'Object_13' || rawNm === 'Object_30') {
+                sparrowMainParts.push(obj);
+              }
+              if (rawNm === 'Object_50' || rawNm === 'Object_28') {
+                sparrowTailParts.push(obj);
+              }
+            }
+            // Spark (Jetson ONE) 8 electric rotors
+            if (heliId === 'spark' && /^rotor_\d+$/i.test(rawNm)) {
+              sparkRotors.push(obj);
+            }
             if (obj.isMesh) {
               obj.castShadow = true;
               obj.receiveShadow = true;
@@ -204,7 +252,7 @@
                 return;
               }
               const mats = obj.material ? (Array.isArray(obj.material) ? obj.material : [obj.material]) : [];
-              const isDecal = (obj.name || '').startsWith('Decal_') || (obj.name || '').startsWith('Emblem_');
+              const isDecal = rawNm.startsWith('Decal_') || rawNm.startsWith('Emblem_');
               if (isDecal) {
                 obj.castShadow = false;
                 obj.userData._noCelOutline = true;
@@ -223,6 +271,63 @@
             }
           });
 
+          // Reconstruct missing MainRotor / TailRotor pivots on liveries (matches js/helicopter.js 1:1!)
+          root.updateMatrixWorld(true);
+          if (!foundMain && heliId === 'r22' && (r22MainBlades || r22MainHub)) {
+            const mrPivot = new THREE.Group();
+            mrPivot.name = 'MainRotor';
+            const pivotCenter = new THREE.Vector3(0, 0.926, -0.138);
+            if (r22MainBlades) new THREE.Box3().setFromObject(r22MainBlades).getCenter(pivotCenter);
+            mrPivot.position.copy(pivotCenter);
+            root.add(mrPivot);
+            mrPivot.updateMatrixWorld(true);
+            if (r22MainHub) mrPivot.attach(r22MainHub);
+            if (r22MainBlades) mrPivot.attach(r22MainBlades);
+            foundMain = mrPivot;
+          }
+          if (!foundTail && heliId === 'r22' && r22TailMesh) {
+            const trPivot = new THREE.Group();
+            trPivot.name = 'TailRotor';
+            const tc = new THREE.Vector3();
+            new THREE.Box3().setFromObject(r22TailMesh).getCenter(tc);
+            trPivot.position.copy(tc);
+            root.add(trPivot);
+            trPivot.updateMatrixWorld(true);
+            trPivot.attach(r22TailMesh);
+            foundTail = trPivot;
+          }
+          if (!foundMain && heliId === 'littlebird' && peregrineRotorParts.length > 0) {
+            const mrPivot = new THREE.Group();
+            mrPivot.name = 'MainRotor';
+            mrPivot.position.copy(peregrineRotorParts[0].position);
+            root.add(mrPivot);
+            mrPivot.updateMatrixWorld(true);
+            for (const rp of peregrineRotorParts) mrPivot.attach(rp);
+            foundMain = mrPivot;
+          }
+          if (!foundMain && heliId === 'md500' && sparrowMainParts.length > 0) {
+            const mrPivot = new THREE.Group();
+            mrPivot.name = 'MainRotor';
+            const mb = new THREE.Box3();
+            for (const sp of sparrowMainParts) mb.expandByObject(sp);
+            mb.getCenter(mrPivot.position);
+            root.add(mrPivot);
+            mrPivot.updateMatrixWorld(true);
+            for (const sp of sparrowMainParts) mrPivot.attach(sp);
+            foundMain = mrPivot;
+          }
+          if (!foundTail && heliId === 'md500' && sparrowTailParts.length > 0) {
+            const trPivot = new THREE.Group();
+            trPivot.name = 'TailRotor';
+            const tb = new THREE.Box3();
+            for (const tp of sparrowTailParts) tb.expandByObject(tp);
+            tb.getCenter(trPivot.position);
+            root.add(trPivot);
+            trPivot.updateMatrixWorld(true);
+            for (const tp of sparrowTailParts) trPivot.attach(tp);
+            foundTail = trPivot;
+          }
+
           if (heliId === 'phoenix' && foundMain && foundMain.isMesh && foundMain.geometry) {
             foundMain.geometry.translate(-0.005, 0, 0.96);
             foundMain.geometry.computeBoundingBox();
@@ -235,13 +340,14 @@
           wrap.add(root);
           wrap.updateMatrixWorld(true);
 
-          // Scale to match exact 1:1 helicopter size
+          // Scale to match exact 1:1 helicopter size (with universal overall-length fallback so NO heli ever spawns tiny!)
           const rawBox = new THREE.Box3().setFromObject(wrap);
           const rawSize = new THREE.Vector3();
           rawBox.getSize(rawSize);
-          let scale = 1.0;
-          if (heliId === 'service1a') {
-            scale = 9.8 / Math.max(0.001, Math.max(rawSize.x, rawSize.z));
+          const rawMaxSpan = Math.max(0.001, Math.max(rawSize.x, rawSize.z));
+          let scale = (HELI_TARGET_LEN[heliId] || 9.0) / rawMaxSpan;
+          if (heliId === 'service1a' || heliId === 'spark') {
+            scale = (HELI_TARGET_LEN[heliId] || 9.8) / rawMaxSpan;
           } else if (foundMain) {
             const mBox = new THREE.Box3().setFromObject(foundMain);
             const mSize = new THREE.Vector3();
@@ -264,7 +370,7 @@
             this.modelWrap.add(window.buildSparrowMastExhaustVent());
           }
           if (window.applyGlobalCelShading) {
-            window.applyGlobalCelShading(wrap, { outlineWidth: 0.013, addCreases: true, maxCreaseVerts: 25000 });
+            window.applyGlobalCelShading(wrap, { outlineWidth: 0.013, addCreases: false });
           }
           const alignRemoteRotor = (node) => {
             if (!node) return null;
@@ -281,6 +387,7 @@
           };
           this.mainRotor = alignRemoteRotor(foundMain);
           this.tailRotor = alignRemoteRotor(foundTail);
+          this.extraRotors = sparkRotors.map((r) => alignRemoteRotor(r)).filter(Boolean);
         },
         undefined,
         (err) => console.warn('[MP] Remote heli load failed:', targetUrl, err)
@@ -447,10 +554,15 @@
       this.root.quaternion.slerp(this.targetQuat, rotK);
       this.curHookPos.lerp(this._tmpPredHook, hookK);
 
-      // Spin rotors
+      // Spin rotors (main, tail, plus Spark's 8 electric rotors!)
       const spin = Math.max(0.25, this.rotorRPM) * 26.0 * dt;
       if (this.mainRotor) this.mainRotor.rotation.y += spin;
       if (this.tailRotor) this.tailRotor.rotation.x += spin * 2.4;
+      if (this.extraRotors && this.extraRotors.length > 0) {
+        for (let i = 0; i < this.extraRotors.length; i++) {
+          this.extraRotors[i].rotation.y += (i % 2 === 0 ? 1 : -1) * spin * 1.8;
+        }
+      }
 
       // Update smoothly interpolated rope visual & slung payload (pointing UP from hook->belly to avoid 180° flip singularity!)
       this._tmpTop.copy(this.root.position);
@@ -1832,7 +1944,7 @@
       const callsigns = window.AI_PILOT_CALLSIGNS || ['AI · Maverick', 'AI · Pinehawk', 'AI · Timberwolf', 'AI · Cascade'];
       let name = callsigns.find((n) => !usedNames.has(n)) || `AI · Pilot ${slot + 1}`;
       const pool = window.AI_PILOT_FLEET || [
-        { heliId: 'r22', heliName: 'Robin', liveryId: 'cascade_air', liveryUrl: 'assets/liveries/r22_cascade_air.glb' }
+        { heliId: 'r22', heliName: 'Robin', liveryId: 'alpine_tour', liveryUrl: 'assets/liveries/r22_alpine_tour.glb' }
       ];
       const pick = pool[(slot + Math.floor(Math.random() * pool.length)) % pool.length];
       const aiId = `ai_${slot}_${Math.random().toString(36).slice(2, 6)}`;

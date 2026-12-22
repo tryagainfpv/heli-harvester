@@ -8636,6 +8636,7 @@
       this.started = true;
       this.paused = false;
       this.wasPointerLocked = false;
+      if (this.heli && this.heli.ropeGroup) this.heli.ropeGroup.visible = true;
       if (this.menuDroneGroup) this.menuDroneGroup.visible = false;
       if (this.elLoading) this.elLoading.classList.add('fade-out');
       ['score-wrap', 'mfd-wrap', 'fuel-wrap'].forEach((id) => {
@@ -9943,6 +9944,7 @@
     _startNewDay(forceNormalShift = false) {
       // Always cleanly tear down any active minigame (Storm, Cow, Wildfire) & timers before starting a new shift!
       this._teardownAllMinigames();
+      if (this.heli && this.heli.ropeGroup) this.heli.ropeGroup.visible = true;
       if (this.freeCamActive) {
         this.freeCamActive = false;
         const fcBanner = document.getElementById('freecam-banner');
@@ -10888,7 +10890,7 @@
         this.heli.quaternion.setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2);
         this.heli.hookPos.set(padX, padGroundY + 0.35, padZ);
         this.heli.hookVel.set(0, 0, 0);
-        this.heli.ropeGroup.visible = this._hangarBackup.ropeVis;
+        this.heli.ropeGroup.visible = this.hangarReturnTo === 'launch' ? true : this._hangarBackup.ropeVis;
         if (this.heli.hoverReticle) this.heli.hoverReticle.visible = this._hangarBackup.retVis;
         const hY = this._getGroundSurfaceHeight(this.heli.hookPos.x, this.heli.hookPos.z);
         this.world.update(0, performance.now() / 1000, this.heli.position, this._hangarBackup.dayProg);
@@ -14564,6 +14566,7 @@
         }
       }
       this.flightModeModalOpen = false;
+      if (this.heli && this.heli.ropeGroup) this.heli.ropeGroup.visible = true;
       this.tutorialPending = false;
       this.tutorialActive = true;
       this.tutorialModalOpen = false;
