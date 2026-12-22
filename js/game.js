@@ -717,7 +717,7 @@
       this.renderer.shadowMap.enabled = true;
       this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
       this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      this.renderer.toneMappingExposure = 0.84;
+      this.renderer.toneMappingExposure = 1.02;
       this.renderer.outputEncoding = THREE.sRGBEncoding;
 
       this.scene = new THREE.Scene();
