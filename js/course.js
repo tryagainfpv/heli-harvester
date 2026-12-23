@@ -178,6 +178,7 @@
 
     build() {
       // Clear any previous build cleanly
+      if (window.disposeModeProps) window.disposeModeProps(this.root);
       while (this.root.children.length > 0) {
         const ch = this.root.children[0];
         this.root.remove(ch);

@@ -681,7 +681,8 @@
             dummy.scale.set(wScale, hScale, wScale);
             dummy.updateMatrix();
             inst.setMatrixAt(j, dummy.matrix);
-            inst.setColorAt(j, zipTints[(j + v) % zipTints.length]);
+            const hhTint = window.HHLook && window.HHLook.treeTint({ x: p.x, z: p.z, paletteIdx: j + v }, proto, j, 'summer');
+            inst.setColorAt(j, hhTint || zipTints[(j + v) % zipTints.length]);
           }
           inst.instanceMatrix.needsUpdate = true;
           if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
@@ -689,6 +690,7 @@
           inst.receiveShadow = false;
           inst.userData._isDistantFoliage = true;
           this.forestGroup.add(inst);
+          if (window.HHLook) window.HHLook.inkFor(this.forestGroup, inst, proto);
         }
       }
 

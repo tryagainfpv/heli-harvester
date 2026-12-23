@@ -9,6 +9,7 @@
   const CEL_HULL_CACHE = {};
   let CEL_GRAD_TEX = null;
   let CEL_CREASE_MAT = null;
+  let SWAY_HULL_MAT = null;
 
   function getCelGradientTex() {
     if (CEL_GRAD_TEX) return CEL_GRAD_TEX;
@@ -437,7 +438,9 @@
         if (!includeInstancedOutlines) continue;
         if (rad < 0.35) continue;
         if (!obj.parent) continue;
-        const outInst = new THREE.InstancedMesh(obj.geometry, instHullMat, obj.count);
+        const isHarvestCrown = window.HHLook && (obj.geometry === SHARED_SPRUCE_CROWN_GEO || obj.geometry === SHARED_SPRUCE_SNOW_GEO);
+        if (isHarvestCrown && !SWAY_HULL_MAT) SWAY_HULL_MAT = window.HHLook.swayOrchard(getCelHullMat(0.0264, 0.0029, 4.5));
+        const outInst = new THREE.InstancedMesh(obj.geometry, isHarvestCrown ? SWAY_HULL_MAT : instHullMat, obj.count);
         outInst.instanceMatrix = obj.instanceMatrix;
         outInst.position.copy(obj.position);
         outInst.quaternion.copy(obj.quaternion);
@@ -2276,6 +2279,7 @@
       color: 0xf4f9ff,
       gradientMap: getCelGradientTex()
     });
+    if (window.HHLook) [SHARED_SPRUCE_MAT, SHARED_BLUE_SPRUCE_MAT, SHARED_SNOW_CAP_MAT].forEach(window.HHLook.swayOrchard);
     SHARED_SPRUCE_CROWN_GEO = buildMergedSpruceCrownGeo();
     SHARED_SPRUCE_TRUNK_GEO = new THREE.CylinderGeometry(0.08, 0.24, 3.2, 6);
     SHARED_SPRUCE_TRUNK_GEO.translate(0, 1.6, 0);
@@ -2905,8 +2909,7 @@
 
   function lerpAngleShort(cur, target, alpha) {
     let diff = target - cur;
-    while (diff > Math.PI) diff -= Math.PI * 2;
-    while (diff < -Math.PI) diff += Math.PI * 2;
+    diff = Math.atan2(Math.sin(diff), Math.cos(diff)); // one step, can never spin
     return cur + diff * Math.min(1, alpha);
   }
 
@@ -4142,8 +4145,7 @@
         // Smooth scale steering & realistic acceleration/braking curve (starts slow -> builds to ~6.2 m/s)
         const desiredYaw = Math.atan2(dx, dz);
         let diff = desiredYaw - this.utvYaw;
-        while (diff > Math.PI) diff -= Math.PI * 2;
-        while (diff < -Math.PI) diff += Math.PI * 2;
+        diff = Math.atan2(Math.sin(diff), Math.cos(diff)); // one step, can never spin
         this.utvYaw += Math.sign(diff) * Math.min(Math.abs(diff), 1.9 * dt);
 
         // Brake smoothly as we approach the parking spot; otherwise accelerate gently from 0
@@ -4889,6 +4891,14 @@
           }
         }
       });
+      this._batchScenery(true);
+    }
+
+    _batchScenery(withYard) {
+      const groups = this.mapGroup.children.filter((o) => o.type === 'Group');
+      if (withYard) for (const o of this.scene.children) if (o.userData._hhStatic) groups.push(o);
+      if (withYard && this.pickerTeams) for (const t of this.pickerTeams) if (t.utvGroup) groups.push(t.utvGroup);
+      window.HHLook.batchStatic(groups, [this], [this.deliveredStackGroup]);
     }
 
     _initCrews() {
@@ -5095,7 +5105,9 @@
         uSunColor: { value: new THREE.Color(0xff9c5b) },
         uStarOpacity: { value: 0.75 },
         uTime: { value: 0.0 },
-        uDet: { value: getPainterlyDetailTex() }
+        uDet: { value: getPainterlyDetailTex() },
+        uCloudLight: { value: 1.0 },
+        uCloud: { value: window.HHLook.getCloudTex() }
       };
 
       const skyMat = new THREE.ShaderMaterial({
@@ -5121,6 +5133,8 @@
           uniform float uStarOpacity;
           uniform float uTime;
           uniform sampler2D uDet;
+          uniform sampler2D uCloud;
+          uniform float uCloudLight;
           varying vec3 vWorldDir;
 
           float hash21(vec2 p) {
@@ -5152,29 +5166,41 @@
             float sunDisc = smoothstep(0.9992, 0.9996, sunDot) * 2.0;
             col += uSunColor * (sunHalo * (0.35 + sunAbove * 0.65) + sunDisc * sunAbove);
 
-            // Crisp 2-Tone Ghibli Illustrated Painted Cumulus Clouds (hard cel edges + shaded undersides!)
-            if (h > 0.01) {
-              vec2 q = dir.xz / (h + 0.16);
-              float ca = texture2D(uDet, q * 0.052 + vec2(uTime * 0.00045, uTime * 0.00018)).a * 0.62
-                       + texture2D(uDet, q * 0.165 + vec2(0.31, -0.19) + vec2(uTime * 0.0008, 0.0)).a * 0.38;
-              float cMask = smoothstep(0.472, 0.490, ca);
-              float cShade = smoothstep(0.532, 0.552, ca + dot(sunD.xz, vec2(0.025, 0.018)));
-              vec3 cTop = mix(vec3(0.99, 0.98, 0.94), uSunColor * 1.14, 0.28 + (1.0 - sunAbove) * 0.35);
-              vec3 cBot = mix(uMidSkyColor, vec3(0.88, 0.92, 0.97), 0.54);
-              vec3 cCol = mix(cTop, cBot, cShade * 0.62);
-              float nightDim = mix(0.18, 1.0, smoothstep(-0.05, 0.18, sunD.y));
-              cCol *= nightDim;
-              col = mix(col, cCol, cMask * smoothstep(0.02, 0.14, h) * 0.94);
+            float cloudA = 0.0;
+            // Painted cumulus: real cloud shapes, lit from the sun in flat tones with a violet underside
+            if (h > 0.0) {
+              vec2 cuv = vec2(atan(dir.z, dir.x) * 0.15915494 + uTime * 0.00012, asin(clamp(h, 0.0, 1.0)) * 0.98);
+              if (cuv.y < 0.985) {
+                cloudA = smoothstep(0.35, 0.75, texture2D(uCloud, cuv).a);
+                vec4 cl = texture2D(uCloud, cuv);
+                vec2 cn = cl.rg * 2.0 - 1.0;
+                vec3 east = normalize(vec3(-dir.z, 0.0, dir.x) + 1e-5);
+                float side = dot(sunD, east), up = clamp(sunD.y * 1.5 + 0.35, 0.0, 1.0);
+                float cz = sqrt(max(0.0, 1.0 - dot(cn, cn)));
+                float lit = cn.x * side * 0.55 + cn.y * up * 0.95 + (cz - 0.5) * 0.45 + (cl.b - 0.5) * 0.30;
+                float day = smoothstep(-0.05, 0.18, sunD.y);
+                vec3 cTop = mix(uSunColor * 1.05, vec3(1.0, 0.99, 0.96), 0.30 + 0.55 * smoothstep(0.1, 0.5, sunD.y));
+                vec3 cMid = mix(uHorizonColor, vec3(0.86, 0.90, 0.97), 0.45);
+                vec3 cLow = mix(uMidSkyColor, uHorizonColor, 0.38) * 0.93;
+                vec3 cc = mix(cLow, cMid, smoothstep(-0.16, -0.04, lit));
+                cc = mix(cc, cTop, smoothstep(0.20, 0.32, lit));
+                cc = mix(cLow, cc, smoothstep(0.04, 0.42, cl.b));
+                cc += uSunColor * pow(sunDot, 24.0) * 0.45 * (1.0 - cl.a * 0.4);
+                cc = mix(mix(uMidSkyColor, uHorizonColor, 0.10 + 0.22 * smoothstep(-0.16, 0.2, lit)) * 0.95, cc, day);
+                cc *= uCloudLight * mix(vec3(0.62, 0.86, 1.35), vec3(1.0), uCloudLight);
+                cc = mix(cc, uHorizonColor, (1.0 - smoothstep(0.02, 0.20, h)) * 0.55);
+                col = mix(col, cc, smoothstep(0.35, 0.75, cl.a) * smoothstep(0.0, 0.03, h));
+              }
             }
 
             // Subtle twinkling dawn & dusk stars near zenith
             if (uStarOpacity > 0.02 && h > 0.14) {
-              vec2 starGrid = floor(dir.xz / (h + 0.15) * 95.0);
-              float sVal = hash21(starGrid);
-              if (sVal > 0.992) {
-                float twinkle = 0.65 + 0.35 * sin(uTime * 3.2 + sVal * 120.0);
-                float starFade = smoothstep(0.14, 0.48, h) * uStarOpacity * twinkle;
-                col += vec3(0.88, 0.93, 1.0) * starFade * 0.9;
+              vec2 sp = dir.xz / (h + 0.35) * 70.0;
+              float sVal = hash21(floor(sp));
+              if (sVal > 0.982) {
+                float twinkle = 0.65 + 0.35 * sin(uTime * 3.2 + sVal * 920.0);
+                float dotS = 1.0 - smoothstep(0.05, 0.05 + 0.13 * fract(sVal * 731.0), length(fract(sp) - 0.5));
+                col += vec3(0.88, 0.93, 1.0) * smoothstep(0.14, 0.48, h) * uStarOpacity * twinkle * dotS * (1.0 - cloudA);
               }
             }
 
@@ -5278,7 +5304,7 @@
           zenith: 0x1d5b9e,
           mid: 0x5fa2df,
           horizon: 0xd4e7f4,
-          fog: 0xc2d8e8,
+          fog: 0x9dc3e2,
           sunCol: 0xfff3d4,
           sunInt: 1.88,
           hemiSky: 0xc4e6ff,
@@ -5293,7 +5319,7 @@
           zenith: 0x19569c,
           mid: 0x5498db,
           horizon: 0xd2e8f7,
-          fog: 0xc3dbed,
+          fog: 0x9cc4e6,
           sunCol: 0xfff9ea,
           sunInt: 1.98,
           hemiSky: 0xd8f0ff,
@@ -5364,6 +5390,7 @@
 
       const lerpCol = (cA, cB, out) => out.setHex(cA).lerp(_TMP_COL.setHex(cB), a);
 
+      if (this.skyUniforms) this.skyUniforms.uCloudLight.value = this.stormMode ? 0.16 : 1.0;
       if (this.stormMode) {
         // Midnight Blizzard Storm Override: pitch-dark overcast night sky, dim cold moonlight,
         // full lowLightFactor (heli searchlight + nav lights + truck headlights ON!), and thick storm haze!
@@ -5462,17 +5489,17 @@
           lerpCol(k0.hemiSky, k1.hemiSky, this.hemiLight.color);
           lerpCol(k0.hemiGnd, k1.hemiGnd, this.hemiLight.groundColor);
           // Cool blue/violet ambient shadow fill — low enough that direct sunlight creates crisp 3D cel pop!
-          this.hemiLight.intensity = THREE.MathUtils.lerp(k0.hemiInt, k1.hemiInt, a) * 0.64;
+          this.hemiLight.intensity = THREE.MathUtils.lerp(k0.hemiInt, k1.hemiInt, a) * 0.62;
         }
         if (this.fillLight) {
           lerpCol(k0.fillCol, k1.fillCol, this.fillLight.color);
           // Subtle sky rim only (never blasts out the shadow side of trees & hillsides!)
-          this.fillLight.intensity = THREE.MathUtils.lerp(k0.fillInt, k1.fillInt, a) * 0.24;
+          this.fillLight.intensity = THREE.MathUtils.lerp(k0.fillInt, k1.fillInt, a) * 0.34;
         }
         if (this.sunLight && heliPos) {
           lerpCol(k0.sunCol, k1.sunCol, this.sunLight.color);
           // Punchy direct sunlight casting crisp shadows across meadows, roads, and trees!
-          this.sunLight.intensity = THREE.MathUtils.lerp(k0.sunInt, k1.sunInt, a) * 0.86;
+          this.sunLight.intensity = THREE.MathUtils.lerp(k0.sunInt, k1.sunInt, a) * 0.78;
           // Keep shadow-casting sun direction smoothly following the moving solar arc
           const sunY = Math.max(24, sunDir.y * 260);
           this.sunLight.position.set(
@@ -6016,6 +6043,8 @@
       const uTerr = this._terrainUniforms;
       uTerr.uDet = uTerr.uDet || { value: getPainterlyDetailTex() };
       uTerr.uDet.value = getPainterlyDetailTex();
+      uTerr.uCover = uTerr.uCover || { value: getPainterlyDetailTex() };
+      uTerr.uCoverOn = uTerr.uCoverOn || { value: 0.0 };
       uTerr.uPainterly = { value: window.ENV.painterlyTerrain ? 1.0 : 0.0 };
       const skyU = this.skyUniforms;
       mat.onBeforeCompile = (shader) => {
@@ -6024,6 +6053,10 @@
         shader.uniforms.uSeasonMode = uTerr.uSeasonMode;
         shader.uniforms.uDet = uTerr.uDet;
         shader.uniforms.uPainterly = uTerr.uPainterly;
+        shader.uniforms.uCover = uTerr.uCover;
+        shader.uniforms.uCoverOn = uTerr.uCoverOn;
+        shader.uniforms.uT = window.HHLook.U.uT;
+        shader.uniforms.uGustDir = window.HHLook.U.uGustDir;
         if (skyU) {
           shader.uniforms.uSunDirT = skyU.uSunDir;
           shader.uniforms.uSunColT = skyU.uSunColor;
@@ -6065,6 +6098,10 @@
             uniform float uSeasonMode;
             uniform sampler2D uDet;
             uniform float uPainterly;
+            uniform sampler2D uCover;
+            uniform float uCoverOn;
+            ${window.HHLook.GLSL_WIND}
+            ${window.HHLook.GLSL_GRASS}
             uniform vec3 uSunDirT;
             uniform vec3 uSunColT;
             varying vec3 vTerrWorldPos;
@@ -6114,7 +6151,7 @@
               // 0. TACTILE BRUSHED DIRT, HARVEST LANES & ROAD SHOULDERS (replaces blurry smooth beige!)
               if (uPainterly > 0.5 && isWinterS < 0.5) {
                 float dirtBrush = 0.76 + 0.42 * pz(mix(0.5, d1.g, nearDet * 0.85 + 0.15)) + 0.20 * (pz(d2.a) - 0.5);
-                diffuseColor.rgb *= mix(1.0, dirtBrush, 1.0 - grassMask * 0.85);
+                diffuseColor.rgb *= mix(1.0, dirtBrush * 0.80, 1.0 - grassMask * 0.85);
               }
 
               // 1. PAINTERLY 3-SCALE BRUSHED CEL MEADOW GRASS (zero aerial tiling, crisp 4-step brushwork!)
@@ -6233,13 +6270,33 @@
                 diffuseColor.rgb = mix(diffuseColor.rgb, celForest, forestMask * 0.82);
               }
 
+              // THE GRASS: same colour function as the blades, so the ground IS grass at any height or distance.
+              float hhCover = 0.0;
+              if (uCoverOn > 0.5) {
+                vec2 cuv = (wp - vec2(-460.0, -720.0)) / 1440.0;
+                vec4 cv = texture2D(uCover, cuv);
+                vec2 e = abs(cuv - 0.5);
+                float inside = 1.0 - smoothstep(0.475, 0.492, max(e.x, e.y));
+                float outCover = smoothstep(0.35, 0.75, max(grassMask * step(0.6, grassMask), forestMask));
+                hhCover = mix(outCover, cv.b, inside);
+                float hhForest = mix(forestMask, cv.a, inside);
+                // ragged, hand-cut edge where grass meets dirt
+                float edge = smoothstep(0.42, 0.56, hhCover + (d1.a - 0.5) * 0.42 + (d2.a - 0.5) * 0.16);
+                float gust = hhGust(wp);
+                vec3 gcol = hhGrass(wp, hhForest, isSummerS) * (1.0 + (gust - 0.35) * 0.20);
+                float stroke = pz(d1.r) - 0.5;
+                gcol *= 1.0 + stroke * 0.34 * nearDet + (pz(d2.a) - 0.5) * 0.13 * medFade;
+                hhCover = edge;
+                diffuseColor.rgb = mix(diffuseColor.rgb, gcol, edge);
+              }
+
               // 2.5 STEEP-SLOPE FRACTURED ROCK CLIFFS & SCREE (linear-RGB cel rock from uDet.b!)
               if (uPainterly > 0.5) {
                 float ny = clamp(vTerrNormY, 0.0, 1.0);
                 float rockMask = smoothstep(0.84, 0.74, ny + (d1.a - 0.5) * 0.14);
-                rockMask = max(rockMask, smoothstep(125.0, 178.0, vTerrWorldPos.y + (d2.a - 0.5) * 42.0) * 0.85);
+                rockMask = max(rockMask, smoothstep(170.0, 240.0, vTerrWorldPos.y + (d2.a - 0.5) * 42.0) * 0.85);
                 if (rockMask > 0.02) {
-                  vec3 rockBase = mix(vec3(0.19, 0.18, 0.17), vec3(0.28, 0.24, 0.18), pz(d2.a));
+                  vec3 rockBase = mix(vec3(0.115, 0.125, 0.150), vec3(0.20, 0.205, 0.225), pz(d2.a));
                   float rockCrack = texture2D(uDet, vec2(wp.x + wp.y, vTerrWorldPos.y * 1.6) / 11.0).b;
                   rockBase *= (0.62 + 0.60 * pz(mix(rockCrack, d1.b, 0.4)));
                   if (isWinterS > 0.5) rockBase = mix(rockBase, vec3(0.55, 0.64, 0.76), 0.55);
@@ -6292,9 +6349,27 @@
             #endif`
           );
       };
-      mat.customProgramCacheKey = () => 'terrain_cel_painterly_v3';
+      const hhPrev = mat.onBeforeCompile;
+      mat.onBeforeCompile = (sh, r) => {
+        hhPrev(sh, r);
+        sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+          { vec2 hw = vTerrWorldPos.xz; vec2 hj = vec2(hhN(hw * 0.16) + 0.6 * hhN(hw * 0.7), hhN(hw * 0.16 + 31.0) + 0.6 * hhN(hw * 0.7 + 17.0)) - 0.8;
+            normal = normalize(normal + (viewMatrix * vec4(hj.x, 0.0, hj.y, 0.0)).xyz * 0.13); }`);
+      };
+      mat.customProgramCacheKey = () => 'terrain_cel_painterly_v5';
       const terrain = new THREE.Mesh(geo, mat);
       terrain.receiveShadow = true;
+      terrain.frustumCulled = false;
+      // runs before the scene is sorted, so trees are right on the very first frame after a camera cut
+      this.scene.onBeforeRender = (r, sc, cam) => {
+        window.HHLook.frame(cam);
+        const q = window.HHLook.quality(), k = q === 'low' ? 0.35 : q === 'medium' ? 0.65 : 1;
+        if (this._grassLayers) {
+          const above = cam.position.y - this.getTerrainMeshHeight(cam.position.x, cam.position.z);
+          for (const g of this._grassLayers) { g.mesh.geometry.instanceCount = Math.floor(g.full * k); g.mesh.visible = above < g.f1; }
+        }
+        window.HHLook.shadowBudget(this, window.game && window.game.heli);
+      };
       terrain.userData._noCelOutline = true;
       this.mapGroup.add(terrain);
 
@@ -6337,8 +6412,16 @@
       return yC + (1.0 - fx) * (yB - yC) + (1.0 - fz) * (yD - yC);
     }
 
+    // GPU memory the map rebuild used to leave behind
+    _disposeMapExtras() {
+      this.mapGroup.traverse((o) => { if (o.isInstancedMesh && o.dispose) o.dispose(); });
+      for (const k of ['_grassFieldTex', '_grassCoverTex']) if (this[k]) { this[k].dispose(); this[k] = null; }
+      if (this._terrainUniforms && this._terrainUniforms.uCover) this._terrainUniforms.uCover.value = getPainterlyDetailTex();
+      this._grassLayers = null;
+    }
+
     _buildBladeGrass(season) {
-      if (window.ENV && window.ENV.bladeGrass === false) return;
+      if (this._terrainUniforms.uCoverOn) this._terrainUniforms.uCoverOn.value = season === 'winter' ? 0.0 : 1.0;
       if (season === 'winter') return;
       const isSummer = season === 'summer';
 
@@ -6351,16 +6434,22 @@
       const F_CELL = F_SIZE / (F_N - 1);
       const fData = new Float32Array(F_N * F_N * 4);
       const clearings = (MAP_STATE && MAP_STATE.woodlandClearings) || [];
+      // heights come from the finished ground mesh: same surface the blades stand on, and far quicker to read
+      for (let j = 0; j < F_N; j++) {
+        for (let i = 0; i < F_N; i++) {
+          const k = (j * F_N + i) * 4;
+          fData[k] = this.getTerrainMeshHeight(F_OFF_X - F_HALF + i * F_CELL, -F_HALF + j * F_CELL);
+        }
+      }
 
       for (let j = 0; j < F_N; j++) {
         const wz = -F_HALF + j * F_CELL;
         for (let i = 0; i < F_N; i++) {
           const wx = F_OFF_X - F_HALF + i * F_CELL;
-          const h = getTerrainHeight(wx, wz);
-          const hx = getTerrainHeight(wx + 2.5, wz);
-          const hz = getTerrainHeight(wx, wz + 2.5);
-          const sx = (hx - h) / 2.5;
-          const sz = (hz - h) / 2.5;
+          const here = (j * F_N + i) * 4;
+          const h = fData[here];
+          const sx = (fData[i < F_N - 1 ? here + 4 : here] - h) / F_CELL;
+          const sz = (fData[j < F_N - 1 ? here + F_N * 4 : here] - h) / F_CELL;
           const ny = 1.0 / Math.sqrt(1.0 + sx * sx + sz * sz);
 
           // Smooth exclusion masks (strictly off highway asphalt, truck gravel pads, harvest dirt lanes, ponds, river, barns & crop rows)
@@ -6382,7 +6471,7 @@
           const onCrop = !inOrch && (Boolean(getFarmFieldAt(wx, wz)) || isOnFarmAccessRoad(wx, wz, 1.0));
           const inExcl = isInsideGameplayExclusion(wx, wz, 2.0);
           const slopeMask = THREE.MathUtils.smoothstep(ny, 0.74, 0.86);
-          const altMask = THREE.MathUtils.smoothstep(h, -0.35, 0.65) * (1.0 - THREE.MathUtils.smoothstep(105, 145, h));
+          const altMask = THREE.MathUtils.smoothstep(h, -1.7, -0.7) * (1.0 - THREE.MathUtils.smoothstep(105, 145, h));
 
           let clearMask = 1.0;
           for (let ci = 0; ci < clearings.length; ci++) {
@@ -6414,246 +6503,162 @@
       fieldTex.generateMipmaps = false;
       fieldTex.needsUpdate = true;
 
-      // 2. Build 1-Draw-Call InstancedBufferGeometry: 82,000 tufts x 4 tapered blades = 328,000 lush sunlit opaque 3D blades!
-      const gRand = makeRng(((MAP_STATE && MAP_STATE.seed) || 4219) + 8821);
-      const geo = new THREE.InstancedBufferGeometry();
-      const bPos = [];
-      const bNorm = [];
-      const bIdx = [];
+      // Blades stand on the DRAWN ground (the mesh), and share its normal, so both take light the same way.
+      const nData = new Uint8Array(F_N * F_N * 4);
+      for (let j = 0; j < F_N; j++) {
+        for (let i = 0; i < F_N; i++) {
+          const k = (j * F_N + i) * 4;
+          const l = fData[(j * F_N + Math.max(0, i - 1)) * 4], r = fData[(j * F_N + Math.min(F_N - 1, i + 1)) * 4];
+          const u = fData[(Math.max(0, j - 1) * F_N + i) * 4], d = fData[(Math.min(F_N - 1, j + 1) * F_N + i) * 4];
+          const nx = (l - r) / (2 * F_CELL), nz = (u - d) / (2 * F_CELL), il = 1 / Math.hypot(nx, 1, nz);
+          nData[k] = Math.round((nx * il * 0.5 + 0.5) * 255);
+          nData[k + 1] = Math.round((nz * il * 0.5 + 0.5) * 255);
+          nData[k + 2] = Math.round(fData[k + 1] * 255);
+          nData[k + 3] = Math.round(fData[k + 2] * 255);
+        }
+      }
+      fieldTex.needsUpdate = true;
+      const coverTex = new THREE.DataTexture(nData, F_N, F_N, THREE.RGBAFormat, THREE.UnsignedByteType);
+      coverTex.minFilter = THREE.LinearMipmapLinearFilter;
+      coverTex.magFilter = THREE.LinearFilter;
+      coverTex.generateMipmaps = true;
+      coverTex.anisotropy = 4;
+      coverTex.needsUpdate = true;
+      const uTerr = this._terrainUniforms;
+      if (uTerr.uCover) uTerr.uCover.value = coverTex;
+      this._grassFieldTex = fieldTex;
+      this._grassCoverTex = coverTex;
+      if (window.ENV && window.ENV.bladeGrass === false) return;
+
+      // One tuft = 4 tapered blades. Three overlapping layers: fine near, broad far.
+      // Every tuft has its own fade distance, and roots are painted the exact ground colour,
+      // so the layers dissolve into the ground instead of ending at a circle.
+      const base = new THREE.BufferGeometry();
+      const bPos = [], bNorm = [], bIdx = [];
       for (let b = 0; b < 4; b++) {
         const k = bPos.length / 3;
-        const verts = [[-1, 0], [1, 0], [-0.74, 0.5], [0.74, 0.5], [0, 1]];
-        for (let vi = 0; vi < verts.length; vi++) {
-          bPos.push(verts[vi][0], verts[vi][1], b);
-          bNorm.push(0, 1, 0);
-        }
+        [[-1, 0], [1, 0], [-0.74, 0.5], [0.74, 0.5], [0, 1]].forEach((q) => { bPos.push(q[0], q[1], b); bNorm.push(0, 1, 0); });
         bIdx.push(k, k + 1, k + 2, k + 2, k + 1, k + 3, k + 2, k + 3, k + 4);
       }
-      geo.setAttribute('position', new THREE.Float32BufferAttribute(bPos, 3));
-      geo.setAttribute('normal', new THREE.Float32BufferAttribute(bNorm, 3));
-      geo.setIndex(bIdx);
-
-      const COUNT = 82000;
-      const ofsArr = new Float32Array(COUNT * 4);
-      for (let i = 0; i < COUNT; i++) {
-        ofsArr[i * 4] = gRand();
-        ofsArr[i * 4 + 1] = gRand();
-        ofsArr[i * 4 + 2] = gRand();
-        ofsArr[i * 4 + 3] = gRand();
-      }
-      geo.setAttribute('ofs', new THREE.InstancedBufferAttribute(ofsArr, 4));
-      geo.instanceCount = COUNT;
-
-      const uTerr = this._terrainUniforms;
+      const gRand = makeRng(((MAP_STATE && MAP_STATE.seed) || 4219) + 8821);
       const skyU = this.skyUniforms;
-      const mat = new THREE.MeshToonMaterial({
-        color: 0xffffff,
-        gradientMap: getCelGradientTex(),
-        side: THREE.DoubleSide
-      });
-      mat.onBeforeCompile = (shader) => {
-        shader.uniforms.uFieldTex = { value: fieldTex };
-        shader.uniforms.uDet = uTerr.uDet;
-        shader.uniforms.uWashHeli = uTerr.uWashHeli;
-        shader.uniforms.uWashTime = uTerr.uWashTime;
-        shader.uniforms.uSeasonMode = uTerr.uSeasonMode;
-        shader.uniforms.uTile = { value: 96.0 };
-        if (skyU) {
-          shader.uniforms.uSunDirG = skyU.uSunDir;
-          shader.uniforms.uSunColG = skyU.uSunColor;
-        } else {
-          shader.uniforms.uSunDirG = { value: new THREE.Vector3(0.7, 0.5, -0.4).normalize() };
-          shader.uniforms.uSunColG = { value: new THREE.Color(0xfff0d0) };
-        }
-
-        shader.vertexShader = shader.vertexShader
-          .replace(
-            '#include <common>',
-            `#include <common>
-            attribute vec4 ofs;
-            uniform sampler2D uFieldTex;
-            uniform sampler2D uDet;
-            uniform vec3 uWashHeli;
-            uniform float uWashTime;
-            uniform float uSeasonMode;
-            uniform float uTile;
-            varying vec3 vGrassCol;
-            varying float vGrassT;
-            varying vec3 vGrassWp;
-
-            float gHash(vec2 p) {
-              return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
-            }
-            float gNoise(vec2 p) {
-              vec2 i = floor(p);
-              vec2 f = fract(p);
-              vec2 u = f * f * (3.0 - 2.0 * f);
-              return mix(
-                mix(gHash(i + vec2(0.0, 0.0)), gHash(i + vec2(1.0, 0.0)), u.x),
-                mix(gHash(i + vec2(0.0, 1.0)), gHash(i + vec2(1.0, 1.0)), u.x),
-                u.y
-              );
-            }
-            // Manual 4-tap bilinear lookup on 512x512 FloatType terrain field texture (exact height + cover!)
-            vec4 sampleField(vec2 p) {
-              vec2 fIdx = clamp((p - vec2(${F_OFF_X.toFixed(1)} - ${F_HALF.toFixed(1)}, -${F_HALF.toFixed(1)})) / ${F_CELL.toFixed(5)}, vec2(0.0), vec2(${(F_N - 1.001).toFixed(3)}));
-              vec2 i0 = floor(fIdx);
-              vec2 f = fIdx - i0;
-              float invN = ${(1.0 / F_N).toFixed(8)};
-              vec2 uv00 = (i0 + 0.5) * invN;
-              vec2 uv10 = (i0 + vec2(1.5, 0.5)) * invN;
-              vec2 uv01 = (i0 + vec2(0.5, 1.5)) * invN;
-              vec2 uv11 = (i0 + vec2(1.5, 1.5)) * invN;
-              vec4 a = mix(texture2D(uFieldTex, uv00), texture2D(uFieldTex, uv10), f.x);
-              vec4 b = mix(texture2D(uFieldTex, uv01), texture2D(uFieldTex, uv11), f.x);
-              return mix(a, b, f.y);
-            }`
-          )
-          .replace(
-            '#include <begin_vertex>',
-            `#include <begin_vertex>
-            float t = position.y;
-            vGrassT = t;
-            vec2 cPos = ofs.xy * uTile;
-            vec2 bPos2 = cPos + floor((cameraPosition.xz - cPos) / uTile + 0.5) * uTile;
-            float camDist = length(bPos2 - cameraPosition.xz);
-            float ang = ofs.z * 6.28318 + position.z * 1.5708;
-            vec2 bDir = vec2(cos(ang), sin(ang));
-            float r = fract(ofs.w * 13.713);
-            vec2 q = bPos2 + vec2(bDir.y, -bDir.x) * (0.05 + 0.14 * fract(ofs.w * 7.1 + position.z * 0.37));
-
-            // Bounds check against 1440m valley field
-            vec2 relF = abs(q - vec2(${F_OFF_X.toFixed(1)}, 0.0));
-            vec4 fld = (relF.x < ${(F_HALF - 4.0).toFixed(1)} && relF.y < ${(F_HALF - 4.0).toFixed(1)})
-              ? sampleField(q)
-              : vec4(0.0);
-
-            float cover = fld.g;
-            float fo = fld.b;
-            // Thin naturally in deep forest so dappled woodland grass matches Screenshot #2!
-            cover *= mix(1.0, step(0.32, r) * 0.92, fo);
-            // Smooth height taper over 32m -> 47m (ZERO visible pop-in circle!)
-            float distFade = 1.0 - smoothstep(uTile * 0.33, uTile * 0.49, camDist);
-            // Taper gracefully when climbing high (>48m AGL) so high aerial flight stays silky smooth
-            float altCamFade = 1.0 - smoothstep(38.0, 72.0, max(0.0, cameraPosition.y - fld.r));
-            float clump = texture2D(uDet, q / 23.0).a;
-            float H = (0.30 + 0.38 * ofs.w * smoothstep(0.22, 0.72, clump) + 0.12 * r)
-                    * mix(1.0, 0.85, fo) * cover * distFade * altCamFade * (1.0 + camDist * 0.009);
-
-            if (H < 0.030) {
-              transformed = vec3(0.0, -9999.0, 0.0);
-              vGrassCol = vec3(0.1);
-              vGrassWp = transformed;
-            } else {
-              // Ambient rolling wind wave across the autumn valley
-              float wnd = sin(uWashTime * 1.85 + q.x * 0.22 + q.y * 0.16) * 0.55
-                        + sin(uWashTime * 3.2 + q.x * 0.85) * 0.22;
-              vec2 lean = bDir * (0.30 + 0.42 * fract(r * 5.3)) + vec2(0.75, 0.42) * wnd * 0.26;
-              float upScale = 1.0;
-
-              // Live Helicopter Rotor-Wash Radial Flattening & Rippling Waves!
-              float wStr = uWashHeli.z;
-              if (wStr > 0.01) {
-                vec2 wRel = q - uWashHeli.xy;
-                float wDist = length(wRel);
-                if (wDist > 0.6 && wDist < 15.5) {
-                  vec2 wOut = wRel / max(0.001, wDist);
-                  float wEnv = smoothstep(0.8, 3.2, wDist) * (1.0 - smoothstep(9.0, 15.2, wDist));
-                  float wPulse = 0.65 + 0.35 * sin(wDist * 2.4 - uWashTime * 14.5);
-                  float push = wEnv * wStr * wPulse * 1.45;
-                  lean += wOut * push;
-                  upScale = 1.0 / (1.0 + push * 1.35);
+      this._grassLayers = [];
+      const LAYERS = [
+        { tile: 104, count: 56000, h: 1.0, w: 1.0, f0: 20, f1: 50 },
+        { tile: 300, count: 34000, h: 1.25, w: 2.6, f0: 70, f1: 146 },
+        { tile: 860, count: 24000, h: 1.7, w: 6.5, f0: 190, f1: 420 }
+      ];
+      LAYERS.forEach((ly, li) => {
+        const geo = new THREE.InstancedBufferGeometry();
+        geo.setAttribute('position', new THREE.Float32BufferAttribute(bPos, 3));
+        geo.setAttribute('normal', new THREE.Float32BufferAttribute(bNorm, 3));
+        geo.setIndex(bIdx);
+        const ofs = new Float32Array(ly.count * 4);
+        for (let i = 0; i < ofs.length; i++) ofs[i] = gRand();
+        geo.setAttribute('ofs', new THREE.InstancedBufferAttribute(ofs, 4));
+        geo.instanceCount = ly.count;
+        const mat = new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap: getCelGradientTex(), side: THREE.DoubleSide });
+        mat.onBeforeCompile = (shader) => {
+          Object.assign(shader.uniforms, {
+            uFieldTex: { value: fieldTex }, uCover: { value: coverTex }, uWashHeli: uTerr.uWashHeli, uWashTime: uTerr.uWashTime,
+            uSeasonMode: uTerr.uSeasonMode, uLy: { value: new THREE.Vector4(ly.tile, ly.h, ly.w, 0) }, uFd: { value: new THREE.Vector2(ly.f0, ly.f1) },
+            uSunDirG: skyU ? skyU.uSunDir : { value: new THREE.Vector3(0.7, 0.5, -0.4).normalize() },
+            uSunColG: skyU ? skyU.uSunColor : { value: new THREE.Color(0xfff0d0) },
+            uT: window.HHLook.U.uT, uGustDir: window.HHLook.U.uGustDir
+          });
+          shader.vertexShader = shader.vertexShader
+            .replace('#include <common>', `#include <common>
+              attribute vec4 ofs;
+              uniform sampler2D uFieldTex; uniform sampler2D uCover;
+              uniform vec3 uWashHeli; uniform float uWashTime; uniform float uSeasonMode;
+              uniform vec4 uLy; uniform vec2 uFd;
+              varying vec3 vGrassCol; varying float vGrassT; varying vec3 vGrassWp; varying vec3 vGrassN; varying float vGrassTip;
+              ${window.HHLook.GLSL_WIND}
+              ${window.HHLook.GLSL_GRASS}
+              float fieldH(vec2 p) {
+                vec2 q = clamp((p - vec2(${(F_OFF_X - F_HALF).toFixed(1)}, -${F_HALF.toFixed(1)})) / ${F_CELL.toFixed(5)}, vec2(0.0), vec2(${(F_N - 1.001).toFixed(3)}));
+                vec2 i = floor(q), f = q - i; float n = ${(1 / F_N).toFixed(8)};
+                float a = texture2D(uFieldTex, (i + 0.5) * n).r, b = texture2D(uFieldTex, (i + vec2(1.5, 0.5)) * n).r;
+                float c = texture2D(uFieldTex, (i + vec2(0.5, 1.5)) * n).r, d = texture2D(uFieldTex, (i + 1.5) * n).r;
+                return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+              }`)
+            .replace('#include <begin_vertex>', `#include <begin_vertex>
+              float t = position.y; vGrassT = t;
+              vec2 cPos = ofs.xy * uLy.x;
+              vec2 root = cPos + floor((cameraPosition.xz - cPos) / uLy.x + 0.5) * uLy.x;
+              float r = fract(ofs.w * 13.713);
+              transformed = vec3(0.0, -9999.0, 0.0); vGrassCol = vec3(0.1); vGrassWp = transformed; vGrassN = vec3(0.0, 1.0, 0.0); vGrassTip = 0.0;
+              vec2 relF = abs(root - vec2(${F_OFF_X.toFixed(1)}, 0.0));
+              vec4 rc = projectionMatrix * viewMatrix * vec4(root.x, cameraPosition.y - uLy.w, root.y, 1.0);
+              float flatD = distance(root, cameraPosition.xz);
+              bool seen = flatD < uFd.y && flatD < mix(uFd.x, uFd.y, sqrt(ofs.z) * 0.72) + (uFd.y - uFd.x) * 0.28 && (flatD < 9.0 || (dot(root - cameraPosition.xz, vec2(-viewMatrix[0].z, -viewMatrix[2].z)) > -6.0 - abs(viewMatrix[1].z) * uFd.y && abs(rc.x) < abs(rc.w) * 1.25 + 14.0));
+              if (seen && relF.x < ${(F_HALF - 6).toFixed(1)} && relF.y < ${(F_HALF - 6).toFixed(1)}) {
+                float ang = ofs.z * 6.28318 + position.z * 1.5708;
+                vec2 bDir = vec2(cos(ang), sin(ang));
+                vec2 q = root + vec2(bDir.y, -bDir.x) * (0.05 + 0.15 * fract(ofs.w * 7.1 + position.z * 0.37)) * uLy.z;
+                float gy = fieldH(q);
+                float camDist = length(vec3(q.x, gy, q.y) - cameraPosition);
+                // each tuft shrinks into the ground at its own distance: a dissolve, never a ring
+                float own = mix(uFd.x, uFd.y, sqrt(ofs.z) * 0.72);
+                float fade = 1.0 - smoothstep(own, own + (uFd.y - uFd.x) * 0.28, camDist);
+                vec4 cv = texture2D(uCover, (q - vec2(${(F_OFF_X - F_HALF).toFixed(1)}, -${F_HALF.toFixed(1)})) / ${F_SIZE.toFixed(1)});
+                float cover = smoothstep(0.30, 0.75, cv.b) * mix(1.0, 0.82, cv.a);
+                float H = (0.27 + 0.30 * ofs.w + 0.13 * r) * uLy.y * cover * fade;
+                if (H > 0.03) {
+                  float gust = hhGust(q);
+                  float wv = (0.25 + 1.0 * gust) * (0.65 + 0.35 * sin(uT * 2.6 + q.x * 0.55 + q.y * 0.31 + r * 2.0));
+                  vec2 lean = bDir * (0.26 + 0.34 * fract(r * 5.3)) + uGustDir * wv * 0.75;
+                  float up = 1.0 - 0.16 * gust;
+                  float wStr = uWashHeli.z;
+                  if (wStr > 0.01) {
+                    vec2 wRel = q - uWashHeli.xy; float wDist = length(wRel);
+                    if (wDist > 0.6 && wDist < 17.0) {
+                      float wEnv = smoothstep(0.8, 3.2, wDist) * (1.0 - smoothstep(9.0, 16.5, wDist));
+                      float push = wEnv * wStr * (0.65 + 0.35 * sin(wDist * 2.4 - uWashTime * 14.5)) * 1.6;
+                      lean += wRel / wDist * push; up /= (1.0 + push * 1.35);
+                    }
+                  }
+                  vec2 toCam = normalize(cameraPosition.xz - q + vec2(0.0001));
+                  vec2 side = normalize(vec2(-toCam.y, toCam.x) + bDir * 0.35);
+                  float bladeW = (0.026 * uLy.z + camDist * 0.0007) * (0.8 + 0.4 * r);
+                  vec3 P = vec3(q.x, gy - 0.03, q.y);
+                  P.xz += side * position.x * bladeW * (1.0 - t * 0.45) + lean * (t * t) * H;
+                  P.y += t * H * up;
+                  transformed = P; vGrassWp = P;
+                  vec2 nn = cv.rg * 2.0 - 1.0;
+                  vGrassN = normalize(vec3(nn.x, sqrt(max(0.05, 1.0 - dot(nn, nn))), nn.y));
+                  vGrassTip = fade;
+                  vec3 gc = hhGrass(root, cv.a, step(0.5, uSeasonMode));
+                  gc *= 1.0 + (gust - 0.35) * 0.20;
+                  vGrassCol = gc;
+                  vGrassT = t + (r - 0.5) * 0.22 * t;
                 }
-              }
-
-              // Camera-facing ribbon width (crisp slender blades up close, smoothly fills out mid-range meadow!)
-              vec2 toCam = normalize(cameraPosition.xz - q + vec2(0.0001));
-              vec2 side = normalize(vec2(-toCam.y, toCam.x) + bDir * 0.28);
-              float bladeW = (0.024 + camDist * 0.0014) * (1.0 + fo * 0.30);
-
-              vec3 P = vec3(q.x, fld.r - 0.03, q.y);
-              P.xz += side * position.x * bladeW * (1.0 - t * 0.45) + lean * (t * t) * H;
-              P.y += t * H * upScale;
-              transformed = P;
-              vGrassWp = P;
-
-              // EXACT 1:1 GROUND COLOR MATCH (same math & tones as _buildTerrain() so blades merge invisibly!)
-              float isSummerS = step(0.5, uSeasonMode) * (1.0 - step(1.5, uSeasonMode));
-              vec4 d2 = texture2D(uDet, q.yx / 23.0 + vec2(0.37, 0.19));
-              vec4 d3 = texture2D(uDet, q / 97.0);
-              float pBandT = smoothstep(0.40, 0.58, d2.a);
-              float bigWarm = smoothstep(0.32, 0.70, d3.a * 0.7 + gNoise(q * 0.013 + vec2(11.4, -7.2)) * 0.3);
-              float bigCool = smoothstep(0.34, 0.72, gNoise(q * 0.017 + vec2(-14.3, 9.8)));
-              float bigDry  = smoothstep(0.58, 0.84, gNoise(q * 0.011 + vec2(27.1, 18.6)));
-
-              vec3 gMidA = mix(vec3(0.088, 0.168, 0.030), vec3(0.072, 0.195, 0.032), isSummerS);
-              vec3 gMidB = mix(vec3(0.142, 0.228, 0.038), vec3(0.118, 0.258, 0.040), isSummerS);
-              vec3 gTipA = mix(vec3(0.205, 0.278, 0.048), vec3(0.168, 0.315, 0.048), isSummerS);
-              vec3 gTipB = mix(vec3(0.285, 0.320, 0.058), vec3(0.225, 0.355, 0.056), isSummerS);
-              vec3 gMid = mix(gMidA, gMidB, pBandT);
-              vec3 gLit = mix(gTipA, gTipB, pBandT);
-              vec3 gWarmTint = mix(vec3(0.325, 0.275, 0.056), vec3(0.245, 0.295, 0.052), isSummerS);
-              vec3 gCoolTint = mix(vec3(0.052, 0.135, 0.034), vec3(0.042, 0.155, 0.036), isSummerS);
-              vec3 gDryTint  = mix(vec3(0.340, 0.240, 0.052), vec3(0.260, 0.245, 0.050), isSummerS);
-              gMid = mix(gMid, gWarmTint, bigWarm * 0.48);
-              gLit = mix(gLit, gWarmTint * 1.25, bigWarm * 0.44);
-              gMid = mix(gMid, gCoolTint, bigCool * 0.42);
-              gLit = mix(gLit, gCoolTint * 1.38, bigCool * 0.34);
-              gMid = mix(gMid, gDryTint,  bigDry * 0.42);
-              gLit = mix(gLit, gDryTint * 1.22, bigDry * 0.34);
-
-              vec3 baseCol = mix(gMid, gLit, 0.48);
-              // Woodland understory grass stays rich vibrant forest-meadow green (like Screenshot #2!)
-              baseCol = mix(baseCol, vec3(0.088, 0.195, 0.034), fo * 0.52);
-              // Per-blade vibrance variation + occasional warm golden seed-head stalks!
-              baseCol *= (0.92 + 0.22 * r);
-              baseCol = mix(baseCol, vec3(0.48, 0.40, 0.095), step(0.90, fract(ofs.z * 31.3)) * 0.55);
-              vGrassCol = baseCol;
-            }`
-          );
-
-        shader.fragmentShader = shader.fragmentShader
-          .replace(
-            '#include <common>',
-            `#include <common>
-            uniform vec3 uSunDirG;
-            uniform vec3 uSunColG;
-            varying vec3 vGrassCol;
-            varying float vGrassT;
-            varying vec3 vGrassWp;`
-          )
-          .replace(
-            '#include <normal_fragment_begin>',
-            `// Keep blade normal ALWAYS facing upward (+Y in world -> view space) so DoubleSide backfaces NEVER flip black!
-            vec3 normal = normalize( ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz );`
-          )
-          .replace(
-            '#include <color_fragment>',
-            `#include <color_fragment>
-            // 3-step root-to-tip sunlit cel shading (lush glowing tips seamlessly matching the terrain!)
-            float tipStep = vGrassT < 0.30 ? 0.80 : (vGrassT < 0.68 ? 1.08 : 1.32);
-            diffuseColor.rgb = vGrassCol * tipStep;`
-          )
-          .replace(
-            '#include <dithering_fragment>',
-            `// Warm golden sun-backlighting translucency on grass tips!
-            vec3 gViewDir = normalize(vGrassWp - cameraPosition);
-            float gBack = pow(max(dot(gViewDir, normalize(uSunDirG)), 0.0), 3.0) * 0.34 * vGrassT;
-            gl_FragColor.rgb += vGrassCol * gBack * uSunColG * 1.45;
-            #include <dithering_fragment>`
-          );
-      };
-      mat.customProgramCacheKey = () => 'gpu_blade_grass_v2';
-
-      const mesh = new THREE.Mesh(geo, mat);
-      mesh.frustumCulled = false;
-      mesh.castShadow = false;
-      mesh.receiveShadow = true;
-      mesh.userData._noCelOutline = true;
-      mesh.renderOrder = 2;
-      this.mapGroup.add(mesh);
-      this._bladeGrassMesh = mesh;
-      this._grassFieldTex = fieldTex;
+              }`);
+          shader.fragmentShader = shader.fragmentShader
+            .replace('#include <common>', `#include <common>
+              uniform vec3 uSunDirG; uniform vec3 uSunColG;
+              varying vec3 vGrassCol; varying float vGrassT; varying vec3 vGrassWp; varying vec3 vGrassN; varying float vGrassTip;`)
+            .replace('#include <normal_fragment_begin>', `vec3 normal = normalize((viewMatrix * vec4(vGrassN, 0.0)).xyz); vec3 geometryNormal = normal;`)
+            .replace('#include <color_fragment>', `#include <color_fragment>
+              // three flat tones; they average to the ground colour, and melt into it as the tuft fades
+              float tone = vGrassT < 0.34 ? 0.80 : (vGrassT < 0.70 ? 1.02 : 1.24);
+              diffuseColor.rgb = vGrassCol * mix(1.0, tone, vGrassTip);`)
+            .replace('#include <dithering_fragment>', `
+              vec3 gV = normalize(vGrassWp - cameraPosition);
+              gl_FragColor.rgb += vGrassCol * pow(max(dot(gV, normalize(uSunDirG)), 0.0), 4.0) * 0.30 * vGrassT * vGrassTip * uSunColG;
+              #include <dithering_fragment>`);
+        };
+        mat.customProgramCacheKey = () => 'gpu_blade_grass_v4';
+        const mesh = new THREE.Mesh(geo, mat);
+        mesh.frustumCulled = false;
+        mesh.castShadow = false;
+        mesh.receiveShadow = true;
+        mesh.userData._noCelOutline = true;
+        mesh.renderOrder = 2;
+        this.mapGroup.add(mesh);
+        this._grassLayers.push({ mesh, full: ly.count, f1: ly.f1 });
+      });
+      this._bladeGrassMesh = this._grassLayers[0].mesh;
     }
 
     _build3DCelGrassCarpet(season) {
@@ -10154,6 +10159,7 @@
       this.deliveredStackGroup.position.set(TRUCK_DROP_POS.x, 1.85, TRUCK_DROP_POS.z);
       roadGroup.add(this.deliveredStackGroup);
 
+      roadGroup.userData._hhStatic = true;
       this.scene.add(roadGroup);
     }
 
@@ -11146,6 +11152,7 @@
             !low.includes('low_poly_forest_treetall02')
           );
         });
+        if (window.HHLook) window.HHLook.restyleTrees(allTrees, getCelGradientTex());
         this.forestPackMeshes = allTrees;
         this.forestUndergrowth = undergrowth;
         const propCount =
@@ -11685,6 +11692,7 @@
                   tint = temperateAutumnBroadleafTints[(p.paletteIdx + (j % 2)) % temperateAutumnBroadleafTints.length];
                 }
               }
+              if (window.HHLook) tint = window.HHLook.treeTint(p, proto, j, season) || tint;
               inst.setColorAt(j, tint);
             }
             inst.instanceMatrix.needsUpdate = true;
@@ -11693,6 +11701,7 @@
             inst.receiveShadow = false;
             inst.userData._isDistantFoliage = true;
             this.mapGroup.add(inst);
+            if (window.HHLook) window.HHLook.addForest(this.mapGroup, inst, proto);
             if (this._clearableInstances) this._clearableInstances.push({ inst, items: list.map((p, idx) => ({ x: p.x, z: p.z, idx })) });
           }
         }
@@ -12142,6 +12151,7 @@
       const sharedMats = new Set([SHARED_BARK_MAT, SHARED_SPRUCE_MAT, SHARED_BLUE_SPRUCE_MAT, SHARED_SNOW_CAP_MAT]);
 
       // Cleanly dispose all previous procedural map meshes without touching shared tree or forest pack assets
+      this._disposeMapExtras();
       this.mapGroup.traverse((obj) => {
         if (obj.geometry && !sharedGeos.has(obj.geometry) && !obj.geometry.userData?._sharedForestGeo) {
           try {
@@ -12210,6 +12220,7 @@
         });
       }
 
+      this._batchScenery(false);
       this.setTargetTree(null);
       return this.mapState;
     }
@@ -12343,6 +12354,7 @@
       ]);
       const sharedMats = new Set([SHARED_BARK_MAT, SHARED_SPRUCE_MAT, SHARED_BLUE_SPRUCE_MAT, SHARED_SNOW_CAP_MAT]);
 
+      this._disposeMapExtras();
       this.mapGroup.traverse((obj) => {
         if (obj.geometry && !sharedGeos.has(obj.geometry) && !obj.geometry.userData?._sharedForestGeo) {
           try { obj.geometry.dispose(); } catch (_) {}
@@ -12484,6 +12496,7 @@
           isBg: true
         });
       }
+      this._batchScenery(false);
       this.setTargetTree(null);
       return this.wildfireState;
     }
@@ -14341,6 +14354,7 @@
 
       const trunkInst = new THREE.InstancedMesh(SHARED_SPRUCE_TRUNK_GEO, SHARED_BARK_MAT, count);
       const crownMat = new THREE.MeshToonMaterial({ color: 0xffffff, vertexColors: true, gradientMap: getCelGradientTex() });
+      if (window.HHLook) window.HHLook.swayOrchard(crownMat);
       const crownInst = new THREE.InstancedMesh(SHARED_SPRUCE_CROWN_GEO, crownMat, count);
       const col = new THREE.Color();
 
@@ -15550,6 +15564,7 @@
         { shape: 'box', name: 'Home Sawmill Shed', x: 30, z: -48, halfW: 6.2, halfD: 4.1, rotY: -0.25, height: 5.25, radius: 7.43 }
       );
 
+      bGroup.userData._hhStatic = true;
       this.scene.add(bGroup);
     }
 
@@ -16042,6 +16057,7 @@
     clearSupplyDrop() {
       if (this.supplyDropGroup) {
         this.scene.remove(this.supplyDropGroup);
+        this.supplyDropGroup.traverse((o) => { if (o.geometry && !(o.geometry.userData && o.geometry.userData._sharedForestGeo)) o.geometry.dispose(); });
         this.supplyDropGroup = null;
       }
       this.supplyCrates = [];
@@ -16502,6 +16518,7 @@
     clearCowRoundup() {
       if (this.cowRoundupGroup) {
         this.scene.remove(this.cowRoundupGroup);
+        this.cowRoundupGroup.traverse((o) => { if (o.geometry && !(o.geometry.userData && o.geometry.userData._sharedForestGeo)) o.geometry.dispose(); });
         this.cowRoundupGroup = null;
       }
       this.runawayCows = [];
@@ -17507,8 +17524,7 @@
               }
               const targetYaw = Math.atan2(dx, dz);
               let diff = targetYaw - c.yaw;
-              while (diff > Math.PI) diff -= Math.PI * 2;
-              while (diff < -Math.PI) diff += Math.PI * 2;
+              diff = Math.atan2(Math.sin(diff), Math.cos(diff)); // one step, can never spin
               c.yaw += diff * Math.min(1, dt * 4.5);
               c.phase += dt * 7.5;
               const hop = Math.abs(Math.sin(c.phase)) * 0.14;
@@ -17569,8 +17585,7 @@
               const vz = (-dx * a.sinR + dz * a.cosR);
               const targetYaw = Math.atan2(vx, vz);
               let diff = targetYaw - a.yaw;
-              while (diff > Math.PI) diff -= Math.PI * 2;
-              while (diff < -Math.PI) diff += Math.PI * 2;
+              diff = Math.atan2(Math.sin(diff), Math.cos(diff)); // one step, can never spin
               a.yaw += diff * Math.min(1, dt * 4.5);
 
               // Lively low-poly walking hop + side-to-side waddle!

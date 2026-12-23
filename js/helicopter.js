@@ -7200,6 +7200,7 @@
         this._cropSprayAccum = 0;
       } else {
         if (this.cropBoomGroup) {
+          if (window.disposeModeProps) window.disposeModeProps(this.cropBoomGroup);
           if (this.cropBoomGroup.parent) this.cropBoomGroup.parent.remove(this.cropBoomGroup);
           this.cropBoomGroup = null;
         }
@@ -7215,6 +7216,7 @@
 
     _buildCropBoomsForActiveModel() {
       if (this.cropBoomGroup) {
+        if (window.disposeModeProps) window.disposeModeProps(this.cropBoomGroup);
         if (this.cropBoomGroup.parent) this.cropBoomGroup.parent.remove(this.cropBoomGroup);
         this.cropBoomGroup = null;
       }

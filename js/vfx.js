@@ -1758,6 +1758,18 @@
     return g;
   }
 
+  // Free GPU buffers and canvas textures of a mode's props that are about to be dropped for good.
+  // Materials are left alone on purpose: disposing them would evict cached shaders and hitch the next start.
+  global.disposeModeProps = function (root) {
+    if (!root) return;
+    root.traverse(function (o) {
+      if (o.geometry && !o.isSprite && !(o.geometry.userData && o.geometry.userData._sharedForestGeo)) o.geometry.dispose();
+      [].concat(o.material || []).forEach(function (m) {
+        if (m && m.map && m.map.isCanvasTexture) m.map.dispose();
+      });
+    });
+  };
+
   global.VfxSystem = VfxSystem;
   global.VFX_EXHAUST_CONFIG = EXHAUST_CONFIG;
   global.CelCloudFactory = { createPuff: createCelCloudPuff };

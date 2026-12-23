@@ -480,6 +480,7 @@
       this._nfzWall = null;
       this._nfzGroundRing = null;
       this._nfzTopRing = null;
+      if (window.disposeModeProps) window.disposeModeProps(this.root);
       while (this.root.children.length > 0) {
         const ch = this.root.children[0];
         this.root.remove(ch);

@@ -812,6 +812,16 @@
     return btnMap[bind.index] || `<span class="xb-icon xb-bumper">B${bind.index}</span>`;
   }
 
+  // three r147 bug: with shadow maps off, a shadow-casting SpotLight still opens the shadowmap_vertex block, which then
+  // reads directional/point shadow uniforms that are only declared under USE_SHADOWMAP. Guard those loops so that every
+  // lit shader compiles on Low, whatever lights exist or are added later.
+  if (THREE.ShaderChunk && THREE.ShaderChunk.shadowmap_vertex) {
+    THREE.ShaderChunk.shadowmap_vertex = THREE.ShaderChunk.shadowmap_vertex.replace(
+      /#if (NUM_(?:DIR|POINT)_LIGHT_SHADOWS > 0)(?!\s*\|\|)/g,
+      '#if defined( USE_SHADOWMAP ) && $1'
+    );
+  }
+
   class Game {
     constructor() {
       this.canvas = document.getElementById('game-canvas');
@@ -5362,6 +5372,10 @@
       }
       this.towerStackMode = false;
       this.towerTimerSec = 180;
+      // Take any mid-fall Tower Stack crates out of the scene before forgetting them
+      for (const fc of this.fallingTowerCrates || []) {
+        if (fc && fc.mesh && fc.mesh.parent) fc.mesh.parent.remove(fc.mesh);
+      }
       this.fallingTowerCrates = [];
       if (!this.course) return;
 
@@ -7769,6 +7783,9 @@
 
       const dpr = window.devicePixelRatio || 1;
       if (this.renderer) {
+        const sm = this.renderer.shadowMap;
+        const prevEnabled = sm.enabled;
+        const prevType = sm.type;
         if (q === 'low') {
           this.renderer.setPixelRatio(Math.max(0.5, Math.min(dpr, 1.0) * 0.55));
           this.renderer.shadowMap.enabled = false;
@@ -7781,7 +7798,8 @@
           this.renderer.shadowMap.enabled = true;
           this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
         }
-        this.renderer.shadowMap.needsUpdate = true;
+        sm.needsUpdate = true;
+        if (sm.enabled !== prevEnabled || sm.type !== prevType) this._syncShadowState();
       }
       if (this.camera) {
         this.camera.far = q === 'low' ? 5800 : q === 'medium' ? 7800 : 9500;
@@ -7800,6 +7818,28 @@
             o.visible = showDistantOutlines;
           } else if (o.userData._isBgCelOutline) {
             o.visible = showBgOutlines;
+          }
+        });
+      }
+    }
+
+    // Shadow on/off and filter type are compiled into shaders, so a live quality change must rebuild every lit material.
+    _syncShadowState() {
+      const on = this.renderer.shadowMap.enabled;
+      const scenes = [this.scene, this.hangarEnv && this.hangarEnv.scene, this.mp && this.mp._hangarEnv && this.mp._hangarEnv.scene];
+      for (const root of new Set(scenes)) {
+        if (!root) continue;
+        root.traverse((o) => {
+          if (o.isLight) {
+            if (!on && o.castShadow) {
+              o.castShadow = false;
+              o.userData._castShadowOffForLow = true;
+            } else if (on && o.userData._castShadowOffForLow) {
+              o.castShadow = true;
+              delete o.userData._castShadowOffForLow;
+            }
+          } else if (o.material) {
+            for (const m of Array.isArray(o.material) ? o.material : [o.material]) if (m) m.needsUpdate = true;
           }
         });
       }
@@ -13553,8 +13593,7 @@
       if ((!this.freeLookEnabled || this.gpConnected) && document.pointerLockElement !== this.canvas && !this.mouseDragging) {
         const targetYaw = this.kidMode ? this.kidYaw : Math.atan2(fwd.x, fwd.z);
         let diff = targetYaw - this.camWorldYaw;
-        while (diff > Math.PI) diff -= Math.PI * 2;
-        while (diff < -Math.PI) diff += Math.PI * 2;
+        diff = Math.atan2(Math.sin(diff), Math.cos(diff)); // one step, can never spin
         this.camWorldYaw += diff * (1 - Math.exp(-3.4 * dt));
         this.camPitchOffset = THREE.MathUtils.lerp(this.camPitchOffset, 0, 1 - Math.exp(-4.0 * dt));
         this.camYawOffset = 0;
@@ -13564,8 +13603,7 @@
         document.pointerLockElement !== this.canvas
       ) {
         let diff = this.kidYaw - this.camWorldYaw;
-        while (diff > Math.PI) diff -= Math.PI * 2;
-        while (diff < -Math.PI) diff += Math.PI * 2;
+        diff = Math.atan2(Math.sin(diff), Math.cos(diff)); // one step, can never spin
         this.camWorldYaw += diff * (1 - Math.exp(-3.0 * dt));
       }
       const orbitYaw = this.camWorldYaw;
@@ -13626,7 +13664,7 @@
           } else if (onDirt) {
             r = 138; g = 114; b = 82;
           } else {
-            const h = getTerrainHeight(wx, wz);
+            const h = this.world && this.world.getTerrainMeshHeight ? this.world.getTerrainMeshHeight(wx, wz) : getTerrainHeight(wx, wz);
             const inOrchard = typeof isInsideOrchardMask === 'function' && isInsideOrchardMask(wx, wz, 0);
 
             if (season === 'winter') {
@@ -17537,13 +17575,15 @@
       requestAnimationFrame((t) => this._loop(t));
       try {
         this._loopTick(now);
+        if (window.HHLook && this.renderer) window.HHLook.govern(performance.now(), this.renderer, this.gfxQuality, this.started && !this.paused && !this.hangarActive);
       } catch (err) {
         console.error('[Heli-Harvest _loop error]', err);
       }
     }
 
     _loopTick(now) {
-      const dt = Math.min(0.05, (now - this.lastTime) / 1000);
+      // never negative: after a long load the frame timestamp can be OLDER than lastTime
+      const dt = Math.max(0, Math.min(0.05, (now - this.lastTime) / 1000 || 0));
       this.lastTime = now;
       const timeSec = now / 1000;
 
@@ -19310,7 +19350,10 @@
 
     _exitWildfireMode(forMainMenu = false) {
       this.padOrbitActive = false;
+      const hadFireMap = Boolean(this.world && this.world.wildfireMode);
       this._teardownAllMinigames();
+      // leaving the fire already built a fresh map, so the new shift must not build a second one
+      if (hadFireMap && !forMainMenu) this._mapRegeneratedForSession = true;
       if (!forMainMenu) {
         if (this.elScoreWrap) this.elScoreWrap.classList.remove('hidden');
         this._startNewDay(false);
