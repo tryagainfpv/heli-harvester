@@ -1777,42 +1777,6 @@
     return tex;
   }
 
-  function createGravelTurnoutTexture() {
-    const c = document.createElement('canvas');
-    c.width = 512;
-    c.height = 512;
-    const ctx = c.getContext('2d');
-    ctx.fillStyle = '#756d63';
-    ctx.fillRect(0, 0, 512, 512);
-    for (let i = 0; i < 14000; i++) {
-      const v = 86 + Math.floor(Math.random() * 58);
-      ctx.fillStyle = `rgb(${v + 4},${v},${v - 6})`;
-      const s = 1.5 + Math.random() * 3.2;
-      ctx.fillRect(Math.random() * 512, Math.random() * 512, s, s);
-    }
-    // Compacted dual heavy-truck tire ruts along turnout
-    [160, 230, 310, 380].forEach((tx) => {
-      ctx.fillStyle = 'rgba(66, 58, 48, 0.24)';
-      ctx.fillRect(tx - 16, 0, 32, 512);
-    });
-    // Soft alpha feather along outer gravel perimeter so the turnout melts organically into the roadside earth!
-    ctx.globalCompositeOperation = 'destination-in';
-    const mask = ctx.createRadialGradient(256, 256, 155, 256, 256, 254);
-    mask.addColorStop(0.0, 'rgba(255,255,255,1.0)');
-    mask.addColorStop(0.76, 'rgba(255,255,255,0.96)');
-    mask.addColorStop(1.0, 'rgba(255,255,255,0.0)');
-    ctx.fillStyle = mask;
-    ctx.fillRect(0, 0, 512, 512);
-    ctx.globalCompositeOperation = 'source-over';
-
-    const tex = new THREE.CanvasTexture(c);
-    tex.wrapS = THREE.ClampToEdgeWrapping;
-    tex.wrapT = THREE.ClampToEdgeWrapping;
-    tex.encoding = THREE.sRGBEncoding;
-    tex.anisotropy = 8;
-    return tex;
-  }
-
   function createRiverWaterTexture() {
     const c = document.createElement('canvas');
     c.width = 256;
@@ -1855,12 +1819,16 @@
         uHorizonColor: { value: new THREE.Color(0xd4e7f4) },
         uSkyTopColor: { value: new THREE.Color(0x4b87c4) },
         uIsWinter: { value: opts.isWinter ? 1.0 : 0.0 },
+        uStroke: { value: opts.stroke !== undefined ? opts.stroke : 0.35 },
+        uShore: { value: opts.shore !== undefined ? opts.shore : 12.0 },
         uOpacity: { value: opts.opacity !== undefined ? opts.opacity : 0.94 }
       }
     ]);
 
     const vertexShader = `
       attribute float aDepth;
+      attribute vec2 aFlow;
+      varying vec2 vFlow;
       uniform float uTime;
       uniform float uIsWinter;
       varying vec3 vWorldPos;
@@ -1868,6 +1836,7 @@
       #include <fog_pars_vertex>
       void main() {
         vDepth = aDepth;
+        vFlow = aFlow;
         vec4 wp = modelMatrix * vec4(position, 1.0);
         float waveMask = smoothstep(0.05, 0.28, aDepth) * (1.0 - uIsWinter);
         float bob = (sin(wp.x * 0.28 + uTime * 1.9) * cos(wp.z * 0.24 + uTime * 1.55)) * 0.055 * waveMask;
@@ -1897,6 +1866,12 @@
       uniform float uOpacity;
       varying vec3 vWorldPos;
       varying float vDepth;
+      varying vec2 vFlow;
+      uniform float uStroke;
+      uniform float uShore;
+      float wH(vec2 p){ p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
+      float wN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
+        return mix(mix(wH(i), wH(i+vec2(1.,0.)), f.x), mix(wH(i+vec2(0.,1.)), wH(i+vec2(1.,1.)), f.x), f.y); }
       #include <fog_pars_fragment>
 
       void main() {
@@ -1920,29 +1895,52 @@
           return;
         }
 
-        // Dual-scrolled painterly wave ripples from shared 512x512 uDet.a (zero aliasing, silky flow!)
-        vec2 flow = uFlowDir * (uTime * uFlowSpeed * 0.045);
-        float a = texture2D(uDet, p / 19.0 + flow + uTime * vec2(0.007, 0.004)).a;
-        float b = texture2D(uDet, p.yx / 11.5 - flow * 0.55 - uTime * vec2(0.005, 0.010)).a;
-        float w = a + b; // 0.0 .. 2.0 centered around 1.0
-        vec3 N = normalize(vec3((a - 0.5) * 1.15, 3.1, (b - 0.5) * 1.15));
+        // Flat tones with clean, slowly moving contours. No grain: every edge is a shape someone could have inked.
+        float viewD = length(cameraPosition - vWorldPos);
+        float fine = 1.0 - smoothstep(60.0, 190.0, viewD);
+        vec2 fd = normalize(uFlowDir + vec2(1e-4));
+        vec2 q = mix(vec2(dot(p, fd), dot(p, vec2(-fd.y, fd.x))), vFlow, step(0.5, vFlow.y));
+        float adv = uTime * uFlowSpeed;
+        float a = wN(p * 0.105 + fd * -adv * 0.10);
+        float b = wN(p * 0.21 + vec2(uTime * 0.05, -uTime * 0.04) - fd * adv * 0.16);
+        float w = a + b;
+        vec3 N = normalize(vec3((a - 0.5) * 0.9, 3.1, (b - 0.5) * 0.9));
+        float d = clamp(vDepth + (a - 0.5) * 0.13 + (b - 0.5) * 0.07, -1.0, 1.2) ;
+        vec3 col = mix(uShallowColor * 1.12, uShallowColor * 0.78 + uMidColor * 0.22, smoothstep(0.17, 0.185, d));
+        col = mix(col, uMidColor * 1.10, smoothstep(0.34, 0.355, d));
+        col = mix(col, mix(uMidColor, uDeepColor, 0.62), smoothstep(0.62, 0.635, d));
 
-        // Quantized cel depth bands (shallow turquoise -> mid emerald-teal -> deep mountain slate)
-        float qDepth = floor(clamp(vDepth, 0.0, 1.0) * 3.2 + (w - 1.0) * 0.42) / 3.2;
-        vec3 col = mix(uShallowColor, uMidColor, smoothstep(0.10, 0.44, qDepth));
-        col = mix(col, uDeepColor, smoothstep(0.46, 0.84, qDepth));
-
-        // Subtle sunlit cel water wave glints + crisp crest steps
         vec3 V = normalize(cameraPosition - vWorldPos);
-        float fresnel = pow(1.0 - max(dot(N, V), 0.0), 3.6);
-        vec3 skyRefl = mix(uHorizonColor, uSkyTopColor, 0.36);
-        col = mix(col, skyRefl, clamp(fresnel * 0.78, 0.0, 0.72));
-
-        // Ambient + directional sun brightness modulation (follows dawn -> noon -> golden hour -> dusk!)
+        float fresnel = pow(1.0 - max(dot(N, V), 0.0), 3.0);
+        vec3 skyRefl = mix(uHorizonColor, uSkyTopColor, 0.55);
+        float fq = smoothstep(0.30, 0.34, fresnel) * 0.30 + smoothstep(0.60, 0.66, fresnel) * 0.24;
+        col = mix(col, skyRefl, fq);
         float sunElev = clamp(sunD.y * 2.2 + 0.35, 0.28, 1.12);
         col *= (0.48 + uSunColor * 0.48 * sunElev);
-        // Subtle painterly cel ripple highlights on wave crests
-        col += vec3(0.055, 0.075, 0.07) * step(1.16, w) * sunElev;
+
+        // current strokes: long thin light marks that slide downstream and break up
+        float s1 = wN(vec2(q.x * 0.060 - adv * 0.24, q.y * 1.55));
+        float s2 = wN(vec2(q.x * 0.10 - adv * 0.32 + 40.0, q.y * 2.7 + 9.0));
+        float brk = wN(vec2(q.x * 0.05 - adv * 0.12, q.y * 0.16) + 70.0);
+        float px = clamp(viewD * 0.0022, 0.010, 0.12);
+        float stroke = (1.0 - smoothstep(0.016, 0.016 + px, abs(s1 - 0.66))) * smoothstep(0.50, 0.56, brk);
+        stroke = max(stroke, (1.0 - smoothstep(0.018, 0.018 + px, abs(s2 - 0.70))) * smoothstep(0.55, 0.60, 1.0 - brk) * 0.7);
+        stroke *= uStroke * (1.0 - smoothstep(140.0, 420.0, viewD) * 0.75);
+        col = mix(col, mix(col, skyRefl, 0.55) + vec3(0.06), stroke * 0.55 * smoothstep(0.16, 0.30, d));
+
+        // light net over the shallows
+        if (fine > 0.02 && d < 0.62) {
+          vec2 cp = p * 0.62 + vec2(a, b) * 0.9 - fd * adv * 0.10, ci = floor(cp), cf = fract(cp);
+          float m1 = 9.0, m2 = 9.0;
+          for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+            vec2 g = vec2(float(i), float(j)); float h = wH(ci + g);
+            vec2 o = 0.5 + 0.40 * sin(uTime * 0.55 + 6.2831 * vec2(h, fract(h * 7.31)));
+            float dd = length(g + o - cf);
+            if (dd < m1) { m2 = m1; m1 = dd; } else if (dd < m2) m2 = dd;
+          }
+          float net = 1.0 - smoothstep(0.045, 0.045 + px * 1.6, m2 - m1);
+          col += vec3(0.10, 0.145, 0.125) * net * fine * sunElev * (1.0 - smoothstep(0.30, 0.60, d));
+        }
 
         // Crisp cel-stepped solar sparkle reflection on water ripples
         vec3 reflDir = reflect(-V, N);
@@ -1950,17 +1948,15 @@
         float sparkle = step(0.984, sunSpec) * 0.62 + smoothstep(0.96, 0.984, sunSpec) * 0.14;
         col += uSunColor * sparkle * smoothstep(-0.02, 0.14, sunD.y);
 
-        // Dual animated shoreline foam: crisp waterline edge + detached oscillating lap ribbon!
-        float d = vDepth;
-        float waveOsc = sin(uTime * 1.45 + w * 5.2);
-        float foamOuter = smoothstep(0.135, 0.085, d + waveOsc * 0.026) * smoothstep(0.0, 0.025, d + 0.015);
-        float foamLap = (1.0 - smoothstep(0.014, 0.026, abs(d - 0.22 - 0.045 * sin(uTime * 1.15 + w * 4.1)))) * 0.58;
-        float foamMask = clamp(foamOuter + foamLap, 0.0, 1.0) * smoothstep(0.42, 0.78, w + foamOuter * 0.45);
-        col = mix(col, uFoamColor * (0.65 + 0.35 * sunElev), foamMask * 0.78);
-
-        // Soft shallow shoreline alpha feather so water meets riverbank cleanly without hard polygon seams
-        float alpha = smoothstep(0.0, 0.07, d + 0.01) * mix(0.68, uOpacity, smoothstep(0.04, 0.48, d));
-        alpha = max(alpha, foamMask * 0.85);
+        // shoreline: a solid white lip, a gap, then a thinner line that laps in and out and breaks apart
+        float e = vDepth * uShore + (a - 0.5) * 1.1 + (b - 0.5) * 0.7;
+        float lap = 2.0 + sin(uTime * 0.9 + a * 9.0) * 0.45;
+        float lip = 1.0 - smoothstep(0.97, 1.02, e);
+        float line = (1.0 - smoothstep(0.13, 0.20 + px, abs(e - lap))) * smoothstep(0.38, 0.44, wN(p * 0.33 + 5.0 + uTime * 0.05));
+        float foamMask = max(lip, line * 0.85);
+        col = mix(col, uFoamColor * (0.62 + 0.36 * sunElev), foamMask * 0.90);
+        float alpha = smoothstep(0.30, 0.35, e) * mix(0.80, uOpacity, smoothstep(0.10, 0.40, d));
+        alpha = max(alpha, foamMask * 0.95 * smoothstep(0.30, 0.35, e));
         gl_FragColor = vec4(col, alpha);
         #ifdef USE_FOG
           #ifdef FOG_EXP2
@@ -5844,7 +5840,7 @@
         this.valleyMistSprites.push({ sp, baseAng: ang, rad, speed: 0.0016 + (i % 3) * 0.0006 });
       }
 
-      this.scene.add(mtGroup);
+      this.scene.add((this.mountainGroup = mtGroup));
     }
 
     _buildTerrain() {
@@ -5927,7 +5923,7 @@
       const colDirtRoad = new THREE.Color(isWinter ? 0x9aa8b6 : 0x72573b);
       const colMudRut = new THREE.Color(isWinter ? 0x7d8d9e : 0x523e28);
       const colGravel = new THREE.Color(isWinter ? 0xb4c0cc : 0x7e7870);
-      const colRiverBank = new THREE.Color(isWinter ? 0xc5d4e2 : 0x736654);
+      const colRiverBank = new THREE.Color(isWinter ? 0xc5d4e2 : 0x86693f);
       const colForestFloor = new THREE.Color(isWinter ? 0xc0d2e2 : isSummer ? 0x35542b : 0x4b3f27);
       const colFoothillPine = new THREE.Color(isWinter ? 0x9fb6cb : 0x26412b); // lush evergreen slope carpet matching mountain timberline
       const colAlpineScree = new THREE.Color(isWinter ? 0xcbd8e6 : 0x4d535c);
@@ -5940,6 +5936,7 @@
       const tmpCol = new THREE.Color();
 
       const ys = new Float32Array(pos.count);
+      const crops = new Float32Array(pos.count); // 1 = planted field, which keeps its own row colours
       for (let i = 0; i < pos.count; i++) {
         const x = pos.getX(i);
         const z = pos.getZ(i);
@@ -5986,6 +5983,7 @@
           c = colFarmAccess;
         } else if (!inOrchard && getFarmFieldAt(x, z)) {
           grassW = 0.35;
+          crops[i] = 1;
           const ff = getFarmFieldAt(x, z);
           const rowCoord = ff.rowAxis === 'z' ? x : z;
           const stripe = Math.sin(rowCoord * 0.58) * 0.5 + 0.5;
@@ -6019,6 +6017,7 @@
 
       geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
       geo.setAttribute('aBiome', new THREE.BufferAttribute(biomes, 2));
+      geo.setAttribute('aCrop', new THREE.BufferAttribute(crops, 1));
       geo.computeVertexNormals();
       // Save exact warped terrain grid so roads, bridges & shoreline rocks sit 100% flush with zero ground clipping!
       this._terrainGrid = { size, segs, offsetX: 260, colors, biomes, xs, zs, ys };
@@ -6070,6 +6069,8 @@
             '#include <common>',
             `#include <common>
             attribute vec2 aBiome;
+            attribute float aCrop;
+            varying float vCrop;
             varying vec3 vTerrWorldPos;
             varying vec2 vTerrBiome;
             varying float vTerrViewDist;
@@ -6081,6 +6082,7 @@
             vec4 terrWp = modelMatrix * vec4(position, 1.0);
             vTerrWorldPos = terrWp.xyz;
             vTerrBiome = aBiome;
+            vCrop = aCrop;
             vTerrNormY = normalize(mat3(modelMatrix) * normal).y;`
           )
           .replace(
@@ -6102,6 +6104,8 @@
             uniform float uCoverOn;
             ${window.HHLook.GLSL_WIND}
             ${window.HHLook.GLSL_GRASS}
+            ${window.HHLook.GLSL_SOIL}
+            varying float vCrop;
             uniform vec3 uSunDirT;
             uniform vec3 uSunColT;
             varying vec3 vTerrWorldPos;
@@ -6281,7 +6285,22 @@
                 hhCover = mix(outCover, cv.b, inside);
                 float hhForest = mix(forestMask, cv.a, inside);
                 // ragged, hand-cut edge where grass meets dirt
-                float edge = smoothstep(0.42, 0.56, hhCover + (d1.a - 0.5) * 0.42 + (d2.a - 0.5) * 0.16);
+                float cutN = (d1.a - 0.5) * 0.34 + (hhN(wp * 0.42) - 0.5) * 0.44 + (d2.a - 0.5) * 0.12;
+                float cut = hhCover + cutN * smoothstep(0.0, 0.10, hhCover) * (1.0 - smoothstep(0.90, 1.0, hhCover));
+                float edge = smoothstep(0.46, 0.52, cut);
+                // bare earth: trodden ground is one honest soil colour, whatever biome sits underneath it
+                float bare = inside * (1.0 - smoothstep(0.25, 0.6, vCrop));
+                if (bare > 0.01 && edge < 0.99) {
+                  float own = clamp(1.0 - (grassMask + forestMask) * 1.6, 0.0, 1.0);
+                  vec3 earth = mix(vec3(0.205, 0.126, 0.066), vec3(0.196, 0.130, 0.072), isSummerS);
+                  // keep grey gravel grey; every brown shares one earth tone
+                  float grey = 1.0 - smoothstep(0.16, 0.34, (vColor.r - vColor.b) / max(vColor.r, 0.05));
+                  vec3 soilB = mix(earth, pow(vColor.rgb, vec3(2.2)) * 1.22, own * mix(0.22, 1.0, grey));
+                  float wet = smoothstep(-0.75, -1.15, vTerrWorldPos.y + (hhN(wp * 0.5) - 0.5) * 0.5);
+                  vec3 soil = hhSoil(wp, soilB, nearDet) * mix(1.0, 0.60, wet);
+                  soil *= mix(1.0, 0.70, smoothstep(0.30, 0.34, cut));   // dark lip of turned earth under the turf
+                  diffuseColor.rgb = mix(diffuseColor.rgb, soil, bare);
+                }
                 float gust = hhGust(wp);
                 vec3 gcol = hhGrass(wp, hhForest, isSummerS) * (1.0 + (gust - 0.35) * 0.20);
                 float stroke = pz(d1.r) - 0.5;
@@ -6455,17 +6474,23 @@
           // Smooth exclusion masks (strictly off highway asphalt, truck gravel pads, harvest dirt lanes, ponds, river, barns & crop rows)
           const distRoad = Math.abs(wx - getRoadX(wz));
           const roadMask = THREE.MathUtils.smoothstep(distRoad, 6.2, 8.2);
+          // worn yard: noisy outline, narrower across than along the road, so it never reads as a disc
+          const wob = Math.sin(wx * 0.31 + wz * 0.17) * 1.5 + Math.sin(wz * 0.43 - wx * 0.12 + 1.7) * 1.3 + Math.sin((wx + wz) * 0.83) * 0.7;
           const padMask =
-            THREE.MathUtils.smoothstep(Math.hypot(wx - TRUCK_POS.x, wz - TRUCK_POS.z), 14, 22) *
-            THREE.MathUtils.smoothstep(Math.hypot(wx - FUEL_TRUCK_POS.x, wz - FUEL_TRUCK_POS.z), 14, 22) *
+            THREE.MathUtils.smoothstep(Math.hypot((wx - TRUCK_POS.x) * 1.25, (wz - TRUCK_POS.z) * 0.8) + wob, 13, 20) *
+            THREE.MathUtils.smoothstep(Math.hypot((wx - FUEL_TRUCK_POS.x) * 1.25, (wz - FUEL_TRUCK_POS.z) * 0.8) + wob, 13, 20) *
             THREE.MathUtils.smoothstep(Math.hypot(wx - 12, wz + 55), 11, 17) *
             THREE.MathUtils.smoothstep(Math.hypot(wx - 12, wz + 82), 9, 15) *
             THREE.MathUtils.smoothstep(Math.hypot(wx - 30, wz + 48), 8, 13);
           const distRiver = Math.abs(wz - getRiverZ(wx));
           const rw = getRiverHalfWidth(wx);
-          const riverMask = THREE.MathUtils.smoothstep(distRiver, rw + 4.5, rw + 10.5);
+          const riverMask = THREE.MathUtils.smoothstep(distRiver + wob * 0.8, rw + 3.0, rw + 8.0);
           const inOrch = isInsideOrchardMask(wx, wz, 2.5);
-          const nearPond = (inOrch && isInsideOrchardPond(wx, wz, 2.8)) || isInsideSettlementPond(wx, wz, 2.6);
+          const nearPond = isInsideSettlementPond(wx, wz, 2.6);
+          let pondMask = 1.0;
+          for (const pd of (MAP_STATE && MAP_STATE.ponds) || []) {
+            if (Math.abs(wx - pd.x) < 60 && Math.abs(wz - pd.z) < 60) pondMask = Math.min(pondMask, THREE.MathUtils.smoothstep(getOrchardPondNormDist(wx, wz, pd) + wob * 0.014, 1.08, 1.24));
+          }
           const laneMask = inOrch ? THREE.MathUtils.smoothstep(getHarvestLaneDist(wx, wz), 0.75, 2.35) : 1.0;
           const backRoadMask = !inOrch && isOnDirtRoad(wx, wz, 2.2) ? 0.0 : 1.0;
           const onCrop = !inOrch && (Boolean(getFarmFieldAt(wx, wz)) || isOnFarmAccessRoad(wx, wz, 1.0));
@@ -6483,7 +6508,7 @@
           }
 
           let cover = (!nearPond && !onCrop && !inExcl)
-            ? roadMask * padMask * riverMask * laneMask * backRoadMask * slopeMask * altMask * clearMask
+            ? roadMask * padMask * riverMask * pondMask * laneMask * backRoadMask * slopeMask * altMask * clearMask
             : 0.0;
           const forestW = (!inOrch && !onCrop && distRoad > 13 && distRiver > rw + 6) ? 1.0 : 0.0;
 
@@ -7029,27 +7054,33 @@
       // Winding flowing river ribbon along the north edge of the 5x orchard & deep forest!
       const xMin = -1250;
       const xMax = 1650;
-      const segs = 220;
-      const crossSegs = 6; // 7 vertices across width for smooth shoreline foam & depth bands!
+      const segs = 420;
+      const crossSegs = 30; // 7 vertices across width for smooth shoreline foam & depth bands!
       const rowStride = crossSegs + 1;
       const positions = [];
       const normals = [];
       const uvs = [];
       const depths = [];
+      const flows = []; // metres along and across the current (+100 marks it as set)
+      let along = 0;
       const indices = [];
 
       for (let i = 0; i <= segs; i++) {
         const t = i / segs;
         const x = xMin + (xMax - xMin) * t;
         const rz = getRiverZ(x);
-        const rw = getRiverHalfWidth(x) + 3.5;
+        if (i > 0) along -= Math.hypot((xMax - xMin) / segs, rz - getRiverZ(x - (xMax - xMin) / segs));
+        const rw = getRiverHalfWidth(x) + 15; // runs in under both banks, so the ground itself draws the waterline
 
         for (let j = 0; j <= crossSegs; j++) {
           const vf = j / crossSegs; // 0 .. 1 across river
           const z = rz + (vf * 2 - 1) * rw;
-          const bankDist = 1.0 - Math.abs(vf * 2 - 1); // 0 at bank, 1 at center
-          const terrainDepth = THREE.MathUtils.clamp((-1.8 - getTerrainHeight(x, z)) / 3.0, 0, 1);
-          const dVal = THREE.MathUtils.clamp(bankDist * 0.55 + terrainDepth * 0.45, 0, 1);
+          const bankDist = Math.max(0, 1.0 - Math.abs(vf * 2 - 1) * rw / (rw - 11.5)); // 0 at bank, 1 at center
+          // depth of water over the ground as drawn, so tones and foam follow the visible bank
+          const bed = this._terrainGrid ? this.getTerrainMeshHeight(x, z) : getTerrainHeight(x, z);
+          const terrainDepth = THREE.MathUtils.clamp((-1.8 - bed) / 2.6, 0, 1);
+          const dVal = THREE.MathUtils.clamp(Math.min(terrainDepth, 0.62) * 0.66 + bankDist * 0.34 * Math.min(1, terrainDepth * 5), 0, 1);
+          flows.push(along, 100 + (vf * 2 - 1) * rw);
 
           positions.push(x, -1.8, z);
           normals.push(0, 1, 0);
@@ -7072,12 +7103,15 @@
       riverGeo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
       riverGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
       riverGeo.setAttribute('aDepth', new THREE.Float32BufferAttribute(depths, 1));
+      riverGeo.setAttribute('aFlow', new THREE.Float32BufferAttribute(flows, 2));
       riverGeo.setIndex(indices);
 
       const riverMat = createStylizedWaterMaterial({
         flowX: -1.0,
         flowZ: 0.0,
         flowSpeed: 1.85,
+        stroke: 1.0,
+        shore: 7.5,
         shallowColor: 0x3ea896,
         midColor: 0x166d7a,
         deepColor: 0x0c3e52,
@@ -8253,21 +8287,48 @@
       const roadGroup = new THREE.Group();
 
       // Gravel turnout apron tucked deeper into the grassy east shoulder for BOTH the 18-wheeler & mobile helipad refueling rig
-      const turnoutTex = createGravelTurnoutTexture();
-      const turnoutGeo = new THREE.PlaneGeometry(16.0, 96);
+      const turnoutGeo = new THREE.PlaneGeometry(17.0, 104);
       turnoutGeo.rotateX(-Math.PI / 2);
-      const turnout = new THREE.Mesh(
-        turnoutGeo,
-        new THREE.MeshStandardMaterial({
-          map: turnoutTex,
-          roughness: 0.96,
-          transparent: true,
-          depthWrite: false,
-          polygonOffset: true,
-          polygonOffsetFactor: -1,
-          polygonOffsetUnits: -1
-        })
-      );
+      const turnoutMat = new THREE.MeshToonMaterial({
+        color: 0xffffff,
+        gradientMap: getCelGradientTex(),
+        transparent: true,
+        depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+        polygonOffsetUnits: -1
+      });
+      const turnoutU = { uT: { value: 0 }, uGustDir: { value: new THREE.Vector2(1, 0) } };
+      turnoutMat.customProgramCacheKey = () => 'hh-turnout';
+      turnoutMat.onBeforeCompile = (sh) => {
+        Object.assign(sh.uniforms, turnoutU);
+        sh.vertexShader = sh.vertexShader
+          .replace('#include <common>', '#include <common>\nvarying vec2 vLoc; varying vec2 vWld; varying float vDst;')
+          .replace('#include <project_vertex>', '#include <project_vertex>\nvLoc = position.xz; vWld = (modelMatrix * vec4(position, 1.0)).xz; vDst = -mvPosition.z;');
+        sh.fragmentShader = sh.fragmentShader
+          .replace('#include <common>', `#include <common>\nvarying vec2 vLoc; varying vec2 vWld; varying float vDst;\n${window.HHLook.GLSL_WIND}\n${window.HHLook.GLSL_SOIL}`)
+          .replace('#include <color_fragment>', `#include <color_fragment>
+            float near = 1.0 - smoothstep(26.0, 80.0, vDst);
+            vec3 gBase = vec3(0.262, 0.236, 0.205);
+            vec3 gc = hhSoil(vWld + 200.0, gBase, near);
+            // wheel tracks: two trucks' worth, wandering a little, pressed darker with a pale ridge beside them
+            float wander = (hhN(vec2(vLoc.y * 0.06, 3.0)) - 0.5) * 1.1;
+            float tr = 9.0;
+            for (int i = 0; i < 4; i++) { float c = -4.6 + float(i) * 2.15 + (i > 1 ? 1.1 : 0.0); tr = min(tr, abs(vLoc.x - c - wander)); }
+            tr += (hhN(vWld * 1.7) - 0.5) * 0.30;
+            gc = mix(gc, gBase * 1.16, (1.0 - smoothstep(0.62, 0.68, tr)) * 0.75);
+            gc = mix(gc, gBase * 0.74, 1.0 - smoothstep(0.42, 0.47, tr));
+            vec2 st = hhStone(vWld + 77.0, 0.40, 0.55, 0.07, 0.15);
+            gc = mix(gc, gBase * 0.58, st.x * 0.8 * near);
+            gc = mix(gc, vec3(0.40, 0.385, 0.36), st.x * st.y * 0.9 * near);
+            float rim = min(8.5 - abs(vLoc.x), (52.0 - abs(vLoc.y)) * 0.45);
+            rim += (hhN(vWld * 0.33) - 0.5) * 2.6 + (hhN(vWld * 1.5) - 0.5) * 0.9 - 1.1;
+            if (vLoc.x < -5.5) rim = max(rim, 1.0) * step(0.0, 52.0 - abs(vLoc.y) - 3.0 * hhN(vWld * 0.4));
+            gc *= mix(0.74, 1.0, smoothstep(0.30, 0.36, rim));
+            diffuseColor.rgb = gc;
+            diffuseColor.a = smoothstep(0.0, 0.07, rim);`);
+      };
+      const turnout = new THREE.Mesh(turnoutGeo, turnoutMat);
       turnout.position.set(HIGHWAY_X + 14.2, 0.08, -4);
       turnout.receiveShadow = true;
       roadGroup.add(turnout);
@@ -11945,17 +12006,42 @@
       this.snowParticles = pts;
     }
 
+    // Where drawn ground rises through a pond, bring its depth to zero there so the foam follows the visible waterline.
+    // The earth bank is laid over that ground too, so no strip of lawn shows inside the pond.
+    _fitPondToGround(mesh, bank) {
+      mesh.updateWorldMatrix(true, false);
+      const p = mesh.geometry.attributes.position, d = mesh.geometry.attributes.aDepth, v = new THREE.Vector3();
+      for (let i = 0; i < p.count; i++) {
+        v.fromBufferAttribute(p, i).applyMatrix4(mesh.matrixWorld);
+        d.setX(i, THREE.MathUtils.clamp(Math.min(d.getX(i), (v.y - this.getTerrainMeshHeight(v.x, v.z)) * 0.55), 0, 1));
+      }
+      d.needsUpdate = true;
+      bank.updateWorldMatrix(true, false);
+      const bp = bank.geometry.attributes.position, br = bank.geometry.attributes.aRad;
+      for (let i = 0; i < bp.count; i++) {
+        if (br.getX(i) < 0.7) continue;
+        v.fromBufferAttribute(bp, i).applyMatrix4(bank.matrixWorld);
+        const lift = this.getTerrainMeshHeight(v.x, v.z) + 0.07 - v.y;
+        if (lift > 0) bp.setY(i, bp.getY(i) + lift);
+      }
+      bp.needsUpdate = true;
+      bank.geometry.computeVertexNormals();
+    }
+
     // Builds a smooth 36-segment sculpted earthen & grassy pond bank + shallow 1.1m basin (100% intact 360° bank, zero terrain triangle clipping!)
     _createSculptedPondBank(rx, rz, wobPh, waterYLocal, isWinter, isSummer) {
-      const segs = 36;
+      const segs = 72;
       const rings = [
         { rf: 0.62, dy: -0.98, col: isWinter ? 0x627c94 : 0x1c3127 }, // shallow pond floor
+        { rf: 0.74, dy: -0.70, col: isWinter ? 0x8099b0 : 0x3c4430 },
+        { rf: 0.83, dy: -0.46, col: isWinter ? 0x96aabd : 0x5a573c },
         { rf: 0.91, dy: -0.22, col: isWinter ? 0xa9bacb : 0x7a684a }, // submerged sandy pebble shelf
-        { rf: 1.07, dy:  0.40, col: isWinter ? 0xc8d8e8 : isSummer ? 0x5c8438 : 0x6b6f38 }, // intact 360° grassy/earthen bank crest
-        { rf: 1.25, dy:  0.14, col: isWinter ? 0xbad0e4 : isSummer ? 0x4d7230 : 0x5d5a34 }, // outer bank slope matching pasture/meadow!
-        { rf: 1.46, dy: -0.58, col: isWinter ? 0xaac0d4 : 0x4e462d }  // deeply tucked outer skirt (zero floating edges!)
+        { rf: 1.07, dy:  0.40, col: isWinter ? 0xc8d8e8 : 0x7a5c3a }, // intact 360° grassy/earthen bank crest
+        { rf: 1.25, dy:  0.14, col: isWinter ? 0xbad0e4 : 0x7a5c3a }, // outer bank slope matching pasture/meadow!
+        { rf: 1.46, dy: -0.58, col: isWinter ? 0xaac0d4 : 0x7a5c3a }  // deeply tucked outer skirt (zero floating edges!)
       ];
       const pos = [0, waterYLocal - 1.10, 0];
+      const rad = [0];
       const col = [];
       const cCenter = new THREE.Color(isWinter ? 0x506a82 : 0x162920).convertSRGBToLinear();
       col.push(cCenter.r, cCenter.g, cCenter.b);
@@ -11973,8 +12059,9 @@
           const lx = Math.cos(ang) * rx * wob * rg.rf;
           const lz = Math.sin(ang) * rz * wob * rg.rf;
           // Subtle organic bank height variation on crest only
-          const crestBump = r === 2 ? (Math.sin(ang * 5 + 1.2) * 0.08) : 0;
+          const crestBump = rg.rf === 1.07 ? (Math.sin(ang * 5 + 1.2) * 0.08) : 0;
           pos.push(lx, waterYLocal + rg.dy + crestBump, lz);
+          rad.push(rg.rf);
           col.push(tmpC.r, tmpC.g, tmpC.b);
         }
       }
@@ -12004,6 +12091,26 @@
         vertexColors: true,
         gradientMap: getCelGradientTex()
       });
+      geo.setAttribute('aRad', new THREE.Float32BufferAttribute(rad, 1));
+      if (!isWinter) {
+        // same earth as every other bare patch, ending in a ragged turf line instead of a clean ring
+        const LOOK = window.HHLook;
+        mat.customProgramCacheKey = () => 'hh-pond-bank';
+        mat.onBeforeCompile = (sh) => {
+          sh.uniforms.uT = LOOK.U.uT; sh.uniforms.uGustDir = LOOK.U.uGustDir;
+          sh.vertexShader = sh.vertexShader
+            .replace('#include <common>', '#include <common>\nattribute float aRad; varying float vRad; varying vec2 vWld; varying float vDst;')
+            .replace('#include <project_vertex>', '#include <project_vertex>\nvRad = aRad; vWld = (modelMatrix * vec4(position, 1.0)).xz; vDst = -mvPosition.z;');
+          sh.fragmentShader = sh.fragmentShader
+            .replace('#include <common>', `#include <common>\nvarying float vRad; varying vec2 vWld; varying float vDst;\n${LOOK.GLSL_WIND}\n${LOOK.GLSL_SOIL}`)
+            .replace('#include <color_fragment>', `
+              float cut = 1.21 + (hhN(vWld * 0.38) - 0.5) * 0.26 + (hhN(vWld * 1.6) - 0.5) * 0.09 - vRad;
+              if (cut < 0.0) discard;
+              vec3 dry = hhSoil(vWld, vec3(0.196, 0.124, 0.066), 1.0 - smoothstep(26.0, 90.0, vDst)) * mix(0.70, 1.0, smoothstep(0.030, 0.036, cut));
+              vec3 deep = pow(vColor.rgb, vec3(1.0));
+              diffuseColor.rgb = mix(deep, dry, smoothstep(0.70, 0.80, vRad));`);
+        };
+      }
       const mesh = new THREE.Mesh(geo, mat);
       mesh.receiveShadow = true;
       mesh.userData._noCelOutline = true;
@@ -12049,8 +12156,8 @@
         this.mapGroup.add(bankMesh);
 
         // 2. Concentric radial-ring stylized cel water mesh tucked snugly INSIDE the intact bank crest!
-        const segs = 36;
-        const rings = 6;
+        const segs = 96;
+        const rings = 14;
         const cRot = Math.cos(pond.rot);
         const sRot = Math.sin(pond.rot);
         const pos = [];
@@ -12073,7 +12180,9 @@
             const wx = pond.x + lx * cRot - lz * sRot;
             const wz = pond.z + lx * sRot + lz * cRot;
             const dRad = THREE.MathUtils.clamp(1.0 - r / rings, 0.0, 1.0);
-            const dVal = r === rings ? 0.0 : THREE.MathUtils.clamp(Math.pow(dRad, 0.78), 0.0, 1.0);
+            // the drawn ground can cut in above the water: let depth reach zero there, so foam follows what you see
+            const over = (pond.waterY - this.getTerrainMeshHeight(wx, wz)) * 0.55;
+            const dVal = r === rings ? 0.0 : THREE.MathUtils.clamp(Math.min(Math.pow(dRad, 0.78), over), 0.0, 1.0);
             pos.push(wx - pond.x, 0, wz - pond.z);
             nrm.push(0, 1, 0);
             dep.push(dVal);
@@ -13377,8 +13486,8 @@
       farmBankMesh.position.set(pondX, 0, pondZ);
       grp.add(farmBankMesh);
 
-      const segsP = 36;
-      const ringsP = 5;
+      const segsP = 72;
+      const ringsP = 12;
       const posP = [0, 0, 0];
       const nrmP = [0, 1, 0];
       const depP = [0.95];
@@ -13420,6 +13529,7 @@
       pondMesh.receiveShadow = true;
       pondMesh.userData._noCelOutline = true;
       grp.add(pondMesh);
+      this._fitPondToGround(pondMesh, farmBankMesh);
       const matPondReed = new THREE.MeshToonMaterial({ color: isWinter ? 0xa39a82 : 0x567336, gradientMap: gradTex });
       for (let i = 0; i < 16; i++) {
         const a = (i / 16) * Math.PI * 2;
@@ -14093,8 +14203,8 @@
       ranchBankMesh.position.set(rPondX, 0, rPondZ);
       grp.add(ranchBankMesh);
 
-      const segsRP = 36;
-      const ringsRP = 5;
+      const segsRP = 72;
+      const ringsRP = 12;
       const rpPosArr = [0, 0, 0];
       const rpNrmArr = [0, 1, 0];
       const rpDepArr = [0.95];
@@ -14136,6 +14246,7 @@
       rPond.receiveShadow = true;
       rPond.userData._noCelOutline = true;
       grp.add(rPond);
+      this._fitPondToGround(rPond, ranchBankMesh);
       const matRPReed = new THREE.MeshToonMaterial({ color: isWinter ? 0xa39a82 : 0x567336, gradientMap: gradTex });
       for (let i = 0; i < 18; i++) {
         const a = (i / 18) * Math.PI * 2;
@@ -18007,6 +18118,7 @@
 
       window.WorldModule = {
     World,
+    getCelGradientTex,
     getTerrainHeight,
     getRiverZ,
     getRoadX,

@@ -34,6 +34,32 @@
       vec3 under = mix(vec3(0.092, 0.132, 0.036), vec3(0.052, 0.140, 0.034), summer);
       return mix(c, mix(under, c, 0.32), forest); }`;
 
+  // Bare earth and gravel: flat tones with hand-cut edges, plus small stones that fade out with distance.
+  L.GLSL_SOIL = `
+    vec2 hhStone(vec2 p, float cell, float dens, float r0, float r1){
+      vec2 q = p / cell, i = floor(q), f = fract(q);
+      float h = hhH(i + 3.7), h2 = hhH(i * 1.37 + 91.1), h3 = hhH(i * 1.91 + 17.3);
+      if (h > dens) return vec2(0.0);
+      float r = mix(r0, r1, h2);
+      vec2 d = f - (vec2(h2, h3) * (1.0 - 2.4 * r) + 1.2 * r);
+      float a = h3 * 6.2831; d = vec2(cos(a) * d.x - sin(a) * d.y, sin(a) * d.x + cos(a) * d.y);
+      float e = length(d * vec2(1.0, 1.0 + h2 * 0.7)) / r + (hhN(q * 9.0) - 0.5) * 0.25;
+      float top = 1.0 - smoothstep(0.72, 0.84, length(d + r * vec2(0.10, 0.14)) / r);
+      return vec2(1.0 - smoothstep(0.92, 1.04, e), top); }
+    vec3 hhSoil(vec2 p, vec3 base, float near){
+      float w = hhN(p * 0.9) * 0.16;
+      float a = hhN(p * 0.115 + 7.3) * 0.66 + hhN(p * 0.33 - 4.1) * 0.24 + w * 0.6;
+      float b = hhN(p * 0.085 - 21.0) * 0.62 + hhN(p * 0.41 + 2.0) * 0.26 + w * 0.6;
+      vec3 c = base * mix(1.0, 0.84, smoothstep(0.535, 0.555, a));
+      c = mix(c, base * vec3(1.17, 1.14, 1.08), smoothstep(0.60, 0.62, b));
+      if (near > 0.02) {
+        vec2 s = hhStone(p, 1.35, 0.42, 0.045, 0.105);
+        vec2 t = hhStone(p + 31.0, 0.62, 0.38, 0.05, 0.10);
+        c = mix(c, base * 0.52, max(s.x, t.x * 0.7) * near);
+        c = mix(c, mix(base * 1.35, vec3(0.42, 0.40, 0.37), 0.55), max(s.x * s.y, t.x * t.y * 0.8) * near);
+      }
+      return c; }`;
+
   // ---------------------------------------------------------------- leaf texture
   let leafTex = null;
   function getLeafTex() {

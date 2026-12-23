@@ -124,41 +124,7 @@
         return m;
       };
 
-      // 1. Unified Textured Grass Valley + Rolling Forested Foothills + Snow-Capped Cascade Mountains (matching normal maps!)
-      let grassTex = this.world && this.world._terrainDetailTex ? this.world._terrainDetailTex.clone() : null;
-      if (!grassTex) {
-        const dtCanvas = document.createElement('canvas');
-        dtCanvas.width = 512;
-        dtCanvas.height = 512;
-        const dctx = dtCanvas.getContext('2d');
-        dctx.fillStyle = '#c5c0b2';
-        dctx.fillRect(0, 0, 512, 512);
-        for (let i = 0; i < 240; i++) {
-          const bx = Math.random() * 512;
-          const by = Math.random() * 512;
-          const br = 12 + Math.random() * 34;
-          const gr = dctx.createRadialGradient(bx, by, 2, bx, by, br);
-          gr.addColorStop(0, i % 2 === 0 ? 'rgba(84, 78, 58, 0.22)' : 'rgba(215, 208, 184, 0.18)');
-          gr.addColorStop(1, 'rgba(0,0,0,0)');
-          dctx.fillStyle = gr;
-          dctx.fillRect(bx - br, by - br, br * 2, br * 2);
-        }
-        for (let i = 0; i < 14000; i++) {
-          const tx = Math.random() * 512;
-          const ty = Math.random() * 512;
-          const v = 148 + Math.floor(Math.random() * 78);
-          dctx.fillStyle = `rgb(${v},${v - 2},${v - 10})`;
-          dctx.fillRect(tx, ty, 1.5 + Math.random() * 2.5, 2 + Math.random() * 5);
-        }
-        grassTex = new THREE.CanvasTexture(dtCanvas);
-        grassTex.encoding = THREE.sRGBEncoding;
-      }
-      grassTex.wrapS = THREE.RepeatWrapping;
-      grassTex.wrapT = THREE.RepeatWrapping;
-      grassTex.repeat.set(170, 170);
-      grassTex.anisotropy = 8;
-      grassTex.needsUpdate = true;
-
+      // 1. Grass valley, wooded foothills and snow-capped mountains, painted with the same grass and earth as the main valley
       const terrGeo = new THREE.PlaneGeometry(2900, 2900, 150, 150);
       terrGeo.rotateX(-Math.PI / 2);
       const tPos = terrGeo.attributes.position;
@@ -207,19 +173,104 @@
       terrGeo.setAttribute('color', new THREE.BufferAttribute(tCols, 3));
       terrGeo.computeVertexNormals();
 
-      const terrMat = new THREE.MeshStandardMaterial({
-        map: grassTex,
-        bumpMap: grassTex,
-        bumpScale: 0.26,
-        vertexColors: true,
-        roughness: 0.94,
-        metalness: 0.02
-      });
+      const LOOK = window.HHLook;
+      const grad = window.WorldModule.getCelGradientTex();
+      const terrMat = new THREE.MeshToonMaterial({ color: 0xffffff, vertexColors: true, gradientMap: grad });
+      terrMat.customProgramCacheKey = () => 'hh-darts-ground';
+      terrMat.onBeforeCompile = (sh) => {
+        sh.uniforms.uT = LOOK.U.uT; sh.uniforms.uGustDir = LOOK.U.uGustDir;
+        sh.vertexShader = sh.vertexShader
+          .replace('#include <common>', '#include <common>\nvarying vec3 vL; varying float vDst;')
+          .replace('#include <project_vertex>', '#include <project_vertex>\nvL = position + vec3(0.0, 0.0, 40.0); vDst = -mvPosition.z;');
+        sh.fragmentShader = sh.fragmentShader
+          .replace('#include <common>', `#include <common>\nvarying vec3 vL; varying float vDst;\n${LOOK.GLSL_WIND}\n${LOOK.GLSL_GRASS}\n${LOOK.GLSL_SOIL}`)
+          .replace('#include <color_fragment>', `
+            vec2 p = vL.xz;
+            float near = 1.0 - smoothstep(26.0, 90.0, vDst);
+            float wob = (hhN(p * 0.11) - 0.5) * 7.0 + (hhN(p * 0.55) - 0.5) * 2.2;
+            // open ground: the flying lane, then the wider farm pasture
+            float lane = 27.0 - abs(p.x) + wob;
+            float past = min(49.0 - abs(p.x), min(p.y + 128.0, -22.0 - p.y)) + wob;
+            float open = max(min(lane, min(254.0 - p.y, p.y + 40.0)), past);
+            float inOpen = smoothstep(0.0, 0.6, open);
+            vec3 g = hhGrass(p, 0.0, 1.0);
+            // mown stripes down the lane, wide enough to read from the air
+            float mow = step(0.0, sin(p.x * 0.5236 + (hhN(p * 0.8) - 0.5) * 0.35)) * smoothstep(1.0, 2.0, lane - 4.0) * step(-22.0, p.y);
+            g *= mix(1.0, 1.0 + (mow - 0.5) * 0.17, smoothstep(1.0, 2.0, lane - 4.0) * step(-22.0, p.y));
+            g *= 1.0 + (hhGust(p) - 0.35) * 0.16;
+            g *= 1.0 - 0.14 * step(0.66, hhN(p * vec2(3.4, 6.2))) * near;
+            vec3 wood = hhGrass(p, 1.0, 1.0);
+            wood = mix(wood, hhSoil(p, vec3(0.112, 0.082, 0.046), near), smoothstep(0.52, 0.55, hhN(p * 0.09 + 5.0) * 0.7 + hhN(p * 0.4) * 0.3));
+            vec3 col = mix(wood, g, inOpen);
+            col = mix(col, wood * 0.62, smoothstep(-0.9, -0.6, open) * (1.0 - smoothstep(-0.05, 0.35, open)));
+            // bare trodden earth around the pad and the cow pen
+            float dPad = length((p - vec2(0.0, ${PAD_POS.z.toFixed(1)})) * vec2(1.0, 0.9)) - 9.6 + wob * 0.35;
+            float dPen = length((p - vec2(0.0, ${COW_PEN_POS.z.toFixed(1)})) * vec2(1.0, 0.8)) - 7.4 + wob * 0.35;
+            float dTrk = max(abs(p.x + sin(p.y * 0.21) * 0.8) - 1.5 + wob * 0.12, max(p.y - ${PAD_POS.z.toFixed(1)}, ${COW_PEN_POS.z.toFixed(1)} - p.y));
+            float bare = min(min(dPad, dPen), dTrk);
+            vec3 soil = hhSoil(p, vec3(0.176, 0.128, 0.078), near) * mix(1.0, 0.70, smoothstep(-0.55, -0.45, bare));
+            col = mix(col, soil, 1.0 - smoothstep(-0.04, 0.04, bare));
+            // slopes: two-tone meadow and rock, snow with a drawn edge
+            float hN = vL.y + (hhN(p * 0.021) - 0.5) * 46.0 + (hhN(p * 0.09) - 0.5) * 14.0;
+            col = mix(col, vec3(0.060, 0.120, 0.050), smoothstep(26.0, 30.0, hN));
+            vec3 rock = mix(vec3(0.155, 0.170, 0.205), vec3(0.235, 0.250, 0.285), step(0.5, hhN(vec2(p.x + p.y, vL.y * 2.2) * 0.045)));
+            col = mix(col, rock, smoothstep(84.0, 87.0, hN));
+            col = mix(col, vec3(0.72, 0.79, 0.88), smoothstep(158.0, 160.0, hN));
+            diffuseColor.rgb = col;`);
+      };
       const terrainMesh = new THREE.Mesh(terrGeo, terrMat);
       terrainMesh.position.set(0, 0, 40);
       terrainMesh.receiveShadow = true;
       terrainMesh.userData._noCelOutline = true;
       g.add(terrainMesh);
+
+      // Fixed grass tufts across the open ground: planted once, never following the player, thinner toward the middle of the lane.
+      {
+        const tp = [], tn = [], ti = [];
+        for (let b = 0; b < 5; b++) {
+          const an = b * 2.4, ox = Math.cos(an) * 0.16, oz = Math.sin(an) * 0.16, wx = Math.cos(an + 1.3) * 0.055, wz = Math.sin(an + 1.3) * 0.055, h = 0.62 + (b % 3) * 0.19, k = tp.length / 3;
+          tp.push(ox - wx, -0.05, oz - wz, ox + wx, -0.05, oz + wz, ox * 2.3, h, oz * 2.3);
+          tn.push(0, 1, 0, 0, 1, 0, 0, 1, 0); ti.push(k, k + 1, k + 2);
+        }
+        const tg = new THREE.BufferGeometry();
+        tg.setAttribute('position', new THREE.Float32BufferAttribute(tp, 3));
+        tg.setAttribute('normal', new THREE.Float32BufferAttribute(tn, 3));
+        tg.setIndex(ti);
+        const tm = new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap: grad, side: THREE.DoubleSide });
+        tm.customProgramCacheKey = () => 'hh-darts-tuft';
+        tm.onBeforeCompile = (sh) => {
+          sh.uniforms.uT = LOOK.U.uT; sh.uniforms.uGustDir = LOOK.U.uGustDir;
+          sh.vertexShader = sh.vertexShader
+            .replace('#include <common>', `#include <common>\nvarying vec3 vG;\n${LOOK.GLSL_WIND}\n${LOOK.GLSL_GRASS}`)
+            .replace('#include <begin_vertex>', `#include <begin_vertex>
+              vec2 rp = instanceMatrix[3].xz;
+              float sw = max(0.0, position.y);
+              transformed.xz += uGustDir * sw * sw * (0.12 + 0.55 * hhGust(rp)) + vec2(sin(uT * 2.6 + rp.x), cos(uT * 2.1 + rp.y)) * sw * 0.045;
+              vG = hhGrass(rp, 0.0, 1.0) * mix(0.86, 1.22, clamp(position.y, 0.0, 1.0));`);
+          sh.fragmentShader = sh.fragmentShader
+            .replace('#include <common>', '#include <common>\nvarying vec3 vG;')
+            .replace('#include <color_fragment>', 'diffuseColor.rgb = vG;')
+            .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);');
+        };
+        let sd = 9127;
+        const rr = () => { sd = (sd * 16807) % 2147483647; return sd / 2147483647; };
+        const N = 9000, tuft = new THREE.InstancedMesh(tg, tm, N), o = new THREE.Object3D();
+        let n = 0;
+        for (let i = 0; i < N * 3 && n < N; i++) {
+          const past = rr() < 0.36, x = (rr() * 2 - 1) * (past ? 48 : 27), z = past ? -126 + rr() * 104 : -24 + rr() * 276;
+          if (!past && rr() > 0.30 + 0.70 * Math.pow(Math.abs(x) / 27, 2)) continue;
+          if (Math.hypot(x, z - PAD_POS.z) < 11.5 || Math.hypot(x, z - COW_PEN_POS.z) < 10 || (Math.abs(x) < 3 && z < PAD_POS.z && z > COW_PEN_POS.z)) continue;
+          if (past && Math.hypot(x, z - TARGET_CENTER.z) < 34) continue;
+          const s = 0.45 + rr() * 0.55;
+          o.position.set(x, this.getTerrainY(x, z), z); o.rotation.y = rr() * 6.283; o.scale.set(s * 1.25, s, s * 1.25); o.updateMatrix();
+          tuft.setMatrixAt(n++, o.matrix);
+        }
+        tuft.count = n;
+        tuft.frustumCulled = false;
+        tuft.receiveShadow = true;
+        tuft.userData._noCelOutline = true;
+        g.add(tuft);
+      }
 
       // 2. Launch Helipad at local (0, 0, +150)
       const pad = new THREE.Group();
@@ -705,9 +756,12 @@
         this.ensureBuilt();
         if (!this.forestBuiltWithPack) this._populateForestCorridor();
         this.root.visible = true;
+        // the main valley's far mountains stand right beside this field; it has its own
+        if (this.world && this.world.mountainGroup) this.world.mountainGroup.visible = false;
         this.resetForTurn();
       } else {
         if (this.root) this.root.visible = false;
+        if (this.world && this.world.mountainGroup) this.world.mountainGroup.visible = true;
         this.clearFlyingCow();
         this.clearLandingMarkers();
       }
