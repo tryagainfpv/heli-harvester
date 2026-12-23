@@ -6,10 +6,11 @@
 
 | Who | Branch | Files | Task |
 |---|---|---|---|
-| Claude | `claude/farms-buildings` | `js/world.js`, `js/look.js` | Farms, sawmill, cabins and farm trees: looks only |
+| Claude | `claude/farms-buildings` | `js/world.js`, `js/dress.js` | Farms, sawmill, cabins and farm trees: finished, waiting for David |
 
 ## Waiting for David
 
+- **Farms and yards** on `claude/farms-buildings`: approve for release, or ask for changes.
 - Next visual steps after the farms: animals, traffic, rotor dust and spray, wildfire flames.
 - After that: a picture sheet of all liveries, so he can choose keep, repaint or retire.
 - Pay questions, his decision only: Paladin ($750K) earns about twice what the $1.25M Spark does; the invoice says $250 a tree but pays $500; some ability descriptions don't match what the helicopter does.
@@ -27,6 +28,14 @@ Watch out: anything the other AI could trip over
 ```
 
 ## Entries
+
+### 2026-12-23 19:00 - Claude - Farms, cabins and yards
+Branch: `claude/farms-buildings`   Commit: `9f47142`
+Status: waiting for David
+Changed: new file `js/dress.js` (`window.HHDress`) adds worn yards, grass tufts, gardens, washing lines, woodpiles, barrels, lumber and flower beds, swaps the low-poly farm trees for the forest's leafy ones, gives windows real glass that glows at dusk, and deepens washed-out prop colours. Three small hooks in `js/world.js`: run the dressing in `_batchScenery`, pass the night value, darker dirt-road tint.
+Tested: every mode starts on Low and High with no errors; harvest trees, forest colliders and ground heights identical to `8b78d49` in all three seasons; wildfire then new shift keeps running; about 1% more draw calls; no memory growth from the new parts over six map rebuilds.
+Not tested: real frame rate, the Windows app, multiplayer.
+Watch out: the new props have no colliders, so helicopters pass through them. To place something in a yard, add it to `PLACES` in `dress.js`; props skip themselves if an orchard tree is too close. Turn it all off with `window.ENV = { hhDress: false }`.
 
 ### 2026-12-23 17:45 - Claude - This file replaces docs/AI_LOG.md
 Status: live, no game change
