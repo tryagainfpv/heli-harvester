@@ -1,19 +1,19 @@
 ---
 name: heli-harvest-teamwork
-description: Catches up on what Claude changed in Heli-Harvest and gives the workflow for sharing the repo - pull, read the log, branch, test, get David's approval, release to the web page and Windows app, and log it. Use at the start of any Heli-Harvest (heli-harvester) task, when David says Claude made changes, or before pushing or releasing.
+description: Catches up on what Claude changed in Heli-Harvest and gives the workflow for sharing the repo - check UPDATES.md before every change, branch, test, get David's approval, release to the web page and Windows app, and update UPDATES.md after every change. Use at the start of any Heli-Harvest (heli-harvester) task, when David says Claude made changes, or before pushing or releasing.
 ---
 
 # Working on Heli-Harvest with Claude
 
 Read `AGENTS.md` first. Its hard rules win over anything here.
 
-## 1. Catch up (every session, before editing)
+## 1. Catch up (before every change, not only once a session)
 
 1. `git remote -v`. The remote for `tryagainfpv/heli-harvester` may be called `deploy` or `origin`. Use that name for `<remote>` below.
 2. `git status`. If there are uncommitted changes you didn't make, **stop and ask David**. Don't stash, reset or overwrite them.
 3. `git switch main`, `git fetch <remote>`, then `git merge --ff-only <remote>/main`. If that fails, stop and tell David.
-4. Read `docs/AI_LOG.md` from the top. For anything new, look at the commit too: `git show --stat <hash>`.
-5. Check for unfinished work from Claude: `git branch -r`. For each `claude/` branch, read its log with `git show <remote>/<branch>:docs/AI_LOG.md`. If it claims a file you need, tell David and pick another task or wait.
+4. Read `UPDATES.md` from the top. For anything new, look at the commit too: `git show --stat <hash>`.
+5. If "Working on now" shows Claude has a file you need, tell David and pick another task or wait. Entries marked "waiting for David" are on the branch they name, not on `main` yet.
 6. Tell David in two or three plain sentences what changed since you last worked.
 
 **First time only:** everything after `8b78d49` is new to you. Your older memory of `world.js`, `game.js` and the tree, grass and water code is out of date. Read the current code before changing it.
@@ -21,7 +21,7 @@ Read `AGENTS.md` first. Its hard rules win over anything here.
 ## 2. Do the work
 
 1. `git switch -c gemini/<task>` from the updated `main`.
-2. Add a row to "Working on now", commit it and push the branch. Claude only sees a claim on a branch that has been pushed.
+2. Claim your files: add a row to "Working on now" in `UPDATES.md` and push that to `main` (see "Updating UPDATES.md").
 3. Keep the change to what David asked for. No drive-by rewrites or reformatting: they make merging hard.
 4. If you change a script, stylesheet or binary asset, raise its `?v=` tag (`YYYYMMDD` plus a letter) where it's loaded, or players keep the old file.
 
@@ -38,7 +38,7 @@ Read `AGENTS.md` first. Its hard rules win over anything here.
 Show him what changed and wait for a clear yes to **this** change. Then:
 
 1. Fetch again. If `main` moved, merge it into your branch and retest.
-2. Clear your row in "Working on now" and add a log entry from the template.
+2. Clear your row in "Working on now" and mark your entry as live.
 3. Merge into `main` and push `main`. That publishes the web page.
 4. With `main` checked out, and the game closed, update the Windows app:
    `powershell.exe -ExecutionPolicy Bypass -File desktop\build-win.ps1 -FastSync`
@@ -46,11 +46,17 @@ Show him what changed and wait for a clear yes to **this** change. Then:
 5. Check that the live page serves your new `?v=` tag.
 6. Tell David: what's live, what you tested, what you didn't.
 
-`desktop\update-all.ps1` with a commit message pushes to the live page straight away, and it doesn't add `docs/`, so the log would be missed. Prefer the steps above.
+`desktop\update-all.ps1` with a commit message pushes to the live page straight away, and it doesn't add `UPDATES.md`, so the update would be missed. Prefer the steps above.
 
-## 5. Hand over to Claude
+## 5. Updating UPDATES.md (after every change)
 
-If you stop before release, push your branch, leave your row in "Working on now", and add a log entry on the branch saying what's done and what's left. Give David the branch name to pass on.
+1. Commit and push your work on its branch first.
+2. `git switch main`, `git fetch <remote>`, `git merge --ff-only <remote>/main`.
+3. Add your entry at the top of "Entries" from the template. Name the branch, and say whether it's live or waiting for David.
+4. Commit **only** `UPDATES.md` and push `main`. If the push is rejected, the other AI got there first: fetch, keep both entries, and push again. Never force it.
+5. Switch back to your branch. Leave `UPDATES.md` alone there, so branches never conflict over it.
+
+If you stop halfway, do the same and write what's done and what's left.
 
 ## What to know about the current code
 

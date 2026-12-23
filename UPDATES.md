@@ -1,24 +1,25 @@
-# AI change log
+# Updates
 
-Newest first. Claude and Gemini both read this before starting and add to it when they finish.
+**Read this before you change anything. Add to it after every change.** Newest first. This applies to both Claude and Gemini.
 
 ## Working on now
 
 | Who | Branch | Files | Task |
 |---|---|---|---|
-| nobody | - | - | - |
+| Claude | `claude/farms-buildings` | `js/world.js`, `js/look.js` | Farms, sawmill, cabins and farm trees: looks only |
 
 ## Waiting for David
 
-- Next visual step, not started: farms, sawmill, cabins, animals, traffic, rotor dust and spray, wildfire flames.
+- Next visual steps after the farms: animals, traffic, rotor dust and spray, wildfire flames.
 - After that: a picture sheet of all liveries, so he can choose keep, repaint or retire.
 - Pay questions, his decision only: Paladin ($750K) earns about twice what the $1.25M Spark does; the invoice says $250 a tree but pays $500; some ability descriptions don't match what the helicopter does.
 
 ## Entry template
 
 ```
-### YYYY-MM-DD - Claude or Gemini - short title
-Commit: <hash>   Live: web yes/no, Windows app yes/no
+### YYYY-MM-DD HH:MM - Claude or Gemini - short title
+Branch: <branch>   Commit: <hash>
+Status: waiting for David / live on web / live on web and Windows app
 Changed: what, and which files
 Tested: what was really run, and the result
 Not tested: be honest
@@ -27,9 +28,13 @@ Watch out: anything the other AI could trip over
 
 ## Entries
 
+### 2026-12-23 17:45 - Claude - This file replaces docs/AI_LOG.md
+Status: live, no game change
+Changed: David's rule is now stricter. Check this file before every change and add to it after every change. The log moved from `docs/AI_LOG.md` to `UPDATES.md`, and it goes straight to `main` so it's always current.
+
 ### 2026-12-23 - Claude - Shared AI rules
 Commit: the one that adds this file   Live: no game change
-Changed: added `AGENTS.md`, `CLAUDE.md`, this log and the teamwork skill.
+Changed: added `AGENTS.md`, `CLAUDE.md`, the log (now this file) and the teamwork skill.
 
 ### 2026-12-23 - Claude - Ground and water
 Commit: `3903464`   Live: web yes, Windows app yes

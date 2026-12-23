@@ -3,7 +3,13 @@
 Two AIs work on this repo: **Claude** and **Gemini (Antigravity)**. David owns the game and makes the final call.
 Neither AI can see the other's chats. This repo is the only thing we share, so if it isn't pushed and logged, the other one doesn't know about it.
 
-**Before any work: pull, then read the top entries of `docs/AI_LOG.md`.** Full workflow: `.agents/skills/heli-harvest-teamwork/SKILL.md`.
+## The update rule (David's own rule, no exceptions)
+
+- **Before you change anything:** fetch, then read `UPDATES.md` on `main` to see whether the other AI changed something. Do this before every new change, not only at the start of a chat.
+- **After every change:** add an entry to `UPDATES.md` and push it to `main` right away, even if the change itself is still on a branch waiting for David.
+- `UPDATES.md` is the only file that may go to `main` without David's yes, in a commit that touches nothing else.
+
+Full workflow: `.agents/skills/heli-harvest-teamwork/SKILL.md`.
 
 ## David's hard rules
 
@@ -27,6 +33,6 @@ Say plainly what you tested and what you didn't.
 
 - `main` is the live game. Pushing to it publishes it to players.
 - Work on a branch: `gemini/<task>` or `claude/<task>`. Never push to the other AI's branch.
-- `js/game.js` and `js/world.js` are very large. Only one AI edits each at a time. Claim files under "Working on now" in the log.
+- `js/game.js` and `js/world.js` are very large. Only one AI edits each at a time. Claim files under "Working on now" in `UPDATES.md`.
 - Never force-push, rewrite history, or throw away changes you didn't make. If you find some, stop and ask David.
 - This repo is public. No passwords, keys or private information in code, commits or the log.
