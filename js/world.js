@@ -4891,6 +4891,7 @@
     }
 
     _batchScenery(withYard) {
+      if (window.HHDress) window.HHDress.run(this); // yards, props, farm trees and window glass: looks only
       const groups = this.mapGroup.children.filter((o) => o.type === 'Group');
       if (withYard) for (const o of this.scene.children) if (o.userData._hhStatic) groups.push(o);
       if (withYard && this.pickerTeams) for (const t of this.pickerTeams) if (t.utvGroup) groups.push(t.utvGroup);
@@ -5526,6 +5527,7 @@
 
       // Drive Dawn/Dusk Real Illumination: Soft-Edge Truck Headlights, Nearest UTV, & Nearest Worker Headlamp!
       const ll = this.lowLightFactor;
+      if (window.HHDress) window.HHDress.U.uNight.value = ll;
       const lampsVisible = ll > 0.06;
       for (const wf of NIGHT_LIGHTS.workerFlares) {
         wf.flare.visible = lampsVisible;
@@ -7523,7 +7525,7 @@
       const isWinter = MAP_STATE && MAP_STATE.season === 'winter';
       const dirtMat = new THREE.MeshStandardMaterial({
         map: this._dirtRoadTex,
-        color: isWinter ? 0xcfd4d9 : 0xffffff,
+        color: isWinter ? 0xcfd4d9 : 0xc49a72,
         roughness: 0.95,
         metalness: 0.02,
         transparent: true,
