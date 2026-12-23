@@ -29,7 +29,7 @@ Watch out: anything the other AI could trip over
 
 ## Entries
 
-### 2026-12-23 19:00 - Claude - Farms, cabins and yards
+### 2026-12-23 18:22 - Claude - Farms, cabins and yards
 Branch: `claude/farms-buildings`   Commit: `9f47142`
 Status: waiting for David
 Changed: new file `js/dress.js` (`window.HHDress`) adds worn yards, grass tufts, gardens, washing lines, woodpiles, barrels, lumber and flower beds, swaps the low-poly farm trees for the forest's leafy ones, gives windows real glass that glows at dusk, and deepens washed-out prop colours. Three small hooks in `js/world.js`: run the dressing in `_batchScenery`, pass the night value, darker dirt-road tint.
