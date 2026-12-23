@@ -1878,9 +1878,9 @@
         ],
         delivered: [
           'assets/radio/crew_delivered_1.mp3',
-          'assets/radio/crew_delivered_2.mp3',
-          'assets/radio/crew_delivered_3.mp3',
-          'assets/radio/crew_delivered_4.mp3'
+          'assets/radio/crew_delivered_2.mp3?v=2',
+          'assets/radio/crew_delivered_3.mp3?v=2',
+          'assets/radio/crew_delivered_4.mp3?v=2'
         ],
         bullseye: [
           'assets/radio/crew_bullseye_1.mp3',

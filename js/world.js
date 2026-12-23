@@ -15585,8 +15585,8 @@
           );
         });
       return Promise.all([
-        loadWorker('assets/crew/worker_male.glb', 'male'),
-        loadWorker('assets/crew/worker_female.glb', 'female')
+        loadWorker('assets/crew/worker_male.glb?v=2', 'male'),
+        loadWorker('assets/crew/worker_female.glb?v=2', 'female')
       ]).then(() => CREW_GLB_CACHE);
     }
 
