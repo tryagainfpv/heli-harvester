@@ -6,13 +6,17 @@
 
 | Who | Branch | Files | Task |
 |---|---|---|---|
-| nobody | - | - | - |
+| Claude | `claude/heli-effects` | `js/vfx.js`, `js/world.js` (rotor wash only), maybe a new effects file | Dust, water spray, leaves and grass under the rotor: looks only |
 
 ## Waiting for David
 
-- Next visual steps after the farms: animals, traffic, rotor dust and spray, wildfire flames.
+- Next visual steps after the helicopter effects: animals and traffic, then wildfire flames.
 - After that: a picture sheet of all liveries, so he can choose keep, repaint or retire.
-- Pay questions, his decision only: Paladin ($750K) earns about twice what the $1.25M Spark does; the invoice says $250 a tree but pays $500; some ability descriptions don't match what the helicopter does.
+- Pay questions, his decision only: the invoice says $250 a tree but pays $500; some ability descriptions don't match what the helicopter does.
+
+## Decided by David
+
+- **The Spark is a trophy.** It's a personal electric aircraft and the "you beat the game" unlock. Costing the most without being the best earner is on purpose. Don't rebalance it or raise it again.
 
 ## Entry template
 
@@ -27,6 +31,9 @@ Watch out: anything the other AI could trip over
 ```
 
 ## Entries
+
+### 2026-12-23 18:29 - Claude - Spark decision recorded, starting helicopter effects
+Status: no game change
 
 ### 2026-12-23 18:22 - Claude - Farms, cabins and yards
 Branch: `claude/farms-buildings`   Commit: `9f47142`
