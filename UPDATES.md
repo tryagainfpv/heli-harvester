@@ -6,7 +6,7 @@
 
 | Who | Branch | Files | Task |
 |---|---|---|---|
-| nobody | | | |
+| Claude | `claude/cabins-roads-music` | `js/world.js`, `js/dress.js`, `js/audio.js`, new files in `assets/audio` or `assets/music` | Buildings clear of crops and trees, dirt road joins, new theme music (the old one gets YouTube videos flagged) |
 
 ## Waiting for David
 
