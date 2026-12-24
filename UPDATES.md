@@ -10,7 +10,7 @@
 
 ## Waiting for David
 
-- Before any sale: confirm "Rolling Pulse" was made on a paid Suno plan, or swap it.
+- Before any sale: settle the Suno commercial rights for the title song "Backcountry Daytrip".
 - Livery names that match real brands (Black Panther, U.S. Coast Guard, Scuderia Rosso): rename or keep. His call.
 - A full shift on his own computer, and a multiplayer game with another person over the internet.
 
@@ -33,6 +33,14 @@ Watch out: anything the other AI could trip over
 ```
 
 ## Entries
+
+### 2026-12-24 06:28 - Claude - Title song swapped again
+Branch: `claude/backcountry-daytrip`   Commit: `309c7e6`
+Status: live on web and Windows app (release `e57f1e1`, David sent it as the replacement)
+Changed: `assets/audio/title_backcountry_daytrip.mp3` (David made it with Suno) replaces `title_rolling_pulse.mp3`. Credits updated.
+Tested: plays, stops, mutes and resumes, never at the same time as the Helipads song; every mode starts on Low.
+Not tested: whether YouTube flags it.
+Watch out: settle the Suno commercial rights for this song before the game is sold or earns money.
 
 ### 2026-12-24 06:21 - Claude - New title song from David
 Branch: `claude/rolling-pulse`   Commit: `5469125`
