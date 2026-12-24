@@ -53,7 +53,7 @@
 
 | Asset / Group | Repo Path | Source Platform | Author | License | Source URL / Notes |
 | --- | --- | --- | --- | --- | --- |
-| **Title Screen Music** ("Rolling Pulse") | `assets/audio/title_rolling_pulse.mp3` | Suno | **David G. / OneDadStudios** | Made with Suno | `https://suno.com/song/9019ba54-a6fd-46e8-8b4c-bb3278e0ebf0` |
+| **Title Screen Music** ("Backcountry Daytrip") | `assets/audio/title_backcountry_daytrip.mp3` | Suno | **David G. / OneDadStudios** | Made with Suno | `https://suno.com/song/ec7dde6b-ec18-4ca3-add0-534a1a9fe49d` |
 | **Musical Helipads Music** | `assets/audio/theme_helipads.mp3` | Original | **OneDadStudios** (composed and rendered in code by Claude) | Original / All Rights Reserved | Mellow beat, electric piano, A minor. No samples or loops |
 | **Helicopter Rotor Sound Pack** | `assets/audio/heli_rotor_pack.mp3` | *[Source TBD]* | *[Author TBD]* | *[License TBD]* | *[URL / notes TBD]* |
 | **Bullseye SFX** | `assets/audio/bullseye.mp3` | *[Source TBD]* | *[Author TBD]* | *[License TBD]* | *[URL / notes TBD]* |
