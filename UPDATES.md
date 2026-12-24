@@ -6,11 +6,10 @@
 
 | Who | Branch | Files | Task |
 |---|---|---|---|
-| Claude | `claude/livery-repaints` | 20 files in `assets/liveries/`, the livery list in `js/game.js` | Repaint the 20 liveries David picked: simple designs that follow the body. Models untouched |
+| nobody | | | |
 
 ## Waiting for David
 
-- **Livery repaints**, on `claude/livery-repaints`. Shown to him, not live yet.
 - Pay questions, his decision only: the invoice says $250 a tree but pays $500; some ability descriptions don't match what the helicopter does.
 
 ## Decided by David
@@ -34,7 +33,7 @@ Watch out: anything the other AI could trip over
 
 ### 2026-12-23 22:21 - Claude - 19 livery repaints, Dragon Scale removed
 Branch: `claude/livery-repaints`   Commit: `26f92ba`
-Status: waiting for David
+Status: live on web and Windows app (release `1fc070f`, David approved)
 Changed: new paint pictures inside 19 files in `assets/liveries/`; swatch colours and `?v=` tags in `js/game.js`; matching tags in `js/ai_pilot.js`, `js/helicopter.js`, `js/multiplayer.js`. `paladin_valkyrie_plume.glb` and its shop entry are gone, and the computer pilot that wore it now wears Magma Striker.
 Tested: every other block in the 19 model files is identical byte for byte, so shapes are untouched; every mode starts on Low and High with no errors; a save that owned and wore Dragon Scale loads on Naval Grey with everything else kept.
 Not tested: real multiplayer, the hangar on a real graphics card.
