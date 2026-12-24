@@ -6,7 +6,7 @@
 
 | Who | Branch | Files | Task |
 |---|---|---|---|
-| nobody | | | |
+| Claude | `claude/dust-devil-fields` | `js/game.js`, `js/world.js`, `js/multiplayer.js`, `js/ai_pilot.js` | Versus crop dusting: own fields, shift ends when the first pilot finishes |
 
 ## Waiting for David
 
