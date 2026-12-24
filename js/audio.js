@@ -1995,9 +1995,17 @@
       }
     }
 
-    _ensureTitleMusicEl() {
+    // One player per song: 'title' (acoustic theme) and 'pads' (faster version for Musical Helipads).
+    // this._titleMusic always points at the song in use.
+    _ensureTitleMusicEl(kind = 'title') {
+      this._musicEls = this._musicEls || {};
+      if (this._musicKind !== kind) {
+        if (this._titleMusic && !this._titleMusic.paused) this._titleMusic.pause();
+        this._musicKind = kind;
+        this._titleMusic = this._musicEls[kind] || null;
+      }
       if (!this._titleMusic) {
-        let srcUrl = window.__TITLE_MUSIC_URL || 'assets/audio/title_music.mp3';
+        let srcUrl = kind === 'pads' ? 'assets/audio/theme_pads.mp3' : window.__TITLE_MUSIC_URL || 'assets/audio/theme_acoustic.mp3';
         if (typeof srcUrl === 'string' && srcUrl.startsWith('data:')) {
           try {
             const bytes = this._dataUriToUint8Array(srcUrl);
@@ -2009,7 +2017,7 @@
         el.loop = true;
         el.preload = 'auto';
         el.volume = this._getEffectiveMusicVolume();
-        this._titleMusic = el;
+        this._titleMusic = this._musicEls[kind] = el;
       }
       return this._titleMusic;
     }
@@ -2089,7 +2097,8 @@
         }
         if (this._titleMusic) this._titleMusic.pause();
       } else if (this._titleMusicActive) {
-        this.startTitleMusic();
+        if (this._musicKind === 'pads') this.startMusicalPadsMusic();
+        else this.startTitleMusic();
       }
       return this.titleMusicMuted;
     }
@@ -2106,7 +2115,7 @@
         this._titleMusicFadeTimer = null;
       }
       if (this.titleMusicMuted || this.muted) return;
-      const el = this._ensureTitleMusicEl();
+      const el = this._ensureTitleMusicEl('pads');
       el.muted = false;
       el.volume = this._getEffectiveMusicVolume(0.44);
       const p = el.play();
