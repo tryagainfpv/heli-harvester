@@ -6850,7 +6850,7 @@
       this.dayComplete = false;
       this.musicalPadsMode = true;
       this.musicalPadsSolo = Boolean(isSolo);
-      if (this.audio && this.audio._ensureTitleMusicEl) this.audio._ensureTitleMusicEl('pads'); // load the song before the first round
+      if (this.audio && this.audio.nextMusicalPadsSong) this.audio.nextMusicalPadsSong(); // a different song each time you play
       this.mpadsExtraLives = Math.max(0, Math.min(3, Number(extraLives) || 0));
       this.mpadsRound = 1;
       this.mpadsPhase = 'countdown';

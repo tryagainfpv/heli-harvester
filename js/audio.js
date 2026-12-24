@@ -284,6 +284,11 @@
     }
   };
 
+  const PADS_SONGS = [
+    'assets/audio/helipads_filtered_key_launch.mp3',
+    'assets/audio/theme_helipads.mp3'
+  ];
+
   class SoundEngine {
     constructor() {
       this.ctx = null;
@@ -1995,7 +2000,26 @@
       }
     }
 
-    // One player per song: 'title' (Backcountry Daytrip) and 'pads' (faster version for Musical Helipads).
+    // Musical Helipads: moves to the next song on PADS_SONGS every time the mode starts. To add one, put the file in assets/audio and add it to the list.
+    nextMusicalPadsSong() {
+      let last = -1;
+      try { last = parseInt(localStorage.getItem('hh_pads_song'), 10); } catch (_) {}
+      if (!Number.isInteger(last) || last < 0) last = PADS_SONGS.length - 1;
+      const next = (last + 1) % PADS_SONGS.length;
+      try { localStorage.setItem('hh_pads_song', String(next)); } catch (_) {}
+      const old = this._musicEls && this._musicEls.pads;
+      if (old) {
+        old.pause();
+        old.removeAttribute('src'); // let the browser drop the finished song
+        old.load();
+        delete this._musicEls.pads;
+        if (this._musicKind === 'pads') this._musicKind = null;
+      }
+      this._padsSong = PADS_SONGS[next];
+      this._ensureTitleMusicEl('pads'); // load it before the first round
+    }
+
+    // One player per song: 'title' (Backcountry Daytrip) and 'pads' (this game's song from the Musical Helipads list).
     // this._titleMusic always points at the song in use.
     _ensureTitleMusicEl(kind = 'title') {
       this._musicEls = this._musicEls || {};
@@ -2005,7 +2029,7 @@
         this._titleMusic = this._musicEls[kind] || null;
       }
       if (!this._titleMusic) {
-        let srcUrl = kind === 'pads' ? 'assets/audio/theme_helipads.mp3' : window.__TITLE_MUSIC_URL || 'assets/audio/title_backcountry_daytrip.mp3';
+        let srcUrl = kind === 'pads' ? this._padsSong || PADS_SONGS[0] : window.__TITLE_MUSIC_URL || 'assets/audio/title_backcountry_daytrip.mp3';
         if (typeof srcUrl === 'string' && srcUrl.startsWith('data:')) {
           try {
             const bytes = this._dataUriToUint8Array(srcUrl);
