@@ -53,8 +53,8 @@
 
 | Asset / Group | Repo Path | Source Platform | Author | License | Source URL / Notes |
 | --- | --- | --- | --- | --- | --- |
-| **Title Screen Music** ("Heli-Harvest Theme") | `assets/audio/theme_acoustic.mp3` | Original | **OneDadStudios** (composed and rendered in code by Claude) | Original / All Rights Reserved | A minor acoustic instrumental. No samples or loops. Replaced an earlier track that got videos flagged |
-| **Musical Helipads Music** | `assets/audio/theme_pads.mp3` | Original | **OneDadStudios** (composed and rendered in code by Claude) | Original / All Rights Reserved | Faster version of the same theme |
+| **Title Screen Music** ("Heli-Harvest Theme") | `assets/audio/theme_title.mp3` | Original | **OneDadStudios** (composed and rendered in code by Claude) | Original / All Rights Reserved | A minor mellow beat, electric piano. No samples or loops. Replaced an earlier track that got videos flagged |
+| **Musical Helipads Music** | `assets/audio/theme_helipads.mp3` | Original | **OneDadStudios** (composed and rendered in code by Claude) | Original / All Rights Reserved | Faster version of the same theme |
 | **Helicopter Rotor Sound Pack** | `assets/audio/heli_rotor_pack.mp3` | *[Source TBD]* | *[Author TBD]* | *[License TBD]* | *[URL / notes TBD]* |
 | **Bullseye SFX** | `assets/audio/bullseye.mp3` | *[Source TBD]* | *[Author TBD]* | *[License TBD]* | *[URL / notes TBD]* |
 | **Cha-Ching Payout SFX** | `assets/audio/cha_ching.mp3` | *[Source TBD]* | *[Author TBD]* | *[License TBD]* | *[URL / notes TBD]* |
