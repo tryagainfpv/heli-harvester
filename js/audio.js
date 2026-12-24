@@ -1995,7 +1995,7 @@
       }
     }
 
-    // One player per song: 'title' (Rolling Pulse) and 'pads' (faster version for Musical Helipads).
+    // One player per song: 'title' (Backcountry Daytrip) and 'pads' (faster version for Musical Helipads).
     // this._titleMusic always points at the song in use.
     _ensureTitleMusicEl(kind = 'title') {
       this._musicEls = this._musicEls || {};
@@ -2005,7 +2005,7 @@
         this._titleMusic = this._musicEls[kind] || null;
       }
       if (!this._titleMusic) {
-        let srcUrl = kind === 'pads' ? 'assets/audio/theme_helipads.mp3' : window.__TITLE_MUSIC_URL || 'assets/audio/title_rolling_pulse.mp3';
+        let srcUrl = kind === 'pads' ? 'assets/audio/theme_helipads.mp3' : window.__TITLE_MUSIC_URL || 'assets/audio/title_backcountry_daytrip.mp3';
         if (typeof srcUrl === 'string' && srcUrl.startsWith('data:')) {
           try {
             const bytes = this._dataUriToUint8Array(srcUrl);
