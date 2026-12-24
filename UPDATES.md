@@ -34,7 +34,7 @@ Watch out: anything the other AI could trip over
 ## Entries
 
 ### 2026-12-23 19:56 - Claude - Animals and traffic
-Branch: `claude/animals-traffic`   Commit: `d944bd0`
+Branch: `claude/animals-traffic`   Commit: `fe9212b`
 Status: waiting for David
 Changed: new file `js/life.js` (`window.HHLife`). Farm animals have moving legs, grazing heads, varied coats and thicker ink, and run from a low helicopter inside their own field. Cow Roundup cows get the walk and coats only; its rules are untouched. Highway and parked vehicles get paint, dark glass and headlight pools at night. In `js/world.js`: one hook in `update`, and farm pond banks now reach the ground on slopes.
 Tested: every mode starts on Low and High with no errors; car positions, speeds and sizes identical to the live version over 600 steps; startled animals stayed inside their fence.
