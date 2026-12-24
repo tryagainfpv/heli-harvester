@@ -10,11 +10,12 @@
 
 ## Waiting for David
 
+- **Livery repaints**, on `claude/livery-repaints`. Shown to him, not live yet.
 - Pay questions, his decision only: the invoice says $250 a tree but pays $500; some ability descriptions don't match what the helicopter does.
 
 ## Decided by David
 
-- **Liveries:** keep 65, repaint 20, retire none. Repaints must be simple and work with the shape of the helicopter; busy full wraps hide the shape.
+- **Liveries:** keep 65, repaint 19, and the Paladin's Dragon Scale is removed. Liveries get more detailed as they cost more (overlapping stripes, tears with a pattern underneath). No all-over pattern wraps: they hide the shape of the helicopter.
 - **The Spark is a trophy.** It's a personal electric aircraft and the "you beat the game" unlock. Costing the most without being the best earner is on purpose. Don't rebalance it or raise it again.
 
 ## Entry template
@@ -30,6 +31,14 @@ Watch out: anything the other AI could trip over
 ```
 
 ## Entries
+
+### 2026-12-23 22:21 - Claude - 19 livery repaints, Dragon Scale removed
+Branch: `claude/livery-repaints`   Commit: `26f92ba`
+Status: waiting for David
+Changed: new paint pictures inside 19 files in `assets/liveries/`; swatch colours and `?v=` tags in `js/game.js`; matching tags in `js/ai_pilot.js`, `js/helicopter.js`, `js/multiplayer.js`. `paladin_valkyrie_plume.glb` and its shop entry are gone, and the computer pilot that wore it now wears Magma Striker.
+Tested: every other block in the 19 model files is identical byte for byte, so shapes are untouched; every mode starts on Low and High with no errors; a save that owned and wore Dragon Scale loads on Naval Grey with everything else kept.
+Not tested: real multiplayer, the hangar on a real graphics card.
+Watch out: `paladin_desert_sandstorm` and `paladin_copper_forge` use a paint layout squeezed to about half length compared with `paladin_naval_slate`. Players who bought Dragon Scale get no refund unless David asks for one.
 
 ### 2026-12-23 21:33 - Claude - Livery picker ready
 Status: no game change, waiting for David's picks
