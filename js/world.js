@@ -7166,11 +7166,7 @@
 
       // Riverbank stones, boulders & soft whitewater foam riffles along both shores
       const stoneGeo = new THREE.DodecahedronGeometry(1.0, 0);
-      const stoneMat = new THREE.MeshStandardMaterial({
-        color: 0x6b645c,
-        roughness: 0.9,
-        flatShading: true
-      });
+      const stoneMat = window.HHLook.stoneMat(getCelGradientTex());
       const foamGeo = new THREE.PlaneGeometry(3.4, 2.2);
       foamGeo.rotateX(-Math.PI / 2);
       const foamMat = new THREE.MeshBasicMaterial({
@@ -7210,7 +7206,12 @@
       }
       stoneInst.castShadow = true;
       stoneInst.receiveShadow = true;
-      this.scene.add(stoneInst, foamInst);
+      stoneInst.userData._noCelOutline = true;
+      const stoneInk = new THREE.InstancedMesh(stoneGeo, window.HHLook.stoneInk(), stoneCount);
+      stoneInk.instanceMatrix = stoneInst.instanceMatrix;
+      stoneInk.userData._isCelOutline = stoneInk.userData._noCelOutline = true;
+      stoneInst.frustumCulled = stoneInk.frustumCulled = false;
+      this.scene.add(stoneInst, stoneInk, foamInst);
     }
 
     _buildHighwayRoadSurface() {

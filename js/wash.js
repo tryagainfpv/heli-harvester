@@ -94,7 +94,8 @@
   function blow(world, x, y, z, padY, R, dt, share, own) {
     const under = surface(world, x, z, padY), agl = y - under.y, reach = 9 + R * 1.5;
     // strongest in a low hover; calmer once the skids are down, so the pilot can still see out
-    const s = Math.max(0, Math.min(1, 1 - (agl - 2.0) / reach)) * share * (0.35 + 0.65 * Math.max(0, Math.min(1, (agl - 1.4) / 1.8)));
+    const near = Math.max(0, Math.min(1, 1 - (agl - 2.0) / reach)), faint = 0.13 * Math.max(0, Math.min(1, (reach * 2.3 - agl) / (reach * 0.6)));
+    const s = Math.max(near, faint) * share * (0.35 + 0.65 * Math.max(0, Math.min(1, (agl - 1.4) / 1.8)));
     if (own) { const w = W.U.uWash.value; w.set(x, z, under.kind === 'water' ? Math.max(0, Math.min(1, 1.15 - (agl - 1) / (reach * 1.35))) : 0, R); }
     if (s <= 0.02) return;
     const autumn = ((window.WorldModule.getMapState() || {}).season || 'autumn') === 'autumn', low = window.game && window.game.gfxQuality === 'low' ? 0.55 : 1;

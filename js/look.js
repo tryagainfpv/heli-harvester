@@ -60,6 +60,66 @@
       }
       return c; }`;
 
+  // ---------------------------------------------------------------- stones in and around water
+  // Dark wet rock in flat facets with a thick ink line. The hull uses rounded normals, so the line wraps the stone without gaps.
+  let stoneMat = null, stoneInk = null;
+  L.stoneMat = function (grad) {
+    if (stoneMat) return stoneMat;
+    stoneMat = new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap: grad, flatShading: true });
+    stoneMat.userData._sharedCelMat = true;
+    stoneMat.customProgramCacheKey = () => 'hh-stone';
+    stoneMat.onBeforeCompile = (sh) => {
+      sh.uniforms.uT = U.uT; sh.uniforms.uGustDir = U.uGustDir; sh.uniforms.uSnow = U.uSnow;
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vSw; varying vec3 vSl;')
+        .replace('#include <project_vertex>', `#include <project_vertex>
+          vec4 sW = vec4(transformed, 1.0);
+          #ifdef USE_INSTANCING
+            sW = instanceMatrix * sW;
+          #endif
+          vSw = (modelMatrix * sW).xyz; vSl = position;`);
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vSw; varying vec3 vSl; uniform float uSnow;\n${L.GLSL_WIND}`)
+        .replace('#include <color_fragment>', `
+          vec2 q = vSw.xz * 0.9 + vec2(vSw.y * 1.3, vSw.y * 0.7);
+          float a = hhN(q * 1.1) * 0.65 + hhN(q * 3.1 + 9.0) * 0.35;
+          float seam = abs(hhN(q * 1.7 + 31.0) - 0.5);
+          vec3 c = mix(vec3(0.098, 0.102, 0.112), vec3(0.142, 0.143, 0.146), smoothstep(0.50, 0.53, a));
+          c = mix(c, vec3(0.060, 0.064, 0.075), 1.0 - smoothstep(0.016, 0.026, seam));
+          c = mix(c, vec3(0.200, 0.200, 0.192), smoothstep(0.71, 0.73, a) * 0.8);
+          vec3 fN = normalize(cross(dFdx(vSw), dFdy(vSw)));
+          c = mix(c, vec3(0.62, 0.70, 0.80), uSnow * smoothstep(0.55, 0.62, abs(fN.y) + (a - 0.5) * 0.4));
+          diffuseColor.rgb = c;`);
+    };
+    return stoneMat;
+  };
+  L.stoneInk = function () {
+    if (stoneInk) return stoneInk;
+    stoneInk = new THREE.MeshBasicMaterial({ color: 0x06080d, side: THREE.BackSide });
+    stoneInk.userData._sharedCelMat = true;
+    stoneInk.customProgramCacheKey = () => 'hh-stone-ink';
+    stoneInk.onBeforeCompile = (sh) => {
+      sh.vertexShader = sh.vertexShader.replace('#include <project_vertex>', `
+        vec4 mvPosition = vec4(transformed, 1.0); vec3 oN = normalize(position);
+        #ifdef USE_INSTANCING
+          mvPosition = instanceMatrix * mvPosition; oN = mat3(instanceMatrix) * oN;
+        #endif
+        mvPosition = modelViewMatrix * mvPosition;
+        float iD = max(1.0, -mvPosition.z);
+        float iW = clamp(iD * 0.0062, 0.075, 0.42) * (1.0 - smoothstep(170.0, 380.0, iD));
+        mvPosition.xyz += normalize(mat3(modelViewMatrix) * oN) * iW;
+        gl_Position = projectionMatrix * mvPosition;`);
+    };
+    return stoneInk;
+  };
+  // Turn a loose rock into one of these. It stays where it is, the same size.
+  L.asStone = function (mesh, grad) {
+    if (mesh.userData._hhStone) return;
+    for (const c of mesh.children.slice()) if (c.userData && c.userData._isCelOutline) mesh.remove(c);
+    mesh.material = L.stoneMat(grad);
+    mesh.userData._hhStone = mesh.userData._noCelOutline = mesh.userData._celOutlined = true;
+    const ink = new THREE.Mesh(mesh.geometry, L.stoneInk());
+    ink.userData._isCelOutline = true; mesh.add(ink);
+  };
+
   // ---------------------------------------------------------------- leaf texture
   let leafTex = null;
   function getLeafTex() {
