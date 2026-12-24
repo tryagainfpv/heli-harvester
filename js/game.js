@@ -36,7 +36,7 @@
       load: 60,
       handling: 88,
       abilityTitle: 'Agile Trainer · $0 Maintenance',
-      abilityDesc: 'Lightweight piston trainer with forgiving rotor response. Low fuel cost, zero maintenance fees.',
+      abilityDesc: 'Light and easy to fly, so it suits new pilots. Fuel is cheap and there are no maintenance or crash repair bills.',
       fuelBurnMult: 1.0,
       fuelCostPerTank: 400,
       operatingCost: 0,
@@ -54,7 +54,7 @@
       load: 66,
       handling: 86,
       abilityTitle: 'Rock-Steady Hover Assist',
-      abilityDesc: 'Classic Bell 47G with weighted stabilizer bar — extra low-speed hover damping & auto-level stability. Zero maintenance fees.',
+      abilityDesc: 'Settles into a hover by itself at low speed, which makes hooking trees easier. No maintenance or crash repair bills.',
       fuelBurnMult: 0.98,
       fuelCostPerTank: 400,
       operatingCost: 0,
@@ -73,7 +73,7 @@
       load: 74,
       handling: 86,
       abilityTitle: '+25% Shift Pay',
-      abilityDesc: 'Dependable turbine workhorse — +25% end-of-shift payouts and 10% lower fuel burn.',
+      abilityDesc: 'Adds 25% to your pay at the end of every shift. Also burns 10% less fuel than the Robin.',
       fuelBurnMult: 0.90,
       fuelCostPerTank: 600,
       operatingCost: 800,
@@ -91,7 +91,7 @@
       load: 78,
       handling: 98,
       abilityTitle: '+35% Bullseye Drop Bonus',
-      abilityDesc: 'Razor-sharp SA342 Gazelle — unmatched agility plus a +35% cash bonus on every Bullseye trailer drop!',
+      abilityDesc: 'Drop a tree right in the trailer and the bullseye bonus pays 35% more. Very quick to turn.',
       fuelBurnMult: 0.84,
       fuelCostPerTank: 600,
       operatingCost: 200,
@@ -111,7 +111,7 @@
       load: 84,
       handling: 94,
       abilityTitle: 'Smart Line · 2× Fast Winch · +20% Pay',
-      abilityDesc: 'Magnetic Smart Line with 2× faster cable reel-in/out plus +20% shift payouts.',
+      abilityDesc: 'The hook is magnetic and pulls itself onto trees. The rope reels in and out twice as fast, and shifts pay 20% more.',
       fuelBurnMult: 0.82,
       fuelCostPerTank: 600,
       operatingCost: 500,
@@ -130,7 +130,7 @@
       load: 88,
       handling: 86,
       abilityTitle: '2 Trees · Smart Line',
-      abilityDesc: 'First 2-tree heavy-lift utility twin (+25% bundle bonus) equipped with forgiving magnetic Smart Line.',
+      abilityDesc: 'Carries 2 trees at once, and a full pair pays 25% more. The magnetic hook pulls itself onto trees.',
       fuelBurnMult: 0.80,
       fuelCostPerTank: 2400,
       operatingCost: 2000,
@@ -148,7 +148,7 @@
       load: 92,
       handling: 82,
       abilityTitle: '2 Trees · Long Line · +25% Wider Drop Zone',
-      abilityDesc: '2-tree bundling (+25% bonus), Long Cargo Line, and +25% wider drop-zone & trailer bullseye forgiveness.',
+      abilityDesc: 'Carries 2 trees on a longer rope, and a full pair pays 25% more. The drop zone is 25% wider, so near misses still count.',
       fuelBurnMult: 0.78,
       fuelCostPerTank: 2000,
       operatingCost: 2200,
@@ -168,7 +168,7 @@
       load: 94,
       handling: 90,
       abilityTitle: '2 Trees · 2× Water & Spray Tank',
-      abilityDesc: 'Second-fastest aircraft in the fleet, carries 2 trees, and packs 2× Water Bucket & Crop-Spray tank capacity!',
+      abilityDesc: 'Carries 2 trees at once. Holds twice the water for fires and twice the spray for crops, so you refill half as often.',
       fuelBurnMult: 0.76,
       fuelCostPerTank: 1800,
       operatingCost: 2000,
@@ -188,7 +188,7 @@
       load: 98,
       handling: 84,
       abilityTitle: '3 Trees · Agile Smart Line',
-      abilityDesc: 'First 3-tree heavy lifter (+50% 3× bonus) with twin-turbine agility and magnetic Smart Line.',
+      abilityDesc: 'Carries 3 trees at once, and a full load pays 50% more. The magnetic hook pulls itself onto trees.',
       fuelBurnMult: 0.74,
       fuelCostPerTank: 3400,
       operatingCost: 4200,
@@ -207,7 +207,7 @@
       load: 100,
       handling: 68,
       abilityTitle: '3 Trees · Reinforced Crash-Resistant Skids',
-      abilityDesc: 'Heavy UH-1N Twin Huey carrying 3 trees (+50% bonus) with Reinforced Skids that survive hard landings!',
+      abilityDesc: 'Carries 3 trees at once, and a full load pays 50% more. Tough skids survive hard landings that would wreck others.',
       fuelBurnMult: 0.72,
       fuelCostPerTank: 1800,
       operatingCost: 2500,
@@ -227,7 +227,7 @@
       load: 100,
       handling: 86,
       abilityTitle: '4 Trees · Smart Line · Long Range · +25% Pay',
-      abilityDesc: 'Ultimate SH-60B Seahawk: bundles 4 trees (+75% bonus), Smart Line, long-range fuel, 1.5× water/spray tank & +25% pay.',
+      abilityDesc: 'Carries 4 trees at once, and a full load pays 75% more. Magnetic hook, the longest range on fuel, bigger water and spray tanks, and 25% more shift pay.',
       fuelBurnMult: 0.65,
       fuelCostPerTank: 6400,
       operatingCost: 6500,
@@ -247,7 +247,7 @@
       load: 55,
       handling: 100,
       abilityTitle: 'Electric Power · Zero Fuel · Hyper-Agile · +35% Pay',
-      abilityDesc: 'Ultimate prestige 8-rotor coaxial eVTOL — fastest, most nimble craft in the sky with $0 fuel, $0 maintenance & +35% shift pay!',
+      abilityDesc: 'Runs on electricity, so it never needs fuel. The fastest and quickest to turn, with no maintenance bills and 35% more shift pay.',
       fuelBurnMult: 0,
       fuelCostPerTank: 0,
       operatingCost: 0,
@@ -566,6 +566,7 @@
       roll: { type: 'axis', index: 0, dir: 1, label: 'Roll Left / Right' },
       yawAxis: { type: 'axis', index: -1, dir: 1, label: 'Yaw Stick' }, // index -1 = off, use the two Yaw buttons
       collAxis: { type: 'axis', index: -1, dir: 1, label: 'Collective Stick' }, // index -1 = off, use Collective Up / Down
+      freeCam: { type: 'stick', index: -1, label: 'Free Cam Stick' }, // look around with a spare stick: index = first axis of the pair, -1 = off
       collUp: { type: 'btn', index: 7, label: 'Collective Up' },
       collDown: { type: 'btn', index: 6, label: 'Collective Down' },
       yawLeft: { type: 'btn', index: 4, label: 'Yaw Left' },
@@ -580,6 +581,7 @@
     kid: {
       fwdBack: { type: 'axis', index: 1, dir: -1, label: 'Fly Forward / Back' },
       turn: { type: 'axis', index: 0, dir: -1, label: 'Coordinated Turn' },
+      freeCam: { type: 'stick', index: -1, label: 'Free Cam Stick' },
       takeoffLand: { type: 'btn', index: 3, label: 'Auto Take Off / Land' },
       ropeDrop: { type: 'btn', index: 0, label: 'Lower Rope / Drop Tree' },
       camera: { type: 'btn', index: 2, label: 'Swap Camera' },
@@ -597,6 +599,16 @@
     turn: 'Push the stick LEFT'
   };
   const GP_AXIS_REPLACES = { yawLeft: 'yawAxis', yawRight: 'yawAxis', collUp: 'collAxis', collDown: 'collAxis' };
+
+  // Is this stick (axis pair) already doing another job? Then free cam can't have it.
+  function gpStickInUse(modeBinds, first) {
+    return Object.keys(modeBinds).some((k) => {
+      const b = modeBinds[k];
+      if (b.type !== 'axis' || (b.index !== first && b.index !== first + 1)) return false;
+      const by = GP_AXIS_REPLACES[k];
+      return !(by && modeBinds[by] && modeBinds[by].index >= 0); // replaced by a stick, so not active
+    });
+  }
 
   // Endpoints: where full stick is on this axis (bind.lo / bind.hi, -1..1 when not set)
   function gpEnds(b) {
@@ -2226,6 +2238,13 @@
           this._stepHangar(1);
         });
       }
+      const btnHangarTest = document.getElementById('btn-hangar-test');
+      if (btnHangarTest) {
+        btnHangarTest.addEventListener('click', (e) => {
+          e.stopPropagation();
+          this._startTestFlight();
+        });
+      }
       const btnHangarAction = document.getElementById('btn-hangar-action');
       if (btnHangarAction) {
         btnHangarAction.addEventListener('click', (e) => {
@@ -2753,6 +2772,11 @@
       const btnEndShift = document.getElementById('btn-end-shift');
       if (btnEndShift) {
         btnEndShift.addEventListener('click', () => {
+          if (this.testFlight) {
+            this.setPaused(false);
+            this._endTestFlight();
+            return;
+          }
           const inWildfire = Boolean(this.wildfireMode);
           const inPayoutMinigame = Boolean(this.cowRoundupMode || this.supplyDropMode || this.cropDustMode);
           const strandedOutOfFuel = Boolean(this.heli && (this.heli.fuelEmpty || this.heli.fuel <= 0.05) && this.heli.onGround);
@@ -2791,7 +2815,8 @@
       });
       document.getElementById('btn-reset').addEventListener('click', () => {
         if (this.optionsModalOpen) this._closeOptionsModal();
-        this._startNewDay(true);
+        if (this.testFlight) this._resetFlight(); // still just a test
+        else this._startNewDay(true);
         this.setPaused(false);
       });
       const btnNewDay = document.getElementById('btn-new-day');
@@ -4072,6 +4097,7 @@
         btnMpPauseHangar.classList.toggle('hidden', !(inMpShift && this.mp && this.mp.role === 'host'));
       }
       if (this.elHangarBtnWrap) this.elHangarBtnWrap.classList.toggle('hidden', inMpShift);
+      this._syncTestFlightUi();
       const btnMainMenu = document.getElementById('btn-main-menu');
       if (btnMainMenu) {
         btnMainMenu.textContent = inMpShift ? 'Quit to Main Menu' : 'Return To Main Menu';
@@ -8718,6 +8744,7 @@
     }
 
     _returnToMainMenu() {
+      this._leaveTestFlight();
       if (this.vfx) {
         this.vfx.clear();
         this.vfx.hideAllExhaust();
@@ -8964,6 +8991,8 @@
         if (stickKey && modeBinds[stickKey] && modeBinds[stickKey].index >= 0) continue; // a stick does this job now
         const isStickRow = Boolean(GP_STICK_ROWS[actionKey]);
         const canBeOff = actionKey === 'yawAxis' || actionKey === 'collAxis';
+        const isFreeCam = actionKey === 'freeCam';
+        if (isFreeCam && b.index >= 0 && gpStickInUse(modeBinds, b.index)) b.index = -1; // flying comes first
         const defB = DEFAULT_GAMEPAD_BINDS[this.gpModalTab][actionKey];
         const isListening =
           this.gpListening &&
@@ -8981,6 +9010,15 @@
           for (let a = 0; a < n; a++) pickHtml += `<option value="${a}"${isAxis && b.index === a ? ' selected' : ''}>AX ${a}</option>`;
           pickHtml += '</select>';
         }
+        if (isFreeCam) {
+          pickHtml = `<select class="gp-axis-pick" title="Pick a stick you don't fly with"><option value="-1">Off</option>`;
+          for (let a = 0; a + 1 < Math.max(axisCount, b.index + 2); a += 2) {
+            const used = gpStickInUse(modeBinds, a);
+            const name = axisCount <= 4 ? (a === 0 ? 'Left Stick' : 'Right Stick') : `AX ${a} + ${a + 1}`;
+            pickHtml += `<option value="${a}"${b.index === a ? ' selected' : ''}${used ? ' disabled' : ''}>${name}${used ? ' (in use)' : ''}</option>`;
+          }
+          pickHtml += '</select>';
+        }
         const chanTag = isAxis ? `AX ${b.index}` : `B${b.index}`;
         const row = document.createElement('div');
         row.className = `gp-bind-row${isListening ? ' listening' : ''}`;
@@ -8988,9 +9026,9 @@
         row.innerHTML = `
           <span class="gp-bind-label">${b.label}</span>
           <div class="gp-bind-right">
-            ${isListening ? '<span style="color:#b45309;font-size:11px;font-weight:900;">Move/Press...</span>' : isStickRow ? pickHtml : `<span class="gp-bind-chan">${chanTag}</span>${renderXboxIconHtml(b)}`}
+            ${isListening ? '<span style="color:#b45309;font-size:11px;font-weight:900;">Move/Press...</span>' : isStickRow || isFreeCam ? pickHtml : `<span class="gp-bind-chan">${chanTag}</span>${renderXboxIconHtml(b)}`}
             ${invertBtnHtml}
-            <button class="btn-gp-rebind">${isListening ? 'Cancel' : 'Rebind'}</button>
+            ${isFreeCam ? '' : `<button class="btn-gp-rebind">${isListening ? 'Cancel' : 'Rebind'}</button>`}
           </div>
         `;
         const pick = row.querySelector('.gp-axis-pick');
@@ -8998,9 +9036,10 @@
           pick.addEventListener('change', (e) => {
             e.stopPropagation();
             const idx = Number(pick.value);
-            if (idx < 0 && !canBeOff) return;
+            if (idx < 0 && !canBeOff && !isFreeCam) return;
+            if (isFreeCam && idx >= 0 && gpStickInUse(modeBinds, idx)) return;
             if (b.index !== idx) { delete b.lo; delete b.hi; } // endpoints belong to the old axis
-            b.type = 'axis';
+            if (!isFreeCam) b.type = 'axis';
             b.index = idx;
             this.gpListening = null;
             localStorage.setItem(GAMEPAD_BINDS_STORAGE, JSON.stringify(this.gpBinds));
@@ -9018,7 +9057,8 @@
             this._renderGamepadBindList();
           });
         }
-        row.querySelector('.btn-gp-rebind').addEventListener('click', (e) => {
+        const rebindBtn = row.querySelector('.btn-gp-rebind');
+        if (rebindBtn) rebindBtn.addEventListener('click', (e) => {
           e.stopPropagation();
           if (isListening) {
             this.gpListening = null;
@@ -9037,6 +9077,30 @@
             ? `<strong>Listening...</strong> ${GP_STICK_ROWS[this.gpListening.action]}, or click its live channel on the right.`
             : '<strong>Listening...</strong> Press any button, flip a switch, move any stick, or click a live channel on the right.'
           : 'Click <strong>Rebind</strong>, then press a button or move a stick. For a stick you can also pick its channel (AX) from the list. Wrong way round? Click <strong>Reverse</strong>.';
+      }
+    }
+
+    // Free cam on a spare stick: look around while it's pushed, then the view settles back behind the helicopter
+    _updateGpFreeCam(binds, axes, dz, dt) {
+      const b = binds.freeCam;
+      if (!b || b.index < 0 || gpStickInUse(binds, b.index)) {
+        this._gpLookHold = 0;
+        return;
+      }
+      const x = dz(axes[b.index] || 0, 0.14);
+      const y = dz(axes[b.index + 1] || 0, 0.14);
+      if (x || y) {
+        this._gpLookHold = 0.8;
+        const inCockpit = this.cameraMode === 1;
+        if (inCockpit) this.camYawOffset = THREE.MathUtils.clamp(this.camYawOffset - x * 2.4 * dt, -2.6, 2.6);
+        else this.camWorldYaw -= x * 2.4 * dt;
+        this.camPitchOffset = THREE.MathUtils.clamp(this.camPitchOffset + y * 1.6 * (this.invertCamY ? -1 : 1) * dt, -0.95, 1.15);
+      } else if (this._gpLookHold > 0) {
+        this._gpLookHold -= dt;
+      } else if (this.cameraMode === 1) {
+        const back = Math.exp(-4.0 * dt); // the chase views settle by themselves, the cockpit needs it done here
+        this.camYawOffset *= back;
+        this.camPitchOffset *= back;
       }
     }
 
@@ -9256,6 +9320,8 @@
           let active = false;
           if (b.type === 'axis') {
             active = Math.abs(axes[b.index] || 0) > 0.22;
+          } else if (b.type === 'stick') {
+            active = b.index >= 0 && Math.hypot(axes[b.index] || 0, axes[b.index + 1] || 0) > 0.22;
           } else if (b.type === 'btn') {
             const bo = btns[b.index];
             active = Boolean(bo && (bo.pressed || (typeof bo.value === 'number' && bo.value > 0.35)));
@@ -9883,6 +9949,7 @@
       ) {
         // Free-camera rotation is disabled when using an Xbox controller (smooth auto-follow chase camera instead)
         if (this.elCamHint) this.elCamHint.classList.add('hidden');
+        this._updateGpFreeCam(activeBinds, axes, dz, dt);
 
         if (this.kidMode) {
           const kb = this.gpBinds.kid;
@@ -9974,7 +10041,10 @@
     }
 
     _syncScoreHud() {
-      if (this.elScore) {
+      if (this.testFlight) this.shiftBasePay = this.shiftBonusPay = this.shiftMissPay = this.shiftFuelCost = this.score = 0;
+      if (this.elScore && this.testFlight) {
+        this.elScore.textContent = 'NO PAY';
+      } else if (this.elScore) {
         const sign = this.score < 0 ? '-' : '';
         this.elScore.textContent = `${sign}$${Math.abs(this.score).toLocaleString()}`;
       }
@@ -10043,6 +10113,7 @@
     }
 
     _scheduleCrashShiftEnd(reason = 'AIRCRAFT CRASH') {
+      if (this.testFlight) return this._scheduleTestRespawn();
       // In Tutorial mode, crashing NEVER cancels orientation — respawn cleanly on the helipad and replay the current tutorial message!
       if (this.tutorialActive && !this.dayComplete) {
         const elSub = document.getElementById('crash-sub');
@@ -10711,6 +10782,17 @@
     }
 
     _updateDayClockHud() {
+      if (this.testFlight) {
+        if (this.lastClockStr !== 'TEST') {
+          this.lastClockStr = 'TEST';
+          if (this.elDayPhase) this.elDayPhase.textContent = 'TEST FLIGHT';
+          if (this.elDayClock) {
+            this.elDayClock.textContent = 'NO LIMIT';
+            this.elDayClock.classList.remove('sunset-warn');
+          }
+        }
+        return;
+      }
       if (this.cowDartsMode) {
         const key = `DARTS|R${this.cdRound || 1}/3`;
         if (key !== this.lastClockStr) {
@@ -10845,6 +10927,7 @@
     }
 
     _beginEndShiftFadeToInvoice() {
+      if (this.testFlight) return this._endTestFlight();
       if (this.endShiftFading || this.dayComplete) return;
       this.endShiftFading = true;
       this.wasPointerLocked = false;
@@ -10863,6 +10946,7 @@
     }
 
     _finishWorkday() {
+      if (this.testFlight) return this._endTestFlight();
       if (this.dayComplete) return;
       this.dayComplete = true;
       this.endShiftFading = false;
@@ -11319,7 +11403,9 @@
       this._hgYawCur += (this._hgYaw - this._hgYawCur) * k;
       this._hgPitchCur += (this._hgPitch - this._hgPitchCur) * k;
       this._hgZoomCur += (this._hgZoom - this._hgZoomCur) * k;
-      const R = baseR * this._hgZoomCur;
+      // The clipboard covers the left of the screen: center the aircraft in the space that's left
+      const view = this._getHangarView();
+      const R = baseR * view.back * this._hgZoomCur;
       const ty = large ? 1.6 : 1.05;
       const ax = env.heliAnchor.x;
       const az = env.heliAnchor.z;
@@ -11340,8 +11426,117 @@
       this.camera.updateProjectionMatrix();
       this.camera.up.set(0, 1, 0);
       this.camera.position.set(cx, cy, cz);
-      // Aim slightly below the aircraft so it sits above the hangar menu card
-      this.camera.lookAt(ax, ty - (large ? 2.2 : 1.4), az);
+      const dx = ax - cx;
+      const dz = az - cz;
+      const len = Math.max(0.001, Math.hypot(dx, dz));
+      const side = len * view.side * Math.tan((this.camera.fov * Math.PI) / 360) * this.camera.aspect;
+      const aimY = ty - (view.side > 0 ? (large ? 0.1 : 0) : large ? 2.2 : 1.4);
+      this.camera.lookAt(ax + (dz / len) * side, aimY, az - (dx / len) * side);
+    }
+
+    // How far right of center the aircraft goes (-1..1 of the screen), and how far to back off so it fits
+    _getHangarView() {
+      const card = this._elHangarCard || (this._elHangarCard = document.querySelector('.hangar-clipboard'));
+      const w = window.innerWidth || 1;
+      const box = card ? card.getBoundingClientRect() : null;
+      if (!box || box.width > w * 0.6) return { side: 0, back: 1 }; // narrow screens keep the card along the bottom
+      const free = (w - box.right) / w;
+      const freeAspect = (free * w) / Math.max(1, window.innerHeight);
+      return { side: 1 - free, back: THREE.MathUtils.clamp(1.3 / freeAspect, 1, 1.5) };
+    }
+
+    /**
+     * Test Fly: a normal orchard with no clock, no pay, no bills and nothing saved, in the hangar's
+     * current helicopter wearing its basic livery. Ends back in the hangar on the same helicopter.
+     */
+    _startTestFlight() {
+      if (!this.hangarActive || this._isMultiplayerShift()) return;
+      if (this.hangarReturnTo === 'pause' && !this.dayComplete) return;
+      const spec = HELI_CATALOG[this.hangarIdx] || HELI_CATALOG[0];
+      const keep = {};
+      for (const k of ['score', 'shiftBasePay', 'shiftBonusPay', 'shiftMissPay', 'shiftFuelCost', 'refuelCostAccum', 'treesLoaded',
+        'dropStats', 'dayElapsed', 'overtimeActive', 'overtimeUsedThisShift', 'overtimeElapsed', 'shiftEndedEarly', 'dayComplete',
+        'tutorialPending']) keep[k] = this[k];
+      const reticle = this._hangarBackup ? this._hangarBackup.retVis : true;
+      this.testFlight = { idx: this.hangarIdx, returnTo: this.hangarReturnTo, keep };
+
+      this.hangarActive = false;
+      this._detachHeliFromHangar();
+      this._hangarPreviewLivery = null;
+      this._hangarBackup = null;
+      this.heli._hangarStatic = false;
+      this.heli.setSilhouetteMode(false);
+      const stock = (LIVERY_CATALOG[spec.id] || [])[0];
+      this.heliModel = spec.id;
+      if (stock) this.heli.setLivery(spec.id, stock.id, stock.url);
+      this.heli.setModel(spec.id);
+      if (this.heli.hoverReticle) this.heli.hoverReticle.visible = reticle;
+      if (this.menuDroneGroup) this.menuDroneGroup.visible = false;
+      this.audio.init();
+
+      this._startNewDay(true); // resets the shift counters, picks a fresh orchard and puts us on the pad
+      this.dayElapsed = this.DAY_DURATION_SEC * 0.35; // clear daylight, and the clock stays put
+      this._syncFuelTruckForModel(spec.id);
+      if (this.elKeyOverlay) this.elKeyOverlay.classList.toggle('hidden', !this.keyOverlayEnabled);
+      this._updateDayClockHud();
+      this._syncScoreHud();
+      this._syncTestFlightUi();
+      this._showDropToast(`TEST FLIGHT · ${spec.name.toUpperCase()} · NO PAY · PAUSE TO GO BACK`, 'bullseye');
+    }
+
+    _syncTestFlightUi() {
+      const on = Boolean(this.testFlight);
+      const btnEnd = document.getElementById('btn-end-shift');
+      if (btnEnd) btnEnd.textContent = on ? 'End Test Flight' : 'End Shift Early';
+      if (this.elHangarBtnWrap && on) this.elHangarBtnWrap.classList.add('hidden');
+    }
+
+    // Puts everything back the way it was before the test flight
+    _leaveTestFlight() {
+      const tf = this.testFlight;
+      if (!tf) return null;
+      this.testFlight = null;
+      if (this._testRespawnTimer) clearTimeout(this._testRespawnTimer);
+      this._testRespawnTimer = null;
+      Object.assign(this, tf.keep);
+      this.heliModel = this.career.selectedHeli;
+      this._applyEquippedLivery(this.heliModel);
+      this.heli.setModel(this.heliModel);
+      this._syncFuelTruckForModel(this.heliModel);
+      if (this.world && this.world.clearDeliveredVisuals) this.world.clearDeliveredVisuals();
+      this._hideRadioCaption();
+      if (this.audio && this.audio.stopRadioVoice) this.audio.stopRadioVoice();
+      this.lastClockStr = '';
+      this._syncTestFlightUi();
+      return tf;
+    }
+
+    _endTestFlight() {
+      const tf = this._leaveTestFlight();
+      if (!tf) return;
+      this.paused = false;
+      this.shiftEndingRTB = false;
+      this._regenerateWorldMap(); // fresh trees for the next real shift
+      this._mapRegeneratedForSession = true;
+      this._resetFlight();
+      this._updateDayClockHud();
+      if (this.elCrashBanner) this.elCrashBanner.classList.add('hidden');
+      if (this.audio.startTitleMusic) this.audio.startTitleMusic();
+      this._openHangar(tf.returnTo);
+      this.hangarIdx = tf.idx;
+      this._renderHangarPreview();
+    }
+
+    _scheduleTestRespawn() {
+      const elSub = document.getElementById('crash-sub');
+      if (elSub) elSub.textContent = 'TEST FLIGHT — BACK TO THE HELIPAD...';
+      if (this._testRespawnTimer) return;
+      this._testRespawnTimer = setTimeout(() => {
+        this._testRespawnTimer = null;
+        if (!this.testFlight) return;
+        this._resetFlight();
+        if (this.elCrashBanner) this.elCrashBanner.classList.add('hidden');
+      }, 1800);
     }
 
     _openHangar(returnTo = 'pause') {
@@ -11554,6 +11749,17 @@
       setBar('h-stat-speed-fill', spec.speed);
       setBar('h-stat-load-fill', spec.load);
       setBar('h-stat-handle-fill', spec.handling);
+      // Every tank is 75 gal; what differs is how long it lasts. Minutes of hovering on one full tank:
+      const tankMin = spec.fuelBurnMult > 0 ? 100 / (0.552 * spec.fuelBurnMult) / 60 : 0;
+      setTxt('h-stat-fuel-val', tankMin ? `${tankMin.toFixed(1)} MIN` : 'UNLIMITED');
+      setBar('h-stat-fuel-fill', tankMin ? Math.min(100, (tankMin / 5) * 100) : 100);
+      const btnTest = document.getElementById('btn-hangar-test');
+      if (btnTest) {
+        // Mid-shift the orchard is still being worked, so the test waits until the shift is over
+        const midShift = this.hangarReturnTo === 'pause' && !this.dayComplete;
+        btnTest.disabled = midShift;
+        btnTest.textContent = midShift ? 'Test Fly (After Your Shift)' : 'Test Fly';
+      }
 
       const elStatus = document.getElementById('hangar-card-status');
       const btnAct = document.getElementById('btn-hangar-action');
@@ -12171,7 +12377,7 @@
             const bTag = bSize > 1 ? `${bSize}× BUNDLE ` : '';
             const bNote = bundleExtra > 0 ? ` + $${bundleExtra} bundle` : '';
             this._showDropToast(
-              `${bTag}IN TRAILER! +$${basePay + bonusPay + bundleExtra} ($${basePay} + $${bonusPay}${bNote}${otNote})`,
+              this.testFlight ? `${bTag}IN TRAILER! (TEST FLIGHT, NO PAY)` : `${bTag}IN TRAILER! +$${basePay + bonusPay + bundleExtra} ($${basePay} + $${bonusPay}${bNote}${otNote})`,
               'bullseye'
             );
             this.fallingTrees.splice(i, 1);
@@ -12274,7 +12480,7 @@
               const bTag = bSize > 1 ? `${bSize}× BUNDLE ` : '';
               const bNote = bundleExtra > 0 ? ` + $${bundleExtra} bundle` : '';
               this._showDropToast(
-                `${bTag}${lbl} +$${basePay + bonusPay + bundleExtra} ($${basePay} + $${bonusPay}${bNote}${otNote}) · Crew loading`
+                this.testFlight ? `${bTag}${lbl} (TEST FLIGHT, NO PAY)` : `${bTag}${lbl} +$${basePay + bonusPay + bundleExtra} ($${basePay} + $${bonusPay}${bNote}${otNote}) · Crew loading`
               );
             } else {
               const otMiss = Math.round(10 * (this.overtimeActive ? 1.5 : 1.0));
@@ -12287,7 +12493,7 @@
                 this._renderMpScoreboardHud();
               }
               this.audio.playThud();
-              this._showDropToast(`OUTSIDE CIRCLE — +$${otMiss} (${tStr})`, 'miss');
+              this._showDropToast(this.testFlight ? `OUTSIDE CIRCLE (${tStr})` : `OUTSIDE CIRCLE — +$${otMiss} (${tStr})`, 'miss');
             }
 
             // Hand off to the Truck Crew NPCs if dropped anywhere reasonably near the truck!
@@ -13856,7 +14062,9 @@
       const orbitPitch = THREE.MathUtils.clamp(basePitch + this.camPitchOffset, -0.45, 1.35);
 
       // Auto-chase behind heli when Free Cam is OFF OR when using Xbox controller without mouse drag/pointer-lock!
-      if ((!this.freeLookEnabled || this.gpConnected) && document.pointerLockElement !== this.canvas && !this.mouseDragging) {
+      if (this.gpConnected && this._gpLookHold > 0) {
+        // looking around with the free cam stick: leave the view where the pilot points it
+      } else if ((!this.freeLookEnabled || this.gpConnected) && document.pointerLockElement !== this.canvas && !this.mouseDragging) {
         const targetYaw = this.kidMode ? this.kidYaw : Math.atan2(fwd.x, fwd.z);
         let diff = targetYaw - this.camWorldYaw;
         diff = Math.atan2(Math.sin(diff), Math.cos(diff)); // one step, can never spin
@@ -14691,6 +14899,7 @@
         this._beginEndShiftFadeToInvoice();
         return;
       }
+      if (this.testFlight && this.heli.fuelEmpty && this.heli.onGround && speed < 0.8) this._scheduleTestRespawn();
       // Prevent out-of-fuel off-pad soft-lock when a minigame objective is already complete!
       if (this.heli.fuelEmpty && this.heli.onGround && speed < 0.8 && !this.heli.crashed && !this.endShiftFading && !this.dayComplete) {
         if ((this.cowRoundupMode && this.cowRoundupDone) || (this.supplyDropMode && this.supplyDropDone) || (this.cropDustMode && this.cropDustDone)) {
@@ -14793,7 +15002,7 @@
         if (prevFuel < 100) this.refuelCostAccum += dt; // part-ticks carry over, so short top-ups are billed too
         const _rfSpec = this._getActiveHeliSpec();
         // Full tank fills in 8.0s (16 half-second ticks); Spark is electric ($0 fuel cost!)
-        const _tickFuelCost = Math.round((_rfSpec.fuelCostPerTank !== undefined ? _rfSpec.fuelCostPerTank : 400) / 16);
+        const _tickFuelCost = this.testFlight ? 0 : Math.round((_rfSpec.fuelCostPerTank !== undefined ? _rfSpec.fuelCostPerTank : 400) / 16);
         while (this.refuelCostAccum >= 0.5) {
           this.refuelCostAccum -= 0.5;
           if (_tickFuelCost > 0 && prevFuel < 100) {
@@ -17970,6 +18179,7 @@
 
         // Advance the 9-minute workday clock (or 4-minute solo night overtime clock!)
         const isMinigameClockExempt = Boolean(
+          this.testFlight ||
           this.tutorialActive ||
           this.tutorialPending ||
           this.wildfireMode ||
