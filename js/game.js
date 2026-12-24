@@ -564,6 +564,8 @@
     regular: {
       pitch: { type: 'axis', index: 1, dir: -1, label: 'Pitch Forward / Back' },
       roll: { type: 'axis', index: 0, dir: 1, label: 'Roll Left / Right' },
+      yawAxis: { type: 'axis', index: -1, dir: 1, label: 'Yaw Stick' }, // index -1 = off, use the two Yaw buttons
+      collAxis: { type: 'axis', index: -1, dir: 1, label: 'Collective Stick' }, // index -1 = off, use Collective Up / Down
       collUp: { type: 'btn', index: 7, label: 'Collective Up' },
       collDown: { type: 'btn', index: 6, label: 'Collective Down' },
       yawLeft: { type: 'btn', index: 4, label: 'Yaw Left' },
@@ -584,6 +586,17 @@
       pause: { type: 'btn', index: 9, label: 'Pause Menu' }
     }
   };
+
+  // Flight axes: picked from a list or by moving the stick. The hint says which way to push so the direction comes out right.
+  const GP_STICK_ROWS = {
+    pitch: 'Push the pitch stick FORWARD',
+    roll: 'Push the roll stick RIGHT',
+    yawAxis: 'Push the yaw stick RIGHT',
+    collAxis: 'Push the collective stick UP',
+    fwdBack: 'Push the stick FORWARD',
+    turn: 'Push the stick LEFT'
+  };
+  const GP_AXIS_REPLACES = { yawLeft: 'yawAxis', yawRight: 'yawAxis', collUp: 'collAxis', collDown: 'collAxis' };
 
   function cloneDefaultGamepadBinds() {
     return JSON.parse(JSON.stringify(DEFAULT_GAMEPAD_BINDS));
@@ -8466,8 +8479,8 @@
           `;
         } else {
           this.elControlsMini.innerHTML = `
-            <div>${renderXboxIconHtml(reg.pitch)} Pitch · ${renderXboxIconHtml(reg.roll)} Roll · ${renderXboxIconHtml(reg.yawLeft)} ${renderXboxIconHtml(reg.yawRight)} Yaw</div>
-            <div>${renderXboxIconHtml(reg.collUp)} / ${renderXboxIconHtml(reg.collDown)} Collective · ${renderXboxIconHtml(reg.ropeDrop)} Rope / Drop</div>
+            <div>${renderXboxIconHtml(reg.pitch)} Pitch · ${renderXboxIconHtml(reg.roll)} Roll · ${reg.yawAxis.index >= 0 ? renderXboxIconHtml(reg.yawAxis) : `${renderXboxIconHtml(reg.yawLeft)} ${renderXboxIconHtml(reg.yawRight)}`} Yaw</div>
+            <div>${reg.collAxis.index >= 0 ? renderXboxIconHtml(reg.collAxis) : `${renderXboxIconHtml(reg.collUp)} / ${renderXboxIconHtml(reg.collDown)}`} Collective · ${renderXboxIconHtml(reg.ropeDrop)} Rope / Drop</div>
             <div>${renderXboxIconHtml(reg.camera)} Cam · ${renderXboxIconHtml(reg.assists)} Assists · ${renderXboxIconHtml(reg.lights)} Lights · Auto-Follow Cam</div>
           `;
         }
@@ -8877,18 +8890,30 @@
       if (this.elGpTabKid) this.elGpTabKid.classList.toggle('active', this.gpModalTab === 'kid');
       const modeBinds = this.gpBinds[this.gpModalTab];
       this.elGpBindList.innerHTML = '';
+      const axisCount = Math.max(4, this._gpAxisCount || 0);
       for (const actionKey of Object.keys(modeBinds)) {
         const b = modeBinds[actionKey];
+        const stickKey = GP_AXIS_REPLACES[actionKey];
+        if (stickKey && modeBinds[stickKey] && modeBinds[stickKey].index >= 0) continue; // a stick does this job now
+        const isStickRow = Boolean(GP_STICK_ROWS[actionKey]);
+        const canBeOff = actionKey === 'yawAxis' || actionKey === 'collAxis';
         const defB = DEFAULT_GAMEPAD_BINDS[this.gpModalTab][actionKey];
         const isListening =
           this.gpListening &&
           this.gpListening.mode === this.gpModalTab &&
           this.gpListening.action === actionKey;
-        const isAxis = b.type === 'axis';
+        const isAxis = b.type === 'axis' && b.index >= 0;
         const isInverted = isAxis && defB && (b.dir || 1) !== (defB.dir || 1);
         const invertBtnHtml = isAxis
           ? `<button class="btn-gp-invert${isInverted ? ' inverted' : ''}" title="Reverse stick axis direction">${isInverted ? 'Reversed' : 'Reverse'}</button>`
           : '';
+        let pickHtml = '';
+        if (isStickRow) {
+          const n = Math.max(axisCount, isAxis ? b.index + 1 : 0);
+          pickHtml = `<select class="gp-axis-pick" title="Pick the stick channel by hand">${canBeOff ? `<option value="-1"${isAxis ? '' : ' selected'}>Buttons</option>` : isAxis ? '' : `<option value="-1" selected>B${b.index}</option>`}`;
+          for (let a = 0; a < n; a++) pickHtml += `<option value="${a}"${isAxis && b.index === a ? ' selected' : ''}>AX ${a}</option>`;
+          pickHtml += '</select>';
+        }
         const chanTag = isAxis ? `AX ${b.index}` : `B${b.index}`;
         const row = document.createElement('div');
         row.className = `gp-bind-row${isListening ? ' listening' : ''}`;
@@ -8896,11 +8921,26 @@
         row.innerHTML = `
           <span class="gp-bind-label">${b.label}</span>
           <div class="gp-bind-right">
-            ${isListening ? '<span style="color:#b45309;font-size:11px;font-weight:900;">Move/Press...</span>' : `<span class="gp-bind-chan">${chanTag}</span>${renderXboxIconHtml(b)}`}
+            ${isListening ? '<span style="color:#b45309;font-size:11px;font-weight:900;">Move/Press...</span>' : isStickRow ? pickHtml : `<span class="gp-bind-chan">${chanTag}</span>${renderXboxIconHtml(b)}`}
             ${invertBtnHtml}
             <button class="btn-gp-rebind">${isListening ? 'Cancel' : 'Rebind'}</button>
           </div>
         `;
+        const pick = row.querySelector('.gp-axis-pick');
+        if (pick) {
+          pick.addEventListener('change', (e) => {
+            e.stopPropagation();
+            const idx = Number(pick.value);
+            if (idx < 0 && !canBeOff) return;
+            b.type = 'axis';
+            b.index = idx;
+            this.gpListening = null;
+            localStorage.setItem(GAMEPAD_BINDS_STORAGE, JSON.stringify(this.gpBinds));
+            this._renderGamepadBindList();
+            this._syncControlsLegendUi();
+            this._syncKidModeUi();
+          });
+        }
         const invBtn = row.querySelector('.btn-gp-invert');
         if (invBtn) {
           invBtn.addEventListener('click', (e) => {
@@ -8915,18 +8955,7 @@
           if (isListening) {
             this.gpListening = null;
           } else {
-            const pads = navigator.getGamepads ? navigator.getGamepads() : [];
-            let activePad = (this.activePadIndex !== undefined && pads[this.activePadIndex] && pads[this.activePadIndex].connected)
-              ? pads[this.activePadIndex]
-              : null;
-            if (!activePad) {
-              for (let i = 0; i < pads.length; i++) {
-                if (pads[i] && pads[i].connected) { activePad = pads[i]; break; }
-              }
-            }
-            const norm = normalizeGamepadState(activePad);
-            const baseAxes = norm.axes ? Array.from(norm.axes) : [];
-            this.gpListening = { mode: this.gpModalTab, action: actionKey, armDelay: 0.2, baselineAxes: baseAxes };
+            this.gpListening = { mode: this.gpModalTab, action: actionKey, armDelay: 0.2 };
           }
           this._renderGamepadBindList();
         });
@@ -8934,8 +8963,10 @@
       }
       if (this.elGpListenNote) {
         this.elGpListenNote.innerHTML = this.gpListening
-          ? '<strong>Listening...</strong> Press any button, move any stick/axis, or click a live channel on the right.'
-          : 'Click <strong>Rebind</strong> on any action, then press a button, move a stick, or click any live channel on the right.';
+          ? GP_STICK_ROWS[this.gpListening.action]
+            ? `<strong>Listening...</strong> ${GP_STICK_ROWS[this.gpListening.action]}, or click its live channel on the right.`
+            : '<strong>Listening...</strong> Press any button, flip a switch, move any stick, or click a live channel on the right.'
+          : 'Click <strong>Rebind</strong>, then press a button or move a stick. For a stick you can also pick its channel (AX) from the list. Wrong way round? Click <strong>Reverse</strong>.';
       }
     }
 
@@ -8943,6 +8974,7 @@
       if (!this.gpListening || !captured) return;
       const target = this.gpBinds[this.gpListening.mode][this.gpListening.action];
       if (!target) return;
+      if (captured.type === 'btn' && GP_STICK_ROWS[this.gpListening.action]) return; // flight sticks need an axis
       target.type = captured.type;
       target.index = captured.index;
       if (captured.dir !== undefined) target.dir = captured.dir;
@@ -8957,6 +8989,11 @@
       const axesWrap = document.getElementById('gp-live-axes');
       const btnsWrap = document.getElementById('gp-live-buttons');
       if (!axesWrap || !btnsWrap) return;
+
+      if (this._gpAxisCount !== axes.length) {
+        this._gpAxisCount = axes.length;
+        if (!this.gpListening) this._renderGamepadBindList(); // the axis lists show what this device has
+      }
 
       // 1. Live Axis Sliders (rebuild DOM only when axis count changes)
       if (axes.length === 0) {
@@ -8983,7 +9020,7 @@
             row.addEventListener('click', (e) => {
               e.stopPropagation();
               if (this.gpListening) {
-                this._assignGpCapture({ type: 'axis', index: a, dir: 1 });
+                this._assignGpCapture({ type: 'axis', index: a, dir: GP_STICK_ROWS[this.gpListening.action] ? undefined : 1 });
               }
             });
             axesWrap.appendChild(row);
@@ -9120,9 +9157,17 @@
         this._clearGpMenuFocus();
         return false;
       }
+      // RC radios and other unmapped devices: on the bindings page their sticks and switches are being tested, so they don't
+      // drive the menu. On other menus one push is one step, so a throttle resting at the bottom can't scroll it forever.
+      const navPad = (navigator.getGamepads ? navigator.getGamepads() : [])[this.activePadIndex];
+      const isRawPad = Boolean(navPad && navPad.mapping !== 'standard' && !isPlayStationGamepad(navPad));
+      if (isRawPad && menuRoot.id === 'gamepad-modal') {
+        this._clearGpMenuFocus();
+        return true;
+      }
 
       const candidates = Array.from(
-        menuRoot.querySelectorAll('button, input[type="checkbox"], input[type="range"], select')
+        menuRoot.querySelectorAll('button, input[type="checkbox"], input[type="range"], select:not(.gp-axis-pick)')
       ).filter((el) => {
         if (el.disabled) return false;
         if (el.closest('.hidden')) return false;
@@ -9146,8 +9191,17 @@
       }
 
       if (this._gpNavCooldown > 0) this._gpNavCooldown -= dt;
-      const ly = axes[1] || 0;
-      const lx = axes[0] || 0;
+      let ly = axes[1] || 0;
+      let lx = axes[0] || 0;
+      if (isRawPad) {
+        const held = this._gpNavHeld || (this._gpNavHeld = [true, true]);
+        const hy = Math.abs(ly) > (held[1] ? 0.35 : 0.58);
+        const hx = Math.abs(lx) > (held[0] ? 0.35 : 0.58);
+        if (held[1]) ly = 0;
+        if (held[0]) lx = 0;
+        held[1] = hy;
+        held[0] = hx;
+      }
       const up = justPressed(12) || (ly < -0.58 && this._gpNavCooldown <= 0);
       const down = justPressed(13) || (ly > 0.58 && this._gpNavCooldown <= 0);
       const left = justPressed(14) || (lx < -0.58 && this._gpNavCooldown <= 0);
@@ -9300,7 +9354,12 @@
           }
         }
         this._gpSlotPrevAxes[i] = normC.axes.slice();
-        const btnPressed = normC.btns.some((b) => b && (b.pressed || b.value > 0.35));
+        // Only NEW presses count: a radio switch left on must not grab control from another device every frame
+        if (!this._gpSlotPrevDown) this._gpSlotPrevDown = {};
+        const prevDown = this._gpSlotPrevDown[i] || [];
+        const nowDown = normC.btns.map((b) => Boolean(b && (b.pressed || b.value > 0.35)));
+        const btnPressed = nowDown.some((d, bi) => d && !prevDown[bi]);
+        this._gpSlotPrevDown[i] = nowDown;
         if (btnPressed || axisMoved) {
           this.activePadIndex = i;
           pad = cand;
@@ -9443,8 +9502,17 @@
         }
         return btnVal(bind.index);
       };
+      // Last frame's axes, so a switch that sits on an axis can work like a button
+      const samePad = this._gpAxPad === pad.index;
+      const prevAxes = samePad && this._gpAxNow ? this._gpAxNow : axes;
+      this._gpAxNow = axes.slice();
+      this._gpAxPad = pad.index;
       const readActionJustPressed = (bind) => {
-        if (!bind || bind.type !== 'btn') return false;
+        if (!bind) return false;
+        if (bind.type === 'axis') {
+          const d = bind.dir || 1;
+          return (axes[bind.index] || 0) * d > 0.5 && (prevAxes[bind.index] || 0) * d <= 0.5;
+        }
         return justPressed(bind.index);
       };
 
@@ -9458,24 +9526,46 @@
         if (this.gpListening.armDelay > 0) {
           this.gpListening.armDelay -= dt;
         } else {
+          const L = this.gpListening;
           let captured = null;
-          for (let i = 0; i < btns.length; i++) {
-            if (justPressed(i)) {
-              captured = { type: 'btn', index: i };
-              break;
+          if (!GP_STICK_ROWS[L.action]) {
+            for (let i = 0; i < btns.length; i++) {
+              if (justPressed(i)) {
+                captured = { type: 'btn', index: i };
+                break;
+              }
             }
           }
           if (!captured) {
-            const base = this.gpListening.baselineAxes || [];
+            // Watch how far each axis travels from here on, then take the one that moved most.
+            // A weak or half-calibrated stick still counts, and a throttle resting at the bottom doesn't.
+            const jumped = L.last ? axes.filter((v, a) => Math.abs((v || 0) - (L.last[a] || 0)) > 0.25).length : 0;
+            if (!L.lo || L.pad !== pad.index || L.lo.length !== axes.length || jumped > 2) {
+              L.pad = pad.index; // new device, or its first real report arrived: start over
+              L.lo = axes.slice();
+              L.hi = axes.slice();
+              L.dir = [];
+              L.settle = 0;
+            }
+            L.last = axes.slice();
+            let best = -1;
+            let bestTravel = 0.2;
             for (let a = 0; a < axes.length; a++) {
-              const cur = axes[a] || 0;
-              const prev = typeof base[a] === 'number' ? base[a] : 0;
-              const delta = cur - prev;
-              // Delta-based detection prevents resting RC/HOTAS throttles at -1.0 from false-triggering!
-              if (Math.abs(delta) > 0.45) {
-                captured = { type: 'axis', index: a, dir: delta > 0 ? 1 : -1 };
-                break;
+              const v = axes[a] || 0;
+              const up = v - L.lo[a];
+              const down = L.hi[a] - v;
+              if (!L.dir[a] && Math.max(up, down) > 0.2) L.dir[a] = up > down ? 1 : -1;
+              L.lo[a] = Math.min(L.lo[a], v);
+              L.hi[a] = Math.max(L.hi[a], v);
+              const travel = L.hi[a] - L.lo[a];
+              if (travel > bestTravel) {
+                bestTravel = travel;
+                best = a;
               }
+            }
+            if (best >= 0) {
+              L.settle += dt;
+              if (L.settle > 0.25) captured = { type: 'axis', index: best, dir: L.dir[best] || 1 };
             }
           }
           if (captured) {
@@ -9673,8 +9763,9 @@
           const rb = this.gpBinds.regular;
           g.pitch = readAnalog(rb.pitch);
           g.roll = readAnalog(rb.roll);
-          g.yaw = readAnalog(rb.yawLeft) - readAnalog(rb.yawRight);
-          g.coll = readAnalog(rb.collUp) - readAnalog(rb.collDown);
+          // One stick for the whole axis (RC radios), otherwise the pair of buttons / triggers
+          g.yaw = rb.yawAxis.index >= 0 ? -readAnalog(rb.yawAxis) : readAnalog(rb.yawLeft) - readAnalog(rb.yawRight);
+          g.coll = rb.collAxis.index >= 0 ? readAnalog(rb.collAxis) : readAnalog(rb.collUp) - readAnalog(rb.collDown);
           g.dropHeld = readAnalog(rb.ropeDrop) > 0.45;
 
           if (readActionJustPressed(rb.ropeDrop)) {
@@ -15142,10 +15233,11 @@
         .replace(/>/g, '&gt;');
       if (!this.gpConnected || !this.gamepadEnabled) return esc;
       const rb = (this.gpBinds && this.gpBinds.regular) || DEFAULT_GAMEPAD_BINDS.regular;
-      const iCollUp = renderXboxIconHtml(rb.collUp);
-      const iCollDn = renderXboxIconHtml(rb.collDown);
-      const iYawL = renderXboxIconHtml(rb.yawLeft);
-      const iYawR = renderXboxIconHtml(rb.yawRight);
+      const cAx = rb.collAxis && rb.collAxis.index >= 0 ? rb.collAxis : null;
+      const yAx = rb.yawAxis && rb.yawAxis.index >= 0 ? rb.yawAxis : null;
+      const iCollUp = cAx ? `${renderXboxIconHtml(cAx)} up` : renderXboxIconHtml(rb.collUp);
+      const iCollDn = cAx ? `${renderXboxIconHtml(cAx)} down` : renderXboxIconHtml(rb.collDown);
+      const iYaw = yAx ? renderXboxIconHtml(yAx) : `${renderXboxIconHtml(rb.yawLeft)} and ${renderXboxIconHtml(rb.yawRight)}`;
       const iRope = renderXboxIconHtml(rb.ropeDrop);
       const iStick = '<span class="xb-icon xb-stick">LS</span>';
       return esc
@@ -15155,8 +15247,8 @@
         .replace(/\bControl key\b/gi, iCollDn)
         .replace(/\byour W, A, S, and D keys\b/gi, iStick)
         .replace(/\bW, A, S, and D keys\b/gi, iStick)
-        .replace(/\byour Q and E keys\b/gi, `${iYawL} and ${iYawR}`)
-        .replace(/\bQ and E keys\b/gi, `${iYawL} and ${iYawR}`)
+        .replace(/\byour Q and E keys\b/gi, iYaw)
+        .replace(/\bQ and E keys\b/gi, iYaw)
         .replace(/\bthe Spacebar\b/gi, iRope)
         .replace(/\bSpacebar\b/gi, iRope)
         .replace(/\bSPACE\b/g, iRope);

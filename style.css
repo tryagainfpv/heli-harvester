@@ -5901,6 +5901,16 @@ kbd {
   white-space: nowrap;
 }
 
+.gp-axis-pick {
+  background: #fffdf7;
+  color: #0f172a;
+  border: 1.5px solid rgba(30, 41, 59, 0.45);
+  border-radius: 4px;
+  font: 800 11px 'Consolas', 'Courier New', ui-monospace, monospace;
+  padding: 3px 4px;
+  cursor: pointer;
+}
+
 #gamepad-modal .btn-gp-rebind {
   background: #1e293b;
   color: #f8fafc;
