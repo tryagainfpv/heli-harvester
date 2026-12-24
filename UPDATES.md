@@ -10,6 +10,7 @@
 
 ## Waiting for David
 
+- New title song (`claude/rolling-pulse`): was it made on a paid Suno plan, and yes to going live?
 - Livery names that match real brands (Black Panther, U.S. Coast Guard, Scuderia Rosso): rename or keep. His call.
 - A full shift on his own computer, and a multiplayer game with another person over the internet.
 
@@ -32,6 +33,14 @@ Watch out: anything the other AI could trip over
 ```
 
 ## Entries
+
+### 2026-12-24 06:21 - Claude - New title song from David
+Branch: `claude/rolling-pulse`   Commit: `5469125`
+Status: waiting for David (also in his Claude-Experimental folder)
+Changed: `assets/audio/title_rolling_pulse.mp3` (David made it with Suno) replaces `theme_title.mp3`. Silence at the end trimmed so it loops. Credits updated. Musical Helipads keeps `theme_helipads.mp3`.
+Tested: plays, stops, mutes and resumes, never at the same time as the Helipads song; every mode starts on Low.
+Not tested: whether YouTube flags it.
+Watch out: confirm it was made on a paid Suno plan before it goes live.
 
 ### 2026-12-24 05:32 - Claude - Real heat shimmer
 Branch: `claude/heat-shimmer`
