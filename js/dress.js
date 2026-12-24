@@ -287,6 +287,7 @@
     D.U.uSummer.value = season === 'summer' ? 1 : 0;
     world.mapGroup.updateMatrixWorld(true);
     farmTrees(world, season, rng(5501));
+    if (window.HHLife) window.HHLife.paintParked(world);
     for (const g of world.mapGroup.children) if (g.type === 'Group') deepen(g, grad);
     for (const g of world.scene.children) if (g.userData._hhStatic) deepen(g, grad);
     world.mapGroup.traverse((o) => { // rocks around every pond match the river's
