@@ -6,7 +6,7 @@
 
 | Who | Branch | Files | Task |
 |---|---|---|---|
-| nobody | | | |
+| Claude | `claude/radio-binds` | `js/game.js`, `index.html`, `style.css` | RC radio binding fix and axis dropdowns |
 
 ## Waiting for David
 
