@@ -1361,7 +1361,8 @@
       if (msg.type === 'player_update') {
         const p = this.players.get(msg.from);
         if (p) {
-          Object.assign(p, msg.patch);
+          const patch = msg.patch || {};
+          for (const k of ['name', 'heliId', 'heliName', 'liveryId', 'liveryUrl', 'ready']) if (k in patch) p[k] = patch[k];
           if (this.role === 'host') {
             this._broadcastLobbyFromHost();
             if (!this.inShift) {
@@ -1629,7 +1630,7 @@
         }
         const p = this.players.get(msg.from);
         if (p) {
-          p.score = (p.score || 0) + (msg.points || 0);
+          p.score = (p.score || 0) + Math.max(0, Math.min(5000, Number(msg.points) || 0));
           p.trees = (p.trees || 0) + 1;
         }
         if (this.onRemoteTreeScored) this.onRemoteTreeScored(msg);
@@ -1739,15 +1740,7 @@
             }
           }
         }
-        if (msg.scores && Array.isArray(msg.scores)) {
-          for (const s of msg.scores) {
-            const p = this.players.get(s.id);
-            if (p) {
-              p.score = s.score || 0;
-              p.trees = s.trees || 0;
-            }
-          }
-        }
+        this._mergeScores(msg);
         if (this.onTreeThiefEvent) this.onTreeThiefEvent(msg);
         return;
       }
@@ -1760,15 +1753,7 @@
             }
           }
         }
-        if (msg.scores && Array.isArray(msg.scores)) {
-          for (const s of msg.scores) {
-            const p = this.players.get(s.id);
-            if (p) {
-              p.score = s.score || 0;
-              p.trees = s.trees || 0;
-            }
-          }
-        }
+        this._mergeScores(msg);
         if (this.onCropDustEvent) this.onCropDustEvent(msg);
         return;
       }
@@ -1781,15 +1766,7 @@
             }
           }
         }
-        if (msg.scores && Array.isArray(msg.scores)) {
-          for (const s of msg.scores) {
-            const p = this.players.get(s.id);
-            if (p) {
-              p.score = s.score || 0;
-              p.trees = s.trees || 0;
-            }
-          }
-        }
+        this._mergeScores(msg);
         if (this.onSupplyEvent) this.onSupplyEvent(msg);
         return;
       }
@@ -2836,6 +2813,20 @@
       };
       this._sendToAll(pkt);
       if (this.onRaceProgress) this.onRaceProgress(pkt);
+    }
+
+    // Each pilot reports only their own score, and the host reports the AI pilots'. Taking the whole list
+    // let two pilots who scored at the same moment wipe out each other's pay.
+    _mergeScores(msg) {
+      if (!Array.isArray(msg.scores)) return;
+      const sender = this.players.get(msg.from);
+      for (const s of msg.scores) {
+        const p = s && this.players.get(s.id);
+        if (!p) continue;
+        if (s.id !== msg.from && !(sender && sender.isHost && String(s.id).startsWith('ai_'))) continue;
+        p.score = s.score || 0;
+        p.trees = s.trees || 0;
+      }
     }
 
     sendTreeThiefEvent(payload) {

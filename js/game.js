@@ -72,8 +72,8 @@
       speed: 82,
       load: 74,
       handling: 86,
-      abilityTitle: '+25% Shift Pay · 50% Cheaper Fuel',
-      abilityDesc: 'Ultra-economical turbine workhorse — +25% end-of-shift payouts and 50% cheaper Jet-A fuel.',
+      abilityTitle: '+25% Shift Pay',
+      abilityDesc: 'Dependable turbine workhorse — +25% end-of-shift payouts and 10% lower fuel burn.',
       fuelBurnMult: 0.90,
       fuelCostPerTank: 600,
       operatingCost: 800,
@@ -93,8 +93,8 @@
       abilityTitle: '+35% Bullseye Drop Bonus',
       abilityDesc: 'Razor-sharp SA342 Gazelle — unmatched agility plus a +35% cash bonus on every Bullseye trailer drop!',
       fuelBurnMult: 0.84,
-      fuelCostPerTank: 1600,
-      operatingCost: 1200,
+      fuelCostPerTank: 600,
+      operatingCost: 200,
       crashRepairCost: 3000,
       bullseyeBonusMult: 1.35,
       payoutMult: 1.0,
@@ -113,8 +113,8 @@
       abilityTitle: 'Smart Line · 2× Fast Winch · +20% Pay',
       abilityDesc: 'Magnetic Smart Line with 2× faster cable reel-in/out plus +20% shift payouts.',
       fuelBurnMult: 0.82,
-      fuelCostPerTank: 2000,
-      operatingCost: 1500,
+      fuelCostPerTank: 600,
+      operatingCost: 500,
       crashRepairCost: 4500,
       winchSpeedMult: 2.0,
       payoutMult: 1.20,
@@ -132,8 +132,8 @@
       abilityTitle: '2 Trees · Smart Line',
       abilityDesc: 'First 2-tree heavy-lift utility twin (+25% bundle bonus) equipped with forgiving magnetic Smart Line.',
       fuelBurnMult: 0.80,
-      fuelCostPerTank: 2800,
-      operatingCost: 2200,
+      fuelCostPerTank: 2400,
+      operatingCost: 2000,
       crashRepairCost: 7000,
       payoutMult: 1.0,
       speedMult: 1.10,
@@ -150,8 +150,8 @@
       abilityTitle: '2 Trees · Long Line · +25% Wider Drop Zone',
       abilityDesc: '2-tree bundling (+25% bonus), Long Cargo Line, and +25% wider drop-zone & trailer bullseye forgiveness.',
       fuelBurnMult: 0.78,
-      fuelCostPerTank: 3400,
-      operatingCost: 3000,
+      fuelCostPerTank: 2000,
+      operatingCost: 2200,
       crashRepairCost: 9500,
       dropZoneForgiveMult: 1.25,
       payoutMult: 1.05,
@@ -168,10 +168,10 @@
       load: 94,
       handling: 90,
       abilityTitle: '2 Trees · 2× Water & Spray Tank',
-      abilityDesc: 'Fastest cruiser in the fleet, carries 2 trees, and packs 2× Water Bucket & Crop-Spray tank capacity!',
+      abilityDesc: 'Second-fastest aircraft in the fleet, carries 2 trees, and packs 2× Water Bucket & Crop-Spray tank capacity!',
       fuelBurnMult: 0.76,
-      fuelCostPerTank: 4000,
-      operatingCost: 3800,
+      fuelCostPerTank: 1800,
+      operatingCost: 2000,
       crashRepairCost: 12000,
       tankCapMult: 2.0,
       payoutMult: 1.10,
@@ -190,8 +190,8 @@
       abilityTitle: '3 Trees · Agile Smart Line',
       abilityDesc: 'First 3-tree heavy lifter (+50% 3× bonus) with twin-turbine agility and magnetic Smart Line.',
       fuelBurnMult: 0.74,
-      fuelCostPerTank: 4800,
-      operatingCost: 4800,
+      fuelCostPerTank: 3400,
+      operatingCost: 4200,
       crashRepairCost: 15000,
       payoutMult: 1.05,
       speedMult: 1.14,
@@ -209,8 +209,8 @@
       abilityTitle: '3 Trees · Reinforced Crash-Resistant Skids',
       abilityDesc: 'Heavy UH-1N Twin Huey carrying 3 trees (+50% bonus) with Reinforced Skids that survive hard landings!',
       fuelBurnMult: 0.72,
-      fuelCostPerTank: 5600,
-      operatingCost: 5500,
+      fuelCostPerTank: 1800,
+      operatingCost: 2500,
       crashRepairCost: 17500,
       armoredSkids: true,
       payoutMult: 1.10,
@@ -455,6 +455,8 @@
         for (const heliId of Object.keys(LIVERY_CATALOG)) {
           const validIds = new Set(LIVERY_CATALOG[heliId].map((l) => l.id));
           const arr = Array.isArray(saved.ownedLiveries[heliId]) ? saved.ownedLiveries[heliId] : [];
+          // Dragon Scale left the shop: refund it once (the id drops out of the save here)
+          if (heliId === 'paladin' && arr.includes('valkyrie_plume') && saved.debugUnlockAll !== true) def.bank += 9500;
           def.ownedLiveries[heliId] = Array.from(new Set(['stock', ...arr.filter((id) => validIds.has(id))]));
         }
       }
@@ -8156,7 +8158,7 @@
           bankDeposited = myPersonal + teamBonus;
           const pctLabel = Math.round(bonusRate * 100);
           payoutBreakdown = bonusRate > 0
-            ? `Your Earnings: $${myPersonal.toLocaleString()} + ${pctLabel}% Crew Bonus ($${teamBonus.toLocaleString()}) = +$${bankDeposited.toLocaleString()}`
+            ? `Your Earnings: $${myPersonal.toLocaleString()} + ${pctLabel}% of Crew Average ($${teamBonus.toLocaleString()}) = +$${bankDeposited.toLocaleString()}`
             : `Your Earnings: +$${bankDeposited.toLocaleString()}`;
         }
         if (!this._mpBankCreditedThisShift) {
@@ -9869,13 +9871,16 @@
       this.shiftCrashReason = reason;
       const inWildfire = Boolean(this.wildfireMode);
       const inPayoutMinigame = Boolean(this.cowRoundupMode || this.supplyDropMode || this.cropDustMode);
+      const _repairMin = this._getActiveHeliSpec().crashRepairCost || 0;
       const elSub = document.getElementById('crash-sub');
       if (elSub) {
         elSub.textContent = inWildfire
           ? 'MISSION FAILED — NO PAYOUT ($0)'
           : inPayoutMinigame
             ? 'MISSION ENDED — 20% INSURANCE DEDUCTION APPLIED'
-            : 'SHIFT ENDED — 20% INSURANCE DEDUCTION APPLIED';
+            : _repairMin > 0
+              ? `SHIFT ENDED — 20% REPAIR BILL, $${_repairMin.toLocaleString()} MINIMUM`
+              : 'SHIFT ENDED — 20% INSURANCE DEDUCTION APPLIED';
       }
       if (this._crashEndTimer) clearTimeout(this._crashEndTimer);
       this._crashEndTimer = setTimeout(() => {
@@ -10209,7 +10214,12 @@
           payoutMult: 1.0,
           speedMult: 1.0,
           maxCapacity: 1,
-          handlingMult: 1.0
+          handlingMult: 1.0,
+          hoverDampMult: 1.0,
+          bullseyeBonusMult: 1.0,
+          dropZoneForgiveMult: 1.0,
+          tankCapMult: 1.0,
+          armoredSkids: false
         });
       }
       return base;
@@ -10857,7 +10867,7 @@
       this.career.bank += shiftTotal;
       this.career.totalEarnings += shiftTotal;
       this.career.totalTrees += totalShiftTrees;
-      this.career.shiftCount = (this.career.shiftCount || 0) + 1;
+      if (!wasOvertime) this.career.shiftCount = (this.career.shiftCount || 0) + 1; // overtime is part of the same shift
       this.career.lastShiftWasMinigame = false;
       this._saveCareer();
 
@@ -11754,6 +11764,7 @@
           let lz = ft.mesh.position.z - TRUCK_DROP_POS.z;
           const y = ft.mesh.position.y;
 
+          const _dzForgive = (this._getActiveHeliSpec && this._getActiveHeliSpec().dropZoneForgiveMult) || 1.0;
           const playWallHit = () => {
             if (ft.wallHitCooldown <= 0) {
               ft.wallHitCooldown = 0.24;
@@ -11768,7 +11779,7 @@
             const absX = Math.abs(lx);
             const sx = lx >= 0 ? 1 : -1;
             if (y >= RIM_Y - 0.35 && y <= RIM_Y + TREE_R && absX >= WALL_X - TREE_R && absX <= WALL_X + TREE_R) {
-              if (absX < WALL_X) {
+              if (absX < WALL_X * _dzForgive) {
                 // Caught inside half of top rub rail -> rolls INWARD into the trailer bed!
                 ft.mesh.position.x = TRUCK_DROP_POS.x + sx * (WALL_X - TREE_R - 0.04);
                 ft.velocity.x = -sx * Math.max(2.3, Math.abs(ft.velocity.x) * 0.45);
@@ -11804,7 +11815,7 @@
             const absZ = Math.abs(lz);
             const sz = lz >= 0 ? 1 : -1;
             if (y >= RIM_Y - 0.35 && y <= RIM_Y + TREE_R && absZ >= WALL_Z - TREE_R && absZ <= WALL_Z + TREE_R) {
-              if (absZ < WALL_Z) {
+              if (absZ < WALL_Z * _dzForgive) {
                 ft.mesh.position.z = TRUCK_DROP_POS.z + sz * (WALL_Z - TREE_R - 0.04);
                 ft.velocity.z = -sz * Math.max(2.3, Math.abs(ft.velocity.z) * 0.45);
                 ft.velocity.y = Math.max(1.1, -ft.velocity.y * 0.22);
@@ -11858,7 +11869,6 @@
           const tStr = `${ft.runTime.toFixed(1)}s`;
 
           // 1. STRICT BULLSEYE — tree MUST physically fall INSIDE the steel open-top trailer bed!
-          const _dzForgive = (this._getActiveHeliSpec && this._getActiveHeliSpec().dropZoneForgiveMult) || 1.0;
           const strictlyInsideBed = Math.abs(lx) < WALL_X * _dzForgive - 0.04 && Math.abs(lz) < WALL_Z * _dzForgive - 0.04;
           if (strictlyInsideBed && ft.mesh.position.y <= 2.35 && ft.velocity.y <= 0.6) {
             this.scene.remove(ft.mesh);
@@ -14515,7 +14525,7 @@
           this.cropChemLevel = Math.min(100, (this.cropChemLevel || 0) + 25.0 * dt);
           this._syncCropDustHud();
         }
-        this.refuelCostAccum += dt;
+        if (prevFuel < 100) this.refuelCostAccum += dt; // part-ticks carry over, so short top-ups are billed too
         const _rfSpec = this._getActiveHeliSpec();
         // Full tank fills in 8.0s (16 half-second ticks); Spark is electric ($0 fuel cost!)
         const _tickFuelCost = Math.round((_rfSpec.fuelCostPerTank !== undefined ? _rfSpec.fuelCostPerTank : 400) / 16);
@@ -14542,7 +14552,6 @@
             this._syncCropDustHud();
           }
           this.fuelAlarmAck = false;
-          this.refuelCostAccum = 0;
           this.audio.playRefuelComplete();
           this._showDropToast(
             this.cropDustMode ? 'FUEL & CHEMICALS FULL — BACK TO THE FIELDS!' : 'REFUEL COMPLETE — 75 GAL',
@@ -14553,7 +14562,6 @@
           }
         }
       } else {
-        this.refuelCostAccum = 0;
         if (!this.heli.crashed && !this.heli.fuelEmpty) {
           // Burn through a full tank in ~3 minutes (180s), or 5 minutes (300s) with MD 500E Extended Fuel Tank!
           let burnRate = 0;
