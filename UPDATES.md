@@ -6,7 +6,7 @@
 
 | Who | Branch | Files | Task |
 |---|---|---|---|
-| nobody | | | |
+| Claude | `claude/fixes` | `js/game.js`, `js/multiplayer.js`, `js/i18n.js`, `index.html` text | Wrong text, pay errors, overtime and multiplayer bugs. No visual changes |
 
 ## Waiting for David
 
@@ -14,6 +14,7 @@
 
 ## Decided by David
 
+- **2026-12-23: Claude may fix bugs, code errors, wrong text, pay and price errors, and menu problems without checking in each time.** Anything creative or visual still needs his yes first.
 - **Liveries:** keep 65, repaint 19, and the Paladin's Dragon Scale is removed. Liveries get more detailed as they cost more (overlapping stripes, tears with a pattern underneath). No all-over pattern wraps: they hide the shape of the helicopter.
 - **The Spark is a trophy.** It's a personal electric aircraft and the "you beat the game" unlock. Costing the most without being the best earner is on purpose. Don't rebalance it or raise it again.
 
