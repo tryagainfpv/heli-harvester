@@ -10,6 +10,7 @@
 
 ## Waiting for David
 
+- New buggies, riders and fuel tech (`claude/utv-fuel-crew`): yes or changes before it goes live.
 - Livery names that match real brands (Black Panther, U.S. Coast Guard, Scuderia Rosso): rename or keep. His call.
 - A full shift on his own computer, and a multiplayer game with another person over the internet.
 
@@ -32,6 +33,18 @@ Watch out: anything the other AI could trip over
 ```
 
 ## Entries
+
+### 2026-12-24 04:39 - Claude - New crew buggies, seated riders, new fuel tech routine
+Branch: `claude/utv-fuel-crew`   Commit: `2e31c39`
+Status: waiting for David (also in his Claude-Experimental folder to try)
+Changed:
+- New `js/crew.js`: builds the red sport and green crew buggies, poses arms and legs, plans the fuel tech's walk. It replaces the two `assets/utv_*.glb` models, which were squashed so far they had holes.
+- `js/world.js`: riders sit with hands on the wheel, open the door, get in and out, and carry a two-handed chainsaw. The hand bones were looked up by the wrong name, so nozzle, wands and saw had never shown up in anyone's hands.
+- Fuel tech: nozzle in hand, walks round the helicopter, plugs in, stands still, unplugs, back to the reel. Filler spots for all 12 helicopters are in `HHCrew.PORTS`.
+- `js/game.js` and `js/multiplayer.js`: replay camera and other pilots' helicopters use the same routine.
+Tested: every mode on Low and High, seasons, two multiplayer modes with linked windows, saving and playing back crew movement, fuel tech on all 12 helicopters at 9 parking angles. Average wait before fuel flows and the crew's time between trees are about the same as before.
+Not tested: frame rate on a real graphics card, internet multiplayer.
+Watch out: a new or resized helicopter needs its own line in `HHCrew.PORTS`.
 
 ### 2026-12-24 00:05 - Claude - New theme music, second version
 Branch: `claude/music-v2`   Commit: `5430aa1`
