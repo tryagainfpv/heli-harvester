@@ -21,7 +21,7 @@
     Animal_Sheep: [[0xf0ead9, 0x2a2724], [0xf0ead9, 0x2a2724], [0xe3d3b4, 0x3a2d24], [0x4b4340, 0x1d1a19]],
     Animal_Pig: [[0xeba59a, 0x4a2c28], [0xe5988f, 0x4a2c28], [0xc98a72, 0x3a2622]],
     Animal_Chicken: [null, [0xf2ede0, 0xd9cdb6], [0x3a3230, 0x1c1817]],
-    Animal_Duck: [[0xf4f0e4, 0xd8d0bc], [0x8d6f4d, 0x4c3a28]]
+    Animal_Duck: [null, [0x8d6f4d, 0x17130f]]
   };
   const ANIM = `
     uniform vec4 uGo; uniform vec4 uRig; uniform vec3 uRig2;
