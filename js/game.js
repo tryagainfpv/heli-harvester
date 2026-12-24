@@ -598,6 +598,20 @@
   };
   const GP_AXIS_REPLACES = { yawLeft: 'yawAxis', yawRight: 'yawAxis', collUp: 'collAxis', collDown: 'collAxis' };
 
+  // Endpoints: where full stick is on this axis (bind.lo / bind.hi, -1..1 when not set)
+  function gpEnds(b) {
+    const lo = Number.isFinite(b.lo) ? b.lo : -1;
+    const hi = Number.isFinite(b.hi) ? b.hi : 1;
+    // Sticks rest at 0. If the whole travel is on one side of 0, the middle of the travel is the rest point instead.
+    return { lo, hi, mid: lo < -0.15 && hi > 0.15 ? 0 : (lo + hi) / 2 };
+  }
+  function gpScaleAxis(b, v) {
+    if (b.lo === undefined && b.hi === undefined) return v;
+    const e = gpEnds(b);
+    const span = v >= e.mid ? e.hi - e.mid : e.mid - e.lo;
+    return THREE.MathUtils.clamp((v - e.mid) / Math.max(0.05, span), -1, 1);
+  }
+
   function cloneDefaultGamepadBinds() {
     return JSON.parse(JSON.stringify(DEFAULT_GAMEPAD_BINDS));
   }
@@ -933,6 +947,12 @@
       const savedRollSens = parseFloat(localStorage.getItem('hh_roll_sens'));
       this.pitchSens = (!Number.isNaN(savedPitchSens) && savedPitchSens >= 0.25 && savedPitchSens <= 2.0) ? savedPitchSens : 1.0;
       this.rollSens = (!Number.isNaN(savedRollSens) && savedRollSens >= 0.25 && savedRollSens <= 2.0) ? savedRollSens : 1.0;
+      const loadSens = (key) => {
+        const v = parseFloat(localStorage.getItem(key));
+        return v >= 0.25 && v <= 2.0 ? v : 1.0;
+      };
+      this.yawSens = loadSens('hh_yaw_sens');
+      this.collSens = loadSens('hh_coll_sens');
       this.gpConnected = false;
       this.gpName = '';
       this.gpPrevBtns = [];
@@ -2491,6 +2511,19 @@
           try { localStorage.setItem('hh_roll_sens', String(this.rollSens)); } catch (_) {}
         });
       }
+      for (const [name, prop] of [['yaw', 'yawSens'], ['coll', 'collSens']]) {
+        const rng = document.getElementById(`rng-${name}-sens`);
+        const lab = document.getElementById(`opt-${name}-sens-val`);
+        if (!rng) continue;
+        rng.value = String(Math.round(this[prop] * 100));
+        if (lab) lab.textContent = `${rng.value}%`;
+        rng.addEventListener('input', () => {
+          const pct = Math.max(25, Math.min(200, Number(rng.value) || 100));
+          this[prop] = pct / 100;
+          if (lab) lab.textContent = `${Math.round(pct)}%`;
+          try { localStorage.setItem(`hh_${name}_sens`, String(this[prop])); } catch (_) {}
+        });
+      }
       this.elKbModal = document.getElementById('keyboard-modal');
       this.elKbBindList = document.getElementById('kb-bind-list');
       const btnKbBindings = document.getElementById('btn-kb-bindings');
@@ -2525,6 +2558,10 @@
           this._closeGamepadModal();
         });
       }
+      const btnGpEnds = document.getElementById('btn-gp-ends');
+      if (btnGpEnds) btnGpEnds.addEventListener('click', (e) => { e.stopPropagation(); this._toggleGpEndsEdit(!this.gpEndsEdit); });
+      const btnGpEndsReset = document.getElementById('btn-gp-ends-reset');
+      if (btnGpEndsReset) btnGpEndsReset.addEventListener('click', (e) => { e.stopPropagation(); this._resetGpEnds(); });
       const btnGpReset = document.getElementById('btn-gp-reset');
       if (btnGpReset) {
         btnGpReset.addEventListener('click', (e) => {
@@ -2541,6 +2578,7 @@
       if (this.elGpTabReg) {
         this.elGpTabReg.addEventListener('click', () => {
           this.gpModalTab = 'regular';
+          this._gpReach = [];
           this.gpListening = null;
           this._renderGamepadBindList();
         });
@@ -2548,6 +2586,7 @@
       if (this.elGpTabKid) {
         this.elGpTabKid.addEventListener('click', () => {
           this.gpModalTab = 'kid';
+          this._gpReach = [];
           this.gpListening = null;
           this._renderGamepadBindList();
         });
@@ -8841,6 +8880,7 @@
 
     _openGamepadModal(isOnboarding = false) {
       this.gpModalOpen = true;
+      this.gpEndsEdit = false;
       this.gpListening = null;
       this._onboardingGamepadFlow = Boolean(isOnboarding);
       const btnClose = document.getElementById('btn-gp-close');
@@ -8856,6 +8896,7 @@
       const wasOnboarding = Boolean(this._onboardingGamepadFlow);
       this._onboardingGamepadFlow = false;
       this.gpModalOpen = false;
+      this.gpEndsEdit = false;
       this.gpListening = null;
       const btnClose = document.getElementById('btn-gp-close');
       if (btnClose) btnClose.textContent = 'Done';
@@ -8886,6 +8927,14 @@
 
     _renderGamepadBindList() {
       if (!this.elGpBindList) return;
+      if (this.gpListening) this.gpEndsEdit = false;
+      const btnEnds = document.getElementById('btn-gp-ends');
+      if (btnEnds) {
+        btnEnds.textContent = this.gpEndsEdit ? 'Done Setting' : 'Set Endpoints';
+        btnEnds.classList.toggle('on', Boolean(this.gpEndsEdit));
+      }
+      const btnEndsReset = document.getElementById('btn-gp-ends-reset');
+      if (btnEndsReset) btnEndsReset.classList.toggle('hidden', !this.gpEndsEdit);
       if (this.elGpTabReg) this.elGpTabReg.classList.toggle('active', this.gpModalTab === 'regular');
       if (this.elGpTabKid) this.elGpTabKid.classList.toggle('active', this.gpModalTab === 'kid');
       const modeBinds = this.gpBinds[this.gpModalTab];
@@ -8932,6 +8981,7 @@
             e.stopPropagation();
             const idx = Number(pick.value);
             if (idx < 0 && !canBeOff) return;
+            if (b.index !== idx) { delete b.lo; delete b.hi; } // endpoints belong to the old axis
             b.type = 'axis';
             b.index = idx;
             this.gpListening = null;
@@ -8962,7 +9012,9 @@
         this.elGpBindList.appendChild(row);
       }
       if (this.elGpListenNote) {
-        this.elGpListenNote.innerHTML = this.gpListening
+        this.elGpListenNote.innerHTML = this.gpEndsEdit
+          ? '<strong>Endpoints:</strong> move each stick all the way both ways. The dark band shows how far it reached. Drag the two handles to the ends of that band, then click <strong>Done Setting</strong>.'
+          : this.gpListening
           ? GP_STICK_ROWS[this.gpListening.action]
             ? `<strong>Listening...</strong> ${GP_STICK_ROWS[this.gpListening.action]}, or click its live channel on the right.`
             : '<strong>Listening...</strong> Press any button, flip a switch, move any stick, or click a live channel on the right.'
@@ -8970,11 +9022,86 @@
       }
     }
 
+    // The stick actions (pitch, roll, yaw, collective) that use this axis on the open tab
+    _gpSticksOnAxis(a) {
+      const m = this.gpBinds[this.gpModalTab];
+      return Object.keys(GP_STICK_ROWS).filter((k) => m[k] && m[k].type === 'axis' && m[k].index === a);
+    }
+
+    _toggleGpEndsEdit(on) {
+      this.gpEndsEdit = on;
+      this.gpListening = null;
+      this._gpReach = [];
+      this._renderGamepadBindList();
+    }
+
+    _resetGpEnds() {
+      const m = this.gpBinds[this.gpModalTab];
+      for (const k of Object.keys(GP_STICK_ROWS)) if (m[k]) { delete m[k].lo; delete m[k].hi; }
+      localStorage.setItem(GAMEPAD_BINDS_STORAGE, JSON.stringify(this.gpBinds));
+      this._gpReach = [];
+    }
+
+    _wireGpEndHandle(handle, track, a, side) {
+      const move = (e) => {
+        const box = track.getBoundingClientRect();
+        let v = THREE.MathUtils.clamp(((e.clientX - box.left) / box.width) * 2 - 1, -1, 1);
+        for (const k of this._gpSticksOnAxis(a)) {
+          const b = this.gpBinds[this.gpModalTab][k];
+          const ends = gpEnds(b);
+          if (side === 'lo') v = Math.min(v, ends.hi - 0.2);
+          else v = Math.max(v, ends.lo + 0.2);
+          b.lo = ends.lo;
+          b.hi = ends.hi;
+          b[side] = Math.round(v * 100) / 100;
+        }
+      };
+      handle.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        handle.setPointerCapture(e.pointerId);
+        handle.onpointermove = move;
+      });
+      const end = (e) => {
+        if (!handle.onpointermove) return;
+        handle.onpointermove = null;
+        localStorage.setItem(GAMEPAD_BINDS_STORAGE, JSON.stringify(this.gpBinds));
+      };
+      handle.addEventListener('pointerup', end);
+      handle.addEventListener('pointercancel', end);
+    }
+
+    _drawGpEnds(el, a, v) {
+      const sticks = this.gpEndsEdit ? this._gpSticksOnAxis(a) : [];
+      const on = sticks.length > 0;
+      el.row.classList.toggle('ends', on);
+      if (!on) {
+        if (el.tagged) { el.tag.textContent = `AX ${a}`; el.center.style.left = '50%'; el.tagged = false; }
+        return;
+      }
+      el.tagged = true;
+      const bind = this.gpBinds[this.gpModalTab][sticks[0]];
+      const e = gpEnds(bind);
+      const at = (x) => `${((x + 1) * 50).toFixed(1)}%`;
+      const reach = this._gpReach[a] || (this._gpReach[a] = [v, v]);
+      reach[0] = Math.min(reach[0], v);
+      reach[1] = Math.max(reach[1], v);
+      const names = { pitch: 'Pitch', roll: 'Roll', yawAxis: 'Yaw', collAxis: 'Coll', fwdBack: 'Fwd', turn: 'Turn' };
+      el.tag.textContent = sticks.map((k) => names[k]).join('+');
+      el.lo.style.left = at(e.lo);
+      el.hi.style.left = at(e.hi);
+      el.center.style.left = at(e.mid);
+      el.reach.style.left = at(reach[0]);
+      el.reach.style.width = `${((reach[1] - reach[0]) * 50).toFixed(1)}%`;
+      el.val.textContent = `${Math.round(gpScaleAxis(bind, v) * 100)}%`;
+    }
+
     _assignGpCapture(captured) {
       if (!this.gpListening || !captured) return;
       const target = this.gpBinds[this.gpListening.mode][this.gpListening.action];
       if (!target) return;
       if (captured.type === 'btn' && GP_STICK_ROWS[this.gpListening.action]) return; // flight sticks need an axis
+      if (target.type !== captured.type || target.index !== captured.index) { delete target.lo; delete target.hi; } // endpoints belong to the old axis
       target.type = captured.type;
       target.index = captured.index;
       if (captured.dir !== undefined) target.dir = captured.dir;
@@ -9014,9 +9141,16 @@
               <div class="gp-axis-track">
                 <div class="gp-axis-center"></div>
                 <div class="gp-axis-fill"></div>
+                <div class="gp-axis-reach"></div>
+                <div class="gp-axis-end" title="Drag to where full stick is"></div>
+                <div class="gp-axis-end" title="Drag to where full stick is"></div>
               </div>
               <span class="gp-axis-val">+0.00</span>
             `;
+            const track = row.querySelector('.gp-axis-track');
+            const [hLo, hHi] = row.querySelectorAll('.gp-axis-end');
+            this._wireGpEndHandle(hLo, track, a, 'lo');
+            this._wireGpEndHandle(hHi, track, a, 'hi');
             row.addEventListener('click', (e) => {
               e.stopPropagation();
               if (this.gpListening) {
@@ -9027,7 +9161,12 @@
             this._gpLiveAxisEls.push({
               row,
               fill: row.querySelector('.gp-axis-fill'),
-              val: row.querySelector('.gp-axis-val')
+              val: row.querySelector('.gp-axis-val'),
+              tag: row.querySelector('.gp-axis-tag'),
+              center: row.querySelector('.gp-axis-center'),
+              reach: row.querySelector('.gp-axis-reach'),
+              lo: hLo,
+              hi: hHi
             });
           }
         }
@@ -9045,6 +9184,7 @@
           }
           el.val.textContent = `${v >= 0 ? '+' : ''}${v.toFixed(2)}`;
           el.row.classList.toggle('hot', Math.abs(v) > 0.16);
+          this._drawGpEnds(el, a, v);
         }
       }
 
@@ -9161,7 +9301,7 @@
       // drive the menu. On other menus one push is one step, so a throttle resting at the bottom can't scroll it forever.
       const navPad = (navigator.getGamepads ? navigator.getGamepads() : [])[this.activePadIndex];
       const isRawPad = Boolean(navPad && navPad.mapping !== 'standard' && !isPlayStationGamepad(navPad));
-      if (isRawPad && menuRoot.id === 'gamepad-modal') {
+      if ((isRawPad || this.gpEndsEdit) && menuRoot.id === 'gamepad-modal') {
         this._clearGpMenuFocus();
         return true;
       }
@@ -9498,7 +9638,7 @@
       const readAnalog = (bind) => {
         if (!bind) return 0;
         if (bind.type === 'axis') {
-          return dz(axes[bind.index] || 0, 0.12) * (bind.dir || 1);
+          return dz(gpScaleAxis(bind, axes[bind.index] || 0), 0.12) * (bind.dir || 1);
         }
         return btnVal(bind.index);
       };
@@ -12409,7 +12549,7 @@
       // 1. Rotational Dynamics: Acro Mode (full manual cyclic) vs. Arcade Mode (Betaflight ANGLE 35° max bank + instant self-level)
       const cyclicPitchTorque = 4.6 * agility * (this.pitchSens || 1.0);
       const cyclicRollTorque = 5.4 * agility * (this.rollSens || 1.0);
-      const pedalYawTorque = 5.8 * agility;
+      const pedalYawTorque = 5.8 * agility * this.yawSens;
       const isArcadeMode = this.flightMode === 'arcade';
 
       if (!this.heli.onGround) {
@@ -12500,7 +12640,7 @@
           this.heli.quaternion.multiply(dq).normalize();
         }
       } else {
-        this.heli.angularVelocity.y += yawInput * 2.5 * dt;
+        this.heli.angularVelocity.y += yawInput * 2.5 * this.yawSens * dt;
         this.heli.angularVelocity.x += (pitchInput * 1.4 + localWorldUp.z * 8.0) * dt;
         this.heli.angularVelocity.z += (rollInput * 1.4 - localWorldUp.x * 8.0) * dt;
         this.heli.angularVelocity.multiplyScalar(Math.exp(-9.0 * dt));
@@ -12559,14 +12699,19 @@
       } else if (this.assistsEnabled && !this.heli.onGround) {
         const liftEfficiency = etlFactor * igeFactor * vrsFactor;
         const hoverColl = (GRAVITY * massFactor) / (BASE_MAX_THRUST * liftEfficiency);
+        // Collective sensitivity: below 100% climbs and sinks more gently, above 100% responds quicker. 100% is the original feel.
+        const collSoft = Math.min(1, this.collSens);
+        const collUpTo = Math.min(0.92, hoverColl + (0.92 - hoverColl) * collSoft);
+        const collDownTo = Math.max(0.14, hoverColl + (0.14 - hoverColl) * collSoft);
+        const collQuick = Math.max(1, this.collSens);
 
         if (collInput > 0) {
           this.lastCollDir = 1;
-          this.heli.collective = THREE.MathUtils.lerp(this.heli.collective, 0.92, Math.min(1, dt * 3.2));
+          this.heli.collective = THREE.MathUtils.lerp(this.heli.collective, collUpTo, Math.min(1, dt * 3.2 * collQuick));
           this.targetAltitude = this.heli.position.y;
         } else if (collInput < 0) {
           this.lastCollDir = -1;
-          this.heli.collective = THREE.MathUtils.lerp(this.heli.collective, 0.14, Math.min(1, dt * 3.8));
+          this.heli.collective = THREE.MathUtils.lerp(this.heli.collective, collDownTo, Math.min(1, dt * 3.8 * collQuick));
           this.targetAltitude = this.heli.position.y;
         } else if (flareInflow > 2.2) {
           // During a pull-up flare or J-hook, keep cruise collective so rotor inflow naturally
@@ -12594,7 +12739,7 @@
         }
       } else {
         this.heli.collective = THREE.MathUtils.clamp(
-          this.heli.collective + collInput * 0.52 * dt,
+          this.heli.collective + collInput * 0.52 * this.collSens * dt,
           0.08,
           1.0
         );
