@@ -1869,6 +1869,7 @@
       varying vec2 vFlow;
       uniform float uStroke;
       uniform float uShore;
+      uniform vec4 uWash;
       float wH(vec2 p){ p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
       float wN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
         return mix(mix(wH(i), wH(i+vec2(1.,0.)), f.x), mix(wH(i+vec2(0.,1.)), wH(i+vec2(1.,1.)), f.x), f.y); }
@@ -1914,8 +1915,8 @@
         float fresnel = pow(1.0 - max(dot(N, V), 0.0), 3.0);
         vec3 skyRefl = mix(uHorizonColor, uSkyTopColor, 0.55);
         float fq = smoothstep(0.30, 0.34, fresnel) * 0.30 + smoothstep(0.60, 0.66, fresnel) * 0.24;
-        col = mix(col, skyRefl, fq);
         float sunElev = clamp(sunD.y * 2.2 + 0.35, 0.28, 1.12);
+        col = mix(col, skyRefl, fq);
         col *= (0.48 + uSunColor * 0.48 * sunElev);
 
         // current strokes: long thin light marks that slide downstream and break up
@@ -1945,8 +1946,29 @@
         // Crisp cel-stepped solar sparkle reflection on water ripples
         vec3 reflDir = reflect(-V, N);
         float sunSpec = max(dot(reflDir, sunD), 0.0);
-        float sparkle = step(0.984, sunSpec) * 0.62 + smoothstep(0.96, 0.984, sunSpec) * 0.14;
+        // broken into short glints lying across the sun's direction, so a low sun lays a glittering path, not a solid patch
+        vec2 vd = normalize(sunD.xz + vec2(1e-4)); vec2 gp = vec2(dot(p, vec2(-vd.y, vd.x)) * 0.42, dot(p, vd) * 1.35);
+        float path = smoothstep(0.90, 0.992, sunSpec);
+        float gl = wN(gp + vec2(uTime * 0.5, uTime * 0.9)) * 0.62 + wN(gp * 2.3 - uTime * 0.8) * 0.38;
+        float sparkle = smoothstep(0.0, 0.03, gl - (0.86 - 0.28 * path)) * step(0.01, path) * 0.66 + path * 0.07;
         col += uSunColor * sparkle * smoothstep(-0.02, 0.14, sunD.y);
+
+        // rotor wash: a pressed-flat patch under the blades and broken rings racing outward
+        if (uWash.z > 0.01) {
+          vec2 rel = p - uWash.xy; float wd = length(rel), R = uWash.w;
+          if (wd < R * 4.2) {
+            vec2 dir = rel / max(wd, 0.01);
+            float ph = wd * 2.5 - uTime * 13.0 + (wN(rel * 0.42) - 0.5) * 2.0;
+            float cell = floor(ph / 6.2831);
+            float taper = smoothstep(0.36, 0.66, wN(dir * 3.6 + mod(cell, 61.0) * 7.1)); // each arc thins to a point at both ends
+            float env = smoothstep(R * 0.55, R * 0.95, wd) * (1.0 - smoothstep(R * 2.0, R * 4.0, wd));
+            float thr = 1.012 - 0.085 * taper * env;
+            float ring = smoothstep(thr, thr + 0.016, sin(ph) * 0.5 + 0.5) * step(0.02, taper) * smoothstep(0.0, 0.12, env);
+            float flatP = (1.0 - smoothstep(R * 0.78, R * 0.84, wd + (wN(rel * 0.8 + uTime * 1.7) - 0.5) * 2.4));
+            col = mix(col, col * 1.18 + vec3(0.035, 0.055, 0.055), flatP * uWash.z);
+            col = mix(col, uFoamColor * (0.62 + 0.36 * sunElev), ring * uWash.z * 0.85);
+          }
+        }
 
         // shoreline: a solid white lip, a gap, then a thinner line that laps in and out and breaks apart
         float e = vDepth * uShore + (a - 0.5) * 1.1 + (b - 0.5) * 0.7;
@@ -1972,6 +1994,7 @@
       }
     `;
 
+    uniforms.uWash = window.HHWash ? window.HHWash.U.uWash : { value: new THREE.Vector4(0, 0, 0, 5) }; // shared, so set after the merge above
     return new THREE.ShaderMaterial({
       uniforms,
       vertexShader,
@@ -17489,6 +17512,7 @@
     }
 
     spawnUtvDust(origin, speed, sinY, cosY) {
+      if (window.HHWash && window.HHWash.on) return window.HHWash.tyre(origin, speed, sinY, cosY);
       for (let i = 0; i < this.dustPool.length; i++) {
         const dp = this.dustPool[i];
         if (dp.active) continue;
@@ -17514,6 +17538,7 @@
     }
 
     spawnRotorWash(heliPos, groundY) {
+      if (window.HHWash && window.HHWash.on) return window.HHWash.local(heliPos, groundY);
       if (heliPos.y - groundY > 13) return;
       for (let i = 0; i < this.washPool.length; i++) {
         const wp = this.washPool[i];
@@ -17811,6 +17836,7 @@
 
       // Advance dynamic Day/Night Sky, Sun Arc, Shadows, Truck Headlights & Worker Headlamps!
       this.updateTimeOfDay(dayProgress, heliPos, timeSec);
+      if (window.HHWash) window.HHWash.update(this, dt);
 
       // Drive live rotor-wash white grass waves & close-range altitude-faded 3D grass carpet (0 cost when flying high!)
       if (this._terrainUniforms && heliPos) {
