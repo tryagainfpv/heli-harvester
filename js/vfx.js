@@ -1150,7 +1150,7 @@
       var worldMat = rootObj.matrixWorld;
 
       if (entry.heat) { // real heat haze: js/heat.js bends the picture behind the exhaust
-        global.HHHeat.place(entry.heat, entry.cfg, worldMat, vel, power, stepDt, this._elapsed);
+        global.HHHeat.place(entry.heat, entry.cfg, rootObj, vel, power, stepDt, this._elapsed);
         return;
       }
 

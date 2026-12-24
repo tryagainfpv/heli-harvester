@@ -34,6 +34,12 @@
       gl_FragDepthEXT = dep; gl_FragColor = vec4(c, 1.0);
     }`;
   H.bend = 0.21; // how hard the picture bends, as a share of the plume's width
+  // Drawing order: scenery first, then the heat, then the aircraft. So the scenery ripples and the helicopter itself always stays crisp.
+  const ORDER = 500;
+  H.lift = function (obj) {
+    let top = obj; while (top.parent && !top.parent.isScene) top = top.parent;
+    top.traverse((o) => { if (o.material && !o.isSprite && o.renderOrder < ORDER && !(Array.isArray(o.material) ? o.material : [o.material]).some((m) => m.transparent)) o.renderOrder += ORDER + 100; });
+  };
   const quad = new THREE.PlaneGeometry(1, 1); quad.translate(0.5, 0.5, 0);
   const pics = new Map(); // one reusable picture per size, shared by every aircraft
   function picture(px) { const s = px <= 128 ? 128 : px <= 256 ? 256 : px <= 512 ? 512 : px <= 1024 ? 1024 : 2048; let t = pics.get(s); if (!t) { t = new THREE.FramebufferTexture(s, s, THREE.RGBAFormat); t.minFilter = t.magFilter = THREE.LinearFilter; t.generateMipmaps = false; pics.set(s, t); } return [t, s]; }
@@ -44,7 +50,7 @@
     for (let i = 0; i < NODES; i++) {
       const n = S.nodes[i], P = u.uP.value[i], Q = u.uQ.value[i]; if (!n.on) { P.w = -1; continue; }
       v.copy(n.p).applyMatrix4(cam.matrixWorldInverse); const z = -v.z; if (z < cam.near * 1.5) { P.w = -1; continue; } w.copy(v).applyMatrix4(cam.projectionMatrix); const X = (w.x * 0.5 + 0.5) * size.x, Y = (w.y * 0.5 + 0.5) * size.y, r = (n.r * f) / z;
-      P.set(X, Y, Math.max(r, 0.5), n.h * (1 - THREE.MathUtils.smoothstep(z, 90, 170))); Q.set(n.a, w.z * 0.5 + 0.5, clamp((n.r * f) / z * H.bend, 0, 34 * (size.y / 1080)), 0); if (P.w <= 0) { P.w = -1; continue; }
+      P.set(X, Y, Math.max(r, 0.5), n.h * (1 - THREE.MathUtils.smoothstep(z, 90, 170))); Q.set(n.a, w.z * 0.5 + 0.5, clamp((n.r * f) / z * H.bend, 0, 26 * (size.y / 1080)), 0); if (P.w <= 0) { P.w = -1; continue; }
       x0 = Math.min(x0, X - r); y0 = Math.min(y0, Y - r); x1 = Math.max(x1, X + r); y1 = Math.max(y1, Y + r); big = Math.max(big, r);
     }
     x0 = Math.floor(Math.max(0, x0)); y0 = Math.floor(Math.max(0, y0)); x1 = Math.ceil(Math.min(size.x, x1)); y1 = Math.ceil(Math.min(size.y, y1)); if (x1 - x0 < 3 || y1 - y0 < 3 || big < 2) return;
@@ -54,20 +60,21 @@
   const clamp = (a, b, c) => Math.max(b, Math.min(c, a));
   H.make = function () {
     const u = { uPic: { value: null }, uP: { value: Array.from({ length: NODES }, () => new THREE.Vector4(0, 0, 1, -1)) }, uQ: { value: Array.from({ length: NODES }, () => new THREE.Vector4()) }, uClip: { value: new THREE.Vector4() }, uRect: { value: new THREE.Vector4() }, uFrom: { value: new THREE.Vector2() }, uSize: { value: 1 }, uT: { value: 0 }, uOn: { value: 0 }, uSoot: { value: 0 }, uWave: { value: 1 }, uTaps: { value: 5 } };
-    const mat = new THREE.ShaderMaterial({ uniforms: u, vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: false, depthTest: true, blending: THREE.NoBlending, extensions: { fragDepth: true }, toneMapped: false });
-    const mesh = new THREE.Mesh(quad, mat); mesh.frustumCulled = false; mesh.renderOrder = 900; mesh.castShadow = mesh.receiveShadow = false; mesh.userData._noCelOutline = true; mesh.onBeforeRender = draw; mesh.userData.heat = { nodes: Array.from({ length: NODES }, () => ({ p: V(), r: 1, h: 0, a: 0, on: false })), vel: V() }; return mesh;
+    const mat = new THREE.ShaderMaterial({ uniforms: u, vertexShader: VERT, fragmentShader: FRAG, transparent: false, depthWrite: false, depthTest: true, blending: THREE.NoBlending, extensions: { fragDepth: true }, toneMapped: false });
+    const mesh = new THREE.Mesh(quad, mat); mesh.frustumCulled = false; mesh.renderOrder = ORDER; mesh.castShadow = mesh.receiveShadow = false; mesh.userData._noCelOutline = true; mesh.onBeforeRender = draw; mesh.userData.heat = { nodes: Array.from({ length: NODES }, () => ({ p: V(), r: 1, h: 0, a: 0, on: false })), vel: V() }; return mesh;
   };
   const pos = V(), dir = V(), slip = V();
   // ports: where the exhausts are. Air stands still while the helicopter moves on, so the plume streams back and gets pushed down by the rotor.
-  H.place = function (mesh, ports, mat4, vel, power, dt, time) {
+  H.place = function (mesh, ports, obj, vel, power, dt, time) {
+    const mat4 = obj.matrixWorld; if ((mesh.userData.look = (mesh.userData.look || 0) - 1) <= 0) { mesh.userData.look = 45; H.lift(obj); } // models and liveries can arrive late, so look again now and then
     const S = mesh.userData.heat, u = mesh.material.uniforms, q = window.HHLook && window.HHLook.quality ? window.HHLook.quality() : 'high'; S.vel.lerp(vel || slip.set(0, 0, 0), 1 - Math.exp(-5 * dt)); slip.copy(S.vel).multiplyScalar(-1); const sp = slip.length(); if (sp > 9) slip.multiplyScalar((9 + (sp - 9) * 0.12) / sp);
-    let soot = 0;
+    const thin = 1 / (1 + sp * 0.018); let soot = 0;
     for (let k = 0; k < 2; k++) {
       const c = ports[k]; for (let i = 0; i <= SEG; i++) S.nodes[k * (SEG + 1) + i].on = !!c; if (!c) continue; soot = Math.max(soot, c.isPiston ? 0.10 : 0.03);
       pos.set(c.pos[0], c.pos[1], c.pos[2]).applyMatrix4(mat4); dir.set(c.dir[0], c.dir[1], c.dir[2]).transformDirection(mat4); const life = c.isPiston ? 0.42 : 0.62, jet = (c.isPiston ? 5 : 11) * (0.7 + 0.35 * power); let run = 0;
       for (let i = 0; i <= SEG; i++) {
         const n = S.nodes[k * (SEG + 1) + i], f = i / SEG, a = f * f * 0.45 + f * 0.55, age = a * life, throwd = (jet * (1 - Math.exp(-3.4 * age))) / 3.4; v.copy(n.p);
-        n.p.copy(pos).addScaledVector(dir, throwd).addScaledVector(slip, age * 0.8); n.p.y += -0.7 * age + 1.0 * age * age; n.r = c.radius * (1.3 + 3.6 * a); if (i) run += n.p.distanceTo(S.nodes[k * (SEG + 1) + i - 1].p); n.a = run; n.h = Math.min(1, 0.35 + 5 * f) * Math.pow(1 - f, 0.85) * (0.6 + 0.4 * Math.min(1.2, power));
+        n.p.copy(pos).addScaledVector(dir, throwd).addScaledVector(slip, age * 0.8); n.p.y += -0.7 * age + 1.0 * age * age; n.r = c.radius * (1.3 + 3.6 * a); if (i) run += n.p.distanceTo(S.nodes[k * (SEG + 1) + i - 1].p); n.a = run; n.h = Math.min(1, 0.35 + 5 * f) * Math.pow(1 - f, 0.85) * (0.6 + 0.4 * Math.min(1.2, power)) * thin;
       }
     }
     u.uT.value = time % 600; u.uSoot.value = soot; u.uTaps.value = q === 'low' ? 0 : q === 'medium' ? 3 : 6; mesh.visible = true;
