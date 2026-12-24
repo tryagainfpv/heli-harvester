@@ -10,7 +10,6 @@
 
 ## Waiting for David
 
-- New heat shimmer (`claude/heat-shimmer`): is this the look, and how strong?
 - Livery names that match real brands (Black Panther, U.S. Coast Guard, Scuderia Rosso): rename or keep. His call.
 - A full shift on his own computer, and a multiplayer game with another person over the internet.
 
@@ -34,13 +33,13 @@ Watch out: anything the other AI could trip over
 
 ## Entries
 
-### 2026-12-24 05:32 - Claude - Heat shimmer proof
-Branch: `claude/heat-shimmer`   Commit: `d658e82`
-Status: waiting for David
+### 2026-12-24 05:32 - Claude - Real heat shimmer
+Branch: `claude/heat-shimmer`
+Status: live on web and Windows app (release `d39f881`, David said ship it)
 Changed: new `js/heat.js` copies the patch of screen behind each exhaust and draws it back wavy. `js/vfx.js` uses it in place of the tan bubble and the dark smoke lumps, and falls back to those if `js/heat.js` is missing. Exhaust positions are the same as before.
-Tested: every mode starts on Low and High with no errors; filmed next to the old one on the Kestrel and Raven.
-Not tested: frame rate on a real graphics card, multiplayer, the other helicopters up close.
-Watch out: strength is `HHHeat.bend`. It must be the last thing drawn (`renderOrder` 900) so everything behind it gets bent.
+Tested: all 11 fuel helicopters hovering and in forward flight; every mode on Low and High; a normal multiplayer shift with two linked windows.
+Not tested: frame rate on a real graphics card, internet multiplayer.
+Watch out: strength is `HHHeat.bend`. Drawing order matters: scenery, then heat (`renderOrder` 500), then aircraft (`HHHeat.lift` adds 600 to their solid parts), so the helicopters never bend. Don't give scenery a `renderOrder` above 500.
 
 ### 2026-12-24 04:39 - Claude - New crew buggies, seated riders, new fuel tech routine
 Branch: `claude/utv-fuel-crew`   Commit: `2e31c39`
