@@ -6,15 +6,15 @@
 
 | Who | Branch | Files | Task |
 |---|---|---|---|
-| nobody | | | |
+| Claude | `claude/livery-repaints` | 20 files in `assets/liveries/`, the livery list in `js/game.js` | Repaint the 20 liveries David picked: simple designs that follow the body. Models untouched |
 
 ## Waiting for David
 
-- **Livery picks.** All 85 liveries are on a picker page for him: keep, repaint or retire. Don't change any livery until he has chosen.
 - Pay questions, his decision only: the invoice says $250 a tree but pays $500; some ability descriptions don't match what the helicopter does.
 
 ## Decided by David
 
+- **Liveries:** keep 65, repaint 20, retire none. Repaints must be simple and work with the shape of the helicopter; busy full wraps hide the shape.
 - **The Spark is a trophy.** It's a personal electric aircraft and the "you beat the game" unlock. Costing the most without being the best earner is on purpose. Don't rebalance it or raise it again.
 
 ## Entry template
