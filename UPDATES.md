@@ -6,7 +6,7 @@
 
 | Who | Branch | Files | Task |
 |---|---|---|---|
-| Claude | `claude/radio-binds` | `js/game.js`, `index.html`, `style.css` | RC radio binding fix and axis dropdowns |
+| nobody | | | |
 
 ## Waiting for David
 
@@ -36,10 +36,10 @@ Watch out: anything the other AI could trip over
 
 ### 2026-12-24 10:20 - Claude - RC radio binding
 Branch: `claude/radio-binds`   Commit: `87ef52a`
-Status: waiting for David
+Status: live on web and Windows app (release `6244278`, David said push it)
 Changed: `js/game.js`, `index.html`, `style.css`. Rebind takes the axis that moves most (0.2 travel, was 0.45). Pitch, roll, yaw and collective have an axis dropdown. New optional binds `yawAxis` / `collAxis` (index -1 = use the buttons). Switches on an axis can fire button actions. Unmapped devices no longer drive the bindings page, and a resting throttle no longer scrolls menus. A held button no longer keeps grabbing the active controller.
-Tested: simulated radio and Xbox pad (bind, dropdown, reverse, flight inputs, old saved binds); every mode starts on Low.
-Not tested: a real radio.
+Tested: simulated radio and Xbox pad (bind, dropdown, reverse, flight inputs, old saved binds); every mode starts on Low. Windows app files match.
+Not tested: a real radio; opening the Windows app.
 
 ### 2026-12-24 07:05 - Claude - Musical Helipads playlist
 Branch: `claude/helipads-playlist`   Commit: `b30aa3c`
