@@ -171,7 +171,8 @@
       this.ropeGroup.add(this.bambiGroup);
       this.bambiMode = false;
 
-      this._loadModel(info.heliId || 'r22', liveryUrl);
+      this.heliId = info.heliId || 'r22';
+      this._loadModel(this.heliId, liveryUrl);
     }
 
     _loadModel(heliId, url) {

@@ -14491,6 +14491,7 @@
       let crewHeliPos = this.heli.position;
       let crewHeliQuat = this.heli.quaternion;
       let crewNeedsRefuel = needsRefuel;
+      let crewHeliModel = this.heliModel;
       if (!crewNeedsRefuel && this.mp && this.mp.active && this.mp.inShift && this.mp.remoteVisuals) {
         const padRad = this.world && this.world.isMilitaryFuelTruck ? 12.0 : 7.5;
         for (const vis of this.mp.remoteVisuals.values()) {
@@ -14500,6 +14501,7 @@
           if (dPad <= padRad && rp.y <= FUEL_PAD_CENTER.y + 3.2 && vis.isRefueling) {
             crewHeliPos = rp;
             crewHeliQuat = vis.root.quaternion;
+            crewHeliModel = vis.heliId || crewHeliModel;
             crewNeedsRefuel = true;
             break;
           }
@@ -14510,7 +14512,8 @@
         timeSec,
         crewHeliPos,
         crewHeliQuat,
-        crewNeedsRefuel
+        crewNeedsRefuel,
+        crewHeliModel
       );
       this.refuelCrewState = crewRes.state;
       this.isRefueling = crewRes.hoseAttached && needsRefuel;
@@ -16212,6 +16215,7 @@
           y: tm.utvPos.y,
           z: tm.utvPos.z,
           yaw: tm.utvYaw,
+          rs: tm.getRideState ? tm.getRideState() : null,
           wx: w ? w.root.position.x : 0,
           wy: w ? w.root.position.y : 0,
           wz: w ? w.root.position.z : 0,
@@ -16247,7 +16251,8 @@
             y: fg.position.y,
             z: fg.position.z,
             rotY: fg.rotation.y,
-            anim: fgRig && fgRig.getCurrentAnim ? fgRig.getCurrentAnim() : 'Idle'
+            anim: fgRig && fgRig.getCurrentAnim ? fgRig.getCurrentAnim() : 'Idle',
+            hold: this.world.getFuelHold ? this.world.getFuelHold() : null
           }
         : null;
 
@@ -16885,6 +16890,7 @@
             if (tm.worker.rig && tm.worker.rig.isSkinned) {
               if (u0.wAnim) tm.worker.playAnim(u0.wAnim, { fade: 0.16 });
               tm.worker.updateAnim(effDt);
+              if (tm.applyRideState) tm.applyRideState(u0.rs, u1.rs, a);
             } else {
               if (tm.worker.leftArm) tm.worker.leftArm.rotation.x = THREE.MathUtils.lerp(u0.wLaX, u1.wLaX, a);
               if (tm.worker.rightArm) tm.worker.rightArm.rotation.x = THREE.MathUtils.lerp(u0.wRaX, u1.wRaX, a);
@@ -16932,6 +16938,7 @@
         if (fRig && fRig.isSkinned) {
           if (f0.fuelGuy.anim && fRig.playAnim) fRig.playAnim(f0.fuelGuy.anim, { fade: 0.16 });
           if (fRig.updateAnim) fRig.updateAnim(effDt);
+          if (this.world.applyFuelHold) this.world.applyFuelHold(f0.fuelGuy.hold, f1.fuelGuy.hold, a);
         }
       }
 
