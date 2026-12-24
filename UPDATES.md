@@ -6,11 +6,10 @@
 
 | Who | Branch | Files | Task |
 |---|---|---|---|
-| nobody | - | - | - |
+| Claude | `claude/wildfire-look` | `js/world.js` (fire drawing only), new `js/fire.js` | Wildfire flames, smoke, embers, charred trees, steam: looks only |
 
 ## Waiting for David
 
-- Next visual step: wildfire flames, smoke and embers. Claude has proposed it and is waiting for David's go-ahead.
 - After that: a picture sheet of all liveries, so he can choose keep, repaint or retire.
 - Pay questions, his decision only: the invoice says $250 a tree but pays $500; some ability descriptions don't match what the helicopter does.
 
