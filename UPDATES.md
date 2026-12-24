@@ -6,7 +6,7 @@
 
 | Who | Branch | Files | Task |
 |---|---|---|---|
-| nobody | | | |
+| Claude | `claude/utv-fuel-crew` | `js/world.js`, `js/game.js`, `assets/utv_*.glb` | Clean up UTV glitches, seat the riders properly, get in and out animation, new fuel tech routine |
 
 ## Waiting for David
 
