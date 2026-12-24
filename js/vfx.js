@@ -1068,6 +1068,11 @@
      * ---------------------------------------------------------------------- */
     _createExhaustEntry(modelId) {
       var cfgList = EXHAUST_CONFIG[modelId] || EXHAUST_CONFIG.service1a;
+      if (global.HHHeat && global.HHHeat.on) {
+        var haze = cfgList.length ? global.HHHeat.make() : null;
+        if (haze) this.group.add(haze);
+        return { modelId: modelId, ports: [], cfg: cfgList, heat: haze };
+      }
       var ports = new Array(cfgList.length);
 
       for (var i = 0; i < cfgList.length; i++) {
@@ -1109,6 +1114,7 @@
 
       if (!active) {
         if (entry) {
+          if (entry.heat) entry.heat.visible = false;
           for (var h = 0; h < entry.ports.length; h++) {
             entry.ports[h].mesh.visible = false;
           }
@@ -1142,6 +1148,11 @@
         rootObj.updateMatrixWorld(true);
       }
       var worldMat = rootObj.matrixWorld;
+
+      if (entry.heat) { // real heat haze: js/heat.js bends the picture behind the exhaust
+        global.HHHeat.place(entry.heat, entry.cfg, worldMat, vel, power, stepDt, this._elapsed);
+        return;
+      }
 
       var ports = entry.ports;
       for (var i = 0; i < ports.length; i++) {
@@ -1205,6 +1216,10 @@
     removeAircraftExhaust(key) {
       var entry = this.exhaustEntries.get(key);
       if (!entry) return;
+      if (entry.heat) {
+        this.group.remove(entry.heat);
+        entry.heat.material.dispose();
+      }
       for (var i = 0; i < entry.ports.length; i++) {
         var port = entry.ports[i];
         this.group.remove(port.mesh);
@@ -1216,6 +1231,7 @@
 
     hideAllExhaust() {
       this.exhaustEntries.forEach(function (entry) {
+        if (entry.heat) entry.heat.visible = false;
         for (var i = 0; i < entry.ports.length; i++) {
           entry.ports[i].mesh.visible = false;
         }
