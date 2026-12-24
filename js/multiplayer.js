@@ -182,12 +182,12 @@
         heliId === 'md500' ? 'assets/liveries/sparrow_alpine_med.glb' :
         heliId === 'littlebird' ? 'assets/liveries/peregrine_pacific_charter.glb' :
         heliId === 'phoenix' ? 'assets/liveries/phoenix_skycrane.glb' :
-        heliId === 'gull' ? 'assets/liveries/gull_coastal_utility.glb?v=2' :
+        heliId === 'gull' ? 'assets/liveries/gull_coastal_utility.glb?v=21' :
         heliId === 'bluejay' ? 'assets/liveries/bluejay_bluejay_classic.glb?v=7' :
         heliId === 'spark' ? 'assets/liveries/spark_formula_electric.glb' :
         heliId === 'panther' ? 'assets/liveries/panther_olive_scout.glb' :
         heliId === 'albatross' ? 'assets/liveries/albatross_maritime_rescue.glb' :
-        heliId === 'paladin' ? 'assets/liveries/paladin_naval_slate.glb?v=7' :
+        heliId === 'paladin' ? 'assets/liveries/paladin_naval_slate.glb?v=21' :
         'assets/liveries/raven_forestry_huey.glb'
       );
 
