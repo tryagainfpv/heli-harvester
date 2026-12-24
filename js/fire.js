@@ -3,7 +3,7 @@
  * Turn it off with window.ENV = { hhFire: false } before the scripts load (the old fire comes back). */
 (function () {
   const F = (window.HHFire = { on: !(window.ENV && window.ENV.hhFire === false) });
-  const MAP = 160, X0 = 20, Z0 = -300, SPAN = 600; // the fire map covers the whole tree farm
+  const MAP = 256, X0 = 20, Z0 = -300, SPAN = 600; // the fire map covers the whole tree farm
   const blank = new THREE.DataTexture(new Uint8Array(4), 1, 1, THREE.RGBAFormat); blank.needsUpdate = true;
   const U = (F.U = { uFireMap: { value: blank }, uFireOn: { value: 0 }, uFT: { value: 0 }, uFW: { value: new THREE.Vector2(1, 0) }, uFH: { value: new THREE.Vector3(0, 9999, 0) }, uFL: { value: new THREE.Color(1, 1, 1) } });
   const NOISE = `float fh(vec2 p){ p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
@@ -17,10 +17,13 @@
   F.off = () => { U.uFireOn.value = 0; if (F.world) { F.world = null; } };
 
   // ------------------------------------------------------------ trees: instance colour carries (char, heat, wet + shade) instead of a colour
-  F.code = function (t, out) {
-    if (t._char === undefined) t._char = t.state === 'burning' ? rr(0.25, 0.7) : 0;
+  // t = the fire spot, m = one tree in its bunch. Trees in a bunch catch one after another.
+  const lag = (t, m) => (t.state === 'burning' ? t.fireIntensity * Math.min(1, m.char * 6 + 0.25) : 0);
+  F.code = function (t, out, m) {
+    m = m || t.bunch[0];
+    if (m.char === undefined) m.char = t.state === 'burning' ? 0.15 + 0.6 * (1 - m.late) : 0;
     const wet = t.state === 'wet' ? 1 : t.state === 'extinguished' ? 0.6 : 0;
-    out.setRGB(t._char, t.state === 'burning' ? t.fireIntensity : 0, Math.floor(wet * 10) + Math.min(0.99, Math.max(0, (t.baseShade - 0.8) * 2)));
+    out.setRGB(m.char, lag(t, m), Math.floor(wet * 10) + Math.min(0.99, Math.max(0, (t.baseShade - 0.8) * 2 + (m.late - 0.5) * 0.3)));
   };
   F.crown = function (mat) {
     if (!F.on) return mat;
@@ -78,7 +81,7 @@
           x += (fn(vec2(y * 2.4 - t * 1.9, sd)) - 0.5) * 0.85 * y + (fn(vec2(y * 5.5 - t * 3.6, sd + 9.0)) - 0.5) * 0.22 * y;
           float n = fn(vec2(x * 1.7 + sd, y * 2.1 - t * 2.3)) * 0.62 + fn(vec2(x * 3.9 - sd, y * 4.3 - t * 4.1)) * 0.38;
           float w = pow(max(0.0, 1.0 - y), 0.62) * (0.62 + 0.26 * smoothstep(0.0, 0.22, y)) * smoothstep(-0.05, 0.05, y);
-          float f = w - abs(x) + (n - 0.5) * (0.34 + 0.95 * y) - (1.0 - vK.y) * 0.22;
+          float f = w - abs(x) + (n - 0.5) * (0.34 + 0.95 * y) - (1.0 - vK.y) * 0.22 - smoothstep(0.72, 1.08, y) * 0.85 - smoothstep(0.85, 1.12, abs(vQ.x)) * 0.8;
           if (f < 0.0) discard;
           float k = f - y * 0.16;
           vec3 c = vec3(0.80, 0.085, 0.012);
@@ -105,13 +108,13 @@
           diffuseColor.rgb = mix(c, vec3(0.95, 0.26, 0.05), under * 0.85); diffuseColor.a = a * vK.z;`);
     });
     emberMat = keep(new THREE.MeshBasicMaterial({ color: 0xffffff }), 'hh-ember', (sh) => {
-      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 iP; attribute vec4 iS; varying float vA;')
-        .replace('#include <project_vertex>', 'vec4 mvPosition = viewMatrix * vec4(iP.xyz, 1.0); mvPosition.xy += position.xy * iS.x * (1.0 + 0.0035 * max(0.0, -mvPosition.z - 25.0)); gl_Position = projectionMatrix * mvPosition; vA = iS.y;');
-      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vA;').replace('#include <color_fragment>', 'diffuseColor.rgb = mix(vec3(2.4, 1.35, 0.30), vec3(1.3, 0.20, 0.02), vA);');
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 iP; attribute vec4 iS; varying float vA; varying vec2 vQ;')
+        .replace('#include <project_vertex>', 'vec4 mvPosition = viewMatrix * vec4(iP.xyz, 1.0); mvPosition.xy += position.xy * iS.x * (1.0 + 0.0035 * max(0.0, -mvPosition.z - 25.0)); gl_Position = projectionMatrix * mvPosition; vA = iS.y; vQ = position.xy;');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vA; varying vec2 vQ;').replace('#include <color_fragment>', 'if (abs(vQ.x) * 1.7 + abs(vQ.y) > 1.0) discard; diffuseColor.rgb = mix(vec3(2.4, 1.35, 0.30), vec3(1.3, 0.20, 0.02), vA);');
     });
   }
 
-  const NFL = 1500, NSM = 300, NEM = 170;
+  const NFL = 3200, NSM = 300, NEM = 170;
   let S = null;
   F.init = function (world) {
     mats();
@@ -132,7 +135,7 @@
   const DARK = [0x3b3634, 0x474140, 0x524a46].map(lin), HAZE = new THREE.Color(1.0, 0.36, 0.08), STEAM = [0xf4fbff, 0xe2eff6].map(lin), pick = (a) => a[(Math.random() * a.length) | 0];
   F.steam = function (x, y, z) { // called when water lands on a burning tree, and while a doused one still hisses
     if (!S) return;
-    for (let i = 0; i < 2; i++) puff(x + rr(-1.5, 1.5), y + rr(2, 6), z + rr(-1.5, 1.5), rr(-1.6, 1.6), rr(4.5, 8), rr(-1.6, 1.6), rr(0.9, 1.4), rr(2.8, 4.4), rr(1.3, 2.3), pick(STEAM), 0.86, 0, 0);
+    for (let i = 0; i < 2; i++) puff(x + rr(-3, 3), y + rr(1, 4.5), z + rr(-3, 3), rr(-1.6, 1.6), rr(4.5, 8), rr(-1.6, 1.6), rr(0.9, 1.4), rr(2.8, 4.4), rr(1.3, 2.3), pick(STEAM), 0.86, 0, 0);
   };
   F.splash = function (world, x, z, radius, res) {
     if (!S) return;
@@ -158,27 +161,28 @@
       const px = S.tex.image.data;
       for (let i = 0; i < px.length; i += 4) if (px[i]) px[i] = Math.max(0, px[i] - 40 * step * 4);
       for (const q of world.fireTrees) {
-        const hot = q.state === 'burning';
-        if (q._char === undefined) q._char = hot ? rr(0.25, 0.7) : 0;
-        if (hot) q._char = Math.min(1, q._char + step * 0.045 * (0.5 + q.fireIntensity));
-        else if (q.state === 'extinguished') q._char = Math.max(q._char, 0.45);
-        if (hot || q.state === 'extinguished') { // scorch stays, glow follows the fire
-          const gx = (q.x - X0) / SPAN * MAP, gz = (q.z - Z0) / SPAN * MAP, R = 2.6;
+        const hot = q.state === 'burning', out = q.state === 'extinguished';
+        if (!hot && !out) continue;
+        for (const m of q.bunch) {
+          if (m.char === undefined) m.char = hot ? 0.15 + 0.6 * (1 - m.late) : 0;
+          if (hot) m.char = Math.min(1, m.char + step * 0.055 * (0.5 + q.fireIntensity) * (1.25 - m.late * 0.75));
+          else m.char = Math.max(m.char, 0.35);
+          const gx = (m.x - X0) / SPAN * MAP, gz = (m.z - Z0) / SPAN * MAP, R = 1.1 + m.s * 1.7; // scorch stays, glow follows the fire
           for (let j = Math.floor(gz - R); j <= gz + R; j++) for (let i = Math.floor(gx - R); i <= gx + R; i++) {
             if (i < 0 || j < 0 || i >= MAP || j >= MAP) continue;
             const v = Math.max(0, 1 - Math.hypot(i - gx + 0.5, j - gz + 0.5) / R), o = (j * MAP + i) * 4;
             if (hot) px[o] = Math.max(px[o], v * 255 * (0.35 + 0.65 * q.fireIntensity));
-            px[o + 1] = Math.max(px[o + 1], Math.min(255, v * 330 * Math.min(1, q._char * 1.3)));
+            px[o + 1] = Math.max(px[o + 1], Math.min(255, v * 330 * Math.min(1, m.char * 1.3)));
           }
-        }
-        if (!hot) continue;
-        S.burn.push(q);
-        if (crown) { F.code(q, col); crown.setColorAt(q.idx, col); dirty = true; }
-        const H = q.scale * 10.5, r = q.scale * 2.5, near = Math.hypot(q.x - cx, q.z - cz), s0 = (q.idx * 0.6180339) % 1, heat = q.fireIntensity, big = 0.62 + 0.45 * heat;
-        put(q.x, q.y + H * 0.10, q.z, s0, r * 1.45 * big, H * 1.12 * big, heat);
-        if (near < (low ? 70 : 190)) for (let j = 1; j <= (low ? 1 : near < 110 ? 3 : 2); j++) {
-          const a = s0 * 40 + j * 2.2, h = [0, 0.02, 0.16, 0.34][j], o = r * (1.02 - h);
-          put(q.x + Math.cos(a) * o, q.y + H * h, q.z + Math.sin(a) * o, (s0 + j * 0.31) % 1, r * 0.86 * big, H * (0.56 - h * 0.35) * big, heat);
+          if (!hot) continue;
+          S.burn.push(m); m.heat = q.fireIntensity;
+          if (crown) { F.code(q, col, m); crown.setColorAt(m.idx, col); dirty = true; }
+          const H = m.s * 7.1, r = m.s * m.wide * 2.15, near = Math.hypot(m.x - cx, m.z - cz), s0 = (m.idx * 0.6180339) % 1, heat = q.fireIntensity, big = (0.62 + 0.45 * heat) * Math.min(1, 0.45 + m.char * 2.2);
+          put(m.x, m.y + H * 0.10, m.z, s0, r * 1.45 * big, H * 1.18 * big, heat);
+          if (near < (low ? 45 : 130)) for (let j = 1; j <= (low ? 1 : near < 65 ? 3 : 1); j++) {
+            const a = s0 * 40 + j * 2.2, h = [0, 0.02, 0.16, 0.34][j], o = r * (1.02 - h);
+            put(m.x + Math.cos(a) * o, m.y + H * h, m.z + Math.sin(a) * o, (s0 + j * 0.31) % 1, r * 0.86 * big, H * (0.56 - h * 0.35) * big, heat);
+          }
         }
       }
       for (const b of world.wildfireStructures || []) if (b.burning) for (let j = 0; j < 9; j++) { const a = j * 0.7; put(b.x + Math.cos(a) * (3 + (j % 3) * 1.8), b.y + (j % 3) * 2.6, b.z + Math.sin(a) * (3 + (j % 3) * 1.8), (j * 0.37) % 1, 4.2, 12 - (j % 3) * 1.6, 1); }
@@ -190,14 +194,14 @@
     // smoke rises in columns from the hottest trees and leans with the wind
     const n = S.burn.length;
     if (n) {
-      S.acc += dt * Math.min(low ? 15 : 34, 5 + n * 0.55);
+      S.acc += dt * Math.min(low ? 15 : 34, 5 + n * 0.2);
       while (S.acc >= 1) {
         S.acc -= 1;
-        let q = S.burn[(Math.random() * n) | 0]; const alt = S.burn[(Math.random() * n) | 0]; if (alt.idx % 5 === 0 || alt.fireIntensity > q.fireIntensity + 0.15) q = alt;
-        const top = q.y + q.scale * 10.5;
-        puff(q.x + rr(-1.5, 1.5), top + rr(-1, 2.5), q.z + rr(-1.5, 1.5), 0, rr(6.5, 9.5), 0, rr(1.8, 2.6), rr(7, 11.5), rr(5, 8), pick(DARK), 0.86, 1, 1);
-        if (n > 5 && Math.random() < 0.22) puff(q.x + rr(-5, 5), q.y + rr(4, 11), q.z + rr(-5, 5), 0, 1.2, 0, 9, rr(14, 19), rr(3, 4.5), HAZE, 0.15, 0, 1);
-        if (Math.random() < 0.9) { const e = S.em[S.ei]; S.ei = (S.ei + 1) % (low ? 60 : NEM); Object.assign(e, { on: true, x: q.x + rr(-2, 2), y: q.y + rr(3, 9), z: q.z + rr(-2, 2), t: 0, life: rr(1.8, 4), s: rr(0.06, 0.15), k: Math.random() * 6.28, v: rr(4, 9) }); }
+        let q = S.burn[(Math.random() * n) | 0]; const alt = S.burn[(Math.random() * n) | 0]; if (alt.idx % 9 === 0 || alt.heat > q.heat + 0.15) q = alt;
+        const top = q.y + q.s * 7.1;
+        puff(q.x + rr(-1.5, 1.5), top + rr(-1, 2.5), q.z + rr(-1.5, 1.5), 0, rr(6.5, 9.5), 0, rr(1.3, 2.0), rr(6, 10.5), rr(5, 8), pick(DARK), 0.86, 1, 1);
+        if (n > 5 && Math.random() < 0.22) puff(q.x + rr(-5, 5), q.y + rr(3, 7), q.z + rr(-5, 5), 0, 1.2, 0, 9, rr(14, 19), rr(3, 4.5), HAZE, 0.15, 0, 1);
+        if (Math.random() < 0.9) { const e = S.em[S.ei]; S.ei = (S.ei + 1) % (low ? 60 : NEM); Object.assign(e, { on: true, x: q.x + rr(-2, 2), y: q.y + rr(2, 6), z: q.z + rr(-2, 2), t: 0, life: rr(1.8, 4), s: rr(0.06, 0.15), k: Math.random() * 6.28, v: rr(4, 9) }); }
       }
     }
     const drift = w.speedKt * 0.55, a = S.smoke.geometry.attributes; let m = 0;

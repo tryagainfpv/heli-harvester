@@ -14510,18 +14510,58 @@
           }
           fCell.push(tree);
 
-          let cCell = this.forestGrid.get(fKey);
-          if (!cCell) {
-            cCell = [];
-            this.forestGrid.set(fKey, cCell);
-          }
-          // Wildfire trees use scale * 1.18 XZ and scale * 1.48 Y on SHARED_SPRUCE_CROWN_GEO (r=2.15, h=7.10)
-          cCell.push({ x, y, z, radius: scale * 2.54, height: scale * 10.51, trunkR: scale * 0.28, shape: 'conifer' });
+        }
+      }
+
+      // The spots above run the fire (spread, water, win and lose). What stands on them is a loose bunch of Christmas
+      // trees in the normal orchard's sizes, with its own dice so the spots themselves never move.
+      const bunchTrees = [];
+      let bSeed = (seed ^ 0x5bd1e995) >>> 0;
+      const bRand = () => {
+        bSeed = (bSeed + 0x6d2b79f5) >>> 0;
+        let q = Math.imul(bSeed ^ (bSeed >>> 15), 1 | bSeed);
+        q = (q + Math.imul(q ^ (q >>> 7), 61 | q)) ^ q;
+        return ((q ^ (q >>> 14)) >>> 0) / 4294967296;
+      };
+      const taken = new Map();
+      const tooClose = (x, z, gap) => {
+        const cx = Math.floor(x / 4), cz = Math.floor(z / 4);
+        for (let i = cx - 1; i <= cx + 1; i++) for (let j = cz - 1; j <= cz + 1; j++) {
+          for (const o of taken.get(`${i},${j}`) || []) if (Math.hypot(o.x - x, o.z - z) < gap) return true;
+        }
+        return false;
+      };
+      const wave = (x, z) => Math.sin(x * 0.047 + Math.sin(z * 0.031) * 2.1) + Math.sin(z * 0.058 + Math.sin(x * 0.026 + 1.7) * 2.4);
+      for (const t of placed) {
+        t.bunch = [];
+        // slow bends pull whole bunches sideways, so no rows survive
+        const cx = t.x + Math.sin(t.z * 0.061 + t.x * 0.023) * 3.2, cz = t.z + Math.sin(t.x * 0.067 - t.z * 0.019 + 2.0) * 3.2;
+        const thick = wave(t.x, t.z); // -2 to 2: open ground to dense stand
+        const want = thick > 0.7 ? 4 + Math.floor(bRand() * 3) : thick > -0.5 ? 2 + Math.floor(bRand() * 3) : 1 + Math.floor(bRand() * 2);
+        const spread = 3.2 + bRand() * 3.0;
+        for (let tries = 0; t.bunch.length < want && tries < 30; tries++) {
+          const a = bRand() * Math.PI * 2, d = Math.sqrt(bRand()) * spread * (1 + tries * 0.03);
+          const x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d;
+          const roll = bRand(), s = roll < 0.16 ? 0.38 + bRand() * 0.16 : roll < 0.5 ? 0.58 + bRand() * 0.18 : 0.76 + bRand() * 0.26;
+          const wide = 0.90 + bRand() * 0.24, rotY = bRand() * Math.PI * 2, late = bRand();
+          if (isBlocked(x, z) || getHarvestLaneDist(x, z) < 1.8 || tooClose(x, z, 2.7)) continue; // off the dirt tracks
+          t.bunch.push({ idx: 0, x, y: getTerrainHeight(x, z), z, s, wide, rotY, late });
+          const k = `${Math.floor(x / 4)},${Math.floor(z / 4)}`;
+          if (!taken.has(k)) taken.set(k, []);
+          taken.get(k).push({ x, z });
+        }
+        if (!t.bunch.length) t.bunch.push({ idx: 0, x: t.x, y: t.y, z: t.z, s: 0.8, wide: 1, rotY: t.rotY, late: 0 });
+        for (const m of t.bunch) {
+          m.idx = bunchTrees.length;
+          bunchTrees.push(m);
+          const ck = `${Math.floor(m.x / 18)},${Math.floor(m.z / 18)}`;
+          if (!this.forestGrid.has(ck)) this.forestGrid.set(ck, []);
+          this.forestGrid.get(ck).push({ x: m.x, y: m.y, z: m.z, radius: m.s * m.wide * 2.15, height: m.s * 7.10, trunkR: m.s * 0.24, shape: 'conifer' });
         }
       }
 
       this.fireTrees = placed;
-      const count = placed.length;
+      const count = bunchTrees.length;
       if (count === 0) return;
 
       const trunkInst = new THREE.InstancedMesh(SHARED_SPRUCE_TRUNK_GEO, SHARED_BARK_MAT, count);
@@ -14532,26 +14572,33 @@
       const col = new THREE.Color();
 
       for (let i = 0; i < count; i++) {
-        const t = placed[i];
-        dummy.position.set(t.x, t.y, t.z);
-        dummy.rotation.set(0, t.rotY, 0);
-        dummy.scale.set(t.scale * 1.18, t.scale * 1.48, t.scale * 1.18);
+        const m = bunchTrees[i];
+        dummy.position.set(m.x, m.y, m.z);
+        dummy.rotation.set(0, m.rotY, 0);
+        dummy.scale.set(m.s * m.wide, m.s, m.s * m.wide);
         dummy.updateMatrix();
         trunkInst.setMatrixAt(i, dummy.matrix);
         crownInst.setMatrixAt(i, dummy.matrix);
-        this._computeFireTreeColor(t, col);
-        crownInst.setColorAt(i, col);
       }
       trunkInst.instanceMatrix.needsUpdate = true;
       crownInst.instanceMatrix.needsUpdate = true;
-      if (crownInst.instanceColor) crownInst.instanceColor.needsUpdate = true;
       trunkInst.castShadow = true;
       crownInst.castShadow = true;
       crownInst.receiveShadow = true;
 
       this._wfTreeTrunkInst = trunkInst;
       this._wfTreeCrownInst = crownInst;
+      for (const t of placed) { this._computeFireTreeColor(t, col); this._paintFireTree(t, col); }
       this.mapGroup.add(trunkInst, crownInst);
+    }
+
+    // Each fire spot is drawn as a loose bunch of normal-sized Christmas trees; they share its state.
+    _paintFireTree(t, col) {
+      if (!this._wfTreeCrownInst) return;
+      for (const m of t.bunch) {
+        if (window.HHFire && window.HHFire.on) window.HHFire.code(t, col, m);
+        this._wfTreeCrownInst.setColorAt(m.idx, col);
+      }
     }
 
     _computeFireTreeColor(t, outCol) {
@@ -14675,7 +14722,7 @@
                 extinguished++;
               }
               this._computeFireTreeColor(t, col);
-              if (this._wfTreeCrownInst) this._wfTreeCrownInst.setColorAt(t.idx, col);
+              this._paintFireTree(t, col);
               colorDirty = true;
             } else if (t.state === 'healthy' || t.state === 'wet') {
               if (t.state === 'healthy') wetted++;
@@ -14683,7 +14730,7 @@
               t.wetTimer = 85;
               t.heat = Math.max(0, t.heat - 0.8);
               this._computeFireTreeColor(t, col);
-              if (this._wfTreeCrownInst) this._wfTreeCrownInst.setColorAt(t.idx, col);
+              this._paintFireTree(t, col);
               colorDirty = true;
             }
           }
@@ -14815,7 +14862,7 @@
             t.wetTimer = 60;
           }
           this._computeFireTreeColor(t, col);
-          if (this._wfTreeCrownInst) this._wfTreeCrownInst.setColorAt(t.idx, col);
+          this._paintFireTree(t, col);
           dirty = true;
         }
       }
@@ -14855,7 +14902,7 @@
               t.state = 'healthy';
               t.wetTimer = 0;
               this._computeFireTreeColor(t, col);
-              if (this._wfTreeCrownInst) this._wfTreeCrownInst.setColorAt(t.idx, col);
+              this._paintFireTree(t, col);
               colorDirty = true;
             }
           } else if (t.state === 'extinguished' && t.steamTimer > 0) {
@@ -14889,7 +14936,7 @@
                     nb.fireIntensity = 0.65;
                     nb.wetTimer = 0;
                     this._computeFireTreeColor(nb, col);
-                    if (this._wfTreeCrownInst) this._wfTreeCrownInst.setColorAt(nb.idx, col);
+                    this._paintFireTree(nb, col);
                     colorDirty = true;
                   }
                 }
@@ -14929,8 +14976,9 @@
           const t = this.fireTrees[i];
           if (t.state !== 'burning') continue;
           const flick = 0.82 + Math.sin(timeSec * 11.5 + i * 2.1) * 0.22;
-          const s = t.scale * (0.7 + 0.55 * t.fireIntensity) * flick;
-          dummy.position.set(t.x, t.y + t.scale * 2.4, t.z);
+          const m = t.bunch[0];
+          const s = m.s * (0.7 + 0.55 * t.fireIntensity) * flick;
+          dummy.position.set(m.x, m.y + m.s * 2.4, m.z);
           dummy.rotation.set(w.dirZ * 0.28, timeSec * 1.4 + i, -w.dirX * 0.28);
           dummy.scale.set(s, s * (1.05 + Math.cos(timeSec * 9.3 + i) * 0.16), s);
           dummy.updateMatrix();
