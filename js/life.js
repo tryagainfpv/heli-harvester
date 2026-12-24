@@ -46,7 +46,7 @@
       if (coat) sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uPale; uniform vec3 uDark;').replace('#include <color_fragment>', `
           #include <color_fragment>
           { vec3 v = diffuseColor.rgb; float hi = max(v.r, max(v.g, v.b)), lo = min(v.r, min(v.g, v.b)), sat = (hi - lo) / max(hi, 0.02);
-            float fur = ${kind === 'Animal_Chicken' ? 'step(v.g, 0.30) * step(v.r, 0.50) * step(0.060, v.r)' : 'max(1.0 - step(0.42, sat), step(hi, 0.14))'};
+            float fur = ${kind === 'Animal_Chicken' ? 'step(v.g, 0.30) * step(v.r, 0.50) * step(0.021, v.r)' : 'max(1.0 - step(0.42, sat), step(hi, 0.14))'};
             diffuseColor.rgb = mix(v, mix(uDark, uPale, ${kind === 'Animal_Chicken' ? 'smoothstep(0.02, 0.24, v.r)' : 'smoothstep(0.16, 0.42, hi)'}), fur); }`);
     };
     return m;
