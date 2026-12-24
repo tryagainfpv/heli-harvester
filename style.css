@@ -6028,6 +6028,73 @@ kbd {
   font-variant-numeric: tabular-nums;
 }
 
+.gp-live-hdr {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.gp-ends-btns {
+  display: flex;
+  gap: 5px;
+}
+
+.btn-gp-ends {
+  background: #fffdf7;
+  color: #0f172a;
+  border: 1.5px solid rgba(30, 41, 59, 0.55);
+  border-radius: 4px;
+  font: 800 10.5px 'Consolas', 'Courier New', ui-monospace, monospace;
+  padding: 3px 8px;
+  cursor: pointer;
+}
+
+.btn-gp-ends:hover,
+.btn-gp-ends.on {
+  background: #d97706;
+  border-color: #0f172a;
+}
+
+/* Setting endpoints: taller track with two drag handles; the dark band is how far the stick has reached */
+.gp-axis-end,
+.gp-axis-reach {
+  display: none;
+  position: absolute;
+}
+
+.gp-axis-row.ends {
+  padding: 9px 6px;
+  cursor: default;
+}
+
+.gp-axis-row.ends .gp-axis-track {
+  overflow: visible;
+  margin: 0 8px;
+}
+
+.gp-axis-row.ends .gp-axis-reach {
+  display: block;
+  bottom: -1px;
+  height: 4px;
+  background: #0f172a;
+  z-index: 1;
+}
+
+.gp-axis-row.ends .gp-axis-end {
+  display: block;
+  top: -7px;
+  width: 11px;
+  height: 23px;
+  margin-left: -5.5px;
+  background: #fde047;
+  border: 2px solid #0f172a;
+  border-radius: 3px;
+  box-sizing: border-box;
+  cursor: ew-resize;
+  touch-action: none;
+  z-index: 3;
+}
+
 .gp-live-buttons {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(46px, 1fr));
