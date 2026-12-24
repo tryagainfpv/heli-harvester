@@ -6,12 +6,11 @@
 
 | Who | Branch | Files | Task |
 |---|---|---|---|
-| Claude | `claude/heli-effects` | `js/world.js`, `js/wash.js` | Helicopter effects: finished, waiting for David |
+| Claude | `claude/animals-traffic` | `js/world.js`, new `js/life.js` | Farm animals and highway traffic: looks and idle behaviour only |
 
 ## Waiting for David
 
-- **Helicopter effects** on `claude/heli-effects`: approve for release, or ask for changes.
-- Next visual steps after the helicopter effects: animals and traffic, then wildfire flames.
+- Next visual step after animals and traffic: wildfire flames.
 - After that: a picture sheet of all liveries, so he can choose keep, repaint or retire.
 - Pay questions, his decision only: the invoice says $250 a tree but pays $500; some ability descriptions don't match what the helicopter does.
 
@@ -33,9 +32,16 @@ Watch out: anything the other AI could trip over
 
 ## Entries
 
+### 2026-12-23 19:31 - Claude - Darker river rocks, released with the helicopter effects
+Release: `a65c48c`
+Status: live on web and Windows app (David asked for this)
+Changed: rocks in the river and around every pond are dark, textured stone with a thick ink line (`HHLook.stoneMat`, `stoneInk`, `asStone` in `js/look.js`; ponds through `js/dress.js`). A faint trace of rotor wash now shows at higher hover. Rock positions and sizes are the same.
+Tested: every mode starts on Low and High with no errors.
+Not tested: frame rate, real multiplayer.
+
 ### 2026-12-23 19:07 - Claude - Helicopter effects and sunset water
 Branch: `claude/heli-effects`   Commit: `4fd3c25`
-Status: waiting for David
+Status: live on web and Windows app (release `a65c48c`, David approved)
 Changed: new file `js/wash.js` (`window.HHWash`): dust on dirt and gravel, spray and rings on water, leaves and grass over fields, snow in winter, for the player and other pilots. In `js/world.js`: `spawnRotorWash` and `spawnUtvDust` pass to it, `update` runs it, the water shader draws the rings (`uWash`). Also fixed a sunset bug from the water update: the sun's reflection was one solid orange patch and is now broken glints.
 Tested: every mode starts on Low and High with no errors; tree positions, colliders and ground heights identical to `8b78d49`; a simulated second pilot kicks up dust; about 0.1 ms of processor time a frame.
 Not tested: graphics card cost and frame rate, real multiplayer, the Windows app.
