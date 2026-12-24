@@ -34,6 +34,13 @@ Watch out: anything the other AI could trip over
 
 ## Entries
 
+### 2026-12-24 10:50 - Claude - Axis endpoints, yaw and collective sensitivity
+Branch: `claude/endpoints-sens`   Commit: `bd9a7ef`
+Status: waiting for David
+Changed: `js/game.js`, `js/i18n.js`, `index.html`, `style.css`. "Set Endpoints" in Controller Bindings puts drag handles on the pitch, roll, yaw and collective axes (saved as `lo` / `hi` on the bind). Options has Yaw and Collective Sensitivity, 25-200%, for keyboard and controller.
+Tested: dragging, saving, reset and flight inputs with a simulated radio; 100% climb, sink and takeoff match the live version; Xbox pad; every mode starts on Low.
+Not tested: a real radio.
+
 ### 2026-12-24 10:20 - Claude - RC radio binding
 Branch: `claude/radio-binds`   Commit: `87ef52a`
 Status: live on web and Windows app (release `6244278`, David said push it)
