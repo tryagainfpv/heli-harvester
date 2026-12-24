@@ -6,7 +6,7 @@
 
 | Who | Branch | Files | Task |
 |---|---|---|---|
-| nobody | | | |
+| Claude | `claude/endpoints-sens` | `js/game.js`, `js/i18n.js`, `index.html`, `style.css` | Axis endpoints, yaw and collective sensitivity |
 
 ## Waiting for David
 
