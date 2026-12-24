@@ -10,6 +10,7 @@
 
 ## Waiting for David
 
+- **Wildfire look**, on `claude/wildfire-look`. Shown to him, not live yet.
 - After that: a picture sheet of all liveries, so he can choose keep, repaint or retire.
 - Pay questions, his decision only: the invoice says $250 a tree but pays $500; some ability descriptions don't match what the helicopter does.
 
@@ -30,6 +31,14 @@ Watch out: anything the other AI could trip over
 ```
 
 ## Entries
+
+### 2026-12-23 20:46 - Claude - Wildfire look
+Branch: `claude/wildfire-look`   Commit: `3493087`
+Status: waiting for David
+Changed: new file `js/fire.js` (`window.HHFire`): drawn flames, trees that char from the bottom up, dark smoke columns, embers, steam and splash, scorched ground with a warm glow. In `js/world.js`: drawing hooks only, plus the ground and grass shaders read the fire map.
+Tested: a seeded two-minute fire with 18 water drops gave identical tree, heat and structure states to the live version; every mode starts on Low and High with no errors; the shift after a wildfire starts normally; draw calls about the same.
+Not tested: frame rate on a real graphics card, real multiplayer, a full wildfire flown by hand.
+Watch out: with the new look on, the fire trees' instance colour holds char, heat and wetness, not a colour. Off switch: `window.ENV = { hhFire: false }` brings the old fire back.
 
 ### 2026-12-23 19:56 - Claude - Animals and traffic
 Branch: `claude/animals-traffic`   Commit: `fe9212b`
