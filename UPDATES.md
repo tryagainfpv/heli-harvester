@@ -6,7 +6,7 @@
 
 | Who | Branch | Files | Task |
 |---|---|---|---|
-| Claude | `claude/dust-devil-fields` | `js/game.js`, `js/world.js`, `js/multiplayer.js`, `js/ai_pilot.js` | Versus crop dusting: own fields, shift ends when the first pilot finishes |
+| Claude | `claude/hangar-clipboard` | `js/game.js`, `js/world.js`, `js/multiplayer.js`, `js/ai_pilot.js`, `js/i18n.js`, `index.html`, `style.css` | Waiting for David's yes (includes `claude/dust-devil-fields`) |
 
 ## Waiting for David
 
@@ -33,6 +33,14 @@ Watch out: anything the other AI could trip over
 ```
 
 ## Entries
+
+### 2026-12-24 13:00 - Claude - Versus crop dusting, hangar clipboard, test fly, free cam stick
+Branch: `claude/hangar-clipboard` (built on `claude/dust-devil-fields`)   Commits: `a50e961`, `27a91da`
+Status: waiting for David
+Changed: Dust Devil gives each pilot their own fields (host sends `slots` with `start_shift`), arrow and radar point only at your own, and the first pilot to dust all theirs wins and sends everyone home (`dust_devil_done` to the host, `dust_devil_win` from the host). Helipads follow seats, so an empty seat no longer leaves a player without a pad. Hangar info is a clipboard on the left with fuel (minutes per tank), ability summary and Test Fly (`this.testFlight`: no pay, clock, bills or saving). Free Cam Stick bind (`freeCam`, type `stick`).
+Tested: full versus rounds in two linked windows, an AI pilot, and a near-tie; fields on 8 maps with 2-4 players; test flight start to finish; free cam with a simulated Xbox pad and radio; all 13 multiplayer modes and solo start on Low.
+Not tested: over the internet, a real controller, High quality.
+Watch out: versus crop dusting needs every player on the same version.
 
 ### 2026-12-24 10:50 - Claude - Axis endpoints, yaw and collective sensitivity
 Branch: `claude/endpoints-sens`   Commit: `bd9a7ef`
