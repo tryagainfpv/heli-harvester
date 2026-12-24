@@ -716,6 +716,7 @@
       { type: 'ranch', radius: 88, minX: 590, maxX: 980, minZ: 605, maxZ: 880 },
       { type: 'ranch', radius: 88, minX: 560, maxX: 960, minZ: -860, maxZ: -640 }
     ];
+    const junctions = []; // where driveways meet the main dirt road
     for (let sIdx = 0; sIdx < settlementSpecs.length; sIdx++) {
       const sp = settlementSpecs[sIdx];
       for (let tries = 0; tries < 64; tries++) {
@@ -735,13 +736,19 @@
             tooCloseMain = true;
             break;
           }
-          if (d < bestD) {
+          const taken = junctions.some((j) => {
+            const gap = Math.hypot(j.x - mainPts[k].x, j.z - mainPts[k].z);
+            if (gap >= 30) return false;
+            return gap > 1 || (j.ux * (sx - j.x) + j.uz * (sz - j.z)) / (d || 1) > -0.85;
+          });
+          if (d < bestD && !taken) {
             bestD = d;
             bestJx = mainPts[k].x;
             bestJz = mainPts[k].z;
           }
         }
         if (tooCloseMain || bestD > 420) continue;
+        if ((sx - getRoadX(sz)) * (bestJx - getRoadX(bestJz)) < 0) continue; // never send a driveway across the highway
         if (MAP_STATE.woodlandClearings.some((c) => Math.hypot(c.x - sx, c.z - sz) < c.radius + sp.radius + 45)) continue;
         const baseY = getTerrainHeight(sx, sz);
         if (baseY < 0.5 || baseY > 38) continue;
@@ -787,6 +794,7 @@
         const spurSegs = Math.max(10, Math.min(32, Math.round(bestD / 12)));
         const spurPts = spurCurve.getPoints(spurSegs).map((p) => ({ x: p.x, z: p.z }));
         MAP_STATE.dirtRoads.push({ pts: spurPts, halfW: 2.75, isMain: false });
+        junctions.push({ x: bestJx, z: bestJz, ux: -ux, uz: -uz });
 
         MAP_STATE.woodlandClearings.push({
           type: sp.type,
@@ -819,7 +827,7 @@
     }
 
     // Precompute fast bounding boxes for each dirt road polyline (used for forest clearing & MFD topo map)
-    for (const dr of MAP_STATE.dirtRoads) {
+    const boundRoad = (dr) => {
       let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
       for (const p of dr.pts) {
         if (p.x < minX) minX = p.x;
@@ -831,7 +839,8 @@
       dr.maxX = maxX + dr.halfW + 10;
       dr.minZ = minZ - dr.halfW - 10;
       dr.maxZ = maxZ + dr.halfW + 10;
-    }
+    };
+    MAP_STATE.dirtRoads.forEach(boundRoad);
 
     // Occasional scenic farm ponds inside the orchard (~65% of maps get 1-2 ponds; opts.forcePonds or ?pond=1 forces 2, ?pond=0 disables)
     const pondParam = q.get('pond');
@@ -926,6 +935,68 @@
       }
     }
 
+    // Orchard lanes used to stop dead at the forest edge. Where there is a clear run (no river, yard or
+    // other road in the way) up to four of them carry on and join the main dirt road.
+    if (MAP_STATE.gameplayExclusions.length === 0 && !MAP_STATE.musicalPadsArena) {
+      const laneAcross = [
+        (x) => -185 + Math.sin(x * 0.011 + 0.5) * 14,
+        (x) => -62 + Math.sin(x * 0.014) * 11 + Math.cos(x * 0.009) * 5,
+        (x) => 62 + Math.cos(x * 0.014) * 11 - Math.sin(x * 0.009) * 5,
+        (x) => 185 + Math.cos(x * 0.011 - 0.4) * 14
+      ];
+      const laneAlong = [
+        (z) => 180 + Math.sin(z * 0.018) * 10,
+        (z) => 320 + Math.cos(z * 0.016 + 0.8) * 12,
+        (z) => 460 + Math.sin(z * 0.017 - 0.6) * 12,
+        (z) => 585 + Math.cos(z * 0.019 + 1.2) * 10
+      ];
+      const ends = [];
+      for (const f of laneAcross) for (let x = 686; x > 260; x -= 4) if (isInsideOrchardMask(x, f(x), 0)) { ends.push({ x, z: f(x), dx: 1, dz: 0 }); break; }
+      for (const f of laneAlong) for (const sg of [1, -1]) for (let z = 331; z > 90; z -= 4) if (isInsideOrchardMask(f(z * sg), z * sg, 0)) { ends.push({ x: f(z * sg), z: z * sg, dx: 0, dz: sg }); break; }
+      const links = [];
+      for (const e of ends) {
+        let best = null;
+        for (let k = 4; k < mainPts.length - 4; k++) {
+          const p = mainPts[k];
+          const L = Math.hypot(p.x - e.x, p.z - e.z) || 1;
+          if (L < 30 || L > 330 || (best && L >= best.L)) continue;
+          if (((p.x - e.x) * e.dx + (p.z - e.z) * e.dz) / L < 0.72) continue;
+          const tx = mainPts[k + 1].x - mainPts[k - 1].x;
+          const tz = mainPts[k + 1].z - mainPts[k - 1].z;
+          if (Math.abs((p.x - e.x) * tx + (p.z - e.z) * tz) / (L * (Math.hypot(tx, tz) || 1)) > 0.5) continue;
+          if (junctions.some((j) => Math.hypot(j.x - p.x, j.z - p.z) < 55)) continue;
+          best = { L, p };
+        }
+        if (!best) continue;
+        const curve = new THREE.CatmullRomCurve3([
+          new THREE.Vector3(best.p.x, 0, best.p.z),
+          new THREE.Vector3(e.x + e.dx * best.L * 0.42 + (best.p.x - e.x) * 0.12, 0, e.z + e.dz * best.L * 0.42 + (best.p.z - e.z) * 0.12),
+          new THREE.Vector3(e.x, 0, e.z),
+          new THREE.Vector3(e.x - e.dx * 7, 0, e.z - e.dz * 7)
+        ], false, 'catmullrom', 0.4);
+        const pts = curve.getPoints(Math.max(12, Math.round(best.L / 10))).map((p) => ({ x: p.x, z: p.z }));
+        const clear = pts.every((p, i) =>
+          Math.abs(p.z - getRiverZ(p.x)) > getRiverHalfWidth(p.x) + 12 &&
+          Math.abs(p.x - getRoadX(p.z)) > 30 &&
+          !isInsideSettlementYard(p.x, p.z, 14) &&
+          !isInsideOrchardPond(p.x, p.z, 8) &&
+          (i < 2 || !isOnDirtRoad(p.x, p.z, 6)));
+        if (clear) links.push({ L: best.L, pts, j: best.p });
+      }
+      links.sort((a, b) => a.L - b.L);
+      let made = 0;
+      for (const l of links) {
+        if (made >= 4) break;
+        if (junctions.some((j) => Math.hypot(j.x - l.j.x, j.z - l.j.z) < 55)) continue;
+        if (l.pts.some((p, i) => i > 1 && isOnDirtRoad(p.x, p.z, 6))) continue;
+        const dr = { pts: l.pts, halfW: 3.2, isMain: false, isLane: true };
+        boundRoad(dr);
+        MAP_STATE.dirtRoads.push(dr);
+        junctions.push({ x: l.j.x, z: l.j.z, ux: 0, uz: 0 });
+        made++;
+      }
+    }
+
     // =========================================================================
     // LARGE VALLEY FARMLAND QUILT (GRID-LIKE CORNFIELDS & SOYBEAN FIELDS)
     // Replaces much of the middle scattered forest between the dense orchard
@@ -962,6 +1033,64 @@
         return true;
       };
 
+      // Nothing may stand or run in the crops: yards and pastures, dirt roads, the highway, the river, the orchard
+      const blocked = (px, pz) =>
+        isInsideSettlementYard(px, pz, 12) ||
+        isOnDirtRoad(px, pz, 9) ||
+        Math.abs(px - getRoadX(pz)) < 24 ||
+        Math.abs(pz - getRiverZ(px)) < getRiverHalfWidth(px) + 16 ||
+        isInsideOrchardMask(px, pz, 30);
+      const sideBesideRoad = (line, from, to, alongZ) => {
+        for (let k = 0; k <= 10; k++) {
+          const v = from + ((to - from) * k) / 10;
+          if (alongZ ? runsBesideDirtRoad(line, v, true) : runsBesideDirtRoad(v, line, false)) return true;
+        }
+        return false;
+      };
+      const CELL = 8;
+      const clearRects = (x0, x1, z0, z1) => {
+        const nx = Math.round((x1 - x0) / CELL);
+        const nz = Math.round((z1 - z0) / CELL);
+        const sx = (x1 - x0) / nx;
+        const sz = (z1 - z0) / nz;
+        const bad = [];
+        let any = false;
+        for (let i = 0; i <= nx; i++) {
+          bad.push([]);
+          for (let j = 0; j <= nz; j++) {
+            const b = blocked(x0 + i * sx, z0 + j * sz);
+            bad[i].push(b);
+            any = any || b;
+          }
+        }
+        if (!any) return [{ x0, x1, z0, z1, cut: false }];
+        const out = [];
+        for (let n = 0; n < 2; n++) {
+          let best = null;
+          for (let a = 0; a < nx; a++) {
+            const run = new Array(nz + 1).fill(true);
+            for (let i = a; i <= nx; i++) {
+              for (let j = 0; j <= nz; j++) if (bad[i][j]) run[j] = false;
+              if (i === a) continue;
+              let start = -1;
+              for (let j = 0; j <= nz + 1; j++) {
+                if (j <= nz && run[j]) { if (start < 0) start = j; continue; }
+                if (start >= 0) {
+                  const w = (i - a) * sx;
+                  const h = (j - 1 - start) * sz;
+                  if (w >= 44 && h >= 44 && (!best || w * h > best.area)) best = { area: w * h, a, i, s: start, e: j - 1 };
+                  start = -1;
+                }
+              }
+            }
+          }
+          if (!best) break;
+          out.push({ x0: x0 + best.a * sx, x1: x0 + best.i * sx, z0: z0 + best.s * sz, z1: z0 + best.e * sz, cut: true });
+          for (let i = Math.max(0, best.a - 2); i <= Math.min(nx, best.i + 2); i++) for (let j = Math.max(0, best.s - 2); j <= Math.min(nz, best.e + 2); j++) bad[i][j] = true;
+        }
+        return out;
+      };
+
       for (let gx = 0; gx < cols; gx++) {
         for (let gz = 0; gz < rows; gz++) {
           const x0 = gridOriginX + gx * cellW + roadInset;
@@ -990,20 +1119,28 @@
           const rowAxis = ((gx * 3 + gz) % 2 === 0) ? 'z' : 'x';
           const shade = Math.floor(pocketRnd * 3); // 0, 1, or 2 ripeness variation
 
-          MAP_STATE.farmFields.push({
-            gx,
-            gz,
-            minX: x0,
-            maxX: x1,
-            minZ: z0,
-            maxZ: z1,
-            cx,
-            cz,
-            crop,
-            rowAxis,
-            shade,
-            roadInset
-          });
+          for (const q of clearRects(x0, x1, z0, z1)) {
+            MAP_STATE.farmFields.push({
+              gx,
+              gz,
+              minX: q.x0,
+              maxX: q.x1,
+              minZ: q.z0,
+              maxZ: q.z1,
+              cx: (q.x0 + q.x1) * 0.5,
+              cz: (q.z0 + q.z1) * 0.5,
+              crop,
+              rowAxis,
+              shade,
+              roadInset,
+              cut: q.cut,
+              // field tracks run only along true parcel lines, and never right beside a dirt road
+              trackL: q.x0 === x0 && !sideBesideRoad(x0 - roadInset, q.z0, q.z1, true),
+              trackR: q.x1 === x1 && !sideBesideRoad(x1 + roadInset, q.z0, q.z1, true),
+              trackT: q.z0 === z0 && !sideBesideRoad(z0 - roadInset, q.x0, q.x1, false),
+              trackB: q.z1 === z1 && !sideBesideRoad(z1 + roadInset, q.x0, q.x1, false)
+            });
+          }
         }
       }
     }
@@ -1031,9 +1168,49 @@
       const rPad = f.roadInset + 1.0 + pad;
       if (x >= f.minX - rPad && x <= f.maxX + rPad && z >= f.minZ - rPad && z <= f.maxZ + rPad) {
         if (x < f.minX - pad || x > f.maxX + pad || z < f.minZ - pad || z > f.maxZ + pad) {
-          return true;
+          if ((x < f.minX && f.trackL) || (x > f.maxX && f.trackR) || (z < f.minZ && f.trackT) || (z > f.maxZ && f.trackB)) return true;
         }
       }
+    }
+    return false;
+  }
+
+  function runsBesideDirtRoad(x, z, alongZ) {
+    const roads = (MAP_STATE && MAP_STATE.dirtRoads) || [];
+    for (const dr of roads) {
+      if (x < dr.minX - 8 || x > dr.maxX + 8 || z < dr.minZ - 8 || z > dr.maxZ + 8) continue;
+      const lim2 = (dr.halfW + 14) * (dr.halfW + 14);
+      for (let i = 0; i < dr.pts.length - 1; i++) {
+        const a = dr.pts[i];
+        const abx = dr.pts[i + 1].x - a.x;
+        const abz = dr.pts[i + 1].z - a.z;
+        const len2 = abx * abx + abz * abz || 1;
+        const t = Math.max(0, Math.min(1, ((x - a.x) * abx + (z - a.z) * abz) / len2));
+        const dx = x - (a.x + abx * t);
+        const dz = z - (a.z + abz * t);
+        if (dx * dx + dz * dz > lim2) continue;
+        const along = Math.abs(alongZ ? abz : abx) / Math.sqrt(len2);
+        if (along > 0.72) return true;
+      }
+    }
+    return false;
+  }
+
+  // Building yards of the outer cabins, farms and ranches, including their fenced pastures
+  function isInsideSettlementYard(x, z, pad = 0) {
+    const list = (MAP_STATE && MAP_STATE.woodlandClearings) || [];
+    for (let i = 0; i < list.length; i++) {
+      const c = list[i];
+      const dx = x - c.x;
+      const dz = z - c.z;
+      if (dx * dx + dz * dz < (c.radius + pad) * (c.radius + pad)) return true;
+      if (c.type === 'cabin') continue;
+      const cr = Math.cos(c.rotY);
+      const sr = Math.sin(c.rotY);
+      const lx = dx * cr - dz * sr;
+      const lz = dx * sr + dz * cr;
+      const b = c.type === 'farm' ? [-38, 74, -64, 30] : [-44, 88, -80, 32];
+      if (lx > b[0] - pad && lx < b[1] + pad && lz > b[2] - pad && lz < b[3] + pad) return true;
     }
     return false;
   }
@@ -7598,8 +7775,24 @@
       const BRIDGE_DECK_Y = -0.22;
 
       for (const dr of roads) {
-        const rawPts = dr.pts;
+        let rawPts = dr.pts;
         if (!rawPts || rawPts.length < 2) continue;
+        if (!dr.isMain) {
+          // start at the edge of the main road, not its centre line, so wheel tracks never cross
+          let cutLen = 2.6;
+          rawPts = rawPts.slice();
+          while (rawPts.length > 2 && cutLen > 0) {
+            const a = rawPts[0];
+            const b = rawPts[1];
+            const L = Math.hypot(b.x - a.x, b.z - a.z);
+            if (L > cutLen) {
+              rawPts[0] = { x: a.x + ((b.x - a.x) * cutLen) / L, z: a.z + ((b.z - a.z) * cutLen) / L };
+              break;
+            }
+            cutLen -= L;
+            rawPts.shift();
+          }
+        }
 
         // Densify every dirt road polyline to <= 5.5m station spacing so the ribbon hugs EVERY hill & valley without clipping or floating!
         const pts = [rawPts[0]];
@@ -7607,7 +7800,7 @@
           const a = rawPts[i];
           const b = rawPts[i + 1];
           const segD = Math.hypot(b.x - a.x, b.z - a.z);
-          const sub = Math.max(1, Math.ceil(segD / 5.5));
+          const sub = Math.max(1, Math.ceil(segD / (i < 2 && !dr.isMain ? 2.2 : 5.5)));
           for (let s = 1; s <= sub; s++) {
             const t = s / sub;
             pts.push({ x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t });
@@ -7615,6 +7808,8 @@
         }
 
         const n = pts.length;
+        let total = 0;
+        for (let i = 1; i < n; i++) total += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].z - pts[i - 1].z);
         // 5-vertex contoured cross-section: [left skirt, left road edge, center crown, right road edge, right skirt]
         const rowStride = 5;
         const skirtExtra = 1.25;
@@ -7635,7 +7830,9 @@
           const nx = -dz / len;
           const nz = dx / len;
 
-          const offsets = [-(dr.halfW + skirtExtra), -dr.halfW, 0, dr.halfW, dr.halfW + skirtExtra];
+          const mouth = Math.max(0, 1 - (dr.isMain ? Math.min(arc, total - arc) : arc) / 10);
+          const hw = dr.halfW + 3.4 * mouth * mouth; // widens into the junction
+          const offsets = [-(hw + skirtExtra), -hw, 0, hw, hw + skirtExtra];
           const uVals = [0.0, 0.08, 0.5, 0.92, 1.0];
           const baseV = i * rowStride;
           const hCenterRaw = this.getTerrainMeshHeight(p.x, p.z);
@@ -7655,7 +7852,7 @@
               wy = hMesh - 0.14;
             } else {
               // Taper first & last station cleanly into the ground so T-junctions & driveway ends never show hard rectangular steps!
-              const endDrop = (i === 0 || i === n - 1) ? -0.14 : (i === 1 || i === n - 2) ? 0.03 : (c === 2 ? 0.12 : 0.095);
+              const endDrop = dr.isMain ? (c === 2 ? 0.12 : 0.095) : i === n - 1 ? -0.14 : i === n - 2 ? 0.03 : (c === 2 ? 0.12 : 0.095);
               wy = hMesh + endDrop;
             }
             const vi = baseV + c;
@@ -7694,6 +7891,7 @@
 
         const mesh = new THREE.Mesh(geo, dirtMat);
         mesh.receiveShadow = true;
+        mesh.renderOrder = dr.isMain ? 1 : 0; // the main road lies over the mouths of the side roads
         grp.add(mesh);
 
         // Bespoke Wooden Timber Bridges with railings, riverbed pilings & bank-matched approach ramps at every water crossing!
@@ -8146,7 +8344,8 @@
 
         if (f.rowAxis === 'z') {
           for (let rx = f.minX + margin; rx <= f.maxX - margin; rx += step) {
-            for (let rz = f.minZ + margin + segLen * 0.5; rz <= f.maxZ - margin - segLen * 0.35; rz += segLen) {
+            const slack = Math.max(0, f.maxZ - f.minZ - margin * 2 - Math.floor((f.maxZ - f.minZ - margin * 2 + segLen * 0.15) / segLen) * segLen) * 0.5;
+            for (let rz = f.minZ + margin + slack + segLen * 0.5; rz <= f.maxZ - margin - segLen * 0.35; rz += segLen) {
               const yC = getTerrainHeight(rx, rz);
               const yA = getTerrainHeight(rx, rz - segLen * 0.45);
               const yB = getTerrainHeight(rx, rz + segLen * 0.45);
@@ -8157,7 +8356,8 @@
           }
         } else {
           for (let rz = f.minZ + margin; rz <= f.maxZ - margin; rz += step) {
-            for (let rx = f.minX + margin + segLen * 0.5; rx <= f.maxX - margin - segLen * 0.35; rx += segLen) {
+            const slack = Math.max(0, f.maxX - f.minX - margin * 2 - Math.floor((f.maxX - f.minX - margin * 2 + segLen * 0.15) / segLen) * segLen) * 0.5;
+            for (let rx = f.minX + margin + slack + segLen * 0.5; rx <= f.maxX - margin - segLen * 0.35; rx += segLen) {
               const yC = getTerrainHeight(rx, rz);
               const yA = getTerrainHeight(rx - segLen * 0.45, rz);
               const yB = getTerrainHeight(rx + segLen * 0.45, rz);
@@ -15972,7 +16172,7 @@
       // Build (gx, gz) grid lookup to find 2 separate 3-in-a-row groups in different areas of the valley!
       const valid = allFields
         .map((f, fi) => ({ f, fi }))
-        .filter(({ f }) => (f.maxX - f.minX) >= 45 && (f.maxZ - f.minZ) >= 45);
+        .filter(({ f }) => !f.cut && (f.maxX - f.minX) >= 45 && (f.maxZ - f.minZ) >= 45);
       const gridMap = new Map();
       for (const item of valid) {
         gridMap.set(`${item.f.gx},${item.f.gz}`, item);
