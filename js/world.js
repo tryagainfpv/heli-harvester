@@ -6074,6 +6074,7 @@
       mat.onBeforeCompile = (shader) => {
         shader.uniforms.uWashHeli = uTerr.uWashHeli;
         shader.uniforms.uWashTime = uTerr.uWashTime;
+        window.HHFire.bind(shader.uniforms);
         shader.uniforms.uSeasonMode = uTerr.uSeasonMode;
         shader.uniforms.uDet = uTerr.uDet;
         shader.uniforms.uPainterly = uTerr.uPainterly;
@@ -6130,6 +6131,7 @@
             ${window.HHLook.GLSL_WIND}
             ${window.HHLook.GLSL_GRASS}
             ${window.HHLook.GLSL_SOIL}
+            ${window.HHFire.GLSL}
             varying float vCrop;
             uniform vec3 uSunDirT;
             uniform vec3 uSunColT;
@@ -6137,6 +6139,7 @@
             varying vec2 vTerrBiome;
             varying float vTerrViewDist;
             varying float vTerrNormY;
+            vec3 hhEmb;
 
             float pz(float x) {
               return floor(x * 4.0 + 0.5) * 0.25;
@@ -6351,6 +6354,20 @@
                 }
               }
 
+              // wildfire: burnt black ground with a ragged edge, and a warm stepped glow around the flames
+              hhEmb = vec3(0.0);
+              if (uFireOn > 0.5) {
+                vec2 fr = hhFire(wp);
+                float fj = (hhN(wp * 0.55) - 0.5) * 0.34 + (hhN(wp * 1.9) - 0.5) * 0.16;
+                float sc = smoothstep(0.30, 0.36, fr.y + fj);
+                vec3 ash = mix(vec3(0.034, 0.029, 0.028), vec3(0.098, 0.088, 0.084), smoothstep(0.62, 0.66, hhN(wp * 0.8 + 9.0)));
+                diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.80, 0.52, 0.30), smoothstep(0.10, 0.22, fr.y + fj) * (1.0 - sc));
+                diffuseColor.rgb = mix(diffuseColor.rgb, ash, sc);
+                float g = fr.x + fj * 0.35 + 0.05 * sin(uFT * 7.0 + wp.x * 0.3);
+                hhEmb = vec3(0.62, 0.170, 0.020) * (step(0.18, g) * 0.16 + step(0.42, g) * 0.22 + step(0.68, g) * 0.30);
+                hhEmb += vec3(1.1, 0.28, 0.03) * sc * step(0.35, fr.x) * smoothstep(0.885, 0.90, hhN(wp * 2.3 + floor(uFT * 1.5) * 0.02));
+              }
+
               // 3. ULTRA-SKINNY HAIRLINE ROTOR-WASH GRASS WAVES
               float washStr = uWashHeli.z;
               float washSurface = clamp(grassMask + forestMask * 0.45, 0.0, 1.0);
@@ -6396,11 +6413,11 @@
       const hhPrev = mat.onBeforeCompile;
       mat.onBeforeCompile = (sh, r) => {
         hhPrev(sh, r);
-        sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += hhEmb;').replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
           { vec2 hw = vTerrWorldPos.xz; vec2 hj = vec2(hhN(hw * 0.16) + 0.6 * hhN(hw * 0.7), hhN(hw * 0.16 + 31.0) + 0.6 * hhN(hw * 0.7 + 17.0)) - 0.8;
             normal = normalize(normal + (viewMatrix * vec4(hj.x, 0.0, hj.y, 0.0)).xyz * 0.13); }`);
       };
-      mat.customProgramCacheKey = () => 'terrain_cel_painterly_v5';
+      mat.customProgramCacheKey = () => 'terrain_cel_painterly_v6';
       const terrain = new THREE.Mesh(geo, mat);
       terrain.receiveShadow = true;
       terrain.frustumCulled = false;
@@ -6458,6 +6475,7 @@
 
     // GPU memory the map rebuild used to leave behind
     _disposeMapExtras() {
+      if (window.HHFire) window.HHFire.off();
       this.mapGroup.traverse((o) => { if (o.isInstancedMesh && o.dispose) o.dispose(); });
       for (const k of ['_grassFieldTex', '_grassCoverTex']) if (this[k]) { this[k].dispose(); this[k] = null; }
       if (this._terrainUniforms && this._terrainUniforms.uCover) this._terrainUniforms.uCover.value = getPainterlyDetailTex();
@@ -6616,6 +6634,7 @@
             uSunColG: skyU ? skyU.uSunColor : { value: new THREE.Color(0xfff0d0) },
             uT: window.HHLook.U.uT, uGustDir: window.HHLook.U.uGustDir
           });
+          window.HHFire.bind(shader.uniforms);
           shader.vertexShader = shader.vertexShader
             .replace('#include <common>', `#include <common>
               attribute vec4 ofs;
@@ -6625,6 +6644,7 @@
               varying vec3 vGrassCol; varying float vGrassT; varying vec3 vGrassWp; varying vec3 vGrassN; varying float vGrassTip;
               ${window.HHLook.GLSL_WIND}
               ${window.HHLook.GLSL_GRASS}
+              ${window.HHFire.GLSL}
               float fieldH(vec2 p) {
                 vec2 q = clamp((p - vec2(${(F_OFF_X - F_HALF).toFixed(1)}, -${F_HALF.toFixed(1)})) / ${F_CELL.toFixed(5)}, vec2(0.0), vec2(${(F_N - 1.001).toFixed(3)}));
                 vec2 i = floor(q), f = q - i; float n = ${(1 / F_N).toFixed(8)};
@@ -6653,7 +6673,8 @@
                 float fade = 1.0 - smoothstep(own, own + (uFd.y - uFd.x) * 0.28, camDist);
                 vec4 cv = texture2D(uCover, (q - vec2(${(F_OFF_X - F_HALF).toFixed(1)}, -${F_HALF.toFixed(1)})) / ${F_SIZE.toFixed(1)});
                 float cover = smoothstep(0.30, 0.75, cv.b) * mix(1.0, 0.82, cv.a);
-                float H = (0.27 + 0.30 * ofs.w + 0.13 * r) * uLy.y * cover * fade;
+                vec2 fr = hhFire(q); float burnt = smoothstep(0.18, 0.40, fr.y + (r - 0.5) * 0.12); // fire takes the grass down
+                float H = (0.27 + 0.30 * ofs.w + 0.13 * r) * uLy.y * cover * fade * (1.0 - burnt);
                 if (H > 0.03) {
                   float gust = hhGust(q);
                   float wv = (0.25 + 1.0 * gust) * (0.65 + 0.35 * sin(uT * 2.6 + q.x * 0.55 + q.y * 0.31 + r * 2.0));
@@ -6680,6 +6701,7 @@
                   vGrassTip = fade;
                   vec3 gc = hhGrass(root, cv.a, step(0.5, uSeasonMode));
                   gc *= 1.0 + (gust - 0.35) * 0.20;
+                  gc = mix(gc, gc * vec3(0.80, 0.52, 0.30), smoothstep(0.08, 0.20, fr.y)) + vec3(0.20, 0.055, 0.006) * step(0.18, fr.x);
                   vGrassCol = gc;
                   vGrassT = t + (r - 0.5) * 0.22 * t;
                 }
@@ -6698,7 +6720,7 @@
               gl_FragColor.rgb += vGrassCol * pow(max(dot(gV, normalize(uSunDirG)), 0.0), 4.0) * 0.30 * vGrassT * vGrassTip * uSunColG;
               #include <dithering_fragment>`);
         };
-        mat.customProgramCacheKey = () => 'gpu_blade_grass_v4';
+        mat.customProgramCacheKey = () => 'gpu_blade_grass_v5';
         const mesh = new THREE.Mesh(geo, mat);
         mesh.frustumCulled = false;
         mesh.castShadow = false;
@@ -14488,50 +14510,99 @@
           }
           fCell.push(tree);
 
-          let cCell = this.forestGrid.get(fKey);
-          if (!cCell) {
-            cCell = [];
-            this.forestGrid.set(fKey, cCell);
-          }
-          // Wildfire trees use scale * 1.18 XZ and scale * 1.48 Y on SHARED_SPRUCE_CROWN_GEO (r=2.15, h=7.10)
-          cCell.push({ x, y, z, radius: scale * 2.54, height: scale * 10.51, trunkR: scale * 0.28, shape: 'conifer' });
+        }
+      }
+
+      // The spots above run the fire (spread, water, win and lose). What stands on them is a loose bunch of Christmas
+      // trees in the normal orchard's sizes, with its own dice so the spots themselves never move.
+      const bunchTrees = [];
+      let bSeed = (seed ^ 0x5bd1e995) >>> 0;
+      const bRand = () => {
+        bSeed = (bSeed + 0x6d2b79f5) >>> 0;
+        let q = Math.imul(bSeed ^ (bSeed >>> 15), 1 | bSeed);
+        q = (q + Math.imul(q ^ (q >>> 7), 61 | q)) ^ q;
+        return ((q ^ (q >>> 14)) >>> 0) / 4294967296;
+      };
+      const taken = new Map();
+      const tooClose = (x, z, gap) => {
+        const cx = Math.floor(x / 4), cz = Math.floor(z / 4);
+        for (let i = cx - 1; i <= cx + 1; i++) for (let j = cz - 1; j <= cz + 1; j++) {
+          for (const o of taken.get(`${i},${j}`) || []) if (Math.hypot(o.x - x, o.z - z) < gap) return true;
+        }
+        return false;
+      };
+      const wave = (x, z) => Math.sin(x * 0.047 + Math.sin(z * 0.031) * 2.1) + Math.sin(z * 0.058 + Math.sin(x * 0.026 + 1.7) * 2.4);
+      for (const t of placed) {
+        t.bunch = [];
+        // slow bends pull whole bunches sideways, so no rows survive
+        const cx = t.x + Math.sin(t.z * 0.061 + t.x * 0.023) * 3.2, cz = t.z + Math.sin(t.x * 0.067 - t.z * 0.019 + 2.0) * 3.2;
+        const thick = wave(t.x, t.z); // -2 to 2: open ground to dense stand
+        const want = thick > 0.7 ? 4 + Math.floor(bRand() * 3) : thick > -0.5 ? 2 + Math.floor(bRand() * 3) : 1 + Math.floor(bRand() * 2);
+        const spread = 3.2 + bRand() * 3.0;
+        for (let tries = 0; t.bunch.length < want && tries < 30; tries++) {
+          const a = bRand() * Math.PI * 2, d = Math.sqrt(bRand()) * spread * (1 + tries * 0.03);
+          const x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d;
+          const roll = bRand(), s = roll < 0.16 ? 0.38 + bRand() * 0.16 : roll < 0.5 ? 0.58 + bRand() * 0.18 : 0.76 + bRand() * 0.26;
+          const wide = 0.90 + bRand() * 0.24, rotY = bRand() * Math.PI * 2, late = bRand();
+          if (isBlocked(x, z) || getHarvestLaneDist(x, z) < 1.8 || tooClose(x, z, 2.7)) continue; // off the dirt tracks
+          t.bunch.push({ idx: 0, x, y: getTerrainHeight(x, z), z, s, wide, rotY, late });
+          const k = `${Math.floor(x / 4)},${Math.floor(z / 4)}`;
+          if (!taken.has(k)) taken.set(k, []);
+          taken.get(k).push({ x, z });
+        }
+        if (!t.bunch.length) t.bunch.push({ idx: 0, x: t.x, y: t.y, z: t.z, s: 0.8, wide: 1, rotY: t.rotY, late: 0 });
+        for (const m of t.bunch) {
+          m.idx = bunchTrees.length;
+          bunchTrees.push(m);
+          const ck = `${Math.floor(m.x / 18)},${Math.floor(m.z / 18)}`;
+          if (!this.forestGrid.has(ck)) this.forestGrid.set(ck, []);
+          this.forestGrid.get(ck).push({ x: m.x, y: m.y, z: m.z, radius: m.s * m.wide * 2.15, height: m.s * 7.10, trunkR: m.s * 0.24, shape: 'conifer' });
         }
       }
 
       this.fireTrees = placed;
-      const count = placed.length;
+      const count = bunchTrees.length;
       if (count === 0) return;
 
       const trunkInst = new THREE.InstancedMesh(SHARED_SPRUCE_TRUNK_GEO, SHARED_BARK_MAT, count);
       const crownMat = new THREE.MeshToonMaterial({ color: 0xffffff, vertexColors: true, gradientMap: getCelGradientTex() });
+      if (window.HHFire) window.HHFire.crown(crownMat);
       if (window.HHLook) window.HHLook.swayOrchard(crownMat);
       const crownInst = new THREE.InstancedMesh(SHARED_SPRUCE_CROWN_GEO, crownMat, count);
       const col = new THREE.Color();
 
       for (let i = 0; i < count; i++) {
-        const t = placed[i];
-        dummy.position.set(t.x, t.y, t.z);
-        dummy.rotation.set(0, t.rotY, 0);
-        dummy.scale.set(t.scale * 1.18, t.scale * 1.48, t.scale * 1.18);
+        const m = bunchTrees[i];
+        dummy.position.set(m.x, m.y, m.z);
+        dummy.rotation.set(0, m.rotY, 0);
+        dummy.scale.set(m.s * m.wide, m.s, m.s * m.wide);
         dummy.updateMatrix();
         trunkInst.setMatrixAt(i, dummy.matrix);
         crownInst.setMatrixAt(i, dummy.matrix);
-        this._computeFireTreeColor(t, col);
-        crownInst.setColorAt(i, col);
       }
       trunkInst.instanceMatrix.needsUpdate = true;
       crownInst.instanceMatrix.needsUpdate = true;
-      if (crownInst.instanceColor) crownInst.instanceColor.needsUpdate = true;
       trunkInst.castShadow = true;
       crownInst.castShadow = true;
       crownInst.receiveShadow = true;
 
       this._wfTreeTrunkInst = trunkInst;
       this._wfTreeCrownInst = crownInst;
+      for (const t of placed) { this._computeFireTreeColor(t, col); this._paintFireTree(t, col); }
       this.mapGroup.add(trunkInst, crownInst);
     }
 
+    // Each fire spot is drawn as a loose bunch of normal-sized Christmas trees; they share its state.
+    _paintFireTree(t, col) {
+      if (!this._wfTreeCrownInst) return;
+      for (const m of t.bunch) {
+        if (window.HHFire && window.HHFire.on) window.HHFire.code(t, col, m);
+        this._wfTreeCrownInst.setColorAt(m.idx, col);
+      }
+    }
+
     _computeFireTreeColor(t, outCol) {
+      if (window.HHFire && window.HHFire.on) return window.HHFire.code(t, outCol);
       if (t.state === 'burning') {
         outCol.setRGB(
           0.85 + 0.15 * t.fireIntensity,
@@ -14548,6 +14619,7 @@
     }
 
     _initWildfireFx() {
+      if (window.HHFire && window.HHFire.on) return window.HHFire.init(this); // flames, smoke, embers and scorched ground: looks only
       const MAX_FLAMES = 900;
       const outerGeo = new THREE.ConeGeometry(2.35, 8.2, 6);
       outerGeo.translate(0, 4.1, 0);
@@ -14599,6 +14671,7 @@
     }
 
     _spawnWildfireSmoke(x, y, z, isSteam = false) {
+      if (window.HHFire && window.HHFire.on) { if (isSteam) window.HHFire.steam(x, y, z); return; }
       if (!this._wfSmokeParticles || this._wfSmokeParticles.length === 0) return;
       for (let i = 0; i < this._wfSmokeParticles.length; i++) {
         const p = this._wfSmokeParticles[i];
@@ -14649,7 +14722,7 @@
                 extinguished++;
               }
               this._computeFireTreeColor(t, col);
-              if (this._wfTreeCrownInst) this._wfTreeCrownInst.setColorAt(t.idx, col);
+              this._paintFireTree(t, col);
               colorDirty = true;
             } else if (t.state === 'healthy' || t.state === 'wet') {
               if (t.state === 'healthy') wetted++;
@@ -14657,7 +14730,7 @@
               t.wetTimer = 85;
               t.heat = Math.max(0, t.heat - 0.8);
               this._computeFireTreeColor(t, col);
-              if (this._wfTreeCrownInst) this._wfTreeCrownInst.setColorAt(t.idx, col);
+              this._paintFireTree(t, col);
               colorDirty = true;
             }
           }
@@ -14667,6 +14740,7 @@
         this._wfTreeCrownInst.instanceColor.needsUpdate = true;
       }
       this._recountWildfireStats();
+      if (window.HHFire && window.HHFire.on) window.HHFire.splash(this, x, z, radius, { extinguished });
       return { extinguished, wetted, cooled };
     }
 
@@ -14788,7 +14862,7 @@
             t.wetTimer = 60;
           }
           this._computeFireTreeColor(t, col);
-          if (this._wfTreeCrownInst) this._wfTreeCrownInst.setColorAt(t.idx, col);
+          this._paintFireTree(t, col);
           dirty = true;
         }
       }
@@ -14828,7 +14902,7 @@
               t.state = 'healthy';
               t.wetTimer = 0;
               this._computeFireTreeColor(t, col);
-              if (this._wfTreeCrownInst) this._wfTreeCrownInst.setColorAt(t.idx, col);
+              this._paintFireTree(t, col);
               colorDirty = true;
             }
           } else if (t.state === 'extinguished' && t.steamTimer > 0) {
@@ -14862,7 +14936,7 @@
                     nb.fireIntensity = 0.65;
                     nb.wetTimer = 0;
                     this._computeFireTreeColor(nb, col);
-                    if (this._wfTreeCrownInst) this._wfTreeCrownInst.setColorAt(nb.idx, col);
+                    this._paintFireTree(nb, col);
                     colorDirty = true;
                   }
                 }
@@ -14892,6 +14966,8 @@
         this._recountWildfireStats();
       }
 
+      if (window.HHFire && window.HHFire.on) return window.HHFire.update(this, dt, timeSec);
+
       const dummy = new THREE.Object3D();
       if (this._wfFlameOuterInst && this._wfFlameInnerInst) {
         let fIdx = 0;
@@ -14900,8 +14976,9 @@
           const t = this.fireTrees[i];
           if (t.state !== 'burning') continue;
           const flick = 0.82 + Math.sin(timeSec * 11.5 + i * 2.1) * 0.22;
-          const s = t.scale * (0.7 + 0.55 * t.fireIntensity) * flick;
-          dummy.position.set(t.x, t.y + t.scale * 2.4, t.z);
+          const m = t.bunch[0];
+          const s = m.s * (0.7 + 0.55 * t.fireIntensity) * flick;
+          dummy.position.set(m.x, m.y + m.s * 2.4, m.z);
           dummy.rotation.set(w.dirZ * 0.28, timeSec * 1.4 + i, -w.dirX * 0.28);
           dummy.scale.set(s, s * (1.05 + Math.cos(timeSec * 9.3 + i) * 0.16), s);
           dummy.updateMatrix();
