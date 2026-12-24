@@ -289,6 +289,10 @@
     farmTrees(world, season, rng(5501));
     for (const g of world.mapGroup.children) if (g.type === 'Group') deepen(g, grad);
     for (const g of world.scene.children) if (g.userData._hhStatic) deepen(g, grad);
+    world.mapGroup.traverse((o) => { // rocks around every pond match the river's
+      const g = o.isMesh && !o.isInstancedMesh && o.geometry, r = g && g.type === 'DodecahedronGeometry' && g.parameters.radius;
+      if (r && r >= 0.6 && r <= 1.3 && !(o.userData && o.userData._isCelOutline) && !o.material.transparent) LOOK().asStone(o, grad);
+    });
     if (world._hhHome) { world.scene.remove(world._hhHome); world._hhHome.traverse((o) => { if (o.geometry) o.geometry.dispose(); }); world._hhHome = null; }
     const place = (kind, c, seed) => {
       const root = new THREE.Group(); root.name = 'hh_dress_' + kind; root.userData._hhDress = true;
