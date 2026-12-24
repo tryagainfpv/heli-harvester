@@ -6,10 +6,11 @@
 
 | Who | Branch | Files | Task |
 |---|---|---|---|
-| Claude | `claude/animals-traffic` | `js/world.js`, new `js/life.js` | Farm animals and highway traffic: looks and idle behaviour only |
+| Claude | `claude/animals-traffic` | `js/world.js`, `js/life.js`, `js/dress.js` | Animals and traffic: finished, waiting for David |
 
 ## Waiting for David
 
+- **Animals and traffic** on `claude/animals-traffic`: approve for release, or ask for changes.
 - Next visual step after animals and traffic: wildfire flames.
 - After that: a picture sheet of all liveries, so he can choose keep, repaint or retire.
 - Pay questions, his decision only: the invoice says $250 a tree but pays $500; some ability descriptions don't match what the helicopter does.
@@ -31,6 +32,14 @@ Watch out: anything the other AI could trip over
 ```
 
 ## Entries
+
+### 2026-12-23 19:56 - Claude - Animals and traffic
+Branch: `claude/animals-traffic`   Commit: `ff9b519`
+Status: waiting for David
+Changed: new file `js/life.js` (`window.HHLife`). Farm animals have moving legs, grazing heads, varied coats and thicker ink, and run from a low helicopter inside their own field. Cow Roundup cows get the walk and coats only; its rules are untouched. Highway and parked vehicles get paint, dark glass and headlight pools at night. In `js/world.js`: one hook in `update`, and farm pond banks now reach the ground on slopes.
+Tested: every mode starts on Low and High with no errors; car positions, speeds and sizes identical to the live version over 600 steps; startled animals stayed inside their fence.
+Not tested: frame rate, real multiplayer, a full Cow Roundup played to the end.
+Watch out: other players may see different animals running, since farm animals were never synced. Off switch: `window.ENV = { hhLife: false }`.
 
 ### 2026-12-23 19:31 - Claude - Darker river rocks, released with the helicopter effects
 Release: `a65c48c`
