@@ -34,6 +34,14 @@ Watch out: anything the other AI could trip over
 
 ## Entries
 
+### 2026-12-24 07:05 - Claude - Musical Helipads playlist
+Branch: `claude/helipads-playlist`   Commit: `b30aa3c`
+Status: live on web and Windows app (release `01188ed`, David said go ahead)
+Changed: Musical Helipads moves to the next song each time the mode starts (`PADS_SONGS` in `js/audio.js`, `nextMusicalPadsSong()` called from `js/game.js`). New song `assets/audio/helipads_filtered_key_launch.mp3` (David made it with Suno); `theme_helipads.mp3` stays in the rotation. Credits updated.
+Tested: rotation over 4 games, stop, mute and resume between rounds, title song afterwards; a two-window Musical Helipads game passed. Windows app files match.
+Not tested: the other modes were not rerun; opening the Windows app; whether YouTube flags the song.
+Watch out: to add a song, put the file in `assets/audio` and add one line to `PADS_SONGS`. In multiplayer each player's game picks its own song.
+
 ### 2026-12-24 06:28 - Claude - Title song swapped again
 Branch: `claude/backcountry-daytrip`   Commit: `309c7e6`
 Status: live on web and Windows app (release `e57f1e1`, David sent it as the replacement)
