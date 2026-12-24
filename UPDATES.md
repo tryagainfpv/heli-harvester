@@ -6,11 +6,11 @@
 
 | Who | Branch | Files | Task |
 |---|---|---|---|
-| Claude | none yet | none (pictures only) | Picture sheet of every livery for David: keep, repaint or retire |
+| nobody | | | |
 
 ## Waiting for David
 
-- After that: a picture sheet of all liveries, so he can choose keep, repaint or retire.
+- **Livery picks.** All 85 liveries are on a picker page for him: keep, repaint or retire. Don't change any livery until he has chosen.
 - Pay questions, his decision only: the invoice says $250 a tree but pays $500; some ability descriptions don't match what the helicopter does.
 
 ## Decided by David
@@ -30,6 +30,10 @@ Watch out: anything the other AI could trip over
 ```
 
 ## Entries
+
+### 2026-12-23 21:33 - Claude - Livery picker ready
+Status: no game change, waiting for David's picks
+Changed: nothing in the game. All 85 liveries loaded without errors and were photographed in the game's own look.
 
 ### 2026-12-23 21:15 - Claude - Wildfire released, with Christmas-tree-sized trees
 Branch: `claude/wildfire-look`   Commit: `adbeac5`
