@@ -3103,6 +3103,8 @@
     return clone;
   }
 
+  const mix2 = (a, b, t) => a + (b - a) * t;
+
   function lerpAngleShort(cur, target, alpha) {
     let diff = target - cur;
     diff = Math.atan2(Math.sin(diff), Math.cos(diff)); // one step, can never spin
@@ -3203,13 +3205,14 @@
       mixer.update(Math.random() * 1.4);
 
       const updateAnim = (dt) => {
+        if (rigOut._hh) window.HHCrew.release(rigOut); // put posed arms and legs back before the next frame of the walk cycle
         if (dt > 0) mixer.update(Math.min(0.1, dt));
       };
 
       // Locate real skeleton bones for Headlamp, Marshalling Wands & Handheld Tools (note: CharacterArmature scale = 100 -> props use 0.01!)
       const headBone = model.getObjectByName('Head');
-      const handLBone = model.getObjectByName('Hand.L');
-      const handRBone = model.getObjectByName('Hand.R');
+      const handLBone = model.getObjectByName('HandL') || model.getObjectByName('Hand.L');
+      const handRBone = model.getObjectByName('HandR') || model.getObjectByName('Hand.R');
 
       const rightHandSocket = new THREE.Group();
       rightHandSocket.scale.setScalar(0.01);
@@ -3225,7 +3228,7 @@
       const headAnchor = new THREE.Group();
       if (headBone) {
         headAnchor.scale.setScalar(0.01);
-        headAnchor.position.set(0, 0.0022, 0.0017);
+        headAnchor.position.set(0, 0.0025, 0.00125);
         headBone.add(headAnchor);
       } else {
         headAnchor.position.set(0, 1.78, 0.16);
@@ -3283,7 +3286,7 @@
       const rightLeg = new THREE.Group();
       const headGroup = headAnchor;
 
-      return {
+      const rigOut = {
         root,
         model,
         isSkinned: true,
@@ -3301,6 +3304,7 @@
         rightLeg,
         headGroup
       };
+      return rigOut;
     }
 
     const root = new THREE.Group();
@@ -3929,6 +3933,15 @@
      * - Sculpted rear haunches, compact cargo deck, rear taillights & exposed trailing arms
      */
     _buildUtvMesh(bodyColorHex) {
+      if (window.HHCrew) {
+        this.utv = window.HHCrew.buildUtv(this.teamIndex % 2 ? 'crew' : 'sport', bodyColorHex);
+        this.utvWheels = this.utv.wheels;
+        this.utvGroup.add(this.utv.root);
+        this.utvBeacon = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.08, 0.11), new THREE.MeshBasicMaterial({ color: 0xfbbf24 }));
+        this.utvBeacon.position.set(0, this.utv.roof + 0.02, this.utv.S.zd - 0.25);
+        this.utvGroup.add(this.utvBeacon);
+        return;
+      }
       // Randomly / alternately assign each crew either the Polaris RZR XP Turbo S or Polaris Ranger Diesel Crew (cel-shaded!)
       const variants = (this.world && this.world.crewUtvVariants) || [];
       const chosenScene =
@@ -4213,8 +4226,47 @@
       this.utvGroup.rotation.set(pitch, this.utvYaw, 0);
     }
 
-    _seatPickerInUtv() {
+    // where to walk next: straight there, or by way of the buggy's corner if it is in the way
+    _walkVia(x, z) {
+      const w = this.worker.position, p = window.HHCrew.around(this.utv, this.utvPos, this.utvYaw, w.x, w.z, x, z);
+      this._via = p[0] !== x || p[1] !== z;
+      return p;
+    }
+
+    // ride: 0 = standing beside the door, 1 = sat down with the door shut
+    _setRide(ride, turn = 0) {
+      this.ride = ride;
+      const G = this.utvGroup, u = this.utv, spot = window.HHCrew.standSpot(u);
+      G.updateMatrixWorld(true);
+      spot.applyMatrix4(G.matrixWorld);
+      window.HHCrew.ride(G, u, this.worker, ride, turn, getTerrainHeight(spot.x, spot.z));
+    }
+
+    // for the replay camera
+    getRideState() {
+      return this.utv ? { ride: this.pickerInUtv ? this.ride || 0 : -1, turn: this.utv.turn, spin: this.utvWheels[0].rotation.x, pitch: this.utvGroup.rotation.x, saw: this.state === 'cutting' ? this._sawing || 0 : 0 } : null;
+    }
+
+    applyRideState(a, b, t) {
+      if (!this.utv || !a) return;
+      const n = b || a;
+      this.utvGroup.rotation.x = a.pitch + (n.pitch - a.pitch) * t;
+      for (const w of this.utvWheels) w.rotation.x = a.spin + (n.spin - a.spin) * t;
+      this.worker.root.rotation.order = 'XYZ';
+      const saw = a.saw ? this._ensureChainsawProp() : this._chainsawMesh;
+      if (saw) saw.visible = Boolean(a.saw);
+      if (a.saw) window.HHCrew.holdSaw(this.worker, saw, a.saw === 2, t * 0.033);
+      if (a.ride < 0) { this.utv.door.rotation.y = 0; return; }
+      this._setRide(n.ride < 0 ? a.ride : a.ride + (n.ride - a.ride) * t, a.turn);
+    }
+
+    _seatPickerInUtv(turn = 0) {
       this.pickerInUtv = true;
+      if (this.utv) {
+        this.worker.playAnim('Idle', { fade: 0.15, timeScale: 0.6 });
+        this._setRide(1, turn);
+        return;
+      }
       // Place picker cleanly in the UTV driver's seat (local +X = +0.34)
       const sinY = Math.sin(this.utvYaw);
       const cosY = Math.cos(this.utvYaw);
@@ -4242,6 +4294,8 @@
       this.utvYaw = Math.PI * 0.35;
       this._alignUtvToTerrain();
       this.pickerInUtv = false;
+      this.ride = 0;
+      if (this.utv) { this.utv.door.rotation.y = 0; this.worker.root.rotation.set(0, 0, 0); }
       this.worker.root.scale.setScalar(1.0);
       // Pre-fell initial staged trees so they are already cut & lying on their sides ready for pickup
       if (tree && !tree.harvested && !tree.felled && this.world && typeof this.world.fellTree === 'function') {
@@ -4256,6 +4310,12 @@
 
     _ensureChainsawProp() {
       if (this._chainsawMesh) return this._chainsawMesh;
+      if (this.utv && this.worker.rig && this.worker.rig.isSkinned) {
+        const saw = window.HHCrew.buildSaw();
+        saw.visible = false;
+        this.worker.root.add(saw);
+        return (this._chainsawMesh = saw);
+      }
       const g = new THREE.Group();
       const body = new THREE.Mesh(
         new THREE.BoxGeometry(0.22, 0.22, 0.36),
@@ -4319,11 +4379,18 @@
         const dz = this.utvParkPos.z - this.utvPos.z;
         const dist = Math.hypot(dx, dz);
 
-        if (dist <= 1.2 && this.utvSpeed < 1.8) {
+        const passed = this.utv && dist < 1.4 && dx * Math.sin(this.utvYaw) + dz * Math.cos(this.utvYaw) < 0;
+        if (this.utv && (dist <= 0.12 || passed)) this.utvParkPos.set(this.utvPos.x, 0, this.utvPos.z); // park right here, no snapping
+        if (this.utv ? dist <= 0.12 || passed : dist <= 1.2 && this.utvSpeed < 1.8) {
           // Rolled smoothly to a stop beside next tree; picker hops out to fell the tree!
           this.utvSpeed = 0;
           this.utvPos.copy(this.utvParkPos);
           this._alignUtvToTerrain();
+          if (this.utv) { // open the door and step down before walking over
+            this.state = 'exiting';
+            this.rideTimer = 0;
+            return false;
+          }
           this.pickerInUtv = false;
           this.worker.root.scale.setScalar(1.0);
           this.worker.assignToTree(this.assignedTree);
@@ -4346,22 +4413,23 @@
 
         // Brake smoothly as we approach the parking spot; otherwise accelerate gently from 0
         const maxCruise = 6.2;
-        const targetSpeed = dist < 14 ? Math.max(0.8, (dist / 14) * maxCruise) : maxCruise;
+        // Brakes later than it used to, which buys back the time spent on the doors
+        const targetSpeed = this.utv ? Math.min(maxCruise, Math.max(0.4, Math.sqrt(dist * 2 * 2.3))) : dist < 14 ? Math.max(0.8, (dist / 14) * maxCruise) : maxCruise;
         if (this.utvSpeed < targetSpeed) {
           this.utvSpeed = Math.min(targetSpeed, this.utvSpeed + 1.35 * dt);
         } else {
-          this.utvSpeed = Math.max(targetSpeed, this.utvSpeed - 2.4 * dt);
+          this.utvSpeed = Math.max(targetSpeed, this.utvSpeed - (this.utv ? 3.2 : 2.4) * dt);
         }
 
         this.utvPos.x += Math.sin(this.utvYaw) * this.utvSpeed * dt;
         this.utvPos.z += Math.cos(this.utvYaw) * this.utvSpeed * dt;
         this._alignUtvToTerrain();
-        this._seatPickerInUtv();
         this.worker.updateAnim(dt);
+        this._seatPickerInUtv(THREE.MathUtils.clamp(diff * 1.6, -1, 1));
 
         // Spin knobby off-road wheels proportionally to actual speed
         for (const w of this.utvWheels) {
-          w.rotation.x += this.utvSpeed * dt * 2.2;
+          w.rotation.x += (this.utvSpeed * dt) / (this.utv ? this.utv.S.R : 0.45);
         }
 
         // Rich billowing golden-brown dust cloud trailing behind both rear tires!
@@ -4387,6 +4455,41 @@
         return false;
       }
 
+      if (this.state === 'exiting') {
+        this.rideTimer += dt;
+        this.worker.updateAnim(dt);
+        this._setRide(Math.max(0, 1 - this.rideTimer / 1.2));
+        if (this.rideTimer < 1.2) return false;
+        this.pickerInUtv = false;
+        const w = this.worker, x = w.position.x, z = w.position.z, face = this.utvYaw - 1.35;
+        w.assignToTree(this.assignedTree); // sets his home spot, then he walks there from the door
+        w.position.set(x, getTerrainHeight(x, z), z);
+        w.root.position.copy(w.position);
+        w.root.rotation.set(0, face, 0);
+        if (this.assignedTree && !this.assignedTree.felled && !this.assignedTree.harvested) {
+          this.state = 'cutting';
+          this.cutTimer = 2.4;
+          this._cutChipTimer = 0;
+          this._ensureChainsawProp().visible = true;
+        } else {
+          w.state = 'clear';
+          this.state = 'waiting';
+        }
+        return false;
+      }
+
+      if (this.state === 'entering' && this.utv) {
+        this.rideTimer += dt;
+        this.worker.updateAnim(dt);
+        this._setRide(Math.min(1, this.rideTimer / 1.3));
+        if (this.rideTimer >= 1.3) {
+          const nextTree = pickNextTreeFn(this);
+          if (nextTree) this.dispatchToTree(nextTree);
+          else this.rideTimer = 1.3; // nobody needs him yet: wait in the seat
+        }
+        return false;
+      }
+
       if (this.state === 'entering') {
         // Brief pause as picker climbs into the UTV bucket seat before rolling out
         this._seatPickerInUtv();
@@ -4405,27 +4508,40 @@
 
       if (this.state === 'boarding') {
         // Picker walks calmly back to the UTV driver door at natural human walking pace
-        const doorX = this.utvPos.x + Math.cos(this.utvYaw) * 1.25;
-        const doorZ = this.utvPos.z - Math.sin(this.utvYaw) * 1.25;
+        let doorX = this.utvPos.x + Math.cos(this.utvYaw) * 1.25;
+        let doorZ = this.utvPos.z - Math.sin(this.utvYaw) * 1.25;
+        if (this.utv) {
+          this.utvGroup.updateMatrixWorld(true);
+          const spot = window.HHCrew.standSpot(this.utv).applyMatrix4(this.utvGroup.matrixWorld);
+          doorX = spot.x;
+          doorZ = spot.z;
+        }
+        if (this.utv) [doorX, doorZ] = this._walkVia(doorX, doorZ);
         const dx = doorX - this.worker.position.x;
         const dz = doorZ - this.worker.position.z;
         const dist = Math.hypot(dx, dz);
 
-        if (dist <= 0.45) {
+        if (!this._via && dist <= (this.utv ? 0.12 : 0.45)) {
           this.state = 'entering';
+          if (this.utv) {
+            this.rideTimer = 0;
+            this.pickerInUtv = true;
+            this.worker.playAnim('Idle', { fade: 0.2, timeScale: 0.6 });
+            return false;
+          }
           this.enterTimer = 0.75;
           this._seatPickerInUtv();
           return false;
         }
 
-        const step = Math.min(dist, 2.25 * dt);
+        const step = Math.min(dist, (this.utv ? 2.9 : 2.25) * dt);
         this.worker.position.x += (dx / dist) * step;
         this.worker.position.z += (dz / dist) * step;
         this.worker.position.y = getTerrainHeight(this.worker.position.x, this.worker.position.z);
         this.worker.root.position.copy(this.worker.position);
         this.worker._faceToward(doorX, doorZ, dt, 9.0);
         if (this.worker.rig && this.worker.rig.isSkinned) {
-          this.worker.playAnim('Walk', { fade: 0.18, timeScale: 1.05 });
+          this.worker.playAnim('Walk', { fade: 0.18, timeScale: this.utv ? 1.35 : 1.05 });
           this.worker.updateAnim(dt);
         } else {
           this.worker.leftLeg.rotation.x = Math.sin(timeSec * 6.5) * 0.42;
@@ -4444,23 +4560,24 @@
           return false;
         }
         const treePos = this.assignedTree.position;
-        const cutX = treePos.x - 1.35;
-        const cutZ = treePos.z + 0.85;
+        let cutX = treePos.x - 1.35;
+        let cutZ = treePos.z + 0.85;
+        if (this.utv) [cutX, cutZ] = this._walkVia(cutX, cutZ);
         const dx = cutX - this.worker.position.x;
         const dz = cutZ - this.worker.position.z;
         const dist = Math.hypot(dx, dz);
         const saw = this._ensureChainsawProp();
         saw.visible = true;
 
-        if (dist > 0.35) {
-          const step = Math.min(dist, 2.35 * dt);
+        if (dist > 0.35 || this._via) {
+          const step = Math.min(dist, (this.utv ? 3.1 : 2.35) * dt);
           this.worker.position.x += (dx / dist) * step;
           this.worker.position.z += (dz / dist) * step;
           this.worker.position.y = getTerrainHeight(this.worker.position.x, this.worker.position.z);
           this.worker.root.position.copy(this.worker.position);
-          this.worker._faceToward(treePos.x, treePos.z, dt, 9.0);
+          this.worker._faceToward(this.utv ? cutX : treePos.x, this.utv ? cutZ : treePos.z, dt, 9.0);
           if (this.worker.rig && this.worker.rig.isSkinned) {
-            this.worker.playAnim('Walk', { fade: 0.16, timeScale: 1.05 });
+            this.worker.playAnim('Walk', { fade: 0.16, timeScale: this.utv ? 1.4 : 1.05 });
           } else {
             this.worker.leftLeg.rotation.x = Math.sin(timeSec * 7.0) * 0.42;
             this.worker.rightLeg.rotation.x = -Math.sin(timeSec * 7.0) * 0.42;
@@ -4468,7 +4585,7 @@
         } else {
           this.worker._faceToward(treePos.x, treePos.z, dt, 9.0);
           if (this.worker.rig && this.worker.rig.isSkinned) {
-            this.worker.playAnim('Interact', { fade: 0.14, timeScale: 1.55 });
+            this.worker.playAnim(this.utv ? 'Idle' : 'Interact', { fade: 0.14, timeScale: this.utv ? 0.5 : 1.55 });
           } else {
             this.worker.leftLeg.rotation.x = 0;
             this.worker.rightLeg.rotation.x = 0;
@@ -4495,6 +4612,8 @@
           }
         }
         this.worker.updateAnim(dt);
+        this._sawing = saw.visible ? (dist > 0.35 || this._via ? 1 : 2) : 0;
+        if (this.utv && saw.visible) window.HHCrew.holdSaw(this.worker, saw, this._sawing === 2, timeSec);
         return false;
       }
 
@@ -5094,7 +5213,7 @@
       if (window.HHDress) window.HHDress.run(this); // yards, props, farm trees and window glass: looks only
       const groups = this.mapGroup.children.filter((o) => o.type === 'Group');
       if (withYard) for (const o of this.scene.children) if (o.userData._hhStatic) groups.push(o);
-      if (withYard && this.pickerTeams) for (const t of this.pickerTeams) if (t.utvGroup) groups.push(t.utvGroup);
+      if (withYard && this.pickerTeams) for (const t of this.pickerTeams) if (t.utvGroup && !t.utv) groups.push(t.utvGroup); // the new ones are already one piece, with doors and wheels that move
       window.HHLook.batchStatic(groups, [this], [this.deliveredStackGroup]);
     }
 
@@ -9563,22 +9682,7 @@
         fuelTechRig.rightArm.rotation.z = 0.22;
       }
 
-      const nozzleGroup = new THREE.Group();
-      const nozzleBody = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.052, 0.26, 10), chromeMat);
-      nozzleBody.rotation.x = Math.PI / 2;
-      const nozzleSpout = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.032, 0.26, 10), chromeMat);
-      nozzleSpout.rotation.x = Math.PI / 2;
-      nozzleSpout.position.z = 0.22;
-      const nozzleGuard = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.14, 0.16), ftRed);
-      nozzleGuard.position.set(0, -0.08, -0.02);
-      nozzleGroup.add(nozzleBody, nozzleSpout, nozzleGuard);
-      if (fuelTechRig.rightHandSocket) {
-        nozzleGroup.position.set(0, 0.06, 0.14);
-        fuelTechRig.rightHandSocket.add(nozzleGroup);
-      } else {
-        nozzleGroup.position.set(0.0, 1.12, 0.48);
-        fuelGuy.add(nozzleGroup);
-      }
+      const nozzleGroup = window.HHCrew.buildNozzle(); // held by placing it in his hand each frame
 
       // Dynamic curved black aviation fuel hose from the hose reel to the technician's nozzle!
       const hoseCurve = new THREE.CatmullRomCurve3([
@@ -9588,12 +9692,15 @@
         new THREE.Vector3(2.02, 2.76, 1.55)
       ]);
       const hoseTube = new THREE.Mesh(new THREE.TubeGeometry(hoseCurve, 18, 0.042, 8, false), hoseMat);
+      hoseTube.userData._noCelOutline = true; // the hose is redrawn as he walks, an outline would be left behind
+      hoseTube.frustumCulled = false;
 
       const fuelCrewAnchor = new THREE.Group();
       fuelCrewAnchor.position.copy(FUEL_TRUCK_POS);
       this.fuelCrewAnchor = fuelCrewAnchor;
       fuelCrewAnchor.add(fuelGuy);
       fuelCrewAnchor.add(hoseTube);
+      fuelCrewAnchor.add(nozzleGroup);
       roadGroup.add(fuelCrewAnchor);
 
       this.fuelCrew = {
@@ -16033,6 +16140,7 @@
     }
 
     _loadCrewUtv() {
+      if (window.HHCrew) return Promise.resolve([]); // js/crew.js builds the vehicles, nothing to download
       if (this.crewUtvVariants && this.crewUtvVariants.length > 0) {
         return Promise.resolve(this.crewUtvVariants);
       }
@@ -18277,162 +18385,173 @@
           fc.guy.position.copy(fc.homePos);
         }
         fc.prevState = null; // force immediate hose geometry update
+        fc.plan = null;
+        fc.plug = 0;
       }
     }
 
-    updateFuelCrew(dt, timeSec, heliPos, heliQuat, needsRefuel) {
+    // Nozzle and arm for this frame, in the truck's own frame. grip: where the hand is, dir: where the nozzle points.
+    _placeNozzle(grip, dir, arm, lean = 0) {
+      const fc = this.fuelCrew, HH = window.HHCrew, n = fc.nozzleGroup;
+      fc.hold = { x: grip.x, y: grip.y, z: grip.z, dx: dir.x, dy: dir.y, dz: dir.z, arm, lean };
+      n.visible = true;
+      n.position.copy(grip);
+      n.up.set(0, 1, 0);
+      n.quaternion.setFromRotationMatrix(new THREE.Matrix4().lookAt(dir, new THREE.Vector3(0, 0, 0), n.up));
+      if (fc.rig && fc.rig.isSkinned && arm > 0) {
+        const y = fc.guy.rotation.y, wrist = grip.clone().addScaledVector(dir, -0.085).add(FUEL_TRUCK_POS);
+        wrist.y += 0.02;
+        HH.gripArm(fc.rig, arm, wrist, new THREE.Vector3(-Math.cos(y) * 0.45 - Math.sin(y) * 0.35, -0.9, Math.sin(y) * 0.45 - Math.cos(y) * 0.35), lean);
+      }
+      n.updateMatrixWorld(true);
+      return n.localToWorld(HH.TAIL.clone()).sub(FUEL_TRUCK_POS);
+    }
+
+    _drawHose(end, trail = this._hoseTrail()) { // off the reel, along the deck the way he walked, then up to the nozzle
+      const fc = this.fuelCrew, deckY = fc.homePos.y + 0.075, R = fc.reelLocal, H = fc.homePos, pts = [new THREE.Vector3(R.x + 0.08, R.y - 0.33, R.z), new THREE.Vector3(mix2(R.x, H.x, 0.7), deckY + 0.16, mix2(R.z, H.z, 0.7) - 0.1)];
+      const far = Math.hypot(end.x - H.x, end.z - H.z);
+      if (far > 0.9) for (const p of trail) if (Math.hypot(p.x - end.x, p.z - end.z) > 0.7 && Math.hypot(p.x - pts[pts.length - 1].x, p.z - pts[pts.length - 1].z) > 0.5) pts.push(new THREE.Vector3(p.x, deckY, p.z));
+      const g = fc.guy.position, l = pts[pts.length - 1], dx = l.x - end.x, dz = l.z - end.z, L = Math.hypot(dx, dz) || 1, back = Math.min(0.5, L * 0.5);
+      pts.push(new THREE.Vector3(end.x + (dx / L) * back, Math.min(end.y - 0.35, deckY + 0.12), end.z + (dz / L) * back), end.clone());
+      const line = new THREE.CatmullRomCurve3(pts, false, 'centripetal').getPoints(30);
+      for (const p of line) p.y = Math.max(p.y, deckY); // never sinks into the deck
+      const geo = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(line, false, 'centripetal'), 44, 0.036, 7, false);
+      fc.hoseMesh.geometry.dispose();
+      fc.hoseMesh.geometry = geo;
+    }
+
+    _hoseTrail() { // only the corners he has already walked past
+      const fc = this.fuelCrew;
+      if (fc.plan) return (fc.trail || []).slice(0, Math.max(0, (fc.trail || []).length - fc.plan.todo.length));
+      return fc.back ? fc.back.slice(0, -1).reverse() : [];
+    }
+
+    getFuelHold() {
+      const fc = this.fuelCrew;
+      return fc && fc.hold ? Object.assign({ trail: this._hoseTrail().map((p) => [p.x, p.z]), wands: Boolean(fc.wands) }, fc.hold) : null;
+    }
+
+    applyFuelHold(a, b, t) { // replay camera
+      const fc = this.fuelCrew;
+      if (!fc || !a) return;
+      const n = b || a, m = (k) => a[k] + (n[k] - a[k]) * t;
+      if (fc.rig.setWandsVisible) fc.rig.setWandsVisible(a.wands);
+      fc.hoseMesh.visible = !a.wands;
+      const trail = a.trail.map((p) => new THREE.Vector3(p[0], fc.homePos.y, p[1]));
+      this._drawHose(this._placeNozzle(new THREE.Vector3(m('x'), m('y'), m('z')), new THREE.Vector3(m('dx'), m('dy'), m('dz')).normalize(), a.arm, m('lean')), trail);
+      fc.prevState = null;
+    }
+
+    updateFuelCrew(dt, timeSec, heliPos, heliQuat, needsRefuel, heliModel) {
       const fc = this.fuelCrew;
       if (!fc) return { state: 'idle', hoseAttached: false };
-
-      const guy = fc.guy;
-      let targetPos = fc.homePos.clone();
-      let targetRotY = fc.homeRotY;
+      const guy = fc.guy, HH = window.HHCrew, WALK = 3.0, PLUG = 0.6;
+      const turnTo = (yaw, rate) => { guy.rotation.y = lerpAngleShort(guy.rotation.y, yaw, 1 - Math.exp(-rate * dt)); };
+      const walk = (list) => { // follow the waypoints, eating them as he passes
+        let left = WALK * dt;
+        while (list.length && left > 0) {
+          const p = list[0], dx = p.x - guy.position.x, dz = p.z - guy.position.z, d = Math.hypot(dx, dz);
+          if (d <= left + 0.001) { guy.position.x = p.x; guy.position.z = p.z; left -= d; list.shift(); continue; }
+          guy.position.x += (dx / d) * left;
+          guy.position.z += (dz / d) * left;
+          turnTo(Math.atan2(dx, dz), 10);
+          left = 0;
+        }
+        return list.length === 0;
+      };
       let moving = false;
-      let nozzleTargetLocal = null;
+      fc.plug = fc.plug || 0; // 0 = nozzle in hand, 1 = nozzle in the helicopter
 
       if (needsRefuel) {
-        // Compute R22 side fuel tank port in fuelTruck local coordinates
-        const portOffsetA = new THREE.Vector3(0.58, 0.05, -0.35).applyQuaternion(heliQuat);
-        const portOffsetB = new THREE.Vector3(-0.58, 0.05, -0.35).applyQuaternion(heliQuat);
-        const portWorldA = heliPos.clone().add(portOffsetA);
-        const portWorldB = heliPos.clone().add(portOffsetB);
-        const portLocalA = portWorldA.clone().sub(FUEL_TRUCK_POS);
-        const portLocalB = portWorldB.clone().sub(FUEL_TRUCK_POS);
-
-        // Pick whichever side of the R22 is closer to the hose reel
-        const portLocal =
-          portLocalA.distanceToSquared(fc.reelLocal) < portLocalB.distanceToSquared(fc.reelLocal)
-            ? portLocalA
-            : portLocalB;
-        const heliLocal = heliPos.clone().sub(FUEL_TRUCK_POS);
-
-        // Crewman stands 0.78m outboard from the fuel port, clamped to the flatbed deck
-        const outDir = new THREE.Vector3(portLocal.x - heliLocal.x, 0, portLocal.z - heliLocal.z);
-        if (outDir.lengthSq() < 0.01) outDir.set(1, 0, 0);
-        outDir.normalize();
-
-        const maxX = this.isMilitaryFuelTruck ? 4.65 : 2.55;
-        const minZ = this.isMilitaryFuelTruck ? -7.6 : -5.0;
-        const maxZ = this.isMilitaryFuelTruck ? 3.85 : 2.05;
-        targetPos.set(
-          THREE.MathUtils.clamp(portLocal.x + outDir.x * 0.78, -maxX, maxX),
-          1.68,
-          THREE.MathUtils.clamp(portLocal.z + outDir.z * 0.78, minZ, maxZ)
-        );
-        targetRotY = Math.atan2(portLocal.x - targetPos.x, portLocal.z - targetPos.z);
-
-        const dx = targetPos.x - guy.position.x;
-        const dz = targetPos.z - guy.position.z;
-        const dist = Math.hypot(dx, dz);
-
-        if (dist > 0.16) {
-          fc.state = 'walking_to_heli';
-          fc.hoseAttached = false;
-          const step = Math.min(dist, 2.05 * dt);
-          guy.position.x += (dx / dist) * step;
-          guy.position.z += (dz / dist) * step;
-          const walkYaw = Math.atan2(dx, dz);
-          guy.rotation.y = lerpAngleShort(guy.rotation.y, walkYaw, 1 - Math.exp(-10 * dt));
-          moving = true;
-        } else {
-          fc.state = 'refueling';
-          fc.hoseAttached = true;
-          fc.saluteTimer = 1.6;
-          guy.position.x = targetPos.x;
-          guy.position.z = targetPos.z;
-          guy.rotation.y = lerpAngleShort(guy.rotation.y, targetRotY, 1 - Math.exp(-10 * dt));
-          nozzleTargetLocal = portLocal.clone();
+        const h = heliPos.clone().sub(FUEL_TRUCK_POS);
+        const shifted = !fc.plan || fc.plan.model !== heliModel || fc.plan.at.distanceTo(h) > 0.25 || Math.abs(fc.plan.q.dot(heliQuat)) < 0.9992;
+        if (shifted) {
+          const mil = this.isMilitaryFuelTruck;
+          fc.plan = HH.planFuel(heliModel, h, heliQuat, guy.position, mil ? { x: 4.65, z0: -10.6, z1: 3.85 } : { x: 2.55, z0: -5.6, z1: 2.05 });
+          fc.plan.model = heliModel; fc.plan.at = h.clone(); fc.plan.q = heliQuat.clone();
+          fc.plan.todo = fc.plan.way.map((p) => p.clone());
+          fc.trail = fc.plan.way.map((p) => p.clone());
         }
+        if (fc.plan.todo.length && fc.plug <= 0) {
+          fc.state = 'walking_to_heli';
+          moving = !walk(fc.plan.todo);
+        } else {
+          turnTo(fc.plan.yaw, 14);
+          fc.plug = Math.min(1, fc.plug + dt / PLUG);
+          fc.state = fc.plug >= 1 ? 'refueling' : 'walking_to_heli'; // the gauge light already reads this as "on his way"
+        }
+        fc.hoseAttached = fc.plug >= 1;
       } else {
         fc.hoseAttached = false;
-        const dx = fc.homePos.x - guy.position.x;
-        const dz = fc.homePos.z - guy.position.z;
-        const dist = Math.hypot(dx, dz);
-        if (dist > 0.1) {
-          fc.state = 'returning';
-          const step = Math.min(dist, 1.95 * dt);
-          guy.position.x += (dx / dist) * step;
-          guy.position.z += (dz / dist) * step;
-          guy.rotation.y = lerpAngleShort(guy.rotation.y, Math.atan2(dx, dz), 1 - Math.exp(-10 * dt));
-          moving = true;
+        if (fc.plan && fc.plug > 0) {
+          const gone = heliPos.clone().sub(FUEL_TRUCK_POS).distanceTo(fc.plan.at) > 0.15; // pilot left early: let go fast
+          fc.plug = Math.max(0, fc.plug - dt / (gone ? 0.2 : PLUG));
+          fc.state = 'unplugging';
         } else {
-          fc.state = 'idle';
-          guy.position.copy(fc.homePos);
-          if (fc.saluteTimer > 0) fc.saluteTimer = Math.max(0, fc.saluteTimer - dt);
+          if (fc.plan) { // back the way he came, to the reel
+            const here = guy.position, done = fc.trail ? fc.trail.slice(0, Math.max(0, fc.trail.length - 1 - fc.plan.todo.length)) : [];
+            fc.back = done.reverse().map((p) => p.clone()).concat([fc.homePos.clone()]);
+            if (fc.back.length === 1 || here.distanceTo(fc.homePos) < 0.3) fc.back = [fc.homePos.clone()];
+            fc.plan = null;
+          }
+          if (fc.back && fc.back.length) {
+            fc.state = 'returning';
+            moving = !walk(fc.back);
+          } else {
+            fc.state = 'idle';
+            fc.back = null;
+            fc.trail = null;
+            guy.position.copy(fc.homePos);
+          }
         }
       }
 
-      // Active Aviation Marshalling with Glowing Wands when heli approaches the Fuel Pad airborne!
+      // Waves the glowing wands while a helicopter comes in; the nozzle hangs on the reel until it has landed
       const heliDistPad = Math.hypot(heliPos.x - FUEL_PAD_CENTER.x, heliPos.z - FUEL_PAD_CENTER.z);
-      const heliAirborneApproach = !needsRefuel && fc.state === 'idle' && heliDistPad < 42 && heliPos.y > FUEL_PAD_CENTER.y + 1.6;
-      const underWashPad = !needsRefuel && fc.state === 'idle' && heliDistPad < 8.0 && heliPos.y > FUEL_PAD_CENTER.y + 1.4 && heliPos.y < FUEL_PAD_CENTER.y + 9.5;
+      const idle = !needsRefuel && fc.state === 'idle';
+      const underWashPad = idle && heliDistPad < 8.0 && heliPos.y > FUEL_PAD_CENTER.y + 1.4 && heliPos.y < FUEL_PAD_CENTER.y + 9.5;
+      const showWands = idle && heliDistPad < 42 && heliPos.y > FUEL_PAD_CENTER.y + 1.6 && !underWashPad;
+      if (idle) turnTo(heliDistPad < 48 ? Math.atan2(heliPos.x - (FUEL_TRUCK_POS.x + guy.position.x), heliPos.z - (FUEL_TRUCK_POS.z + guy.position.z)) : fc.homeRotY, 6.5);
+      fc.wands = showWands;
+      fc.hoseMesh.visible = !showWands; // wound up on the reel
+      if (fc.rig.setWandsVisible) fc.rig.setWandsVisible(showWands);
+      if (moving) fc.rig.playAnim('Walk', { fade: 0.16, timeScale: 1.45 });
+      else if (underWashPad) fc.rig.playAnim('Duck', { fade: 0.2, timeScale: 1.0 });
+      else if (showWands) fc.rig.playAnim('Wave', { fade: 0.2, timeScale: 1.15 });
+      else fc.rig.playAnim('Idle', { fade: 0.25, timeScale: fc.plug > 0 ? 0.35 : 1.0 }); // stands still while it pumps
+      fc.rig.updateAnim(dt);
 
-      if (fc.state === 'idle') {
-        const lookYaw =
-          heliDistPad < 48
-            ? Math.atan2(heliPos.x - (FUEL_TRUCK_POS.x + guy.position.x), heliPos.z - (FUEL_TRUCK_POS.z + guy.position.z))
-            : fc.homeRotY;
-        guy.rotation.y = lerpAngleShort(guy.rotation.y, lookYaw, 1 - Math.exp(-6.5 * dt));
+      // Where the nozzle is right now
+      const y = guy.rotation.y, fwd = new THREE.Vector3(Math.sin(y), 0, Math.cos(y)), right = new THREE.Vector3(-Math.cos(y), 0, Math.sin(y));
+      fc.carry = (fc.carry === undefined ? 0 : fc.carry) + ((moving || fc.plug > 0 ? 1 : 0) - (fc.carry || 0)) * (1 - Math.exp(-8 * dt));
+      const bob = moving ? Math.sin(timeSec * 11) * 0.018 : 0;
+      const inHand = guy.position.clone().addScaledVector(right, 0.27).addScaledVector(fwd, mix2(0.16, 0.36, fc.carry)); inHand.y += mix2(0.93, 1.10, fc.carry) + bob;
+      const handDir = fwd.clone(); handDir.y = mix2(-0.9, -0.1, fc.carry); handDir.normalize();
+      let grip = inHand, dir = handDir, arm = 1, nozzleWorld = null;
+      if (showWands) {
+        grip = fc.reelLocal.clone().add(new THREE.Vector3(0.05, -0.12, -0.40));
+        dir = new THREE.Vector3(0.15, -0.95, -0.2).normalize();
+        arm = 0;
+      } else if (fc.plug > 0 && fc.plan) {
+        const P = fc.plan.port.clone(), N = fc.plan.normal, k = fc.plug, line = k * k * (3 - 2 * k), into = Math.max(0, (k - 0.55) / 0.45);
+        const seat = P.clone().addScaledVector(N, mix2(0.42, 0.22, into * into * (3 - 2 * into)));
+        seat.y -= 0.05;
+        grip = inHand.clone().lerp(seat, Math.min(1, line * 1.6));
+        dir = handDir.clone().lerp(N.clone().multiplyScalar(-1), Math.min(1, line * 1.8)).normalize();
+        if (fc.hoseAttached) nozzleWorld = P.add(FUEL_TRUCK_POS);
       }
-
-      if (fc.rig && fc.rig.isSkinned) {
-        const showWands = heliAirborneApproach && !underWashPad;
-        if (fc.rig.setWandsVisible) fc.rig.setWandsVisible(showWands);
-        if (fc.nozzleGroup) fc.nozzleGroup.visible = !showWands;
-
-        if (moving) {
-          fc.rig.playAnim('Walk', { fade: 0.16, timeScale: 1.15 });
-        } else if (fc.state === 'refueling') {
-          fc.rig.playAnim('Interact', { fade: 0.18, timeScale: 0.95 });
-        } else if (underWashPad) {
-          fc.rig.playAnim('Duck', { fade: 0.2, timeScale: 1.0 });
-        } else if (showWands) {
-          fc.rig.playAnim('Wave', { fade: 0.2, timeScale: 1.15 });
-        } else if (fc.saluteTimer > 0) {
-          fc.rig.playAnim('Yes', { fade: 0.18, timeScale: 1.05 });
-        } else {
-          fc.rig.playAnim('Idle', { fade: 0.25, timeScale: 1.0 });
-        }
-        fc.rig.updateAnim(dt);
-      } else {
-        // Fallback procedural leg animation
-        if (moving) {
-          fc.walkPhase += dt * 7.5;
-          const swing = Math.sin(fc.walkPhase) * 0.48;
-          fc.legs[0].rotation.x = swing;
-          fc.legs[1].rotation.x = -swing;
-        } else {
-          fc.legs[0].rotation.x *= Math.exp(-10 * dt);
-          fc.legs[1].rotation.x *= Math.exp(-10 * dt);
-        }
-      }
-
-      // Only rebuild the fuel hose TubeGeometry when the tech is actually walking or attaching/detaching!
-      // (Zero geometry allocations or WebGL buffer uploads while idle!)
-      const stateChanged = fc.prevState !== fc.state || fc.prevAttached !== fc.hoseAttached;
-      fc.prevState = fc.state;
-      fc.prevAttached = fc.hoseAttached;
+      guy.updateMatrixWorld(true);
+      const end = this._placeNozzle(grip, dir, arm, fc.plan && fc.plug > 0 ? fc.plan.lean * fc.plug : 0);
       fc.hoseRebuildAccum += dt;
-      if ((moving && fc.hoseRebuildAccum >= 0.08) || stateChanged) {
+      const changed = fc.prevState !== fc.state || fc.prevWands !== showWands;
+      const live = moving || (fc.plug > 0 && fc.plug < 1) || (fc.settle || 0) > 0;
+      fc.settle = moving || changed ? 0.6 : Math.max(0, (fc.settle || 0) - dt);
+      if (changed || (live && fc.hoseRebuildAccum >= 0.03)) {
         fc.hoseRebuildAccum = 0;
-        const handWorldOffset = new THREE.Vector3(0.05, 1.12, 0.56).applyAxisAngle(
-          new THREE.Vector3(0, 1, 0),
-          guy.rotation.y
-        );
-        const endPt = nozzleTargetLocal || guy.position.clone().add(handWorldOffset);
-        const mid1 = fc.reelLocal.clone().lerp(endPt, 0.35);
-        mid1.y = 1.74;
-        const mid2 = fc.reelLocal.clone().lerp(endPt, 0.72);
-        mid2.y = Math.min(mid1.y + 0.12, endPt.y - 0.18);
-
-        const curve = new THREE.CatmullRomCurve3([fc.reelLocal, mid1, mid2, endPt]);
-        const newGeo = new THREE.TubeGeometry(curve, 14, 0.042, 7, false);
-        fc.hoseMesh.geometry.dispose();
-        fc.hoseMesh.geometry = newGeo;
+        this._drawHose(end);
       }
-
-      const nozzleWorld =
-        fc.hoseAttached && nozzleTargetLocal ? FUEL_TRUCK_POS.clone().add(nozzleTargetLocal) : null;
+      fc.prevState = fc.state;
+      fc.prevWands = showWands;
       return { state: fc.state, hoseAttached: fc.hoseAttached, nozzleWorld };
     }
   }
