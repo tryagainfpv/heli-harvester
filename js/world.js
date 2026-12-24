@@ -12050,6 +12050,17 @@
         const lift = this.getTerrainMeshHeight(v.x, v.z) + 0.07 - v.y;
         if (lift > 0) bp.setY(i, bp.getY(i) + lift);
       }
+      // low side: bring the outer bank down to the grass, so it never hangs in the air
+      const hang = bank.geometry.attributes.aHang, S = 72, crest = 1 + 4 * S;
+      const ground = (k) => { v.fromBufferAttribute(bp, k).applyMatrix4(bank.matrixWorld); return this.getTerrainMeshHeight(v.x, v.z) - v.y; };
+      for (let i = 0; i < S; i++) {
+        const gap = THREE.MathUtils.clamp((-ground(crest + i) - 0.1) / 0.2, 0, 1);
+        if (gap <= 0) continue;
+        for (let r = 0; r < 3; r++) hang.setX(crest + r * S + i, gap);
+        bp.setY(crest + S + i, bp.getY(crest + S + i) + ground(crest + S + i) + 0.03);
+        bp.setY(crest + 2 * S + i, bp.getY(crest + 2 * S + i) + ground(crest + 2 * S + i) - 0.35);
+      }
+      hang.needsUpdate = true;
       bp.needsUpdate = true;
       bank.geometry.computeVertexNormals();
     }
@@ -12118,6 +12129,7 @@
         gradientMap: getCelGradientTex()
       });
       geo.setAttribute('aRad', new THREE.Float32BufferAttribute(rad, 1));
+      geo.setAttribute('aHang', new THREE.Float32BufferAttribute(new Float32Array(rad.length), 1)); // 1 where the ground drops away from the bank
       if (!isWinter) {
         // same earth as every other bare patch, ending in a ragged turf line instead of a clean ring
         const LOOK = window.HHLook;
@@ -12125,12 +12137,13 @@
         mat.onBeforeCompile = (sh) => {
           sh.uniforms.uT = LOOK.U.uT; sh.uniforms.uGustDir = LOOK.U.uGustDir;
           sh.vertexShader = sh.vertexShader
-            .replace('#include <common>', '#include <common>\nattribute float aRad; varying float vRad; varying vec2 vWld; varying float vDst;')
-            .replace('#include <project_vertex>', '#include <project_vertex>\nvRad = aRad; vWld = (modelMatrix * vec4(position, 1.0)).xz; vDst = -mvPosition.z;');
+            .replace('#include <common>', '#include <common>\nattribute float aRad; attribute float aHang; varying float vHang; varying float vRad; varying vec2 vWld; varying float vDst;')
+            .replace('#include <project_vertex>', '#include <project_vertex>\nvRad = aRad; vHang = aHang; vWld = (modelMatrix * vec4(position, 1.0)).xz; vDst = -mvPosition.z;');
           sh.fragmentShader = sh.fragmentShader
-            .replace('#include <common>', `#include <common>\nvarying float vRad; varying vec2 vWld; varying float vDst;\n${LOOK.GLSL_WIND}\n${LOOK.GLSL_SOIL}`)
+            .replace('#include <common>', `#include <common>\nvarying float vRad; varying float vHang; varying vec2 vWld; varying float vDst;\n${LOOK.GLSL_WIND}\n${LOOK.GLSL_SOIL}`)
             .replace('#include <color_fragment>', `
               float cut = 1.21 + (hhN(vWld * 0.38) - 0.5) * 0.26 + (hhN(vWld * 1.6) - 0.5) * 0.09 - vRad;
+              if (vHang > 0.02) cut = max(cut, 1.27 + (hhN(vWld * 0.8) - 0.5) * 0.03 - vRad); // on the low side the bank runs all the way down
               if (cut < 0.0) discard;
               vec3 dry = hhSoil(vWld, vec3(0.196, 0.124, 0.066), 1.0 - smoothstep(26.0, 90.0, vDst)) * mix(0.70, 1.0, smoothstep(0.030, 0.036, cut));
               vec3 deep = pow(vColor.rgb, vec3(1.0));
@@ -17770,6 +17783,8 @@
           }
         }
       }
+
+      if (window.HHLife) { window.HHLife.animals(this, dt, heliPos); window.HHLife.traffic(this, dt, timeSec); }
 
       // Gently spin ranch windmills in normal mode too
       if (!this.wildfireMode && this._wfWindmills && this._wfWindmills.length > 0) {
