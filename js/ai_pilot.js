@@ -30,7 +30,7 @@
   const AI_FLEET_POOL = [
     { heliId: 'r22', heliName: 'Robin', liveryId: 'alpine_tour', liveryUrl: 'assets/liveries/r22_alpine_tour.glb' },
     { heliId: 'bluejay', heliName: 'Blue Jay', liveryId: 'bluejay_classic', liveryUrl: 'assets/liveries/bluejay_bluejay_classic.glb?v=2' },
-    { heliId: 'md500', heliName: 'Sparrow', liveryId: 'blueprint', liveryUrl: 'assets/liveries/sparrow_blueprint.glb?v=2' },
+    { heliId: 'md500', heliName: 'Sparrow', liveryId: 'blueprint', liveryUrl: 'assets/liveries/sparrow_blueprint.glb?v=21' },
     { heliId: 'littlebird', heliName: 'Peregrine', liveryId: 'dazzle_maritime', liveryUrl: 'assets/liveries/peregrine_dazzle_maritime.glb?v=2' },
     { heliId: 'phoenix', heliName: 'Phoenix', liveryId: 'royal_emerald', liveryUrl: 'assets/liveries/phoenix_royal_emerald.glb?v=2' },
     { heliId: 'uh60', heliName: 'Raven', liveryId: 'timber_ridge', liveryUrl: 'assets/liveries/raven_timber_ridge.glb' },
@@ -38,7 +38,7 @@
     { heliId: 'spark', heliName: 'Spark', liveryId: 'volt_yellow', liveryUrl: 'assets/liveries/spark_volt_yellow.glb' },
     { heliId: 'panther', heliName: 'Panther', liveryId: 'backcountry', liveryUrl: 'assets/liveries/panther_backcountry.glb' },
     { heliId: 'albatross', heliName: 'Albatross', liveryId: 'alpine_moonrise', liveryUrl: 'assets/liveries/albatross_alpine_moonrise.glb' },
-    { heliId: 'paladin', heliName: 'Paladin', liveryId: 'valkyrie_plume', liveryUrl: 'assets/liveries/paladin_valkyrie_plume.glb?v=7' }
+    { heliId: 'paladin', heliName: 'Paladin', liveryId: 'copper_forge', liveryUrl: 'assets/liveries/paladin_copper_forge.glb?v=21' }
   ];
 
   function wrapAngle(a) {
