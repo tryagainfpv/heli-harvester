@@ -6,11 +6,10 @@
 
 | Who | Branch | Files | Task |
 |---|---|---|---|
-| Claude | `claude/wildfire-look` | `js/world.js` (fire drawing only), new `js/fire.js` | Wildfire flames, smoke, embers, charred trees, steam: looks only |
+| Claude | none yet | none (pictures only) | Picture sheet of every livery for David: keep, repaint or retire |
 
 ## Waiting for David
 
-- **Wildfire look**, on `claude/wildfire-look`. Shown to him, not live yet.
 - After that: a picture sheet of all liveries, so he can choose keep, repaint or retire.
 - Pay questions, his decision only: the invoice says $250 a tree but pays $500; some ability descriptions don't match what the helicopter does.
 
@@ -31,6 +30,14 @@ Watch out: anything the other AI could trip over
 ```
 
 ## Entries
+
+### 2026-12-23 21:15 - Claude - Wildfire released, with Christmas-tree-sized trees
+Branch: `claude/wildfire-look`   Commit: `adbeac5`
+Status: live on web and Windows app (release `7f22f49`, David approved)
+Changed: David said the fire trees were far too big. They were 11 to 17 m tall; now 2.7 to 7.2 m, like the normal orchard, standing in loose bunches off the dirt tracks instead of on a grid. In `js/world.js` each fire spot (`fireTrees`) now has `t.bunch`, the trees drawn and collided with there. Spots, spread, water and win or lose are untouched. Use `_paintFireTree(t, col)` to recolour a spot. `js/fire.js` draws per tree.
+Tested: a seeded two-minute fire with 18 water drops is identical to the old live version; the same seed builds the same bunches twice, so multiplayer players should see the same trees; every mode starts on Low and High with no errors; the shift after a wildfire starts normally.
+Not tested: frame rate on a real graphics card (about 20% more triangles in fire mode), real multiplayer, opening the Windows app.
+Watch out: one fire spot is one bunch, so "trees extinguished" counts bunches. Helicopters now collide with the small trees, not the old giants.
 
 ### 2026-12-23 20:46 - Claude - Wildfire look
 Branch: `claude/wildfire-look`   Commit: `3493087`
