@@ -1394,6 +1394,7 @@
           p.raceProgress = 0;
           p.runs = 0;
         }
+        this.shiftSlots = Array.isArray(msg.slots) ? msg.slots : this._slotsInUse();
         this._spawnRemoteVisuals();
         if (this.onStartShift) {
           this.onStartShift({
@@ -1855,6 +1856,10 @@
       }
     }
 
+    _slotsInUse() {
+      return Array.from(this.players.values()).map((p) => p.slotIdx || 0).sort((a, b) => a - b);
+    }
+
     _launchNewShiftFromHost() {
       if (this.role !== 'host') return;
       const modeEl = document.getElementById('mp-mode-select');
@@ -1885,8 +1890,10 @@
           initialTurn = { turnIdx: 0, round: 1, activeId: ordered[0].id };
         }
       }
+      this.shiftSlots = this._slotsInUse();
       this._sendToAll({
         type: 'start_shift',
+        slots: this.shiftSlots, // who is flying this shift, so every game deals out the same fields
         mapSeed,
         mode: this.gameMode,
         season,
@@ -2230,9 +2237,9 @@
             this.sendCropDustEvent({ kind: 'field_done', pilotId: aiId, pilotName: (ap && ap.name) || p.name || 'AI Pilot', fieldIdx });
             if (this.game && this.game._renderMpScoreboardHud) this.game._renderMpScoreboardHud();
           },
-          onDustDevilLanded: (aiId) => {
+          onDustDevilDone: (aiId) => {
             const ap = this.players.get(aiId);
-            this.sendCropDustEvent({ kind: 'dust_devil_win', winnerId: aiId, winnerName: (ap && ap.name) || p.name || 'AI Pilot' });
+            this.sendCropDustEvent({ kind: 'dust_devil_done', winnerId: aiId, winnerName: (ap && ap.name) || p.name || 'AI Pilot' });
           },
           onTowerDrop: (aiId, slotIdx, dropX, dropY, dropZ, impactSpd) => {
             const ts = this.game && this.game.towerStack;
@@ -2442,8 +2449,11 @@
         { slotIdx: 2, label: 'PAD 3', x: 10.5, z: 34.0 },
         { slotIdx: 3, label: 'PAD 4', x: -4.5, z: 34.0 }
       ];
-      const needed = Math.min(padLayouts.length, Math.max(1, playerCount));
-      if (needed <= 0) return;
+      // One pad per seat in use. Seats can have a gap when someone has left, so go by seat, not by head count.
+      const seats = this._slotsInUse();
+      const wanted = seats.length > 0
+        ? padLayouts.filter((c) => seats.includes(c.slotIdx))
+        : padLayouts.slice(0, Math.max(1, playerCount));
 
       const g = new THREE.Group();
       g.name = 'mp_coop_helipads';
@@ -2453,8 +2463,7 @@
       const mYellow = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
       const mBeacon = new THREE.MeshBasicMaterial({ color: 0x4ade80 });
 
-      for (let i = 0; i < needed; i++) {
-        const cfg = padLayouts[i];
+      for (const cfg of wanted) {
         const baseY = typeof getTerrainHeightFn === 'function' ? getTerrainHeightFn(cfg.x, cfg.z) : 0;
         const surfaceY = baseY + 0.32;
 

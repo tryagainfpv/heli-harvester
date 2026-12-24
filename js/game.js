@@ -6406,6 +6406,7 @@
       const info = this.world.startCropDusting({
         fieldCount: totalFields,
         perSlotCount: isDustDevil ? 6 : 0,
+        slots: isDustDevil ? this.mp.shiftSlots || this.mp._slotsInUse() : null,
         localSlot: slotIdx
       });
 
@@ -6416,7 +6417,7 @@
       this.cropDustElapsedSec = 0;
       this.cropChemLevel = 100;
       this.cropFieldsCompleted = 0;
-      this.cropFieldsTotal = isDustDevil ? Math.min(6, info.fieldCount || 6) : (info.fieldCount || totalFields);
+      this.cropFieldsTotal = isDustDevil ? info.perSlotCount || 6 : (info.fieldCount || totalFields);
       this.cropCoveragePct = 0;
       this._cropHighWarnCd = 0;
       this._cropEmptyWarned = false;
@@ -6473,7 +6474,16 @@
             this._showDropToast(`${msg.pilotName || 'PILOT'} FINISHED A FIELD!`, 'warn');
           }
           this._renderMpScoreboardHud();
-        } else if (msg.kind === 'dust_devil_win' && !this.dayComplete) {
+        } else if (msg.kind === 'dust_devil_done') {
+          // Someone dusted all of their fields. The host names the winner, so two close finishes can't give two winners.
+          if (this.mp.role === 'host' && !this._dustDevilWinnerId && !this.dayComplete) {
+            this.mp.sendCropDustEvent({
+              kind: 'dust_devil_win',
+              winnerId: msg.winnerId || msg.from,
+              winnerName: msg.winnerName || 'Pilot'
+            });
+          }
+        } else if (msg.kind === 'dust_devil_win' && !this.dayComplete && !this._dustDevilWinnerId) {
           this._dustDevilWinnerId = msg.winnerId || msg.from;
           this._dustDevilWinnerName = msg.winnerName || 'Pilot';
           const wp = this.mp.players.get(this._dustDevilWinnerId);
@@ -6481,8 +6491,16 @@
             wp.score = Math.max(wp.score || 0, 999999);
           }
           this.audio.playBullseye();
-          this._showDropToast(`${this._dustDevilWinnerName.toUpperCase()} WINS DUST DEVIL!`, 'bullseye');
-          this._finishWorkday();
+          // Everyone ends their shift and flies back to their own helipad. Results show once all pilots have landed.
+          this._triggerEndShiftRadio();
+          this._showDropToast(
+            this._dustDevilWinnerId === this.mp.localId
+              ? 'YOU WIN! RETURN TO YOUR HELIPAD TO END SHIFT!'
+              : `${this._dustDevilWinnerName.toUpperCase()} FINISHED FIRST! RETURN TO YOUR HELIPAD TO END SHIFT!`,
+            'bullseye'
+          );
+          this._syncCropDustHud();
+          this._renderMpScoreboardHud();
         }
       };
 
@@ -6492,7 +6510,7 @@
           'dust_devil',
           'dust_devil_intro',
           'Pilots, welcome to Dust Devil. You each have six fields that need to be crop dusted. The first pilot to dust all of their fields and return to base is the winner. Good luck.',
-          'DUST DEVIL — DUST YOUR 6 FIELDS & RACE BACK TO BASE!'
+          `DUST DEVIL — FIRST TO DUST THEIR ${this.cropFieldsTotal} YELLOW FIELDS WINS!`
         );
       } else {
         this._startMpIntroCutscene(
@@ -7996,7 +8014,7 @@
                 : isTeamCropDust
                   ? `${p.trees || 0} FIELDS`
                   : isDustDevil
-                    ? `${p.trees || 0} / 6 FIELDS`
+                    ? `${p.trees || 0} / ${this.cropFieldsTotal || 6} FIELDS`
                     : isTreeThief
                   ? `${p.score || 0} / 5`
                   : isTimeTrial
@@ -8023,11 +8041,11 @@
           }
         } else if (isTeamCropDust || isDustDevil) {
           elFoot.classList.remove('hidden');
-          if (this.shiftEndingRTB && isTeamCropDust) {
+          if (this.shiftEndingRTB) {
             const ls = this.mp.getLandedForEndStats ? this.mp.getLandedForEndStats() : { landed: 0, total: ranked.length };
             elFoot.innerHTML = `<span>RTB · LAND TO FINISH</span><span>LANDED ${ls.landed}/${ls.total}</span>`;
           } else if (isDustDevil) {
-            elFoot.innerHTML = `<span>${this.cropDustDone ? 'RACE TO HELIPAD!' : 'YOUR FIELDS'}</span><span>${this.cropFieldsCompleted || 0} / ${this.cropFieldsTotal || 6}</span>`;
+            elFoot.innerHTML = `<span>YOUR FIELDS</span><span>${this.cropFieldsCompleted || 0} / ${this.cropFieldsTotal || 6}</span>`;
           } else {
             elFoot.innerHTML = `<span>CREW FIELDS</span><span>${this.cropFieldsCompleted || 0} / ${this.cropFieldsTotal || 12}</span>`;
           }
@@ -8263,7 +8281,7 @@
           elWinner.textContent = `ALL ${this.cropFieldsTotal || 12} VALLEY CROP FIELDS DUSTED CLEAN!`;
         } else if (isDustDevil && ranked.length > 0) {
           const wName = this._dustDevilWinnerName || (ranked[0] && ranked[0].name) || 'Pilot';
-          elWinner.textContent = `WINNER: ${wName.toUpperCase()} — FIRST TO FINISH 6 FIELDS & LAND!`;
+          elWinner.textContent = `WINNER: ${wName.toUpperCase()} — FIRST TO FINISH ALL ${this.cropFieldsTotal || 6} FIELDS!`;
         } else if (isTreeThief && ranked.length > 0) {
           const top = ranked[0];
           elWinner.textContent = `WINNER: ${top.name || 'Pilot'} — ${top.score || 0} / 5 PTS!`;
@@ -8335,7 +8353,7 @@
                 : isTeamCropDust
                   ? `${p.trees || 0} FIELDS`
                   : isDustDevil
-                    ? (p.id === this._dustDevilWinnerId ? 'WINNER' : `${p.trees || 0} / 6 FIELDS`)
+                    ? (p.id === this._dustDevilWinnerId ? 'WINNER' : `${p.trees || 0} / ${this.cropFieldsTotal || 6} FIELDS`)
                     : isTreeThief
                   ? `${p.score || 0} / 5 PTS`
                   : isTimeTrial
@@ -10815,7 +10833,9 @@
       this._playRadioTransmission(
         'shift_end',
         this.mp && this.mp.active && this.mp.inShift
-          ? 'Pilots, shift timer is up! Finish your current load and return to your helipad to end the day.'
+          ? this.cropDustMode
+            ? 'Pilots, your shift is over. Return to your helipad to end the day.'
+            : 'Pilots, shift timer is up! Finish your current load and return to your helipad to end the day.'
           : 'Pilot, this is your flight controller. Your shift is over. Proceed to the fuel truck.',
         null,
         null,
@@ -14071,7 +14091,10 @@
             : { x: myPad.stageX, z: myPad.stageZ };
         }
       } else if (this.cropDustMode) {
-        if (this.cropDustDone || this.shiftEndingRTB || (this.cropChemLevel || 0) <= 0.5) {
+        if (this.cropDustDone || this.shiftEndingRTB) {
+          const home = this._getCropHomePad();
+          targetPos = { x: home.x, z: home.z };
+        } else if ((this.cropChemLevel || 0) <= 0.5) {
           targetPos = { x: FUEL_PAD_CENTER.x, z: FUEL_PAD_CENTER.z };
         } else {
           const nf = this._getNearestPendingCropField();
@@ -14142,7 +14165,7 @@
             this.elGpsMode.classList.toggle('deliver', carriedCount > 0);
           } else if (this.cropDustMode) {
             this.elGpsMode.textContent = this.cropDustDone || this.shiftEndingRTB
-              ? 'RTB · FUEL PAD'
+              ? (this._getCropHomePad() === FUEL_PAD_CENTER ? 'RTB · FUEL PAD' : 'RTB · HELIPAD')
               : (this.cropChemLevel || 0) <= 0.5
                 ? 'REFILL CHEM'
                 : 'CROP DUST';
@@ -14310,9 +14333,11 @@
           const p2 = relPt(f.maxX, f.maxZ);
           const p3 = relPt(f.minX, f.maxZ);
           ctx.save();
-          ctx.fillStyle = f.completed ? 'rgba(34, 197, 94, 0.28)' : 'rgba(250, 204, 21, 0.34)';
-          ctx.strokeStyle = f.completed ? '#22c55e' : '#facc15';
-          ctx.lineWidth = 2;
+          const rival = f.mine === false;
+          const rivalCol = rival ? `#${f.borderHex.toString(16).padStart(6, '0')}` : '';
+          ctx.fillStyle = f.completed ? 'rgba(34, 197, 94, 0.28)' : rival ? 'rgba(0, 0, 0, 0)' : 'rgba(250, 204, 21, 0.34)';
+          ctx.strokeStyle = f.completed ? '#22c55e' : rival ? rivalCol : '#facc15';
+          ctx.lineWidth = rival ? 1 : 2;
           ctx.beginPath();
           ctx.moveTo(p0.x, p0.y);
           ctx.lineTo(p1.x, p1.y);
@@ -14322,10 +14347,10 @@
           ctx.fill();
           ctx.stroke();
           const cPt = relPt(f.cx, f.cz);
-          ctx.fillStyle = f.completed ? '#bbf7d0' : '#fef08a';
+          ctx.fillStyle = f.completed ? '#bbf7d0' : rival ? rivalCol : '#fef08a';
           ctx.font = 'bold 8px monospace';
           ctx.textAlign = 'center';
-          ctx.fillText(`C${i + 1}`, cPt.x, cPt.y + 3);
+          ctx.fillText(f.ownerSlot >= 0 ? (rival ? `P${f.ownerSlot + 1}` : f.name.split(' ')[1]) : `C${i + 1}`, cPt.x, cPt.y + 3);
           ctx.restore();
         }
       } else if (this.supplyDropMode) {
@@ -15906,7 +15931,7 @@
         const totalDur = this.introCutsceneKind === 'dust_devil' ? 11.0 : 7.5;
         const s1End = totalDur * 0.42;
         const s2End = totalDur * 0.74;
-        const fields = (this.world && this.world.cropDustFields) || [];
+        const fields = ((this.world && this.world.cropDustFields) || []).filter((f) => f.mine !== false);
         const f0 = fields[0] || { cx: 160, cz: 120 };
         const f1 = fields[Math.min(2, fields.length - 1)] || f0;
         if (t < s1End) {
@@ -18481,12 +18506,14 @@
         ((this.wildfireMode && this.wfAwaitingLanding) ||
           (this.cowRoundupMode && this.cowRoundupDone) ||
           (this.supplyDropMode && this.supplyDropDone) ||
-          (this.cropDustMode && (this.cropDustDone || (this.cropChemLevel || 0) <= 0.5)))
+          (this.cropDustMode && (this.cropDustDone || this.shiftEndingRTB || (this.cropChemLevel || 0) <= 0.5)))
       ) {
-        wx = FUEL_PAD_CENTER.x;
-        wy = FUEL_PAD_CENTER.y + 4.5;
-        wz = FUEL_PAD_CENTER.z;
-        tag = (this.cropDustMode && !this.cropDustDone) ? 'REFILL' : 'LAND';
+        const cropHome = this.cropDustMode && (this.cropDustDone || this.shiftEndingRTB);
+        const landAt = cropHome ? this._getCropHomePad() : FUEL_PAD_CENTER;
+        wx = landAt.x;
+        wy = landAt.y + 4.5;
+        wz = landAt.z;
+        tag = (this.cropDustMode && !cropHome) ? 'REFILL' : 'LAND';
       } else if (baseOk && this.towerStackMode && this.towerStack) {
         const mySlot = (!this.towerSoloMode && this.mp && this.mp.active && this.mp.inShift) ? this.mp.getLocalSlotIndex() : 0;
         const myPad = this.towerStack.getPad(mySlot);
@@ -18678,6 +18705,12 @@
       return best;
     }
 
+    // Where to land when the crop dusting is done: your own helipad in multiplayer, the fuel pad in solo
+    _getCropHomePad() {
+      const pad = this.mp && this.mp.active && this.mp.inShift ? this.mp.getCoopPadForSlot(this.mp.getLocalSlotIndex()) : null;
+      return pad || FUEL_PAD_CENTER;
+    }
+
     _getNearestPendingCropField() {
       const fields = (this.world && this.world.cropDustFields) || [];
       let best = null;
@@ -18686,7 +18719,7 @@
       const pz = this.heli ? this.heli.position.z : 0;
       for (let i = 0; i < fields.length; i++) {
         const f = fields[i];
-        if (f.completed) continue;
+        if (f.completed || f.mine === false) continue; // versus: only ever point at your own fields
         const d = Math.hypot(f.cx - px, f.cz - pz);
         if (d < bestD) {
           bestD = d;
@@ -18717,12 +18750,17 @@
             : 'linear-gradient(90deg,#84cc16,#bef264)';
       }
       if (elHint) {
-        if (this.cropDustDone) {
+        const versus = this.cropDustMpMode === 'dust_devil';
+        if (this.shiftEndingRTB && versus) {
+          elHint.textContent = 'SHIFT OVER! Return and land on your helipad to finish!';
+        } else if (this.cropDustDone) {
           elHint.textContent = 'ALL FIELDS DUSTED! Return and land on the Fuel Truck to finish!';
         } else if (chem <= 0) {
           elHint.textContent = 'CHEMICAL TANK EMPTY! Land at the Fuel Truck to refill fuel & chemicals!';
         } else {
-          elHint.textContent = 'Fly low (< 22m) over highlighted yellow fields · Hold Space / A to Spray · Refill at Fuel Truck';
+          elHint.textContent = versus
+            ? 'Your fields have YELLOW borders · Fly low (< 22m) · Hold Space / A to Spray · Refill at Fuel Truck'
+            : 'Fly low (< 22m) over highlighted yellow fields · Hold Space / A to Spray · Refill at Fuel Truck';
         }
       }
     }
@@ -18812,29 +18850,13 @@
           }
         }
       } catch (_) {}
-      const wantSpray = Boolean((this.keys['Space'] || gpSpray) && !this.heli.crashed && !this.heli.onGround);
+      const versusOver = this.cropDustMpMode === 'dust_devil' && this.shiftEndingRTB; // fields are locked once someone wins
+      const wantSpray = Boolean((this.keys['Space'] || gpSpray) && !versusOver && !this.heli.crashed && !this.heli.onGround);
       const canSpray = wantSpray && (this.cropChemLevel || 0) > 0;
       this._localCropSpraying = canSpray;
       const isMpCd = Boolean(this.mp && this.mp.active && this.mp.inShift && (this.cropDustMpMode === 'team_cropdust' || this.cropDustMpMode === 'dust_devil'));
       const isDustDevil = isMpCd && this.cropDustMpMode === 'dust_devil';
       const mySlot = isMpCd ? this.mp.getLocalSlotIndex() : -1;
-
-      // Dust Devil VS win condition: once all 6 of YOUR fields are dusted, first pilot to land back on their helipad wins immediately!
-      if (isDustDevil && this.cropDustDone && !this.dayComplete && this.heli.onGround && !this.heli.crashed) {
-        const pad = this.mp.getCoopPadForSlot(mySlot);
-        const nearPad = pad
-          ? Math.hypot(this.heli.position.x - pad.x, this.heli.position.z - pad.z) < 14.0
-          : Math.hypot(this.heli.position.x - FUEL_PAD_CENTER.x, this.heli.position.z - FUEL_PAD_CENTER.z) < 18.0;
-        if (nearPad) {
-          const me = this.mp.players.get(this.mp.localId);
-          this.mp.sendCropDustEvent({
-            kind: 'dust_devil_win',
-            winnerId: this.mp.localId,
-            winnerName: (me && me.name) || 'Pilot'
-          });
-          return;
-        }
-      }
 
       // Live row-by-row green swath visuals for remote human & AI crop-dusting helicopters (zero extra network bandwidth!)
       if (isMpCd && this.mp && this.mp.remoteVisuals) {
@@ -18884,21 +18906,25 @@
             if (res.completedFields >= res.totalFields && !this.cropDustDone) {
               this.cropDustDone = true;
               this.cropDustCompletedThisShift = true;
-              if (!isDustDevil) this.shiftEndingRTB = true;
-              this.audio.playBullseye();
-              this._showDropToast(
-                isDustDevil
-                  ? 'ALL 6 FIELDS DUSTED! RACE BACK TO YOUR HELIPAD TO WIN!'
-                  : 'ALL FIELDS DUSTED! RETURN TO HELIPAD TO FINISH!',
-                'bullseye'
-              );
-              this._playRadioTransmission(
-                'cropdust_win',
-                'Pilot, this is your flight controller. That ought to do it for now. Go ahead and proceed to the fuel truck and end your shift.',
-                null,
-                null,
-                'FLIGHT CONTROLLER'
-              );
+              if (isDustDevil) {
+                const me = this.mp.players.get(this.mp.localId);
+                this.mp.sendCropDustEvent({
+                  kind: 'dust_devil_done',
+                  winnerId: this.mp.localId,
+                  winnerName: (me && me.name) || 'Pilot'
+                });
+              } else {
+                this.shiftEndingRTB = true;
+                this.audio.playBullseye();
+                this._showDropToast('ALL FIELDS DUSTED! RETURN TO HELIPAD TO FINISH!', 'bullseye');
+                this._playRadioTransmission(
+                  'cropdust_win',
+                  'Pilot, this is your flight controller. That ought to do it for now. Go ahead and proceed to the fuel truck and end your shift.',
+                  null,
+                  null,
+                  'FLIGHT CONTROLLER'
+                );
+              }
             } else {
               this._playRadioTransmission(
                 'cropdust_field_done',
