@@ -149,7 +149,7 @@
       this.onSupplyDeliver = opts.onSupplyDeliver || null;
       this.onTowerDrop = opts.onTowerDrop || null;
       this.onCropDustFieldDone = opts.onCropDustFieldDone || null;
-      this.onDustDevilLanded = opts.onDustDevilLanded || null;
+      this.onDustDevilDone = opts.onDustDevilDone || null;
       this.isSpraying = false;
       this._cropTargetFieldIdx = -1;
       this._cropPassIdx = 0;
@@ -1385,13 +1385,14 @@
         this.carriedCount = 0;
         const isVs = this.mode === 'dust_devil';
         const myFields = world.cropDustFields.filter((f) => f && !f.completed && (!isVs || f.ownerSlot === this.slotIdx));
-        if (myFields.length === 0) {
-          // All assigned fields dusted! Race back to home helipad and land!
+        const shiftOver = Boolean(isVs && game && game.shiftEndingRTB); // someone already finished: head home
+        if (myFields.length === 0 || shiftOver) {
+          // All assigned fields dusted! Fly back to home helipad and land!
           this.isSpraying = false;
           this._flyHomeAndLand(clampedDt, world, otherHelis);
-          if (isVs && this.landedForEnd && !this._dustDevilWinSent) {
-            this._dustDevilWinSent = true;
-            if (this.onDustDevilLanded) this.onDustDevilLanded(this.id);
+          if (isVs && !shiftOver && !this._dustDevilDoneSent) {
+            this._dustDevilDoneSent = true;
+            if (this.onDustDevilDone) this.onDustDevilDone(this.id);
           }
           return;
         }

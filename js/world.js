@@ -16341,9 +16341,25 @@
       }
       chosen = chosen.slice(0, targetFieldCount);
 
-      const perSlotCount = opts.perSlotCount || 0; // >0 in Dust Devil VS (6 fields per pilot!)
       const localSlot = opts.localSlot !== undefined ? opts.localSlot : -1;
-      const slotBorderHexes = [0xef4444, 0x3b82f6, 0xf59e0b, 0x10b981];
+      // Rivals' field colors. No yellow (your own fields) and no green (finished fields).
+      const slotBorderHexes = [0xef4444, 0x3b82f6, 0xa855f7, 0xf8fafc];
+
+      // Dust Devil VS: every pilot gets the same number of fields of their own.
+      // Groups of 3 are dealt nearest first, then back the other way, so nobody gets all the close ones.
+      const slots = Array.isArray(opts.slots) ? opts.slots : [];
+      let perSlotCount = 0;
+      if (slots.length > 0) {
+        perSlotCount = Math.min(opts.perSlotCount || 6, Math.floor(chosen.length / slots.length));
+        const chunk = perSlotCount % 3 === 0 ? 3 : 1;
+        const hands = slots.map(() => []);
+        for (let g = 0; g * chunk < perSlotCount * slots.length; g++) {
+          const turn = g % slots.length;
+          const who = Math.floor(g / slots.length) % 2 ? slots.length - 1 - turn : turn;
+          hands[who].push(...chosen.slice(g * chunk, (g + 1) * chunk));
+        }
+        chosen = hands.flat();
+      }
 
       const grp = new THREE.Group();
       grp.name = 'crop_dusting_group';
@@ -16389,7 +16405,7 @@
           }
         }
 
-        const ownerSlot = perSlotCount > 0 ? Math.floor(idx / perSlotCount) : -1;
+        const ownerSlot = perSlotCount > 0 ? slots[Math.floor(idx / perSlotCount)] : -1;
         const isMyField = ownerSlot < 0 || ownerSlot === localSlot;
         const borderHex = isMyField ? 0xfacc15 : (slotBorderHexes[ownerSlot % 4] || 0x94a3b8);
 
@@ -16424,7 +16440,9 @@
           idx,
           fieldIdx: fi,
           ownerSlot,
-          name: `Field ${idx + 1} (${cropLabel})`,
+          mine: isMyField,
+          borderHex,
+          name: `Field ${(perSlotCount > 0 ? idx % perSlotCount : idx) + 1} (${cropLabel})`,
           crop: cropLabel,
           cx: f.cx,
           cz: f.cz,
@@ -16454,6 +16472,7 @@
 
       return {
         fieldCount: this.cropDustFields.length,
+        perSlotCount,
         totalCells
       };
     }
@@ -16583,7 +16602,7 @@
       if (!this.cropDustFields || this.cropDustFields.length === 0) return;
       const pulse = 0.72 + Math.sin(timeSec * 4.0) * 0.28;
       for (const field of this.cropDustFields) {
-        if (!field.completed && field.beaconMat) {
+        if (!field.completed && field.mine && field.beaconMat) {
           field.beaconMat.color.setRGB(0.98 * pulse + 0.02, 0.80 * pulse, 0.08);
         }
       }
