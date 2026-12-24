@@ -6,11 +6,12 @@
 
 | Who | Branch | Files | Task |
 |---|---|---|---|
-| Claude | `claude/fixes` | `js/game.js`, `js/multiplayer.js`, `js/i18n.js`, `index.html` text | Wrong text, pay errors, overtime and multiplayer bugs. No visual changes |
+| nobody | | | |
 
 ## Waiting for David
 
-- Pay questions, his decision only: the invoice says $250 a tree but pays $500; some ability descriptions don't match what the helicopter does.
+- Livery names that match real brands (Black Panther, U.S. Coast Guard, Scuderia Rosso): rename or keep. His call.
+- A full shift on his own computer, and a multiplayer game with another person over the internet.
 
 ## Decided by David
 
@@ -31,6 +32,20 @@ Watch out: anything the other AI could trip over
 ```
 
 ## Entries
+
+### 2026-12-23 23:12 - Claude - Pay, text and multiplayer fixes
+Branch: `claude/fixes`   Commit: `3ebdb68`
+Status: live on web and Windows app (release `53a6d9c`, David gave the go-ahead for code, pay and menu fixes)
+Changed:
+- Text now matches the game (invoice, crash banner, Kestrel, Albatross), in all languages that had it.
+- Fuel and maintenance cut on Panther, Peregrine, Sparrow, Phoenix, Albatross, Gull and Raven, so a dearer helicopter earns more than a cheaper one. Prices and pay rates are the same. Spark untouched.
+- Overtime no longer adds a shift, so it can't skip a scheduled minigame.
+- Phoenix's wider bullseye zone works. Short bursts of fuel are billed.
+- Multiplayer: every helicopter perk is off, as intended. Each pilot reports only their own score, so two pilots finishing together both get paid (`_mergeScores`).
+- Saves that owned Dragon Scale get $9,500 back once.
+Tested: each fix was run on the old and new version, and only the new one is right; every mode on Low and High; seasons on Low and Medium; all 13 multiplayer modes with two linked game windows on one machine.
+Not tested: multiplayer over the internet, frame rate on a real graphics card, opening the Windows app. Earnings are from a simulation, not real players.
+Watch out: multiplayer players on an old copy of the page can still overwrite scores until they reload.
 
 ### 2026-12-23 22:21 - Claude - 19 livery repaints, Dragon Scale removed
 Branch: `claude/livery-repaints`   Commit: `26f92ba`
