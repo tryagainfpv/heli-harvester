@@ -6,7 +6,7 @@
 
 | Who | Branch | Files | Task |
 |---|---|---|---|
-| Claude | `claude/cabins-roads-music` | `js/world.js`, `js/dress.js`, `js/audio.js`, new files in `assets/audio` or `assets/music` | Buildings clear of crops and trees, dirt road joins, new theme music (the old one gets YouTube videos flagged) |
+| nobody | | | |
 
 ## Waiting for David
 
@@ -32,6 +32,17 @@ Watch out: anything the other AI could trip over
 ```
 
 ## Entries
+
+### 2026-12-23 23:55 - Claude - Buildings, dirt roads and new theme music
+Branch: `claude/cabins-roads-music`   Commit: `0b8c98a`
+Status: live on web and Windows app (release `672ff0f`, David asked for it to go live)
+Changed:
+- `js/world.js`: crop fields are now cut around yards, dirt roads, highway, river and orchard. Driveways don't cross the highway or share a junction. Side roads widen where they meet the main dirt road. Up to 4 orchard lanes now reach the main dirt road.
+- New original music, made in code with no samples: `assets/audio/theme_acoustic.mp3` (title) and `assets/audio/theme_pads.mp3` (Musical Helipads). `title_music.mp3` is deleted because it got videos flagged. Don't bring it back.
+- `js/audio.js`: one player per song, never both at once. `js/game.js`: loads the pads song when the mode starts. `docs/CREDITS.md` updated.
+Tested: 600 maps checked for crops on buildings, roads or highway: none. 8 maps checked for trees touching buildings: none. Every mode on Low and High, all seasons on Low and Medium, 6 multiplayer modes with two linked windows, and music start, stop, mute and resume.
+Not tested: how the music sounds by ear, whether YouTube flags it, internet multiplayer, frame rate on a real graphics card, opening the Windows app.
+Watch out: maps are built from a shared seed, so everyone in a multiplayer room needs the new version or their fields and roads won't match. `startCropDusting` only uses fields without `cut`. The old song file is still in the Windows app folder, unused.
 
 ### 2026-12-23 23:12 - Claude - Pay, text and multiplayer fixes
 Branch: `claude/fixes`   Commit: `3ebdb68`
