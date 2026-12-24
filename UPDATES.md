@@ -33,6 +33,14 @@ Watch out: anything the other AI could trip over
 
 ## Entries
 
+### 2026-12-24 00:05 - Claude - New theme music, second version
+Branch: `claude/music-v2`   Commit: `5430aa1`
+Status: live on web and Windows app (release `3be01a9`, David listened and said ship it)
+Changed: the guitar songs are gone. `assets/audio/theme_title.mp3` (title) and `assets/audio/theme_helipads.mp3` (Musical Helipads) replace them, in the style of David's Fingerplant music. Original, made in code, no samples. `js/audio.js` points at the new names, `docs/CREDITS.md` updated.
+Tested: both songs start, stop, mute, unmute and never play together; every mode on Low; Musical Helipads with two linked windows.
+Not tested: whether YouTube flags them, opening the Windows app.
+Watch out: older song files are still in the Windows app folder, unused.
+
 ### 2026-12-23 23:55 - Claude - Buildings, dirt roads and new theme music
 Branch: `claude/cabins-roads-music`   Commit: `0b8c98a`
 Status: live on web and Windows app (release `672ff0f`, David asked for it to go live)
