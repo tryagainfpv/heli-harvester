@@ -6,7 +6,7 @@
 
 | Who | Branch | Files | Task |
 |---|---|---|---|
-| - | - | - | Nothing claimed |
+| Claude | `claude/cattle-voice` | `js/game.js`, `js/audio.js`, `js/i18n_more.js`, `index.html`, `AGENTS.md` | Done, waiting for David: his recording for the cattle move |
 
 ## Waiting for David
 
@@ -33,6 +33,12 @@ Watch out: anything the other AI could trip over
 ```
 
 ## Entries
+
+### 2026-12-25 21:16 - Claude - David's voice on the cattle move
+Branch: `claude/cattle-voice`   Commit: `c24fc46`
+Status: waiting for David
+Changed: new recording `assets/radio/35_cattle_start.m4a` (his, never overwrite), hooked up in `js/audio.js`. Caption in `js/game.js` and `js/i18n_more.js` now says the same words, so ranch names are only in the job pop-up and on the pay slip.
+Tested: started a cattle job in a browser; the clip plays through (7.2 s) with the right caption in English and Spanish.
 
 ### 2026-12-25 20:35 - Claude - Job clipboard, cattle moving, fuel times, full translation
 Branch: claude/job-board   Commit: 9046708
