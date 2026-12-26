@@ -19680,7 +19680,7 @@
         this._showDropToast(`CATTLE MOVE · ${info.fromName.toUpperCase()} TO ${info.toName.toUpperCase()} · $${job.pay.toLocaleString()}`, 'bullseye');
         this._playRadioTransmission(
           'cattle_start',
-          `Pilot, the ${info.fromName} sold ${info.cowCount} cows to the ${info.toName}. Pick them up from the pasture and set them down at their new home.`,
+          'Pilot, one of the local ranches just sold some cows. Pick them up from the pasture and set them down at their new home.',
           null,
           null,
           'FLIGHT CONTROLLER'
