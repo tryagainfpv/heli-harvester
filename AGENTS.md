@@ -17,7 +17,7 @@ Full workflow: `.agents/skills/heli-harvest-teamwork/SKILL.md`.
 2. **Stay cel-shaded.** More detail is fine. A different style is not.
 3. **No visible circle or patch of grass** spawning around the helicopter. Trees and grass move in the wind.
 4. **Gameplay, modes, prices, pay and multiplayer stay the same** unless David asks for that change.
-5. **Never overwrite David's voice recordings** in `assets/radio/`: `01_`-`12_`, `14_`-`16_`, `19_`-`34_` (`.m4a`).
+5. **Never overwrite David's voice recordings** in `assets/radio/`: `01_`-`12_`, `14_`-`16_`, `19_`-`35_` (`.m4a`).
 6. **Show David before it goes live.** Nothing reaches `main` until he says yes to that change. Older approvals don't carry over.
 7. **Every release updates two places:** the web page (GitHub Pages) and his Windows app.
 8. **Never touch** `C:\Users\David\.gemini\antigravity\scratch\heli-christmas-harvest`. It is his original backup.
