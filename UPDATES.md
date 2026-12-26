@@ -6,7 +6,7 @@
 
 | Who | Branch | Files | Task |
 |---|---|---|---|
-| nobody | | | |
+| Claude | `claude/job-board` | `js/game.js`, `js/world.js`, `js/i18n.js`, `index.html`, `style.css` | Job clipboard at shift start, cattle moving job, new job pay, fuel times |
 
 ## Waiting for David
 
