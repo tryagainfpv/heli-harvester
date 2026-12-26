@@ -6,7 +6,7 @@
 
 | Who | Branch | Files | Task |
 |---|---|---|---|
-| Claude | `claude/job-board` | `js/game.js`, `js/world.js`, `js/i18n.js`, `index.html`, `style.css` | Job clipboard at shift start, cattle moving job, new job pay, fuel times |
+| Claude | `claude/job-board` | `js/game.js`, `js/world.js`, `js/i18n.js`, `js/i18n_more.js`, `index.html`, `style.css` | Done, waiting for David: job clipboard at shift start, cattle moving job, new job pay, fuel times |
 
 ## Waiting for David
 
@@ -41,6 +41,12 @@ Changed: Dust Devil gives each pilot their own fields (host sends `slots` with `
 Tested: full versus rounds in two linked windows, an AI pilot, and a near-tie; fields on 8 maps with 2-4 players; test flight start to finish; free cam with a simulated Xbox pad and radio; all 13 multiplayer modes and solo start on Low.
 Not tested: over the internet, a real controller, High quality.
 Watch out: versus crop dusting needs every player on the same version.
+
+### 2026-12-25 20:35 - Claude - Job clipboard, cattle moving, fuel times, full translation
+Branch: claude/job-board   Commit: 9046708
+Status: waiting for David
+Changed: `js/game.js`, `js/world.js`, `js/i18n.js`, new `js/i18n_more.js`, `index.html`, `style.css`. Each solo shift opens a clipboard with 3 random jobs (trees, crops 6-8 fields, cattle move, supplies; the last three pay $5,000-$15,000). No more random pop-up missions; a wildfire can start a shift instead (12%, never twice running). Cows can escape during a cattle move ($1,500 each on top). Fuel lasts 3.0 min on the Robin up to 5.0 on the Paladin, and the warning comes with about 60 s left. All on-screen text is in the 7 languages. New English text needs a row in `js/i18n_more.js`.
+Tested: job board suite, all 13 multiplayer modes with two players, test flight, every solo mode on low, and main screens in all 7 languages. Not tested: real frame rate, internet multiplayer, native speakers reading the translations.
 
 ### 2026-12-24 10:50 - Claude - Axis endpoints, yaw and collective sensitivity
 Branch: `claude/endpoints-sens`   Commit: `bd9a7ef`
