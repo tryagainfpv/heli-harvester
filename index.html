@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@600;700;800&family=Oswald:wght@700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=20261224j" />
+  <link rel="stylesheet" href="style.css?v=20261225a" />
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/libs/fflate.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/loaders/FBXLoader.js"></script>
@@ -1090,6 +1090,31 @@
     </div>
   </div>
 
+  <!-- Job clipboard: first thing you see at the start of every shift -->
+  <div id="job-board" class="invoice-overlay job-overlay hidden">
+    <div class="job-clipboard">
+      <div class="invoice-sheet">
+        <div class="inv-header">
+          <div>
+            <div class="inv-company">AVAILABLE JOBS</div>
+            <div class="inv-sub">HELI-HARVEST LLC &middot; PICK ONE FOR TODAY</div>
+          </div>
+          <div class="job-day" id="job-day">DAY 1</div>
+        </div>
+        <div class="inv-divider"></div>
+        <div id="job-list" class="job-list"></div>
+        <div class="job-foot">
+          <span>Aircraft: <strong id="job-heli"></strong></span>
+          <span>Bank: <strong id="job-bank">$0</strong></span>
+        </div>
+        <div class="pause-actions" style="margin-top:12px;">
+          <button id="btn-job-hangar" class="btn-hangar">Open Hangar</button>
+          <button id="btn-job-main-menu" class="btn-secondary">Quit to Main Menu</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- Cow Roundup Ending Invoice Score Card -->
   <div id="cow-result-modal" class="invoice-overlay hidden">
     <div class="invoice-sheet" style="max-width:460px;">
@@ -1103,7 +1128,7 @@
 
       <div class="inv-divider"></div>
 
-      <h2 style="margin:6px 0 4px;font-size:20px;color:#15803d;">&#128004; COW ROUNDUP COMPLETE!</h2>
+      <h2 id="cow-res-title" style="margin:6px 0 4px;font-size:20px;color:#15803d;">&#128004; COW ROUNDUP COMPLETE!</h2>
       <p id="cow-res-desc" style="margin:0 0 12px;font-size:13px;color:#334155;font-weight:600;">Every runaway cow is safely back inside the Farmer's fenced pasture.</p>
 
       <div class="inv-table">
@@ -1447,7 +1472,7 @@
   <script src="js/life.js?v=20261223f"></script>
   <script src="js/fire.js?v=20261223h"></script>
   <script src="js/crew.js?v=20261224b"></script>
-  <script src="js/world.js?v=20261224i"></script>
+  <script src="js/world.js?v=20261225a"></script>
   <script src="js/helicopter.js?v=20261223k"></script>
   <script src="js/cockpit.js?v=20261220e"></script>
   <script src="js/ai_pilot.js?v=20261224i"></script>
@@ -1458,6 +1483,6 @@
   <script src="js/musical_pads.js?v=20261223a"></script>
   <script src="js/hangar.js?v=20261219a"></script>
   <script src="js/i18n.js?v=20261224j"></script>
-  <script src="js/game.js?v=20261224j"></script>
+  <script src="js/game.js?v=20261225a"></script>
 </body>
 </html>

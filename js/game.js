@@ -55,7 +55,7 @@
       handling: 86,
       abilityTitle: 'Rock-Steady Hover Assist',
       abilityDesc: 'Settles into a hover by itself at low speed, which makes hooking trees easier. No maintenance or crash repair bills.',
-      fuelBurnMult: 0.98,
+      fuelBurnMult: 0.938,
       fuelCostPerTank: 400,
       operatingCost: 0,
       crashRepairCost: 0,
@@ -73,8 +73,8 @@
       load: 74,
       handling: 86,
       abilityTitle: '+25% Shift Pay',
-      abilityDesc: 'Adds 25% to your pay at the end of every shift. Also burns 10% less fuel than the Robin.',
-      fuelBurnMult: 0.90,
+      abilityDesc: 'Adds 25% to your pay at the end of every shift. A full tank also lasts longer than on the Robin.',
+      fuelBurnMult: 0.882,
       fuelCostPerTank: 600,
       operatingCost: 800,
       crashRepairCost: 2000,
@@ -92,7 +92,7 @@
       handling: 98,
       abilityTitle: '+35% Bullseye Drop Bonus',
       abilityDesc: 'Drop a tree right in the trailer and the bullseye bonus pays 35% more. Very quick to turn.',
-      fuelBurnMult: 0.84,
+      fuelBurnMult: 0.833,
       fuelCostPerTank: 600,
       operatingCost: 200,
       crashRepairCost: 3000,
@@ -112,7 +112,7 @@
       handling: 94,
       abilityTitle: 'Smart Line · 2× Fast Winch · +20% Pay',
       abilityDesc: 'The hook is magnetic and pulls itself onto trees. The rope reels in and out twice as fast, and shifts pay 20% more.',
-      fuelBurnMult: 0.82,
+      fuelBurnMult: 0.789,
       fuelCostPerTank: 600,
       operatingCost: 500,
       crashRepairCost: 4500,
@@ -131,7 +131,7 @@
       handling: 86,
       abilityTitle: '2 Trees · Smart Line',
       abilityDesc: 'Carries 2 trees at once, and a full pair pays 25% more. The magnetic hook pulls itself onto trees.',
-      fuelBurnMult: 0.80,
+      fuelBurnMult: 0.750,
       fuelCostPerTank: 2400,
       operatingCost: 2000,
       crashRepairCost: 7000,
@@ -149,7 +149,7 @@
       handling: 82,
       abilityTitle: '2 Trees · Long Line · +25% Wider Drop Zone',
       abilityDesc: 'Carries 2 trees on a longer rope, and a full pair pays 25% more. The drop zone is 25% wider, so near misses still count.',
-      fuelBurnMult: 0.78,
+      fuelBurnMult: 0.714,
       fuelCostPerTank: 2000,
       operatingCost: 2200,
       crashRepairCost: 9500,
@@ -169,7 +169,7 @@
       handling: 90,
       abilityTitle: '2 Trees · 2× Water & Spray Tank',
       abilityDesc: 'Carries 2 trees at once. Holds twice the water for fires and twice the spray for crops, so you refill half as often.',
-      fuelBurnMult: 0.76,
+      fuelBurnMult: 0.682,
       fuelCostPerTank: 1800,
       operatingCost: 2000,
       crashRepairCost: 12000,
@@ -189,7 +189,7 @@
       handling: 84,
       abilityTitle: '3 Trees · Agile Smart Line',
       abilityDesc: 'Carries 3 trees at once, and a full load pays 50% more. The magnetic hook pulls itself onto trees.',
-      fuelBurnMult: 0.74,
+      fuelBurnMult: 0.652,
       fuelCostPerTank: 3400,
       operatingCost: 4200,
       crashRepairCost: 15000,
@@ -208,7 +208,7 @@
       handling: 68,
       abilityTitle: '3 Trees · Reinforced Crash-Resistant Skids',
       abilityDesc: 'Carries 3 trees at once, and a full load pays 50% more. Tough skids survive hard landings that would wreck others.',
-      fuelBurnMult: 0.72,
+      fuelBurnMult: 0.625,
       fuelCostPerTank: 1800,
       operatingCost: 2500,
       crashRepairCost: 17500,
@@ -228,7 +228,7 @@
       handling: 86,
       abilityTitle: '4 Trees · Smart Line · Long Range · +25% Pay',
       abilityDesc: 'Carries 4 trees at once, and a full load pays 75% more. Magnetic hook, the longest range on fuel, bigger water and spray tanks, and 25% more shift pay.',
-      fuelBurnMult: 0.65,
+      fuelBurnMult: 0.600,
       fuelCostPerTank: 6400,
       operatingCost: 6500,
       crashRepairCost: 20000,
@@ -590,6 +590,11 @@
   };
 
   // Flight axes: picked from a list or by moving the stick. The hint says which way to push so the direction comes out right.
+  const WILDFIRE_CHANCE = 0.12; // per new shift, never two shifts in a row or in a pilot's first two
+  const COW_ESCAPE_CHANCE = 0.35; // per cattle job
+  const COW_ESCAPE_COUNT = 3;
+  const COW_ESCAPE_PAY = 1500; // each, on top of the job
+
   const GP_STICK_ROWS = {
     pitch: 'Push the pitch stick FORWARD',
     roll: 'Push the roll stick RIGHT',
@@ -1738,6 +1743,21 @@
             this.paused = false;
           });
         }
+        const btnJobHangar = document.getElementById('btn-job-hangar');
+        if (btnJobHangar) {
+          btnJobHangar.addEventListener('click', (e) => {
+            e.stopPropagation();
+            this._closeJobBoard();
+            this._openHangar('jobs');
+          });
+        }
+        const btnJobMenu = document.getElementById('btn-job-main-menu');
+        if (btnJobMenu) {
+          btnJobMenu.addEventListener('click', (e) => {
+            e.stopPropagation();
+            this._returnToMainMenu();
+          });
+        }
         const btnCowHangar = document.getElementById('btn-cow-hangar');
         if (btnCowHangar) {
           btnCowHangar.addEventListener('click', (e) => {
@@ -2797,7 +2817,7 @@
                 this.career.lastShiftWasMinigame = true;
                 this._saveCareer();
               }
-              this._startNewDay(true);
+              this._startNewDay();
             }
           } else if (this.heli && (this.heli.fuelEmpty || this.heli.fuel <= 0.05) && !this._isLandedOnHelipad()) {
             this.shiftEndedEarly = true;
@@ -2816,7 +2836,7 @@
       document.getElementById('btn-reset').addEventListener('click', () => {
         if (this.optionsModalOpen) this._closeOptionsModal();
         if (this.testFlight) this._resetFlight(); // still just a test
-        else this._startNewDay(true);
+        else this._startNewDay();
         this.setPaused(false);
       });
       const btnNewDay = document.getElementById('btn-new-day');
@@ -8602,6 +8622,9 @@
     }
 
     _teardownAllMinigames() {
+      this._closeJobBoard();
+      this.job = null; // each start function sets its own job again
+      this.cowEscapeAt = -1;
       // Cancel any pending end-shift fade or intro-cutscene timers so stale callbacks never fire across modes
       if (this._endShiftFadeTimer) {
         clearTimeout(this._endShiftFadeTimer);
@@ -9364,6 +9387,7 @@
         'wildfire-result-modal',
         'cow-result-modal',
         'supply-result-modal',
+        'job-board',
         'mp-overlay',
         'hangar-overlay',
         'loading-screen'
@@ -10040,6 +10064,12 @@
       this.gpPrevBtns = btns.map((b) => (typeof b.value === 'number' ? b.value > 0.5 : b.pressed));
     }
 
+    // The low-fuel warning starts with about a minute of flying left (never later than 20%)
+    _lowFuelPct() {
+      const mult = this._getActiveHeliSpec().fuelBurnMult;
+      return Math.max(20, Math.round(60 * 0.552 * (typeof mult === 'number' ? mult : 1)));
+    }
+
     _syncScoreHud() {
       if (this.testFlight) this.shiftBasePay = this.shiftBonusPay = this.shiftMissPay = this.shiftFuelCost = this.score = 0;
       if (this.elScore && this.testFlight) {
@@ -10217,7 +10247,7 @@
           if (this.elFadeCurtain) this.elFadeCurtain.classList.add('active');
           this._endShiftFadeTimer = setTimeout(() => {
             this._endShiftFadeTimer = null;
-            this._startNewDay(true);
+            this._startNewDay();
             if (this.elFadeCurtain) this.elFadeCurtain.classList.remove('active');
           }, 750);
         } else {
@@ -10564,6 +10594,150 @@
       return state;
     }
 
+    // Three different jobs out of four. Bigger jobs pay more, always $5,000 to $15,000 (trees pay per tree as before).
+    _rollJobs() {
+      const pick = (a) => a[Math.floor(Math.random() * a.length)];
+      const roll = (type, sizes) => {
+        const [count, lo, hi] = pick(sizes);
+        return { type, count, pay: Math.round((lo + Math.random() * (hi - lo)) / 250) * 250 };
+      };
+      const all = [
+        { type: 'trees' },
+        roll('crops', [[6, 5000, 9000], [7, 7500, 12000], [8, 10000, 15000]]),
+        roll('cattle', [[4, 5000, 9000], [5, 7500, 12000], [6, 10000, 15000]]),
+        roll('supply', [[4, 5000, 9000], [5, 7500, 12000], [6, 10000, 15000]])
+      ];
+      all.splice(Math.floor(Math.random() * all.length), 1);
+      for (let i = all.length - 1; i > 0; i--) {
+        const k = Math.floor(Math.random() * (i + 1));
+        [all[i], all[k]] = [all[k], all[i]];
+      }
+      return all;
+    }
+
+    _openJobBoard() {
+      const c = this.career;
+      const day = c.shiftCount || 0;
+      // Saved with the pilot, so quitting to the menu and coming back can't re-roll the day
+      if (!c.jobDay || c.jobDay.day !== day || !Array.isArray(c.jobDay.jobs)) {
+        const lastFire = Number.isFinite(c.lastFireDay) ? c.lastFireDay : -9;
+        c.jobDay = { day, fire: day >= 2 && lastFire < day - 1 && Math.random() < WILDFIRE_CHANCE, jobs: this._rollJobs() };
+        this._saveCareer();
+      }
+      if (c.jobDay.fire) {
+        // The farm is on fire: that comes first, and the clipboard is back next shift
+        c.jobDay.fire = false;
+        c.lastFireDay = day;
+        this._saveCareer();
+        this._freshShiftMap(true);
+        this._startWildfireMode();
+        return;
+      }
+
+      this.jobBoardOpen = true;
+      this.started = true;
+      this.paused = false;
+      this.dayComplete = true; // parked on the pad, same as behind an invoice
+      this.shiftEndingRTB = false;
+      this.endShiftFading = false;
+      this.hangarActive = false;
+      this.wasPointerLocked = false;
+      this.keys = {};
+      if (document.pointerLockElement === this.canvas && document.exitPointerLock) document.exitPointerLock();
+      this.heli.setBambiBucketMode(false);
+      this.heli.reset(HELI_START_POS, Math.PI / 2);
+      this.heli.ropeGroup.visible = false;
+      if (this.heli.hoverReticle) this.heli.hoverReticle.visible = false;
+      this.padOrbitActive = true;
+      this.padOrbitAngle = 0.72;
+      if (this.world) {
+        this.world._setHarvestPropsVisible(true);
+        this.world.setTargetTree(null);
+      }
+      for (const el of [this.elScoreWrap, this.elMfdWrap, this.elFuelWrap, this.elCamHint, this.elKeyOverlay, this.elSummaryModal,
+        this.elPauseMenu, this.elHangarOverlay, this.elCrashBanner]) if (el) el.classList.add('hidden');
+      const wfHud = document.getElementById('wildfire-hud');
+      if (wfHud) wfHud.classList.add('hidden');
+      if (this.elLoading) this.elLoading.classList.add('fade-out');
+      if (this.elFadeCurtain) this.elFadeCurtain.classList.remove('active');
+      this.audio.updateRotor(false, 0, false, false);
+      this._syncKidModeUi();
+      this._renderJobBoard();
+      document.getElementById('job-board').classList.remove('hidden');
+    }
+
+    _closeJobBoard() {
+      this.jobBoardOpen = false;
+      const el = document.getElementById('job-board');
+      if (el) el.classList.add('hidden');
+    }
+
+    _renderJobBoard() {
+      const { day, jobs } = this.career.jobDay;
+      const money = (n) => `$${n.toLocaleString()}`;
+      const info = {
+        trees: () => ['Tree Harvest', 'Sling cut Christmas trees from the orchard into the trailer. A full work day.', 'Paid per tree'],
+        crops: (j) => ['Crop Dusting', `Spray ${j.count} farm fields. Fly low, and refill at the fuel truck.`, money(j.pay)],
+        cattle: (j) => ['Cattle Move', `Sling ${j.count} cows from one ranch to another and set them down in the new pasture.`, money(j.pay)],
+        supply: (j) => ['Supply Delivery', `Fly ${j.count} crates to snowed-in farms. Expect strong gusts and snow.`, money(j.pay)]
+      };
+      document.getElementById('job-day').textContent = `DAY ${day + 1}`;
+      document.getElementById('job-bank').textContent = money(this.career.bank || 0);
+      document.getElementById('job-heli').textContent = this._getActiveHeliSpec().name;
+      const list = document.getElementById('job-list');
+      list.innerHTML = '';
+      jobs.forEach((job) => {
+        const [name, desc, pay] = info[job.type](job);
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'job-card';
+        b.dataset.job = job.type;
+        b.innerHTML = `<span class="job-top"><strong>${name}</strong><span class="job-pay">${pay}</span></span><span class="job-desc">${desc}</span>`;
+        b.addEventListener('click', (e) => {
+          e.stopPropagation();
+          this._takeJob(job);
+        });
+        list.appendChild(b);
+      });
+    }
+
+    _takeJob(job) {
+      if (!this.jobBoardOpen) return;
+      this._closeJobBoard();
+      this.audio.init();
+      if (this.audio.stopTitleMusic) this.audio.stopTitleMusic(400);
+      if (this.audio.setMenuSilent) this.audio.setMenuSilent(false);
+      if (this.elKeyOverlay) this.elKeyOverlay.classList.toggle('hidden', !this.keyOverlayEnabled);
+      if (job.type === 'trees') {
+        this._startNewDay(true);
+      } else if (job.type === 'supply') {
+        this._mapRegeneratedForSession = false;
+        this._startSupplyDropMode(job); // builds its own winter map
+      } else {
+        this._freshShiftMap(true);
+        if (job.type === 'crops') this._startCropDustMode(job);
+        else this._startCowRoundupMode(job);
+      }
+      this.heli.ropeGroup.visible = true;
+    }
+
+    // A new map for every shift, except when one was just built and not flown yet
+    _freshShiftMap(noWinter) {
+      const ready = !this._forceMapRegenNextShift && (this._mapRegeneratedForSession || !this._hasPlayedFirstShift);
+      const st = getMapState();
+      this._forceMapRegenNextShift = false;
+      this._mapRegeneratedForSession = false;
+      this._hasPlayedFirstShift = true;
+      if (ready && !(noWinter && st && st.season === 'winter')) return;
+      this._regenerateWorldMap(noWinter ? { season: Math.random() < 0.55 ? 'autumn' : 'summer' } : undefined);
+    }
+
+    // Pay so far on a clipboard job: its share of the agreed price. Without a job (dev launches) the old rate per item.
+    _jobReward(done, total, each) {
+      if (!this.job || !this.job.pay) return done * each;
+      return Math.round((this.job.pay * Math.min(done, total)) / Math.max(1, total));
+    }
+
     _startNewDay(forceNormalShift = false) {
       // Always cleanly tear down any active minigame (Storm, Cow, Wildfire) & timers before starting a new shift!
       this._teardownAllMinigames();
@@ -10573,52 +10747,10 @@
         const fcBanner = document.getElementById('freecam-banner');
         if (fcBanner) fcBanner.classList.add('hidden');
       }
-      // Scheduled Shift Director (saved per pilot profile):
-      // Shift 3: Cow Roundup -> Shift 6: Wildfire -> Shift 9: Winter Storm Supply -> Shift 12: Crop Dusting -> Shift 14+: Randomizer (8% each / 68% Normal, no back-to-back minigames!)
-      if (!forceNormalShift && !this.tutorialActive && !this.tutorialPending && !this.wildfireMode && !this.cowRoundupMode && !this.cropDustMode) {
-        const nextShift = (this.career ? this.career.shiftCount || 0 : 0) + 1;
-        const lastWasMini = Boolean(this.career && this.career.lastShiftWasMinigame);
-        let chosenMode = 'normal';
-        if (nextShift === 3) {
-          chosenMode = 'cow';
-        } else if (nextShift === 6) {
-          chosenMode = 'fire';
-        } else if (nextShift === 9) {
-          chosenMode = 'supply';
-        } else if (nextShift === 12) {
-          chosenMode = 'cropdust';
-        } else if (nextShift >= 14 && !lastWasMini) {
-          const r = Math.random();
-          if (r < 0.08) chosenMode = 'cow';
-          else if (r < 0.16) chosenMode = 'fire';
-          else if (r < 0.24) chosenMode = 'supply';
-          else if (r < 0.32) chosenMode = 'cropdust';
-        }
-        if (chosenMode === 'cropdust') {
-          this._hasPlayedFirstShift = true;
-          this._startCropDustMode();
-          return;
-        }
-        if (chosenMode === 'supply') {
-          this._hasPlayedFirstShift = true;
-          this._startSupplyDropMode();
-          return;
-        }
-        if (chosenMode === 'fire') {
-          this._hasPlayedFirstShift = true;
-          this._startWildfireMode();
-          return;
-        }
-        if (chosenMode === 'cow') {
-          if (this._mapRegeneratedForSession) {
-            this._mapRegeneratedForSession = false;
-          } else if (this._hasPlayedFirstShift) {
-            this._regenerateWorldMap();
-          }
-          this._hasPlayedFirstShift = true;
-          this._startCowRoundupMode();
-          return;
-        }
+      // Every new shift starts at the job clipboard. Tree harvesting comes back here with forceNormalShift = true.
+      if (!forceNormalShift && !this.tutorialActive && !this.tutorialPending) {
+        this._openJobBoard();
+        return;
       }
       if (this._forceMapRegenNextShift) {
         this._forceMapRegenNextShift = false;
@@ -11005,7 +11137,8 @@
         if (this.elCamHint) this.elCamHint.classList.add('hidden');
         this._syncKidModeUi();
 
-        const gross = fieldsDone * 3000;
+        const gross = this._jobReward(fieldsDone, fieldsTotal, 3000);
+        const fieldRate = this.job ? `the job paid $${this.job.pay.toLocaleString()}` : '$3,000 per field';
         const insurance = wasCrashed ? Math.round(gross * 0.20) : 0;
         const reward = Math.max(0, gross - insurance);
         if (this.career) {
@@ -11035,8 +11168,8 @@
           elSub.textContent = wasCrashed
             ? 'Aircraft crashed — 20% insurance deductible applied to finished fields.'
             : fieldsDone >= fieldsTotal
-              ? 'All 6 valley crop fields dusted clean at $3,000 per field!'
-              : `Finished ${fieldsDone} of ${fieldsTotal} valley crop fields at $3,000 per field.`;
+              ? `All ${fieldsTotal} crop fields dusted clean: ${fieldRate}!`
+              : `Finished ${fieldsDone} of ${fieldsTotal} crop fields: ${this.job ? 'paid for your share of the job' : fieldRate}.`;
         }
         if (elCount) elCount.textContent = `${fieldsDone} / ${fieldsTotal}`;
         if (elCov) elCov.textContent = `${this.cropCoveragePct || 0}%`;
@@ -11077,7 +11210,7 @@
         this._syncKidModeUi();
 
         const delivered = this.supplyDelivered || 0;
-        const gross = delivered * 3000;
+        const gross = this._jobReward(delivered, this.supplyTotal || 1, 3000);
         const insurance = wasCrashed ? Math.round(gross * 0.20) : 0;
         const reward = Math.max(0, gross - insurance);
         if (this.career) {
@@ -11132,7 +11265,7 @@
         this._syncKidModeUi();
 
         const returned = this.cowReturned || 0;
-        const gross = returned * 1500;
+        const gross = this._cowReward();
         const insurance = wasCrashed ? Math.round(gross * 0.20) : 0;
         const reward = Math.max(0, gross - insurance);
         if (this.career) {
@@ -11153,6 +11286,18 @@
         const elBank = document.getElementById('cow-res-bank');
         const modal = document.getElementById('cow-result-modal');
 
+        const cattle = Boolean(this.job);
+        const allCows = returned >= (this.cowTotal || 0);
+        const elCowTitle = document.getElementById('cow-res-title');
+        const elCowDesc = document.getElementById('cow-res-desc');
+        if (elCowTitle) elCowTitle.textContent = cattle ? (allCows ? '\u{1F404} CATTLE MOVED!' : '\u{1F404} CATTLE MOVE PAY STUB') : '\u{1F404} COW ROUNDUP COMPLETE!';
+        if (elCowDesc) {
+          elCowDesc.textContent = !cattle
+            ? "Every runaway cow is safely back inside the Farmer's fenced pasture."
+            : allCows
+              ? `Every cow is settled in its new pasture.${this.cowTotal > this.cowBase ? ' Thanks for catching the ones that got out!' : ''}`
+              : `Delivered ${returned} of ${this.cowTotal} cows, paid for your share of the job.`;
+        }
         if (elCount) elCount.textContent = `${returned} / ${this.cowTotal || 0}`;
         if (elTime) elTime.textContent = `${mins}:${String(secs).padStart(2, '0')}`;
         if (elFarm) elFarm.textContent = this.cowFarmerPropertyName || 'Cascade Farmstead';
@@ -11661,6 +11806,9 @@
         this.elLoading.style.display = '';
         this.elLoading.classList.remove('fade-out', 'hidden');
       }
+      } else if (this.hangarReturnTo === 'jobs') {
+        this._openJobBoard();
+        return;
       } else if (this.hangarReturnTo === 'wildfire') {
         const wfModal = document.getElementById('wildfire-result-modal');
         if (wfModal) wfModal.classList.remove('hidden');
@@ -15055,9 +15203,10 @@
         }
       }
 
-      // Low-fuel cockpit warning alarm (< 20%)
-      const isLow = this.heli.fuel < 20 && !this.heli.crashed;
-      if (!isLow && this.heli.fuel >= 22) {
+      // Low-fuel cockpit warning alarm
+      const lowPct = this._lowFuelPct();
+      const isLow = this.heli.fuel < lowPct && !this.heli.crashed;
+      if (!isLow && this.heli.fuel >= lowPct + 2) {
         this.fuelAlarmAck = false;
       }
       if (isLow && !this.isRefueling && !this.fuelAlarmAck) {
@@ -15138,13 +15287,14 @@
       // Sweeps clockwise from E (162 deg, ~8:30) through 25, 50, to 75 (32 deg / 392 deg, ~4:05)
       const startDeg = 162;
       const sweepDeg = 230;
+      const lowFrac = this._lowFuelPct() / 100;
       const degToRad = (d) => (d * Math.PI) / 180;
 
       // Subtle green/red digital arc ring behind the ticks
       ctx.lineWidth = 4;
       ctx.strokeStyle = 'rgba(239, 68, 68, 0.55)';
       ctx.beginPath();
-      ctx.arc(cx, cy, r - 14, degToRad(startDeg), degToRad(startDeg + sweepDeg * 0.2));
+      ctx.arc(cx, cy, r - 14, degToRad(startDeg), degToRad(startDeg + sweepDeg * lowFrac));
       ctx.stroke();
 
       ctx.strokeStyle = this.isRefueling
@@ -15155,7 +15305,7 @@
         cx,
         cy,
         r - 14,
-        degToRad(startDeg + sweepDeg * 0.2),
+        degToRad(startDeg + sweepDeg * lowFrac),
         degToRad(startDeg + sweepDeg)
       );
       ctx.stroke();
@@ -15380,7 +15530,7 @@
 
       // 2. RIGHT PORTRAIT MFD: Live Artificial Horizon (Top) + Inlaid Fuel Qty Gauge (Bottom)
       const fCtx = this.heli.cockpitFuelCtx;
-      const isLow = this.heli.fuel <= 20 && !this.isRefueling;
+      const isLow = this.heli.fuel <= this._lowFuelPct() && !this.isRefueling;
       const flashOn = isLow && Math.sin(timeSec * 12) > 0;
 
       fCtx.fillStyle = flashOn ? '#2a0808' : '#060a12';
@@ -18975,8 +19125,9 @@
       }
     }
 
-    _startCropDustMode() {
+    _startCropDustMode(job = null) {
       this._teardownAllMinigames();
+      this.job = job;
       if (this.audio && this.audio.stopTitleMusic) this.audio.stopTitleMusic(350);
       if (this.audio && this.audio.stopRadioVoice) this.audio.stopRadioVoice();
       if (this.audio && this.audio.setMenuSilent) this.audio.setMenuSilent(false);
@@ -19010,7 +19161,7 @@
       this.world.setTargetTree(null);
       this.world.setTruckTargetVisible(false);
 
-      const info = this.world.startCropDusting({ fieldCount: 6 });
+      const info = this.world.startCropDusting({ fieldCount: job ? job.count : 6 });
       this.cropDustMode = true;
       this.cropDustDone = false;
       this.cropDustCompletedThisShift = false;
@@ -19190,8 +19341,9 @@
       return best;
     }
 
-    _startSupplyDropMode() {
+    _startSupplyDropMode(job = null) {
       this._teardownAllMinigames();
+      this.job = job;
 
       // Regenerate a fresh snowy winter map for the blizzard supply airlift!
       this.world.regenerateMap({ season: 'winter' });
@@ -19266,7 +19418,7 @@
       this.heli.fuel = 100;
       this.heli.fuelEmpty = false;
 
-      const info = this.world.startSupplyDrop();
+      const info = this.world.startSupplyDrop(job ? { maxCabins: job.count } : {});
       this.supplyTotal = info.totalCabins;
       this.supplyDelivered = 0;
       if (this.elLoaded) this.elLoaded.textContent = `0/${this.supplyTotal} FARMS`;
@@ -19277,7 +19429,7 @@
 
       if (this.audio && this.audio.stopTitleMusic) this.audio.stopTitleMusic(400);
       if (this.audio && this.audio.setMenuSilent) this.audio.setMenuSilent(false);
-      this._showDropToast(`WINTER STORM AIRLIFT! DELIVER ${this.supplyTotal} CRATES TO THE FARMS ($3,000 EA.)`, 'bullseye');
+      this._showDropToast(`WINTER STORM AIRLIFT! DELIVER ${this.supplyTotal} CRATES TO THE FARMS (${job ? `$${job.pay.toLocaleString()}` : '$3,000 EA.'})`, 'bullseye');
 
       // Play Flight Controller's Supply Drop intro audio during the 2-shot opening drone cinematic!
       this._playRadioTransmission(
@@ -19354,7 +19506,7 @@
                   this.supplyDropDone = true;
                   this.supplyDropCompletedThisShift = true;
                   this.shiftEndingRTB = true;
-                  this._showDropToast(`ALL FARMS SUPPLIED! +$${(this.supplyTotal * 3000).toLocaleString()}! RETURN TO FUEL TRUCK`, 'bullseye');
+                  this._showDropToast(`ALL FARMS SUPPLIED! +$${this._jobReward(this.supplyTotal, this.supplyTotal, 3000).toLocaleString()}! RETURN TO FUEL TRUCK`, 'bullseye');
                   this._playRadioTransmission(
                     'supply_win',
                     "Excellent work, pilot. That should hold 'em over until the storm passes. Get back to base.",
@@ -19451,8 +19603,9 @@
       return best;
     }
 
-    _startCowRoundupMode() {
+    _startCowRoundupMode(job = null) {
       this._teardownAllMinigames();
+      this.job = job;
       if (this._forceMapRegenNextShift) {
         this._forceMapRegenNextShift = false;
         this._regenerateWorldMap({ season: Math.random() < 0.55 ? 'autumn' : 'summer' });
@@ -19503,16 +19656,36 @@
       this.heli.fuel = 100;
       this.heli.fuelEmpty = false;
 
-      const info = this.world.startCowRoundup();
+      const info = job ? this.world.startCattleMove({ cowCount: job.count }) : this.world.startCowRoundup();
       this.cowTotal = info.cowCount;
       this.cowReturned = 0;
       this.cowFarmerPropertyName = info.farmer && info.farmer.type === 'ranch' ? 'Mountain Ranch' : 'Cascade Farmstead';
+      this.cowBase = info.cowCount;
+      if (job) {
+        this.cowFarmerPropertyName = `${info.fromName} to ${info.toName}`;
+        // Sometimes a few of the delivered cows get out halfway through
+        this.cowEscapeAt = Math.random() < COW_ESCAPE_CHANCE ? Math.ceil(info.cowCount / 2) : -1;
+      }
       this.fallingCows = [];
       if (this.elLoaded) this.elLoaded.textContent = `0/${this.cowTotal} COWS`;
       this._updateDayClockHud();
       this._updateGps(performance.now() / 1000, FUEL_PAD_CENTER.y);
       this._syncKidModeUi();
       this.lastTime = performance.now();
+
+      if (job) {
+        this.audio.init();
+        this._showDropToast(`CATTLE MOVE · ${info.fromName.toUpperCase()} TO ${info.toName.toUpperCase()} · $${job.pay.toLocaleString()}`, 'bullseye');
+        this._playRadioTransmission(
+          'cattle_start',
+          `Pilot, the ${info.fromName} sold ${info.cowCount} cows to the ${info.toName}. Pick them up from the pasture and set them down at their new home.`,
+          null,
+          null,
+          'FLIGHT CONTROLLER'
+        );
+        this._relockCameraIfEnabled();
+        return;
+      }
 
       this.introCutsceneActive = true;
       this.introCutsceneKind = 'cow';
@@ -19672,7 +19845,7 @@
               if (this.cowReturned >= this.cowTotal && !this.cowRoundupDone) {
                 this.cowRoundupDone = true;
                 this.cowRoundupCompletedThisShift = true;
-                this._showDropToast(`ALL COWS RETURNED! +$${(this.cowTotal * 1500).toLocaleString()} REWARD!`, 'bullseye');
+                this._showDropToast(`${this.job ? 'ALL COWS DELIVERED' : 'ALL COWS RETURNED'}! +$${this._cowReward().toLocaleString()} REWARD!`, 'bullseye');
                 if (this.world.cowPastureBeacon) this.world.cowPastureBeacon.visible = false;
 
                 // Play Farmer's finished dialogue -> then Flight Controller ends the shift (keeping cowRoundupMode active so trees don't re-target!)
@@ -19688,6 +19861,7 @@
                 );
               } else {
                 this._showDropToast(`COW LANDED IN PASTURE! (${this.cowReturned}/${this.cowTotal})`, 'bullseye');
+                if (this.job && this.cowReturned === this.cowEscapeAt) this._startCowEscape();
               }
             } else {
               // Missed the pasture — cow lands on its hooves and starts wandering again!
@@ -19725,6 +19899,28 @@
           }
         }
       }
+    }
+
+    // Cow rescue in the middle of a cattle job: a few got out and are loose in the orchard
+    _startCowEscape() {
+      this.cowEscapeAt = -1;
+      const n = this.world.spawnEscapedCows(COW_ESCAPE_COUNT);
+      this.cowTotal += n;
+      if (this.elLoaded) this.elLoaded.textContent = `${this.cowReturned}/${this.cowTotal} COWS`;
+      this._showDropToast(`COW RESCUE! ${n} COWS GOT OUT · +$${COW_ESCAPE_PAY.toLocaleString()} EACH`, 'warn');
+      this._playRadioTransmission(
+        'cow_intro',
+        "Hey pilot, some of my cows done got out the pasture. You think you can round 'em up for me?",
+        null,
+        null,
+        'FARMER'
+      );
+    }
+
+    _cowReward() {
+      const n = this.cowReturned || 0;
+      if (!this.job) return n * 1500;
+      return this._jobReward(n, this.cowBase, 1500) + Math.max(0, n - this.cowBase) * COW_ESCAPE_PAY;
     }
 
     _dropCarriedCow() {

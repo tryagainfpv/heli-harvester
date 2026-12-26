@@ -17078,9 +17078,10 @@
       this.runawayCows = [];
       this.cowFarmerTarget = null;
       this.cowPastureBeacon = null;
+      this.cattlePen = null;
     }
 
-    startCowRoundup() {
+    startCowRoundup(opts = {}) {
       this.clearCowRoundup();
       const grp = new THREE.Group();
       this.cowRoundupGroup = grp;
@@ -17089,7 +17090,7 @@
       // 1. Pick one of the map's Farms or Ranches as "the Farmer"
       const clearings = (MAP_STATE && MAP_STATE.woodlandClearings) || [];
       const candidates = clearings.filter((c) => c.type === 'farm' || c.type === 'ranch');
-      let chosen = candidates.length > 0 ? candidates[Math.floor(Math.random() * candidates.length)] : null;
+      let chosen = opts.farmer || (candidates.length > 0 ? candidates[Math.floor(Math.random() * candidates.length)] : null);
       if (!chosen) {
         chosen = { type: 'farm', x: 320, z: 620, rotY: Math.PI, radius: 74 };
       }
@@ -17151,11 +17152,18 @@
       grp.add(beaconG);
       this.cowPastureBeacon = beaconG;
 
+      if (opts.noCows) return { cowCount: 0, farmer: this.cowFarmerTarget };
+
       // 3. Spawn 5 to 7 runaway cows roaming loose in the orchard!
       const cowCount = 5 + Math.floor(Math.random() * 3);
       this.runawayCows = [];
-      const tpl = this.farmAnimalTemplates && this.farmAnimalTemplates['Animal_Cow'];
+      this.spawnEscapedCows(cowCount);
 
+      return { cowCount: this.runawayCows.length, farmer: this.cowFarmerTarget };
+    }
+
+    // Cows loose in the orchard
+    spawnEscapedCows(cowCount) {
       for (let i = 0; i < cowCount; i++) {
         let cx = 180, cz = 0;
         for (let tries = 0; tries < 60; tries++) {
@@ -17171,8 +17179,82 @@
         }
         this._addRunawayCowAt(cx, cz);
       }
+      return cowCount;
+    }
 
-      return { cowCount: this.runawayCows.length, farmer: this.cowFarmerTarget };
+    /** Cattle move: cows wait in one ranch's pasture and go to another's. Both are the map's own farms and ranches. */
+    startCattleMove(opts = {}) {
+      const clearings = ((MAP_STATE && MAP_STATE.woodlandClearings) || []).filter((c) => c.type === 'farm' || c.type === 'ranch');
+      const pairs = [];
+      for (const from of clearings) {
+        for (const to of clearings) {
+          if (from !== to) pairs.push({ from, to, d: Math.hypot(from.x - to.x, from.z - to.z) });
+        }
+      }
+      if (pairs.length === 0) return this.startCowRoundup(); // no second ranch on this map
+      pairs.sort((a, b) => a.d - b.d);
+      const pick = pairs[Math.floor(Math.random() * Math.ceil(pairs.length / 2))]; // the nearer half, so a trip isn't endless
+      this.startCowRoundup({ farmer: pick.to, noCows: true });
+
+      const from = pick.from;
+      const isRanch = from.type === 'ranch';
+      this.cattlePen = {
+        x: from.x,
+        z: from.z,
+        cosR: Math.cos(from.rotY),
+        sinR: Math.sin(from.rotY),
+        box: isRanch ? { minX: 24, maxX: 78, minZ: -70, maxZ: 22 } : { minX: 14, maxX: 64, minZ: -54, maxZ: 20 },
+        pond: isRanch ? { x: 46, z: -26, r: 19 } : { x: 34, z: -18, r: 16 },
+        obstacles: (this.getAllBuildingObstacles ? this.getAllBuildingObstacles() : []).filter((o) => Math.hypot(o.x - from.x, o.z - from.z) < 140)
+      };
+      const pen = this.cattlePen;
+      this.runawayCows = [];
+      for (let i = 0; i < (opts.cowCount || 5); i++) {
+        let spot = null;
+        for (let tries = 0; tries < 200 && !spot; tries++) {
+          const lx = pen.box.minX + Math.random() * (pen.box.maxX - pen.box.minX);
+          const lz = pen.box.minZ + Math.random() * (pen.box.maxZ - pen.box.minZ);
+          const x = pen.x + lx * pen.cosR + lz * pen.sinR;
+          const z = pen.z - lx * pen.sinR + lz * pen.cosR;
+          const gap = tries < 120 ? 13 : 4;
+          if (this._cattlePenOk(x, z) && !this.runawayCows.some((o) => Math.hypot(o.x - x, o.z - z) < gap)) spot = { x, z };
+        }
+        if (!spot) continue;
+        const cow = this._addRunawayCowAt(spot.x, spot.z);
+        cow.penned = true;
+        // The ranch has cows of its own, so the ones to move wear the green pickup ring
+        const ring = new THREE.Mesh(
+          new THREE.RingGeometry(1.9, 2.6, 24),
+          new THREE.MeshBasicMaterial({ color: 0x22ff66, side: THREE.DoubleSide, transparent: true, opacity: 0.88, depthWrite: false })
+        );
+        ring.rotation.x = -Math.PI / 2;
+        ring.position.y = 0.3;
+        cow.mesh.add(ring);
+      }
+      // Name both by where they lie on the map (-Z is north)
+      const mid = { x: 260, z: 0 };
+      const name = (c) => {
+        const dx = c.x - mid.x;
+        const dz = c.z - mid.z;
+        const ns = Math.abs(dz) > Math.abs(dx) * 0.4 ? (dz < 0 ? 'North' : 'South') : '';
+        const ew = Math.abs(dx) > Math.abs(dz) * 0.4 ? (dx < 0 ? 'West' : 'East') : '';
+        return ns && ew ? `${ns}${ew.toLowerCase()} Ranch` : `${ns || ew} Ranch`;
+      };
+      const fromName = name(from);
+      const toName = name(pick.to) === fromName ? `Far ${name(pick.to)}` : name(pick.to);
+      return { cowCount: this.runawayCows.length, farmer: this.cowFarmerTarget, fromName, toName, distance: pick.d };
+    }
+
+    _cattlePenOk(x, z) {
+      const p = this.cattlePen;
+      if (!p) return false;
+      const dx = x - p.x;
+      const dz = z - p.z;
+      const lx = dx * p.cosR - dz * p.sinR;
+      const lz = dx * p.sinR + dz * p.cosR;
+      if (lx < p.box.minX || lx > p.box.maxX || lz < p.box.minZ || lz > p.box.maxZ) return false;
+      if (Math.hypot(lx - p.pond.x, lz - p.pond.z) < p.pond.r) return false;
+      return !p.obstacles.some((o) => Math.hypot(o.x - x, o.z - z) < (o.radius || 3) + 5);
     }
 
     _addRunawayCowAt(cx, cz) {
@@ -18072,7 +18154,7 @@
               const step = Math.min(dist, c.speed * dt);
               const nx = c.x + (dx / dist) * step;
               const nz = c.z + (dz / dist) * step;
-              if (isInsideOrchardMask(nx, nz, -8) && !isInsideOrchardPond(nx, nz, 4) && !isInsideOrchardCluster(nx, nz, 2) && !(MAP_STATE && MAP_STATE.musicalPadsArena && Math.hypot(nx - MAP_STATE.musicalPadsArena.x, nz - MAP_STATE.musicalPadsArena.z) < MAP_STATE.musicalPadsArena.radius + 10)) {
+              if (c.penned ? this._cattlePenOk(nx, nz) : (isInsideOrchardMask(nx, nz, -8) && !isInsideOrchardPond(nx, nz, 4) && !isInsideOrchardCluster(nx, nz, 2) && !(MAP_STATE && MAP_STATE.musicalPadsArena && Math.hypot(nx - MAP_STATE.musicalPadsArena.x, nz - MAP_STATE.musicalPadsArena.z) < MAP_STATE.musicalPadsArena.radius + 10))) {
                 c.x = nx;
                 c.z = nz;
               } else {
@@ -18099,7 +18181,7 @@
               for (let tries = 0; tries < 10; tries++) {
                 const ntx = c.x + (Math.random() - 0.5) * 50;
                 const ntz = c.z + (Math.random() - 0.5) * 50;
-                if (isInsideOrchardMask(ntx, ntz, -12) && !isInsideOrchardPond(ntx, ntz, 5) && !isInsideOrchardCluster(ntx, ntz, 3) && !(MAP_STATE && MAP_STATE.musicalPadsArena && Math.hypot(ntx - MAP_STATE.musicalPadsArena.x, ntz - MAP_STATE.musicalPadsArena.z) < MAP_STATE.musicalPadsArena.radius + 10)) {
+                if (c.penned ? this._cattlePenOk(ntx, ntz) : (isInsideOrchardMask(ntx, ntz, -12) && !isInsideOrchardPond(ntx, ntz, 5) && !isInsideOrchardCluster(ntx, ntz, 3) && !(MAP_STATE && MAP_STATE.musicalPadsArena && Math.hypot(ntx - MAP_STATE.musicalPadsArena.x, ntz - MAP_STATE.musicalPadsArena.z) < MAP_STATE.musicalPadsArena.radius + 10))) {
                   c.tx = ntx;
                   c.tz = ntz;
                   break;
