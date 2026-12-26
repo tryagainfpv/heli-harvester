@@ -11172,6 +11172,8 @@
               : `Finished ${fieldsDone} of ${fieldsTotal} crop fields: ${this.job ? 'paid for your share of the job' : fieldRate}.`;
         }
         if (elCount) elCount.textContent = `${fieldsDone} / ${fieldsTotal}`;
+        const elCountLabel = document.getElementById('cd-res-count-label');
+        if (elCountLabel) elCountLabel.textContent = this.job ? 'Fields Finished' : 'Fields Finished (× $3,000)';
         if (elCov) elCov.textContent = `${this.cropCoveragePct || 0}%`;
         if (elTime) elTime.textContent = `${mins}:${String(secs).padStart(2, '0')}`;
         if (elReward) elReward.textContent = `+$${reward.toLocaleString()}${wasCrashed && gross > 0 ? ' (-20% crash)' : ''}`;

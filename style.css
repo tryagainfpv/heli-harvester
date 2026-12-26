@@ -6151,6 +6151,8 @@ kbd {
 }
 
 .gp-live-empty {
+  grid-column: 1 / -1;
+  flex: 1 1 100%;
   font-size: 11px;
   color: #64748b;
   font-style: italic;
